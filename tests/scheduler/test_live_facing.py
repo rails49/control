@@ -46,9 +46,10 @@ def settled(trace: str) -> list[dict[str, Any]]:
 def test_the_facing_points_at_the_signal_the_grant_cleared() -> None:
     """From each grant until the allocation names the train in the block it
     enters, the train's facing names the block it is recorded in and its nose
-    is at the end showing the grant's aspect. A facing moved at the grant put
-    the nose at the far end of the block ahead, which shows `stop`: a red
-    throttle behind a green signal (#1025).
+    is at the end the grant cleared. That end shows the grant's aspect, or
+    `clear` where the transit ahead was set after the grant (#1425). A facing
+    moved at the grant put the nose at the far end of the block ahead, which
+    shows `stop`: a red throttle behind a green signal (#1025).
 
     Two trains, each dragged nose-first over more than one move, so grants
     land both before and after the reading that ends the move ahead."""
@@ -69,5 +70,5 @@ def test_the_facing_points_at_the_signal_the_grant_cleared() -> None:
             assert block_of(picture["facing"][train]) == block, picture
         for train, move in picture["granted"].items():
             nose = facing_ends(picture["facing"][train])[1]
-            assert picture["aspects"][nose] == move["aspect"], picture
+            assert picture["aspects"][nose] in {move["aspect"], "clear"}, picture
     assert not pictures[-1]["granted"]  # every move was taken up

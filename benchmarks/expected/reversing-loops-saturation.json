@@ -16,14 +16,14 @@
     },
     "Incremental": {
       "status": "ok",
-      "makespan": 1410.0,
-      "seconds": 1410.0,
+      "makespan": 1380.0,
+      "seconds": 1380.0,
       "completed": 18,
       "rejected": 0,
-      "mean_latency": 750.0,
-      "max_latency": 1410.0,
-      "mean_utilization": 0.3797,
-      "moves_per_minute": 1.4468,
+      "mean_latency": 721.6667,
+      "max_latency": 1380.0,
+      "mean_utilization": 0.3796,
+      "moves_per_minute": 1.4783,
       "stalls": []
     }
   }

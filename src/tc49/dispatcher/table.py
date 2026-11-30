@@ -424,13 +424,22 @@ class Table:
         return following[-1] if following else None
 
 
-def locked_ahead(state: Table, train: str, route: Route, standing: int) -> int:
+def locked_ahead(
+    state: Table,
+    train: str,
+    route: Route,
+    standing: int,
+    set_transits: AbstractSet[str],
+) -> int:
     """How many blocks of `route` past index `standing` are locked to `train`
     with the transit into them and may be entered, counted until the first
-    that is not locked with its transit, is out of use or is disputed, and
-    none at all where `standing` is out of use, since no train is let out of
-    one (#1152, #1160, #1164). A block locked without its transit is one the
-    train occupies, not one it holds ahead (#1230)."""
+    that is not locked with its transit, whose transit is not in
+    `set_transits`, or that is out of use or disputed, and none at all where
+    `standing` is out of use, since no train is let out of one (#1152, #1160,
+    #1164). A block locked without its transit is one the train occupies, not
+    one it holds ahead (#1230). `set_transits` is what
+    `tc49/layout/state/set` lists: the transits whose points are set
+    (#1425)."""
     out = state.out_of_use
     disputes = state.disputed_blocks
     if route.blocks[standing] in out:
@@ -442,6 +451,7 @@ def locked_ahead(state: Table, train: str, route: Route, standing: int) -> int:
         if (
             state.locks.get(block) != train
             or state.locks.get(transit) != train
+            or transit not in set_transits
             or block in out
             or block in disputes
         ):
@@ -862,6 +872,19 @@ def committing_whole(
         *whole,
     ]
     return new.table(), effects
+
+
+def locking(
+    table: Table, train: str, resources: Sequence[str]
+) -> tuple[Table, list[Effect]]:
+    """Resources locked to an active train ahead of the move over them, in
+    one `Granted` in the order given: a move's own transit and block, where
+    its points are not yet set (#1425). The train stays where it is, with no
+    move. The table given is left unchanged."""
+    new = _copied(table)
+    for resource in resources:
+        new.locks[resource] = train
+    return new.table(), [Granted(train, tuple(resources))]
 
 
 def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]:
