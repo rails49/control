@@ -361,8 +361,8 @@ _Avoid_: a block reads occupied, a block reads clear, vacated (a block or
 transit is released)
 
 **Committed**:
-Of a resource: on a route the dispatcher has chosen, with no lock on it yet. Of
-a route: chosen, and so fixed
+Of a resource: on the part of a chosen route still ahead of its train, with no
+lock on it yet. Of a route: chosen, and so fixed
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#locking)).
 _Avoid_: planned, plan, pending (a request pends, a resource does not)
 
