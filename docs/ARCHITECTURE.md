@@ -197,6 +197,10 @@ src/tc49/
                               the traction write, whose sign is the train's
                               facing composed with each car's orientation
                               (docs/layout/README.md)
+                set_transits.py
+                              SetTransits — which transits are set, the
+                              list on `state/set`, from each `align`, each
+                              point write and each point's report
                 __main__.py   `python -m tc49.layout --broker … --store …`,
                               the command line a container runs: the
                               railroad's layout and roster off the store,
