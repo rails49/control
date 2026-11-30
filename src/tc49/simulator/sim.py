@@ -24,6 +24,10 @@ nothing, so a refusal would have nowhere to go even where a frame carried an
 id (ADR-0034). The reading itself is `lib.payload`'s, and whether the names
 it read name anything on this railroad is `lib.layout`'s.
 
+It throws no points, so it lists a transit on `tc49/layout/state/set` as
+soon as an `align` naming it arrives, and takes it off when a later `align`
+gives one of its points another position (#1425).
+
 It mimics what real trains do, with fixed delays standing in for travel
 time, and publishes what the sensors at a train's block ends would read on
 steel, on the row `layout` publishes (`state/settled/sensor`, #1170). For a
@@ -103,6 +107,7 @@ from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.loading import BUILT
 from tc49.lib.payload import (
     Command,
+    alignment,
     command,
     named_train,
     placement,
@@ -137,6 +142,12 @@ OVERDUE = "tc49/layout/state/overdue"
 """The trains stopped for not arriving, said empty at each build and never
 changed: this binding keeps the arrival allowance and times no move
 (#1189)."""
+
+SET = "tc49/layout/state/set"
+"""The transits whose points are set, said empty at each build: this binding
+throws no points, so it lists a transit as soon as an `align` names it, and
+takes it off when a later `align` gives one of its points another position
+(#1425)."""
 
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 """What each sensor reads, the row `layout` publishes, said here as the steel
@@ -272,12 +283,11 @@ class Simulator:
         # nothing hands over a second time: a granted move, a hand's
         # placement (ADR-0059, decision 5).
         #
-        # Simulated points are always aligned; `align` is subscribed because
-        # the layout interface declares the command, and the ordering
-        # obligation is met by the bus delivering it before the `move` that
-        # follows. Nothing is read off it, so nothing on it can fail to be
-        # read: the command whose payload this binding does act on is `move`.
-        bus.subscribe("tc49/layout/align", lambda topic, payload: None)
+        # Simulated points are always aligned, so an `align` sets its transit
+        # at once. The positions each listed transit asked for are kept, so a
+        # later `align` that moves one of its points takes it off (#1425).
+        self._set: dict[str, dict[str, str]] = {}
+        bus.subscribe("tc49/layout/align", self._on_align)
         bus.subscribe("tc49/layout/move", self._on_move)
         bus.subscribe("tc49/dispatch/train_placed", self._on_placed)
         bus.subscribe("tc49/dispatch/train_removed", self._on_removed)
@@ -308,6 +318,8 @@ class Simulator:
         bus.publish(UNKNOWN_SENSORS, {"sensors": []})
         # No train is overdue, said for the same reason (#1189).
         bus.publish(OVERDUE, {"trains": []})
+        # No transit is set until an `align` names one (#1425).
+        bus.publish(SET, {"transits": []})
 
     @property
     def position(self) -> dict[str, str]:
@@ -315,6 +327,29 @@ class Simulator:
         what a rebuild under the same name carries into the next one
         (ADR-0071), as the layout interface's own `position` is."""
         return dict(self._position)
+
+    def _on_align(self, topic: str, payload: Payload) -> None:
+        """Lists the transit the `align` names, and takes off each listed
+        transit one of whose points it gives another position. Publishes only
+        when the list changes; an `align` that cannot be read changes
+        nothing."""
+        aligned = alignment(payload)
+        if aligned is None:
+            return
+        before = sorted(self._set)
+        asked = {point.addr: point.position for point in aligned.points}
+        self._set = {
+            transit: points
+            for transit, points in self._set.items()
+            if all(
+                asked.get(addr, position) == position
+                for addr, position in points.items()
+            )
+        }
+        if aligned.transit_id is not None:
+            self._set[aligned.transit_id] = asked
+        if sorted(self._set) != before:
+            self._bus.publish(SET, {"transits": sorted(self._set)})
 
     def _on_settings_wanted(self, topic: str, payload: Payload) -> None:
         """A person set the settings from the Settings dialog, taken by the

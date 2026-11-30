@@ -139,13 +139,15 @@ OWNED = (
     "tc49/layout/state/settings",
     "tc49/layout/state/unknown_sensors",
     "tc49/layout/state/overdue",
+    "tc49/layout/state/set",
     SETTLED,
 )
 """The retained rows this binding of the layout interface writes: which
 railroad it is standing in for, the supply each answered press set, the
 fast clock, the railroad's settings, whose speeds the driver prices a
 grant at (#1133), the sensors that are not reporting, which here is none
-(#1148), the trains stopped for not arriving, again none (#1189), and the
+(#1148), the trains stopped for not arriving, again none (#1189), the
+transits whose points are set (#1425), and the
 settled reading of each sensor under `settled/` (#1170) (ADR-0060)."""
 
 

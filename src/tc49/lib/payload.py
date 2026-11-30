@@ -67,9 +67,8 @@ folded from. They arrive from four different publishers and `layout` answers
 none of them — it reports observations — so every one of them is a frame that
 must be droppable. The simulator reads the power a page commands
 and the `moving` row that ends a drain, answering the band's presses as
-`layout` does (ADR-0070), and none of the rest: its points are
-always aligned, which is why `align` had no reader at all until there was an
-app that throws something.
+`layout` does (ADR-0070), and `align`, whose transit it lists as set at once
+since it throws no points (#1425).
 
 The throttle's **gestures** are read here for the first reason of them all
 (#297): a person's page writes them, any number of pages may write each, and
@@ -1242,9 +1241,8 @@ def alignment(payload: object) -> Alignment | None:
     The other command, read at the same door as `command` and for the same
     reason (#287): the layout interface acts on it, the topic names the
     interface rather than whoever published this frame, and a binding that
-    raised on one would be taken down by that publisher. Until `layout` the
-    topic had no reader at all — the simulator's points are
-    always aligned, so it reads nothing off one.
+    raised on one would be taken down by that publisher. The simulator reads
+    it too, to list the transit it names as set (#1425).
 
     A pair that cannot be read fails the **whole** frame, where a retained
     map is read an entry at a time (`_named`). An alignment is one route:

@@ -125,9 +125,8 @@ def test_a_removal_that_cannot_be_read_takes_no_steel_away() -> None:
 
 
 def test_an_align_carrying_anything_at_all_is_harmless() -> None:
-    """The other command: simulated points are always aligned, so this
-    binding reads nothing off it and there is nothing in a payload for it to
-    fail on. The honest `move` behind it still crosses."""
+    """The other command: a payload that cannot be read is dropped and lists
+    no transit (#1425). The honest `move` behind it still crosses."""
     bus, sim = build()
     seen = sensors(bus)
 

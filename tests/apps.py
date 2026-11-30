@@ -206,6 +206,7 @@ APPS = (
             "tc49/layout/state/settings",
             "tc49/layout/state/unknown_sensors",
             "tc49/layout/state/overdue",
+            "tc49/layout/state/set",
         ),
     ),
 )
