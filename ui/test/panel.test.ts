@@ -3137,3 +3137,66 @@ describe("a state value that arrives out of order", () => {
     expect(model.power).toBe("on");
   });
 });
+
+/**
+ * The trains a throttle holds, as `state/taken` says (#1442): each block that
+ * names one, each of its requests and its roster row are marked, worked out
+ * from the topic and the rows whenever they are read.
+ */
+describe("the trains a throttle holds", () => {
+  const taken = (held: Record<string, string>) => ({ event: "taken", taken: held });
+  const held = (model: Panel) =>
+    [...model.blocks()].flatMap(([block, view]) => (view.held === undefined ? [] : [block]));
+
+  /** t1 standing in `a` with a request to `b`, and t2 in `c`. */
+  function standing(): Panel {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a", t2: "c" },
+      crossing: {},
+      occupied: { t1: ["a"], t2: ["c"] },
+      locks: { a: "t1", c: "t2" },
+      requests: [{ id: "r1", train: "t1", depart: "a.B", dest: ["b.A"] }],
+    });
+    return model;
+  }
+
+  it("marks the block that names a held train, and no other", () => {
+    const model = standing();
+    expect(held(model)).toEqual([]);
+    feed(model, taken({ t1: "page-1" }));
+    expect(held(model)).toEqual(["a"]);
+    expect(model.blocks().get("a")).toMatchObject({ named: "t1", held: true });
+  });
+
+  it("marks each request of a held train", () => {
+    const model = standing();
+    expect(model.requestList().map((row) => row.held)).toEqual([undefined]);
+    feed(model, taken({ t1: "page-1" }));
+    expect(model.requestList().map((row) => row.held)).toEqual([true]);
+  });
+
+  /** A release after a throttle goes silent is the same row with the train
+   *  no longer named. */
+  it("drops the marks once state/taken no longer names the train", () => {
+    const model = standing();
+    feed(model, taken({ t1: "page-1" }), taken({}));
+    expect(held(model)).toEqual([]);
+    expect(model.requestList().map((row) => row.held)).toEqual([undefined]);
+  });
+
+  it("marks the roster row of a train the map names", () => {
+    const rows = roster(
+      { goods: { length: 400, locomotive: null }, shunter: { length: 200, locomotive: null } },
+      [],
+      new Map(),
+      new Map(),
+      new Map([["goods", "page-1"]]),
+    );
+    expect(rows.map((row) => [row.train, row.held])).toEqual([
+      ["goods", true],
+      ["shunter", undefined],
+    ]);
+  });
+});
