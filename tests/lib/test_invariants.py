@@ -6,6 +6,7 @@ bench railroad of `tests/layout/railroad.py`, which has points and addressed
 locomotives where the library's railroads have neither."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any, cast
 
 import pytest
@@ -17,6 +18,7 @@ from tc49.lib.invariants import (
     ASPECTS,
     CANCEL_WANTED,
     DEVICE_LINK,
+    DEVICE_POINT,
     DEVICE_TRACK,
     DISPUTED,
     DRIVING,
@@ -97,19 +99,34 @@ from tc49.lib.invariants import (
     adr_0084_sign_changes_through_zero,
     adr_0089_one_train_a_throttle,
     adr_0093_aspects_along_the_locks,
+    adr_0093_points_asked_for_a_proceed,
+    adr_0093_points_had_their_gap,
     adr_0093_stop_without_power,
     adr_0097_no_departure_before_the_report,
     cross_app,
 )
+from tc49.lib.layout import Layout
 from tests.generate import LAYOUTS, ROSTERS
-from tests.layout.railroad import railroad, stock
+from tests.layout.railroad import document, railroad, stock
 
 MEET = "single-track-meet"
 YARD = "crossover-yard"
 BENCH = "bench"
+REPORTING = "bench-reporting"
 
-RAILROADS = {**LAYOUTS, BENCH: railroad()}
-STOCK = {**ROSTERS, BENCH: stock()}
+
+def reporting() -> Layout:
+    """The bench railroad with point 12 reported (ADR-0097)."""
+    drawn = deepcopy(document())
+    for way in drawn["connections"]["crossover"]["points"].values():
+        for entry in way:
+            if entry["addr"] == "12":
+                entry["reported"] = True
+    return Layout.from_document(drawn)
+
+
+RAILROADS = {**LAYOUTS, BENCH: railroad(), REPORTING: reporting()}
+STOCK = {**ROSTERS, BENCH: stock(), REPORTING: stock()}
 
 # single-track-meet, terminal to terminal across the loop: west_1, w_main,
 # loop_up, e_main, east_1, arriving by east_1.A.
@@ -192,6 +209,10 @@ def point(addr: str) -> str:
     return f"{WANTED_POINT}/{addr}"
 
 
+def report(addr: str) -> str:
+    return f"{DEVICE_POINT}/{addr}"
+
+
 # The bench railroad: `single`, one locomotive on address 3, standing in up_w
 # and crossing to dn_e over `crossover.to_dn`, which throws points 12 and 13.
 CROSSING: Rows = {
@@ -201,6 +222,31 @@ CROSSING: Rows = {
         locks={"up_w": "single", "crossover.to_dn": "single", "dn_e": "single"},
     )
 }
+
+TO_DN_LOCKED: Rows = {
+    ALLOCATION: allocation(
+        {"single": "up_w"},
+        locks={"up_w": "single", "crossover.to_dn": "single", "dn_e": "single"},
+        requests=[
+            request(
+                train="single",
+                route=["up_w", "crossover.to_dn", "dn_e"],
+                dest=["dn_e.A"],
+            )
+        ],
+    )
+}
+"""`single` standing in up_w with the way over the crossover to dn_e locked
+to it, on the bench railroad."""
+
+PROCEEDING: Rows = TO_DN_LOCKED | {
+    ASPECTS: {"aspects": {"up_w.B": "caution"}},
+    point("12"): {"addr": "12", "position": "thrown"},
+    point("13"): {"addr": "13", "position": "thrown"},
+    report("12"): {"addr": "12", "position": "thrown"},
+}
+"""up_w.B at `caution` over `crossover.to_dn`, both its points wanted
+thrown and the reported one, 12, reporting thrown."""
 
 CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
     (
@@ -387,6 +433,12 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
             POWER: {"power": "off"},
             ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "stop"}},
         },
+    ),
+    (
+        adr_0093_points_asked_for_a_proceed,
+        REPORTING,
+        PROCEEDING,
+        {k: v for k, v in PROCEEDING.items() if k != point("13")},
     ),
 ]
 
@@ -621,6 +673,31 @@ def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
     assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | stopped, [])
 
 
+@pytest.mark.parametrize(
+    "rows",
+    [
+        PROCEEDING | {point("12"): {"addr": "12", "position": "closed"}},
+        PROCEEDING | {report("12"): {"addr": "12", "position": "closed"}},
+        {k: v for k, v in PROCEEDING.items() if k != report("12")},
+    ],
+    ids=["wanted elsewhere", "reported elsewhere", "not reported"],
+)
+def test_a_point_not_set_under_a_proceed_is_a_breach(rows: Rows) -> None:
+    """Point 12 wanted at the other position, reporting the other position,
+    or not reporting at all: each is one breach (#1427)."""
+    assert len(adr_0093_points_asked_for_a_proceed(view(REPORTING, rows))) == 1
+
+
+def test_a_point_at_stop_or_unreported_asks_nothing() -> None:
+    """At `stop` nothing is asked of the points past the end, and on a railroad
+    whose points report nothing no `device/point` is asked for (#1427)."""
+    stopped = TO_DN_LOCKED | {ASPECTS: {"aspects": {"up_w.B": "stop"}}}
+    unreported = {k: v for k, v in PROCEEDING.items() if k != report("12")}
+
+    assert adr_0093_points_asked_for_a_proceed(view(REPORTING, stopped)) == []
+    assert adr_0093_points_asked_for_a_proceed(view(BENCH, unreported)) == []
+
+
 def test_an_invariant_over_one_apps_topics_is_not_cross_app() -> None:
     by_name = {invariant.breaches.__name__: invariant for invariant in INVARIANTS}
     assert not cross_app(by_name["adr_0076_placed_holds_its_block"])
@@ -629,6 +706,7 @@ def test_an_invariant_over_one_apps_topics_is_not_cross_app() -> None:
     assert cross_app(by_name["adr_0093_stop_without_power"])
     assert not cross_app(by_name["adr_0089_one_train_a_throttle"])
     assert cross_app(by_name["adr_0022_points_set_for_the_crossing"])
+    assert cross_app(by_name["adr_0093_points_asked_for_a_proceed"])
 
 
 # -- the history invariants ---------------------------------------------------
@@ -764,6 +842,24 @@ def lies(addr: str, position: str) -> tuple[str, Payload]:
 
 RUNNING: Rows = STANDING | {traction("3"): {"addr": "3", "speed": 0.3}}
 STARTED: Messages = [TO_DN, ALIGNED, moved(), wrote("3", 0.3)]
+
+GAPPED: Rows = TO_DN_LOCKED | {
+    SETTINGS: {"point_gap": 0.5},
+    ASPECTS: {"aspects": {"up_w.B": "stop"}},
+}
+"""The way to dn_e locked to `single` with up_w.B at `stop`, and a point gap
+of half a second."""
+
+
+def thrown(addr: str, at: float, position: str = "thrown") -> tuple[str, Payload]:
+    """`layout` writing a point, stamped `at`."""
+    return (point(addr), {"at": at, "addr": addr, "position": position})
+
+
+def proceed(at: float) -> tuple[str, Payload]:
+    """up_w.B leaving `stop`, stamped `at`."""
+    return (ASPECTS, {"at": at, "aspects": {"up_w.B": "caution"}})
+
 
 HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
@@ -1053,6 +1149,14 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         started(AHEAD_TWO) | ON,
         [(ASPECTS, {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}})],
         [(ASPECTS, {"aspects": {"west_1.B": "clear", "w_main.B": "clear"}})],
+    ),
+    (
+        adr_0093_points_had_their_gap,
+        BENCH,
+        GAPPED,
+        # 13 was written last, at 1.5, so up_w.B may leave `stop` from 2.0.
+        [thrown("12", 1.0), thrown("13", 1.5), proceed(2.0)],
+        [thrown("12", 1.0), thrown("13", 1.5), proceed(1.8)],
     ),
 ]
 
@@ -1652,6 +1756,21 @@ def test_a_report_begins_nothing_before_the_head_is_in() -> None:
     assert "single" in record.commanded
 
 
+def test_a_write_of_the_position_a_point_has_starts_no_gap() -> None:
+    """12 is written thrown again a moment before up_w.B leaves `stop`. It
+    moves nothing, so the gap runs from its first write (#1427)."""
+    again = [thrown("12", 1.0), thrown("13", 1.0), thrown("12", 1.9), proceed(2.0)]
+    moved = [thrown("12", 1.0), thrown("13", 1.0), thrown("12", 1.9, "closed")]
+
+    assert breaches_over(adr_0093_points_had_their_gap, BENCH, GAPPED, again) == []
+    assert breaches_over(
+        adr_0093_points_had_their_gap,
+        BENCH,
+        GAPPED,
+        [*moved, thrown("12", 1.95), proceed(2.0)],
+    )
+
+
 def test_every_history_invariant_has_its_cases() -> None:
     assert [invariant.breaches for invariant in HISTORY_INVARIANTS] == [
         case[0] for case in HISTORY_CASES
@@ -1691,6 +1810,7 @@ def test_which_history_invariants_are_cross_app() -> None:
     assert not cross_app(by_name["adr_0084_sign_changes_through_zero"])
     assert not cross_app(by_name["adr_0078_cut_leaves_the_railroad_at_rest"])
     assert cross_app(by_name["adr_0069_removed_is_stopped"])
+    assert cross_app(by_name["adr_0093_points_had_their_gap"])
 
 
 def test_the_release_invariant_reads_state_overdue() -> None:

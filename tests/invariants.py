@@ -37,6 +37,13 @@ INCREMENTAL_ONLY = frozenset({"0026"})
 """The ADRs whose invariant holds only where the dispatcher locks
 `Incremental`: the strategy is not on the bus, so the caller says it."""
 
+POINTS_BEHIND_A_PROCEED = frozenset(
+    {"adr_0093_points_asked_for_a_proceed", "adr_0093_points_had_their_gap"}
+)
+"""The two invariants on the points past a signal that leaves `stop`, which
+the current code breaks (#1425). A suite they fail in leaves them out until
+#1433, and `tests/system/test_layout_stateful.py` shows each failing."""
+
 
 def breaches(view: View, invariants: Collection[Invariant]) -> list[str]:
     """Every breach of `invariants` in `view`, each with its ADR and rule."""

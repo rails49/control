@@ -48,6 +48,16 @@ and a block reading occupied is no obstacle. The `Record` holds the value it
 last heard that read, `false` until one does, and a change of it ends every
 move it follows. A `View` carries the value the `Record` holds.
 
+Two state what a signal waits for (#1425), named for ADR-0093 until the ADR
+that amends it is written. `adr_0093_points_asked_for_a_proceed`: every end
+shown as anything but `stop` has the points of the transit past it wanted at
+the position that transit needs, and reported there where the drawing says
+the point reports. `adr_0093_points_had_their_gap`: an end leaves `stop` only
+a point gap after the last move of each of those points. The `Record` keeps,
+per address, the stamp of the last `wanted/point` that changed the position,
+and the `point_gap` `state/settings` last said. Both read `wanted/point` and
+`device/point`, not `layout`'s word on which transits are set.
+
 `ADR-0026` holds only where the dispatcher locks `Incremental`. The strategy
 is not on the bus, so the `View` carries no field for it and the caller that
 knows it leaves that invariant out.
@@ -75,6 +85,7 @@ from tc49.lib.inventory import (
 from tc49.lib.layout import (
     FACINGS,
     Layout,
+    Point,
     block_of,
     connected_end,
     end_letter,
@@ -106,8 +117,10 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    said_point_gap,
     said_without_sensors,
     shown_aspects,
+    stamp,
     supply,
     taken,
     unknown_sensors,
@@ -373,6 +386,26 @@ def _locked_ahead(
             break
         depth += 1
     return depth
+
+
+def _proceeding(view: View) -> dict[str, str]:
+    """Each end a train's route leaves a block by, to the transit it runs
+    through there, where that transit is locked to the train."""
+    locks = _locks(view)
+    through: dict[str, str] = {}
+    for journey in _journeys(view):
+        for block, transit in zip(journey.blocks, journey.transits, strict=False):
+            ends = transit_ends(view.layout, block, transit)
+            if ends is not None and locks.get(transit) == journey.train:
+                through[ends[0]] = transit
+    return through
+
+
+def _points(layout: Layout, transit: str) -> tuple[Point, ...]:
+    """The points a transit's way needs, `()` for one the drawing has not."""
+    name, _, way = transit.partition(".")
+    connection = layout.connections.get(name)
+    return connection.points.get(way, ()) if connection else ()
 
 
 def _known_transit(layout: Layout, transit: str) -> bool:
@@ -769,6 +802,43 @@ def adr_0093_stop_without_power(view: View) -> list[str]:
     ]
 
 
+def adr_0093_points_asked_for_a_proceed(view: View) -> list[str]:
+    """Every end `aspects` shows as anything but `stop` has the points of the
+    transit the train runs through it wanted at the position that transit
+    needs, and each reported point reporting that position
+    ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
+    with ADR-0097, #1425).
+
+    The transit is the one a train's route leaves the end's block by, locked
+    to that train. It reads `wanted/point` and `device/point`, not what
+    `layout` says is set."""
+    shown = shown_aspects(view.rows.get(ASPECTS)) or {}
+    through = _proceeding(view)
+    lines: list[str] = []
+    for end, aspect in sorted(shown.items()):
+        transit = through.get(end)
+        if aspect == Aspect.STOP or transit is None:
+            continue
+        for point in _points(view.layout, transit):
+            wanted = desired_position(
+                view.rows.get(device_topic(WANTED_POINT, point.addr))
+            )
+            if wanted != point.position:
+                lines.append(
+                    f"{end} shows {aspect} over {transit} with point {point.addr}"
+                    f" wanted {wanted or 'nowhere'}, not {point.position}"
+                )
+            lies = observed_position(
+                view.rows.get(device_topic(DEVICE_POINT, point.addr))
+            )
+            if point.reported and lies != point.position:
+                lines.append(
+                    f"{end} shows {aspect} over {transit} with point {point.addr}"
+                    f" reporting {lies or 'nothing'}, not {point.position}"
+                )
+    return lines
+
+
 INVARIANTS: tuple[Invariant, ...] = (
     Invariant(
         "0001",
@@ -888,6 +958,14 @@ INVARIANTS: tuple[Invariant, ...] = (
         "While power is not `on`, every signal shows `stop`.",
         (ASPECTS, POWER),
         adr_0093_stop_without_power,
+    ),
+    Invariant(
+        "0093",
+        "Every end shown as anything but `stop` has the points of the transit"
+        " the train runs through it wanted at the position that transit needs,"
+        " and each reported point reporting that position.",
+        (ASPECTS, ALLOCATION, EVERY_POINT, EVERY_REPORT),
+        adr_0093_points_asked_for_a_proceed,
     ),
 )
 
@@ -1072,6 +1150,11 @@ class Record:
         self.lies: dict[str, str] = {}  # addr -> where `device/point` says
         self.halted: set[str] = set()  # trains a wrong report stopped mid-move
         self.without_sensors = False  # what `state/settings` last said that read
+        self.point_gap = 0.0  # likewise; none asked until the row says one
+        self.moved: dict[str, float] = {}  # addr -> stamp of its last move
+        # end -> the stamp of the `aspects` it left `stop` at, since the last
+        # quiet
+        self.left_stop: dict[str, float] = {}
         # train -> the last block of the route it completed without sensors,
         # until its placement, its removal or the next allocation (#1314)
         self.arrivals: dict[str, str] = {}
@@ -1081,6 +1164,7 @@ class Record:
                 self._allocation(payload)
             elif topic == SETTINGS:
                 self.without_sensors = said_without_sensors(payload) is True
+                self.point_gap = said_point_gap(payload) or 0.0
         # A lock is a placed train's or residue, so a train off the layout in
         # the rows it starts from holds only that.
         self.residue = {
@@ -1120,6 +1204,7 @@ class Record:
         if topic == QUIET:
             self.heard_occupied = set(self._reading_occupied())
             self.since.clear()
+            self.left_stop.clear()
         elif topic == ALLOCATION:
             self._allocation(payload)
         elif topic == ROUTE_CHOSEN:
@@ -1213,6 +1298,7 @@ class Record:
                     self.turns[train] -= 1
         elif topic == ASPECTS:
             self.awaited.clear()
+            self._left_stop(payload)
         elif topic == POWER_WANTED:
             wanted = wanted_power(payload)
             self.pressed = wanted or self.pressed
@@ -1260,6 +1346,8 @@ class Record:
             self._lies(split[1], payload)
         elif split is not None and split[0] == SETTLED_SENSOR:
             self._sensor(split[1], payload)
+        elif split is not None and split[0] == WANTED_POINT:
+            self._point(split[1], topic, payload)
         elif (written := _written(topic, payload)) is not None:
             self._wrote(*written)
         if is_state_topic(topic):
@@ -1282,11 +1370,37 @@ class Record:
         self.placed_over.clear()
         self.arrivals.clear()
 
+    def _left_stop(self, payload: object) -> None:
+        """An `aspects`: each end it shows as anything but `stop` that the row
+        before showed at `stop` left it at this row's stamp (#1427)."""
+        at = stamp(payload)
+        if at is None:
+            return
+        old = shown_aspects(self.rows.get(ASPECTS)) or {}
+        for end, aspect in (shown_aspects(payload) or {}).items():
+            if aspect != Aspect.STOP and old.get(end, Aspect.STOP) == Aspect.STOP:
+                self.left_stop.setdefault(end, at)
+
+    def _point(self, addr: str, topic: str, payload: object) -> None:
+        """A `wanted/point`: one at another position than the row showed
+        moves the point at its stamp, and one at the same position moves
+        nothing (#1427)."""
+        position, at = desired_position(payload), stamp(payload)
+        if (
+            position is not None
+            and at is not None
+            and position != desired_position(self.rows.get(topic))
+        ):
+            self.moved[addr] = at
+
     def _settings(self, payload: object) -> None:
-        """A `state/settings`: a `without_sensors` that reads is the value
-        held, and one that does not leaves it. A change ends every request,
-        so the dispatcher follows no move any more; what `layout` drives is
-        kept (#1314)."""
+        """A `state/settings`: a `point_gap` or `without_sensors` that reads
+        is the value held, and one that does not leaves it. A change of
+        `without_sensors` ends every request, so the dispatcher follows no
+        move any more; what `layout` drives is kept (#1314)."""
+        gap = said_point_gap(payload)
+        if gap is not None:
+            self.point_gap = gap
         said = said_without_sensors(payload)
         if said is None or said == self.without_sensors:
             return
@@ -2451,6 +2565,34 @@ def adr_0093_aspects_along_the_locks(
     ]
 
 
+def adr_0093_points_had_their_gap(
+    record: Record, view: View, topic: str, payload: Payload
+) -> list[str]:
+    """When an end's aspect leaves `stop`, each point of the transit the
+    train runs through it last moved at least one point gap earlier
+    ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md),
+    #1425). A `wanted/point` at the position the row already showed moves
+    nothing. The times are the rows' stamps and the gap is `state/settings`'s
+    `point_gap`.
+
+    Checked once nothing is left to deliver, since the dispatcher publishes
+    `aspects` ahead of the allocation that names the transit."""
+    if topic != QUIET:
+        return []
+    through = _proceeding(view)
+    lines: list[str] = []
+    for end, at in sorted(record.left_stop.items()):
+        transit = through.get(end)
+        for point in _points(view.layout, transit) if transit else ():
+            moved = record.moved.get(point.addr)
+            if moved is not None and at < moved + record.point_gap:
+                lines.append(
+                    f"{end} left stop at {at} over {transit} with point"
+                    f" {point.addr} moved at {moved}, the gap {record.point_gap}"
+                )
+    return lines
+
+
 HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0002",
@@ -2701,5 +2843,12 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SETTINGS)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0093_aspects_along_the_locks,
+    ),
+    HistoryInvariant(
+        "0093",
+        "When an end's aspect leaves `stop`, each point of the transit the"
+        " train runs through it last moved at least one point gap earlier.",
+        (ASPECTS, ALLOCATION, EVERY_POINT, SETTINGS),
+        adr_0093_points_had_their_gap,
     ),
 )

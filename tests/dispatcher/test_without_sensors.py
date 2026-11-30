@@ -38,7 +38,7 @@ from tests.harness import (
     settled,
     stock,
 )
-from tests.invariants import check
+from tests.invariants import POINTS_BEHIND_A_PROCEED, check
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
@@ -96,7 +96,7 @@ def railroad(
         {name: STOOD[name] for name in names},
         strategy,
     )
-    check(assembly, strategy)
+    check(assembly, strategy, POINTS_BEHIND_A_PROCEED)
     if without_sensors:
         press(assembly, SETTINGS_WANTED, {"without_sensors": True})
     return assembly
