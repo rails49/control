@@ -677,10 +677,9 @@ describe("the run view's machine", () => {
 
   /**
    * A crossing train stands in no block, and its marker is its name in the
-   * blocks that carry it (ADR-0069, #897). It is picked up through the same
-   * machine, and the drop on the roster pane is the only one that does
-   * anything: there is no block of its own a drop on another could move it
-   * from.
+   * blocks that carry it (ADR-0069, #897). It is held like any other train:
+   * a drop on the block its name is in asks for nothing, and a drop on any
+   * other block asks for that block (#1424).
    */
   describe("a crossing train", () => {
     const CROSSING: Painted = {
@@ -713,12 +712,24 @@ describe("the run view's machine", () => {
       expect(sent).toEqual([]);
     });
 
-    it("asks for nothing when dropped on a block", () => {
+    it("asks for a block its name is not in when dropped on it", () => {
       const { sent, lifted, it } = machine(CROSSING);
       it.down(MARKER, press);
       it.moved(on("b", 0.5), { x: 0, y: 0 });
-      expect(it.marks).toEqual({ reach: { from: MARKER, to: on("b", 0.5) } });
+      expect(it.marks).toEqual({
+        reach: { from: MARKER, to: on("b", 0.5) },
+        target: { block: "b", ends: ["A", "B"] },
+      });
       expect(it.up(on("b", 0.5), OVER_CANVAS)).toBe("render");
+      expect(sent).toEqual([{ train: "t2", block: "b", dest: ["b.A", "b.B"] }]);
+      expect(lifted).toEqual([]);
+    });
+
+    it("asks for nothing when dropped on the block its name is in", () => {
+      const { sent, lifted, it } = machine(CROSSING);
+      it.down(MARKER, press);
+      it.moved(on("a", 0.9), { x: 0, y: 0 });
+      expect(it.up(on("a", 0.9), OVER_CANVAS)).toBe("render");
       expect(sent).toEqual([]);
       expect(lifted).toEqual([]);
     });
