@@ -1050,9 +1050,13 @@ gestures it responds to (`placement_wanted`, `cancel_wanted`,
 `arrival_wanted`, `reorder_wanted` and `point_wanted`) sit under its own name, its own announcements come
 back past it ignored, and the two commands on the layout filter pass by
 unread. The layout filter carries `tc49/layout/state/unknown_sensors`,
-`tc49/layout/state/overdue`, `tc49/layout/state/taken` and
-`tc49/layout/state/settings`, each read as the
-power is: on starting, from the value the bus holds, and by its stamp. Of the
+`tc49/layout/state/overdue`, `tc49/layout/state/taken`,
+`tc49/layout/state/set` and `tc49/layout/state/settings`, each read as the
+power is: on starting, from the value the bus holds, and by its stamp. An
+aspect counts only through the transits `state/set` lists, a move is granted
+only over one, and a change to the row sweeps; no row means none is set
+([#1425](https://github.com/rails49/control/issues/1425),
+[DISPATCH.md](dispatcher/DISPATCH.md#aspects)). Of the
 settings it reads `short_blocks` and `without_sensors`. While `short_blocks` is
 `true` a route may end in or pass through a block shorter than the train and
 admission prunes nothing as `no_fit`, and a placement and a restore keep their

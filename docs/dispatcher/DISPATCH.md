@@ -60,10 +60,24 @@ system L
 A signal over a move into or out of a block out of use shows `stop`, and depth
 counts only up to the first such block ([#1152](https://github.com/rails49/control/issues/1152)).
 A disputed block counts the same way, since no train is sent into it ([#1164](https://github.com/rails49/control/issues/1164)).
+Depth counts only through transits on `tc49/layout/state/set`, the transits
+whose points are set, so the exit of a block whose transit ahead is locked
+and not yet set shows `stop`. A transit taken off that row drops its end back
+to `stop` ([#1425](https://github.com/rails49/control/issues/1425)).
 Every end along the route of a train refused its next move shows `stop`, since
 that train is not sent on, and its signals return in the sweep that grants it
 ([#1160](https://github.com/rails49/control/issues/1160)). A grant reads the same
 depth, so a train with a disputed block two ahead runs at `caution`.
+
+A move is granted only over a transit on `state/set`. A train whose next
+transit is locked and not yet set waits for it with no `grant_refused`, and
+the row that lists the transit sweeps (ADR-0047). Where the grant would lock
+the transit newly, as when the increment ahead was refused at the previous
+grant, it locks the transit and its block alone, which sends their `align`,
+and the move and the increment ahead follow the row that lists it. A launch
+locks its first increment the same way, and its first move follows in the
+same sweep only where the transit is already set. So the grant's aspect is
+always the one `state/aspects` shows at the end the train leaves by.
 
 ### Out of use
 
@@ -120,7 +134,9 @@ that changes it sweeps.
   is not crossing. Its `occupied` list is what it held before off the route,
   then the whole route, origin first, since it may be anywhere on it. It is
   offered no move. The signals along the route show by the locks (*Aspects*)
-  until the run ends.
+  until the run ends: each exit shows `stop` until the transit past it is on
+  `state/set`, whatever the transit before it, so one whose `align` is never
+  sent stays at `stop` ([#1425](https://github.com/rails49/control/issues/1425)).
 - **"Arrived"** (`tc49/dispatch/arrival_wanted`, naming the request) is a
   person saying the train is in its destination block
   ([#1320](https://github.com/rails49/control/issues/1320)). It is accepted at
