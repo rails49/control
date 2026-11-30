@@ -549,7 +549,8 @@ def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
     with ADR-0031 and ADR-0068).
 
     The transit crossed and not every one held: a transit locked ahead of a
-    train has had no `align` yet, which comes with its grant."""
+    train may still wait for its `align`, held back by a transit of the same
+    route it conflicts with (#1430)."""
     lines: list[str] = []
     for train, transit in sorted(_crossing(view).items()):
         name, _, way = transit.partition(".")

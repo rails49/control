@@ -128,7 +128,7 @@ class Unsensed:
 def test_two_runs_without_sensors_and_one_by_them() -> None:
     railroad = Unsensed()
 
-    # A drag sets the route and nothing drives the train.
+    # A drag aligns each transit of the route and nothing drives the train.
     railroad.requests("c.A")
     assert [payload["route"] for _topic, payload in railroad.chosen] == [
         ["a", "ab.t", "b", "bc.t", "c"]
@@ -136,7 +136,7 @@ def test_two_runs_without_sensors_and_one_by_them() -> None:
     assert [
         (payload["connection"], payload["transit"])
         for _topic, payload in railroad.aligns
-    ] == [(None, None)]
+    ] == [("ab", "t"), ("bc", "t")]
     assert railroad.granted == []
     assert railroad.moves == []
     assert railroad.written == []
@@ -207,7 +207,7 @@ def test_a_propelled_run_without_sensors_faces_the_end_entered() -> None:
     assert [
         (payload["connection"], payload["transit"])
         for _topic, payload in railroad.aligns
-    ] == [(None, None)]
+    ] == [("bc", "t")]
     assert railroad.granted == []
     assert railroad.moves == []
     assert railroad.written == []
