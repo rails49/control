@@ -20,6 +20,7 @@ from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from typing import cast
 
+import pytest
 from hypothesis import note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
@@ -31,6 +32,7 @@ from tc49.layout import LayoutInterface
 from tc49.layout.interface import SETTLING_S, THROTTLE_SILENCE_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
+from tc49.lib.invariants import HISTORY_INVARIANTS, INVARIANTS
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
 from tc49.scheduler import Scheduler
@@ -97,20 +99,21 @@ def railroad() -> Layout:
 
 
 def assembled(
-    without: AbstractSet[str] = POINTS_BEHIND_A_PROCEED,
+    without: AbstractSet[str] = POINTS_BEHIND_A_PROCEED, point_gap: float = 0.0
 ) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """The bench railroad with every app but a translator on one bus, come
     up and checked, bar the invariants named in `without`."""
     layout, roster = railroad(), stock()
     clock = Clock()
     bus = InProcessBus(clock)
-    # No point gap (#1127): nothing here advances the clock for a point.
+    # No point gap by default (#1127): nothing here advances the clock for a
+    # point.
     app = LayoutInterface(
         bus,
         layout,
         roster,
         clock,
-        point_gap=0.0,
+        point_gap=point_gap,
         sensor_silence_s=NEVER_SILENT_S,
         arrival_allowance_s=NEVER_LATE_S,
     )
@@ -162,6 +165,33 @@ def started(bus: InProcessBus) -> None:
 def press(bus: InProcessBus, topic: str, payload: Payload) -> None:
     bus.publish(topic, payload)
     bus.drain()
+
+
+def only(name: str) -> frozenset[str]:
+    """Every invariant's name but `name`: what to leave out so a run checks
+    that one alone."""
+    every = {each.breaches.__name__ for each in (*INVARIANTS, *HISTORY_INVARIANTS)}
+    assert name in every
+    return frozenset(every - {name})
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#1433")
+def test_a_proceed_waits_for_its_reported_point() -> None:
+    """`single`'s move to up_w is granted at `caution` over reported point 12,
+    which has not reported, so the signal shows `caution` over a point that
+    may not lie right (#1419)."""
+    bus, _app, _clock = assembled(only("adr_0093_points_asked_for_a_proceed"))
+    started(bus)
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#1433")
+def test_a_proceed_waits_a_point_gap_after_its_points() -> None:
+    """With a point gap of half a second, `single`'s move to up_w is granted
+    and its signal leaves `stop` in the sweep whose `align` has its points
+    thrown, one gap apart (#1419)."""
+    bus, app, clock = assembled(only("adr_0093_points_had_their_gap"), 0.5)
+    started(bus)
+    settle(bus, app, clock, 0.5)
 
 
 def test_on_switching_to_automatic_after_placing_a_train_granted_in_manual() -> None:
