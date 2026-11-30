@@ -57,6 +57,7 @@ from tc49.lib.payload import (
     reported_reason,
     reported_sensor,
     said_clock,
+    said_point_gap,
     said_short_blocks,
     said_speeds,
     said_without_sensors,
@@ -545,6 +546,25 @@ def test_the_settings_row_reads_as_the_without_sensors_it_says() -> None:
     assert said_without_sensors({**row, "without_sensors": False}) is False
     assert said_without_sensors(row) is None
     assert said_without_sensors({**row, "without_sensors": 1}) is None
+
+
+def test_the_settings_row_reads_as_the_point_gap_it_says() -> None:
+    """A gap from 0 to the longest a person may set, and None for a row
+    without the field or with one that is no gap (#1427)."""
+    row = {"at": 3.0, "short_blocks": False, "without_sensors": False}
+    assert said_point_gap({**row, "point_gap": 0.5}) == 0.5
+    assert said_point_gap({**row, "point_gap": 0}) == 0.0
+    refused: list[object] = [
+        "not a row",
+        row,  # no point_gap
+        {**row, "point_gap": -0.5},
+        {**row, "point_gap": 60},
+        {**row, "point_gap": True},
+        {**row, "point_gap": "0.5"},
+        {**row, "point_gap": float("nan")},
+    ]
+    for payload in refused:
+        assert said_point_gap(payload) is None, payload
 
 
 def test_a_settings_row_whose_speeds_do_not_read_says_none() -> None:
