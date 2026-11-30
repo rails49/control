@@ -41,6 +41,7 @@ export const rosterStyles = css`
   .rows {
     min-height: 0;
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
   }
 
   table {

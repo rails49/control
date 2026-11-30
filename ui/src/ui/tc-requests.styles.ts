@@ -58,6 +58,7 @@ export const requestsStyles = css`
   .table {
     min-height: 0;
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
     display: grid;
     grid-template-columns: [time] auto [train] fit-content(30%) [way] 1fr [state] auto [action] auto;
     align-content: start;

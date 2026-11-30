@@ -72,6 +72,7 @@ export const panelStyles = css`
     flex: 0 1 var(--lists-size, auto);
     max-height: min(var(--lists-size, 50%), 100% - ${LIST.left + GAP_PX}px);
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
     background: var(--paper);
   }
 
@@ -79,6 +80,7 @@ export const panelStyles = css`
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
     background: var(--paper);
   }
 

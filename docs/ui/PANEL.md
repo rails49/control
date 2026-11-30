@@ -980,7 +980,10 @@ of movement where a click allows 4. Two fingers pinch to zoom about their
 midpoint and pan by moving together, as in the editor
 ([EDITOR.md#canvas](EDITOR.md#canvas), #894); the second finger landing
 abandons the drag or the throw the first began, as a cancel, so nothing is
-submitted.
+submitted. The browser does not zoom the page here: a pinch anywhere and a
+double tap on the view zoom nothing, so the band and the rail stay on the
+screen. The editor and the stock view keep the browser's zoom
+([#1443](https://github.com/rails49/control/issues/1443)).
 
 **A click on a point throws it**
 ([ADR-0068](../adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)),

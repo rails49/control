@@ -77,7 +77,7 @@ import type { SettingsChange } from "../model/settings.js";
 import { Wake } from "./wake.js";
 import type { Cab } from "../model/throttle.js";
 import type { DrivingMode, Power } from "../model/trace.js";
-import { hashOf, shut, viewOf, VIEWS, type ViewId } from "../model/views.js";
+import { hashOf, shut, unzoomed, viewOf, VIEWS, type ViewId } from "../model/views.js";
 import { widgetOf } from "../model/widgets.js";
 import { appStyles } from "./tc-app.styles.js";
 import "./tc-backup.js";
@@ -205,6 +205,8 @@ export class TcApp extends LitElement {
     window.addEventListener("hashchange", this.hashed);
     window.addEventListener("pagehide", this.hiding);
     document.addEventListener("visibilitychange", this.hiding);
+    document.addEventListener("gesturestart", this.pinching);
+    document.addEventListener("gesturechange", this.pinching);
     this.view = viewOf(location.hash);
     this.session = new Session(brokerAt(location), connecting, {
       notify: () => this.told(),
@@ -234,6 +236,8 @@ export class TcApp extends LitElement {
     window.removeEventListener("hashchange", this.hashed);
     window.removeEventListener("pagehide", this.hiding);
     document.removeEventListener("visibilitychange", this.hiding);
+    document.removeEventListener("gesturestart", this.pinching);
+    document.removeEventListener("gesturechange", this.pinching);
     this.session?.end();
     this.session = null;
     this.wake?.end();
@@ -783,6 +787,13 @@ export class TcApp extends LitElement {
       void this.railroad.saveDrawing(this.status.power, true);
       void this.railroad.save(this.status.power, this.heard, true);
     }
+  };
+
+  /** Safari's pinch, which zooms the page, cancelled where the view is
+   *  `unzoomed` (model/views.ts). The drawing's own two-finger zoom reads
+   *  pointer events and is not affected. */
+  private pinching = (event: Event): void => {
+    if (unzoomed(this.view)) event.preventDefault();
   };
 
   /** Whether the row naming the railroad is heard, which the roster's length
