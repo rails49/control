@@ -4,8 +4,7 @@
  *
  * No DOM, and nothing derived that an app already publishes. Which trains
  * there are to drive is the run's picture, which throttle holds each is
- * `layout`'s answer on `tc49/layout/state/taken`, whether its lever does
- * anything is the move the dispatcher granted it, which way a train points is
+ * `layout`'s answer on `tc49/layout/state/taken`, which way a train points is
  * the scheduler's **facing**, the aspect it is reading is the dispatcher's,
  * what a person can switch on it is the railroad's roster, and which of those
  * are on is `layout`'s answer on `tc49/layout/state/functions`. This puts them
@@ -52,10 +51,6 @@ export interface Cab {
    *  names none. Which panel that is, if any, each panel works out by
    *  comparing it with its own id (ADR-0089). */
   holder: string | null;
-  /** Whether it has a move outstanding: granted and not yet at the sensor it
-   *  ends at. The slider drives the train with or without one (ADR-0081), and
-   *  goes to rest when one ends, which is where `layout` writes `0.0`. */
-  granted: boolean;
   /** The end of its block it points at, `<block>.<end>`, `null` where the
    *  scheduler has said no facing for it. It is the end a train run nose
    *  first leaves by, the reverser at Forward. */
@@ -88,10 +83,10 @@ export interface Cab {
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
- *  `layout` says holds each train, the moves granted, the scheduler's
- *  facing, the dispatcher's aspects and the railroad's roster. Several
- *  sources because they are several apps' answers, and one list, because a
- *  person picking a train to drive is not choosing between them. */
+ *  `layout` says holds each train, the scheduler's facing, the dispatcher's
+ *  aspects and the railroad's roster. Several sources because they are
+ *  several apps' answers, and one list, because a person picking a train to
+ *  drive is not choosing between them. */
 export interface Driving {
   placed: readonly Placed[];
   /** train → the id of the throttle holding it (`state/taken`). */
@@ -99,8 +94,6 @@ export interface Driving {
   /** train → function name → on (`state/functions`); a name it does not
    *  give is off. */
   functions: ReadonlyMap<string, ReadonlyMap<string, boolean>>;
-  /** The trains with a move outstanding. */
-  granted: ReadonlySet<string>;
   noses: ReadonlyMap<string, EndRef>;
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
@@ -125,7 +118,6 @@ export function cabs(driving: Driving): Cab[] {
     placed,
     taken,
     functions,
-    granted,
     noses,
     aspects,
     ahead,
@@ -139,7 +131,6 @@ export function cabs(driving: Driving): Cab[] {
         train,
         block,
         holder: taken.get(train) ?? null,
-        granted: granted.has(train),
         nose,
         aspect: (nose === null ? undefined : aspects.get(nose)) ?? null,
         tailAspect: (nose === null ? undefined : aspects.get(tail(nose))) ?? null,

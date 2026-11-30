@@ -1058,10 +1058,9 @@ export class Session {
    * (`model/throttle.ts`, ui/THROTTLE.md).
    *
    * Worked out here because everything it is made of is here — the run's
-   * picture, which throttle `layout` says holds each train, the moves
-   * granted, the scheduler's facing, the dispatcher's aspects and the
-   * railroad's roster. Where a person has put the slider is theirs, and lives
-   * in the view with the pointer.
+   * picture, which throttle `layout` says holds each train, the scheduler's
+   * facing, the dispatcher's aspects and the railroad's roster. Where a person
+   * has put the slider is theirs, and lives in the view with the pointer.
    */
   private get driving(): Cab[] {
     const model = this.panel;
@@ -1071,7 +1070,6 @@ export class Session {
       placed,
       taken: model.taken(),
       functions: model.functions(),
-      granted: model.granted(),
       noses: model.noses(),
       aspects: model.aspects(),
       ahead: model.ahead(),
