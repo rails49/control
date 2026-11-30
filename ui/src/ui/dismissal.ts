@@ -26,6 +26,7 @@
 import { html, type TemplateResult } from "lit";
 
 import { HELD_FOR, strayed } from "../model/drag.js";
+import { debugPointer } from "./debug-log.js"; // [DEBUG-1443m]
 
 /** The overlay, with what a press outside the menu does. Rendered by the
  *  component the menu belongs to, so that the press is dismissed by the thing
@@ -34,6 +35,7 @@ export function dismissal(dismiss: () => void): TemplateResult {
   return html`<div
     class="dismiss"
     @pointerdown=${(event: PointerEvent) => {
+      debugPointer("ov", event); // [DEBUG-1443m]
       dismiss();
       holdAndForward(event);
     }}

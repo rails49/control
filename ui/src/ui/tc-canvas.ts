@@ -22,6 +22,7 @@ import { LitElement, html, svg, nothing, type SVGTemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import { HELD_FOR, strayed } from "../model/drag.js";
+import { debugLog, debugPointer } from "./debug-log.js"; // [DEBUG-1443m]
 import {
   emptyDrawing,
   symbolOf,
@@ -228,6 +229,7 @@ export class TcCanvas extends LitElement {
         @pointercancel=${this.left}
         @wheel=${this.wheel}
         @contextmenu=${this.menu}
+        @lostpointercapture=${(event: PointerEvent) => debugPointer("cv", event)}
       >
         <defs>
           <!-- Where a wire can land, marked rather than ruled: a dot on every
@@ -959,6 +961,7 @@ export class TcCanvas extends LitElement {
   }
 
   private down(event: PointerEvent): void {
+    debugPointer("cv", event, `f${this.fingers.size} pinch=${this.pinch !== null}`); // [DEBUG-1443m]
     if (this.fingered(event)) return;
     const point = this.squareAt(event);
     // On the sheet rather than on whatever node is under the pointer: run mode
@@ -994,6 +997,7 @@ export class TcCanvas extends LitElement {
       holding?.id === event.pointerId &&
       strayed({ screen: holding.screen, touch: true }, { x: event.clientX, y: event.clientY })
     ) {
+      debugLog(`cv stray ${Math.round(Math.hypot(event.clientX - holding.screen.x, event.clientY - holding.screen.y))}px`); // [DEBUG-1443m]
       this.stopHolding();
     }
     const point = this.squareAt(event);
@@ -1019,6 +1023,7 @@ export class TcCanvas extends LitElement {
   }
 
   private up(event: PointerEvent): void {
+    debugPointer("cv", event, `f${this.fingers.size}`); // [DEBUG-1443m]
     this.release(event.pointerId);
     if (this.lifted(event)) return;
     const point = this.squareAt(event);
@@ -1031,6 +1036,7 @@ export class TcCanvas extends LitElement {
 
   /** The pointer left the sheet, or the gesture under it was cancelled. */
   private left(event: PointerEvent): void {
+    debugPointer("cv", event, `f${this.fingers.size}`); // [DEBUG-1443m]
     this.release(event.pointerId);
     if (this.lifted(event)) return;
     this.pointer = null;
@@ -1108,7 +1114,9 @@ export class TcCanvas extends LitElement {
    */
   private hold(id: number, point: Point, screen: Point): void {
     this.stopHolding();
+    debugLog(`cv hold start ${id}`); // [DEBUG-1443m]
     const timer = setTimeout(() => {
+      debugLog(`cv hold fired ${id}`); // [DEBUG-1443m]
       this.holding = null;
       this.menuOpenedBy = id;
       if (this.machine.abandon() !== "quiet") this.requestUpdate();
@@ -1120,6 +1128,7 @@ export class TcCanvas extends LitElement {
   /** The long press waiting on its timer, dropped. */
   private stopHolding(): void {
     if (this.holding === null) return;
+    debugLog(`cv hold stopped ${this.holding.id}`); // [DEBUG-1443m]
     clearTimeout(this.holding.timer);
     this.holding = null;
   }
@@ -1135,6 +1144,7 @@ export class TcCanvas extends LitElement {
    *  (Chrome on Android) opens one menu. */
   private menu(event: MouseEvent): void {
     event.preventDefault();
+    debugLog(`cv contextmenu openedBy=${this.menuOpenedBy}`); // [DEBUG-1443m]
     if (this.menuOpenedBy !== null) return;
     this.stopHolding();
     this.open(this.squareAt(event), { x: event.clientX, y: event.clientY });
@@ -1149,6 +1159,7 @@ export class TcCanvas extends LitElement {
   private open(point: Point, screen: Point): void {
     const { outcome, found } = this.machine.menu(point);
     this.apply(outcome, point);
+    debugLog(`cv open found=${found === null ? "null" : JSON.stringify(found)}`); // [DEBUG-1443m]
     if (found === null) return;
     this.dispatchEvent(
       new CustomEvent("canvas-menu", {

@@ -79,6 +79,7 @@ import {
 import { panelStyles } from "./tc-panel.styles.js";
 import "./tc-canvas.js";
 import "./tc-menu.js";
+import { debugLog } from "./debug-log.js"; // [DEBUG-1443m]
 import "./tc-requests.js";
 import "./tc-roster.js";
 import "./tc-timetable-controls.js";
@@ -175,11 +176,13 @@ export class TcPanel extends LitElement {
     const status = this.session?.status;
     const joined = status?.joined ? status.railroad : null;
     if (panel !== this.shown || joined !== this.joined) {
+      if (this.menu !== null) debugLog(`pn menu closed: panel=${panel !== this.shown} joined=${joined !== this.joined}`); // [DEBUG-1443m]
       this.drag.cancel();
       this.menu = null;
     }
     if (panel !== this.shown && panel !== null) this.fitting = true;
     if (this.unbuilt !== this.grey) {
+      if (this.menu !== null) debugLog("pn menu closed: unbuilt"); // [DEBUG-1443m]
       this.drag.cancel();
       this.menu = null;
       this.fitting = true;
@@ -188,7 +191,10 @@ export class TcPanel extends LitElement {
     this.joined = joined;
     this.grey = this.unbuilt;
     const at = this.menu;
-    if (at !== null && (panel === null || !panel.shows(at.train, at.block))) this.menu = null;
+    if (at !== null && (panel === null || !panel.shows(at.train, at.block))) {
+      debugLog(`pn menu closed: ${at.train} not shown in ${at.block}`); // [DEBUG-1443m]
+      this.menu = null;
+    }
   }
 
   /** The panel model the session built for the loaded railroad. */
@@ -348,6 +354,7 @@ export class TcPanel extends LitElement {
    * the gesture over.
    */
   private offer(event: CustomEvent<Clicked>): void {
+    debugLog(`pn menu open ${event.detail.train} in ${event.detail.block}`); // [DEBUG-1443m]
     this.menu = event.detail;
   }
 
@@ -543,6 +550,7 @@ export class TcPanel extends LitElement {
         .items=${this.offered}
         @menu-action=${this.chose}
         @menu-dismissed=${() => {
+          debugLog("pn menu dismissed"); // [DEBUG-1443m]
           this.menu = null;
         }}
       ></tc-menu>
