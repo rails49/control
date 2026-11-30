@@ -1560,8 +1560,9 @@ say so. This is one rule about reading a transit and a block that arrived
 together, and it holds wherever the pair is read: the scheduler keeps it on
 `move_granted` too, where a transit crossing neither end of the block entered
 leaves no end to face the train away from. `align` is read by whatever acts on
-it, and the simulator throws no points, so it reads nothing off
-that one and nothing on it can fail to be read.
+it. The simulator throws no points, and reads an `align` only to list its
+transit on `state/set` at once; one it cannot read is dropped
+([#1425](https://github.com/rails49/control/issues/1425)).
 
 **Who drives.** The railroad has one driving mode, `manual` or `automatic`,
 and at most one throttle holds a train

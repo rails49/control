@@ -56,6 +56,7 @@ SETTINGS_WANTED = "tc49/layout/settings_wanted"
 RAILROAD_WANTED = "tc49/layout/railroad_wanted"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 OVERDUE = "tc49/layout/state/overdue"
+SET = "tc49/layout/state/set"
 END = "up_w.A"
 SETTLED = f"{SETTLED_SENSOR}/{END}"
 
@@ -478,6 +479,36 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
         and len(rows(heard, OVERDUE)) >= 2,
     ), "the next build never said the row"
     assert rows(heard, OVERDUE)[-1]["trains"] == []
+    witness.close()
+
+
+def test_a_load_clears_the_set_transits_and_the_next_build_says_none(
+    broker: Broker, store: Store, app: App, root: Path
+) -> None:
+    """Cleared with the other rows it owns, and said empty by the next build:
+    a transit listed on one railroad names nothing on the next (#1425,
+    ADR-0060)."""
+    assert SET in OWNED
+    drawn(root, "facing-pair")
+    store.start()
+    witness, heard = watching(broker)
+    app.start()
+    assert drained(witness, lambda: rows(heard, SET) != []), "no row came"
+    assert rows(heard, SET)[-1]["transits"] == []
+    witness.publish(
+        "tc49/layout/align",
+        {"connection": "west_ladder", "transit": "to_dn", "points": []},
+    )
+    assert drained(
+        witness, lambda: rows(heard, SET)[-1]["transits"] == ["west_ladder.to_dn"]
+    ), "the align listed nothing"
+
+    witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
+    assert drained(
+        witness,
+        lambda: rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+        and rows(heard, SET)[-1]["transits"] == [],
+    ), "the next build never said the row"
     witness.close()
 
 

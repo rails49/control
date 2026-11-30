@@ -64,6 +64,7 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    set_transits,
     settled_reading,
     shown_aspects,
     taken,
@@ -221,6 +222,11 @@ TABLE: tuple[Rule, ...] = (
         "tc49/layout/state/overdue",
         "overdue",
         lambda f: overdue(f) is not None,
+    ),
+    Rule(
+        "tc49/layout/state/set",
+        "set_transits",
+        lambda f: set_transits(f) is not None,
     ),
     Rule(
         "tc49/layout/state/settled/sensor/+",
