@@ -288,10 +288,9 @@ services:
        "--broker", "broker:1883",
        "--store", "http://store:8765"]
 
-  # Every message on the bus, appended to a file, so a district trip on the
-  # steel can be read back afterwards with `python -m tc49.recorder.trip`
-  # (#1418). Beside `layout` in the `steel` profile. The file is on a volume of
-  # its own and bounded at 50 MB.
+  # Every message on the bus, appended to a file that
+  # `python -m tc49.recorder.trip` reads (#1418). Beside `layout` in the
+  # `steel` profile. The file is on a volume of its own and bounded at 50 MB.
   recorder:
     build: *app
     image: *image

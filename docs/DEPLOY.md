@@ -187,8 +187,8 @@ decision 5). `steel` adds the layout interface bound to the hardware, on a box
 wired to a command station, and the recorder, which appends every message on
 the bus to `bus.jsonl` on the volume `record`; `python -m tc49.recorder.trip`
 prints what in it led up to a district trip
-([#1418](https://github.com/rails49/control/issues/1418)). `sim` adds the simulator in its place, on a box
-with nothing attached. Those two are never asked for together, and
+([#1418](https://github.com/rails49/control/issues/1418)). `sim` adds the
+simulator in its place, on a box with nothing attached. Those two are never asked for together, and
 `tests/system/test_compose.py` asserts that `layout` and `simulator` share no
 profile, so neither ask can start both. Whichever a box asks for is the whole
 of what this stack starts — **no translator is this repository's**, the one

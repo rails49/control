@@ -133,3 +133,21 @@ def test_every_message_in_the_window_is_listed(
         ),
         "",
     ]
+
+
+def test_the_trip_is_where_the_cut_began_not_where_it_was_said_again(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cut = {"power": "on", "reason": "district B tripped"}
+    recording = tmp_path / "bus.jsonl"
+    again = [
+        frame("43.000", "tc49/layout/state/device/track", cut),
+        # The recorder reconnecting, handed the row again.
+        frame("50.000", "tc49/layout/state/device/track", cut, retained=True),
+    ]
+    recording.write_text("\n".join([*RECORDING, *again]) + "\n")
+
+    main([str(recording)])
+
+    said = capsys.readouterr().out
+    assert said.startswith("trip at 2026-11-30T12:00:42.000+00:00,")
