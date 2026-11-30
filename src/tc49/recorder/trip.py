@@ -26,7 +26,8 @@ window: the lock table and crossings from the last
 
 `--at` is a UTC time, such as `2026-11-30T12:00:42.000`. It defaults to the
 last `tc49/layout/state/device/track` in the file that reads `power: off` or
-carries a `reason`.
+carries a `reason`: the first of the last run of such frames, leaving out the
+row a reconnect hands the recorder again (`retained: true`).
 
 The file is on the box, in the recorder's volume. Fetch it first:
 
@@ -58,6 +59,7 @@ TRACTION = "tc49/layout/state/wanted/traction/"
 class Message:
     at: datetime
     topic: str
+    retained: bool
     payload: object
 
 
@@ -71,7 +73,9 @@ def read(path: Path) -> list[Message]:
             topic = str(line["topic"])
         except (ValueError, KeyError, TypeError):
             continue
-        found.append(Message(at, topic, line.get("payload", line.get("text"))))
+        retained = line.get("retained") is True
+        payload = line.get("payload", line.get("text"))
+        found.append(Message(at, topic, retained, payload))
     return found
 
 
@@ -81,12 +85,21 @@ def moment(text: str) -> datetime:
 
 
 def tripped(messages: Sequence[Message]) -> datetime | None:
-    """The last `device/track` that reads `power: off` or carries a reason."""
-    for message in reversed(messages):
+    """Where the last run of `device/track` frames reading `power: off` or
+    carrying a reason began. A retained frame is the row handed over again on
+    a reconnect and is passed over."""
+    began: datetime | None = None
+    last: datetime | None = None
+    for message in messages:
+        if message.topic != TRACK or message.retained:
+            continue
         row = fields(message.payload)
-        if message.topic == TRACK and (row.get("power") == "off" or row.get("reason")):
-            return message.at
-    return None
+        if row.get("power") == "off" or row.get("reason"):
+            began = began or message.at
+            last = began
+        else:
+            began = None
+    return last
 
 
 @dataclass

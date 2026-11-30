@@ -70,6 +70,16 @@ def test_each_message_is_one_line_with_its_retained_flag(
     }
 
 
+def test_a_payload_nested_too_deep_to_read_is_kept_as_text(tmp_path: Path) -> None:
+    out = tmp_path / "bus.jsonl"
+    journal = Journal(out)
+    journal.record(EVENT, False, b"[" * 200_000)
+    journal.close()
+
+    (kept,) = lines(out)
+    assert kept["text"] == "[" * 200_000
+
+
 def test_past_the_limit_the_oldest_lines_go(tmp_path: Path) -> None:
     out = tmp_path / "bus.jsonl"
     journal = Journal(out, limit=1024, keep=800)

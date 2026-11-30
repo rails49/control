@@ -1,14 +1,12 @@
 """`python -m tc49.recorder` — every message on the bus, appended to a file.
 
 Subscribes `tc49/#` and writes one line per message (`journal.py`). It
-publishes nothing and reads no documents, so it takes the broker and the file
-and none of `lib/startup.py`'s order: it records from the moment it connects,
-and the broker hands it every retained row first, each recorded with
-`retained: true`.
+publishes nothing and reads no documents, so of `lib/startup.py`'s order it
+takes only the broker: it records from the moment it connects, and the broker
+hands it every retained row first, each recorded with `retained: true`.
 
-paho directly, not `MqttBus`: the bus drops an empty frame and one that is not
-JSON (`lib/mqtt.py`, `_on_message`), and the recorder keeps both. It rejoins a
-broker that comes back, being handed the retained rows again.
+A paho client of its own, which keeps an empty frame and one that is not JSON.
+It rejoins a broker that comes back and is handed the retained rows again.
 """
 
 import contextlib

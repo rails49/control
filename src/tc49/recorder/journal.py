@@ -1,11 +1,12 @@
 """The recorder's file: one JSON line per message, and the trim that bounds it.
 
 A line is `{"at", "topic", "retained", "payload"}`. `at` is the wall clock in
-UTC to the millisecond, stamped as the message arrives, in the format the
-dccex translator's journal uses, so the two files read on one clock.
-`payload` is the JSON value the message carried, `null` for an empty one (a
-retained row cleared); a payload that is not JSON is kept as a string under
-`text` in its place. Nothing a message carries makes the recorder fail
+UTC to the millisecond, stamped as the message arrives, ISO 8601 with a
+`+00:00` offset. `retained` is the broker's flag: `true` on a row handed over
+as the recorder subscribed, `false` on everything published while it is
+connected, a state row included. `payload` is the JSON value the message
+carried, `null` for an empty one (a retained row cleared); a payload that
+cannot be read as JSON is kept as a string under `text` in its place. Nothing a message carries makes the recorder fail
 (BUS.md, "A recorder that watches a broker may not").
 
 Each line is flushed as it is written. Past `limit` bytes the oldest lines
@@ -33,7 +34,7 @@ def line(at: str, topic: str, retained: bool, raw: bytes) -> str:
     else:
         try:
             entry["payload"] = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             entry["text"] = raw.decode(errors="replace")
     return json.dumps(entry, separators=(",", ":")) + "\n"
 
