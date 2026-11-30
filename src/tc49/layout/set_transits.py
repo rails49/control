@@ -18,17 +18,25 @@ and the time. It publishes what `changed` returns.
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Asked:
+    """What an `align` naming a transit asked of its points."""
+
+    positions: dict[str, str]  # address -> the position asked
+    reported: frozenset[str]  # the addresses among them that are reported
 
 
 class SetTransits:
     """The record behind `state/set`."""
 
     def __init__(self) -> None:
-        # Per transit an `align` named, the position it asked of each of its
-        # points and which of them are reported; per address, the position
-        # last written and when the gap after the last write that changed it
-        # ends; and the list as it was last returned.
-        self._asked: dict[str, tuple[dict[str, str], frozenset[str]]] = {}
+        # Per transit an `align` named, what it asked; per address, the
+        # position last written and when the gap after the last write that
+        # changed it ends; and the list as it was last returned.
+        self._asked: dict[str, Asked] = {}
         self._point_wanted: dict[str, str] = {}
         self._changed_at: dict[str, float] = {}
         self._said: list[str] = []
@@ -43,15 +51,15 @@ class SetTransits:
         position it asks of each of its points and which are reported,
         replacing any record of that transit."""
         self._asked = {
-            kept: (asked, kept_reported)
-            for kept, (asked, kept_reported) in self._asked.items()
+            kept: asked
+            for kept, asked in self._asked.items()
             if all(
                 thrown.get(addr, position) == position
-                for addr, position in asked.items()
+                for addr, position in asked.positions.items()
             )
         }
         if transit is not None:
-            self._asked[transit] = (thrown, reported)
+            self._asked[transit] = Asked(thrown, reported)
 
     def written(self, addr: str, position: str, gap_ends: float) -> None:
         """A point written, its gap ending at `gap_ends`. A write of the
@@ -82,12 +90,12 @@ class SetTransits:
             wanted[addr] = position
         listed = sorted(
             transit
-            for transit, (asked, reported) in self._asked.items()
+            for transit, asked in self._asked.items()
             if all(
                 addr not in moving and self._changed_at.get(addr, now) <= now
-                for addr in asked
+                for addr in asked.positions
             )
-            and all(lies.get(addr) == asked[addr] for addr in reported)
+            and all(lies.get(addr) == asked.positions[addr] for addr in asked.reported)
         )
         if listed == self._said:
             return None
