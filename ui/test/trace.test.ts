@@ -389,6 +389,7 @@ describe("Ordering", () => {
       "overdue",
       "power",
       "railroad",
+      "set",
       "settings",
       "taken",
       "timetable",
