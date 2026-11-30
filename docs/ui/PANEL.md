@@ -866,9 +866,9 @@ The rows are still only while no session is joined. The dispatcher accepts a
 block only while the run is held until
 [#822](https://github.com/rails49/control/issues/822).
 A train is picked up from any block its name is in, and a drop back on one of
-them is the cancel gesture. A train between two blocks dropped on a block asks
-for nothing. A drop with no block under it — back on the pane, or on bare
-paper — writes nothing.
+them is the cancel gesture. A train between two blocks dropped on another block
+asks for that block, which chains after the request it is on. A drop with no
+block under it — back on the pane, or on bare paper — writes nothing.
 
 A train **mid-request is lifted off with its request**: the dispatcher cancels
 whatever that train has and then takes it off, so `request_cancelled` arrives
