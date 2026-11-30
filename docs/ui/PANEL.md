@@ -532,16 +532,24 @@ A request renders in three layers, each appearing when the bus first makes it
 true. **Requested** (from `request_submitted`): the train, its departure end,
 and the candidate arrival ends, endpoints only, since no route exists yet and
 drawing a predicted one would be a second pathfinder that lies whenever the
-dispatcher disagrees. **Committed** (from `route_chosen`): the whole route
-lit as committed. **Held** (from `lock_granted` / `lock_released`): the
-locked stretch of that route lit as locked, and the signals described below.
+dispatcher disagrees. **Committed** (from `route_chosen`): the route ahead of
+its train lit as committed. **Held** (from `lock_granted` / `lock_released`):
+the locked stretch of that route lit as locked, and the signals described
+below.
 
-**A committed route lights whole.** Its blocks, the legs of the symbols its
-transits cross, and the wires those transits are drawn over all light, so the
-route reads from the block the train stands in to the arrival end it is
-committed to. Without the wires a route through a junction reads as scattered
-lit frogs, and a route across a joint (a way crossing no symbol that declares
-a transit) lights nothing at all between its two blocks.
+**A committed route lights from its train's tail onward.** Its blocks, the
+legs of the symbols its transits cross, and the wires those transits are
+drawn over light from the first entry on the train's `occupied` list to the
+arrival end it is committed to. The part the train has left is not lit as
+committed: the dispatcher counts only a train's remaining route, so that
+track is free for another train, and it draws as whatever else holds it — a
+lock, another train's route, or plain track and a free block
+([#1423](https://github.com/rails49/control/issues/1423)). Where none of the
+train's entries is on its route, the whole route lights. A train launched
+and not yet moved occupies its origin, the route's first entry, so its route
+lights whole too. Without the wires a route through a junction reads as
+scattered lit frogs, and a route across a joint (a way crossing no symbol that
+declares a transit) lights nothing at all between its two blocks.
 
 Which wires a transit runs over is the store's own rule, `Drawing.wires_on`,
 transcribed into `model/inspect.ts`. It is applied one transit at a time and
@@ -572,8 +580,8 @@ against plain track `W` wide in the track colour:
 - **Locked**, `1.6 W`, where the dispatcher holds a **lock**. The train may
   move here.
 - **Committed**, a `0.5 W` line along the middle of the plain track, where the
-  resource is on a committed route and is **not** locked. The route is
-  chosen; the claim has not been made yet.
+  resource is on a committed route ahead of its train and is **not** locked.
+  The route is chosen; the claim has not been made yet.
 
 The weaker claims are drawn first, so a wider line is always over a thinner
 one.
@@ -581,8 +589,8 @@ one.
 Blocks take the claim from the block view: an **occupied** block is filled
 with the train's colour mixed 18% into the body colour and outlined in it, a
 **locked** one is outlined solid in the train's colour, and a **committed**
-one is outlined thin and dashed in it. Track and wires are never dashed.
-Width and dash carry the claim, not hue. No route is drawn in the fault red.
+one, on a route ahead of its train, is outlined thin and dashed in it. Track
+and wires are never dashed. Width and dash carry the claim, not hue. No route is drawn in the fault red.
 
 Locking is incremental
 ([ADR-0026](../adr/0026-two-blocks-ahead-is-full-speed.md)), so the locked
