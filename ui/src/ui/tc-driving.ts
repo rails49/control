@@ -228,10 +228,6 @@ export class TcDriving extends LitElement {
       this.reverse = false;
       return;
     }
-    // A granted move ended at its sensor: `layout` has written `0.0`, and
-    // the slider shows the train standing. A frame that only leaves a train
-    // with no move, where it had none, ends nothing.
-    if (cab !== null && was?.granted === true && !cab.granted) this.slider = 0;
   }
 
   /** Read the stream the picture is wanted from, and stop reading any

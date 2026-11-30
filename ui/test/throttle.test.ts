@@ -735,24 +735,41 @@ describe("the slider", () => {
     expect(standing(track)).toBe(0);
   });
 
-  /** The move ends at its sensor and `layout` writes `0.0` there, so the
-   *  slider goes back to rest, and the reverser stays where the person put
-   *  it. */
-  it("goes to rest when the granted move ends, the reverser unchanged", async () => {
+  /** The move ends at its sensor and `layout` stops the train there. The
+   *  slider keeps the speed the person left, and the button under it is the
+   *  stop: the train stands until the throttle sends `0` (#1421). */
+  it("stays where it was when the granted move ends, the button the stop", async () => {
     const shell = await driving();
     await taken(shell);
-    await reversed(shell);
     await moved(shell, 0.5);
 
     await said(shell, ALLOCATION, PICTURE);
 
-    expect(standing(lever(shell)!)).toBe(0);
-    expect(lever(shell)!.getAttribute("aria-disabled")).toBe("false");
-    expect(reverser(shell)).toBe("reverse");
+    expect(standing(lever(shell)!)).toBe(0.5);
+    expect(part(shell, "button.go.stop")).not.toBeNull();
   });
 
-  /** Only a move ending puts it to rest: a frame that changes something
-   *  else about a train with no move leaves it where the hand left it. */
+  /** The head entering the next block drops the train from `crossing`, its
+   *  request still running, and `layout` writes nothing there: it writes
+   *  `0.0` only at the far sensor. The train runs on at the person's speed,
+   *  so the slider stays with it. */
+  it("stays where it was when the head enters the next block", async () => {
+    const shell = await driving();
+    await taken(shell);
+    await moved(shell, 0.5);
+
+    await said(shell, ALLOCATION, {
+      ...GRANTED,
+      trains: { goods: "b" },
+      crossing: {},
+      occupied: { goods: ["a", "j.over", "b"] },
+    });
+
+    expect(standing(lever(shell)!)).toBe(0.5);
+  });
+
+  /** A frame that changes something about a train with no move leaves the
+   *  slider where the hand left it. */
   it("stays where it was on a frame that leaves no move where there was none", async () => {
     const shell = await driving();
     await held(shell);
@@ -964,7 +981,6 @@ describe("the blocks", () => {
       train: "e10",
       block: "C2",
       holder: "here",
-      granted: false,
       nose: null,
       aspect: null,
       tailAspect: null,

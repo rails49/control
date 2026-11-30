@@ -1529,27 +1529,6 @@ export class Panel {
   }
 
   /**
-   * The trains with a move outstanding: granted and not yet arrived at the
-   * sensor of the block it enters. `layout` applies a throttle's speed only
-   * then (BUS.md, `throttle_wanted`), so it is what makes the throttle's
-   * lever live.
-   *
-   * Read off the retained picture, so a page opened mid-move sees the move
-   * as `layout` holds it: a train is crossing from its grant to its arrival
-   * sensor (the dispatcher's own outstanding set), and a request of its
-   * carrying a route is the move behind it. The crossing the dispatcher
-   * restores after a restart has no request behind it, and no move `layout`
-   * is known to hold, so it grants nothing.
-   */
-  granted(): ReadonlySet<string> {
-    const running = new Set<string>();
-    for (const request of this.requests.values()) {
-      if (request.route !== undefined) running.add(request.train);
-    }
-    return new Set([...this.crossing.keys()].filter((train) => running.has(train)));
-  }
-
-  /**
    * The end of its block each placed train points at, `<block>.<end>`: where
    * its facing runs to, which is the end it would depart through nose-first
    * and the end whose signal it is reading (GLOSSARY.md, **Facing**).
