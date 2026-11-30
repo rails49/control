@@ -759,8 +759,11 @@ what a drop would cost:
   connection; `points`: list of `{addr, position, reported}`, `position` enum
   `closed` or `thrown`, `reported` a boolean, always present: whether the
   hardware reports where the point at that address lies, so `layout`, which
-  holds no table of points, knows which to wait for
-  ([ADR-0097](adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
+  holds no table of points, knows which points to wait for before it lists
+  the transit on `tc49/layout/state/set` and which to stop a crossing train
+  for. It holds no `move` for them
+  ([ADR-0097](adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md),
+  [#1432](https://github.com/rails49/control/issues/1432)).
   A point without `reported`, or with one that is not a boolean, fails the
   whole frame, as any other unreadable point does. `points` is `[]` where
   nothing needs throwing. The dispatcher sends one when it locks a transit to
