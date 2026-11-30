@@ -1584,9 +1584,12 @@ throttle holds is that throttle's to drive in either mode and at any time,
 granted move or not
 ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
 a lever is applied from the throttle holding the train while `state/power`
-reads `on` or `draining`, the move ending at its far sensor writes `0.0`, and the
-next lever frame drives the train on. A lever reversing a running train writes
-`0.0` until the throttle sends `0` or `layout` stops the train itself
+reads `on` or `draining`, and the move ending at its far sensor writes `0.0`. A
+train that was running there stands until the throttle sends `0`: until then
+each nonzero lever frame writes `0.0`. A take, a release, a placement or a
+removal of the train, and `state/power` reading `off`, end the wait without a
+`0` ([#1421](https://github.com/rails49/control/issues/1421)). A lever
+reversing a running train writes `0.0` until the throttle sends `0` or `layout` stops the train itself
 ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
 [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)). Released
 in `manual`, a train is written `0.0`. Released in `automatic` mid-move, it

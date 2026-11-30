@@ -809,9 +809,13 @@ what a drop would cost:
   Which locomotive the speed reaches, and which way round it stands, is
   `layout`'s, which reads the roster. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
-  one. When a granted move ends at its far sensor `layout` writes `0.0`, and the
-  next frame is applied again. A frame whose sign is opposite to the last
-  nonzero speed `layout` wrote for the train writes `0.0` instead, and so does
+  one. When a granted move ends at its far sensor `layout` writes `0.0`. A
+  train that was running there stands until the throttle sends `0`: until then
+  each nonzero frame writes `0.0`, and the frame after the `0` drives the train
+  either way. A take, a release, `train_placed` or `train_removed` for the
+  train, and `state/power` reading `off` end the wait without a `0`
+  ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
+  sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, and so does
   every later frame of that sign until the throttle sends `0` or `layout`
   stops the train itself
   ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),

@@ -526,7 +526,14 @@ driving still throws its points, meets the near-end check and is recorded as
 crossing, and nothing goes out on the grant. The facing refusal has nothing to
 refuse there, since no sign is composed. When the move ends at its far sensor this
 app writes `0.0` whether it or a throttle was driving, and a train nobody drove
-is told nothing; the next lever frame drives the train on. Leaving the block is
+is told nothing. A held train that was running there stands until its throttle
+sends `0`: until then each nonzero lever frame writes `0.0`, and the frame after
+the `0` drives the train either way. A take, a release, `train_placed` or
+`train_removed` for the train, and `state/power` reading `off`, end the wait
+without a `0`, since the throttle page puts its slider at 0 after each of them
+and sends nothing. A train whose last speed written was `0.0` when it reached
+the far sensor is not held
+([#1421](https://github.com/rails49/control/issues/1421)). Leaving the block is
 the person's responsibility: nothing stops a held train at its block's ends,
 and one that leaves is a reading no move explains, which is named for a person
 while the others run ([#1154](https://github.com/rails49/control/issues/1154)).
