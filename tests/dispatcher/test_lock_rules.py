@@ -25,6 +25,7 @@ from tc49.lib.layout import Layout
 from tests.harness import POWER, POWER_WANTED, load
 
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
+SET = "tc49/layout/state/set"
 UNREADABLE_READING = "tc49/layout/state/settled/sensor/up_e.A"
 """With no sensor in the payload it changes nothing, and the check every event
 ends in is what finds the table broken, ahead of the request behind it."""
@@ -222,8 +223,9 @@ def a_bus_dispatcher(
     strategy: type[Incremental | FullRoute] = Incremental,
 ) -> tuple[InProcessBus, Dispatcher, list[tuple[str, Payload]]]:
     """A dispatcher on a bus of its own over `crossover-yard/meet`, with the
-    power on, and everything it publishes: its own topics, and every drain
-    it asks `layout` for."""
+    power on, every transit set as if no point ever moved (#1425), and
+    everything it publishes: its own topics, and every drain it asks
+    `layout` for."""
     layout, roster, scenario = load("crossover-yard/meet")
     bus = InProcessBus(Clock())
     said: list[tuple[str, Payload]] = []
@@ -237,7 +239,17 @@ def a_bus_dispatcher(
     for topic in ("tc49/dispatch/#", POWER_WANTED):
         bus.subscribe(topic, lambda topic, payload: said.append((topic, payload)))
     deliver(bus, POWER, {"power": ON})
+    deliver(bus, SET, {"transits": every_transit(layout)})
     return bus, dispatcher, said
+
+
+def every_transit(layout: Layout) -> list[str]:
+    """Every transit of `layout`, as `state/set` lists them."""
+    return sorted(
+        f"{name}.{transit}"
+        for name, connection in layout.connections.items()
+        for transit in connection.transits
+    )
 
 
 def deliver(bus: InProcessBus, topic: str, payload: Payload) -> None:

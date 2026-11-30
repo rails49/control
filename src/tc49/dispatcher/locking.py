@@ -272,9 +272,10 @@ class Incremental:
                 None,
             )
             if blocking is None:
-                # The launch grants the first increment, and the first move
-                # follows in the same phase — so the state to check is the
-                # post-grant one: mid-transit, cur at the far block.
+                # The launch locks the first increment, and the first move
+                # follows once its transit is set (#1425) — so the state to
+                # check is the post-grant one: mid-transit, cur at the far
+                # block.
                 cur, rem, idle, held = safety_view(state, skip=req.train)
                 cur[req.train] = route.blocks[1]
                 rem[req.train] = list(route.blocks[2:])

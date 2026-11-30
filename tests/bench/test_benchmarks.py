@@ -128,7 +128,8 @@ def test_incremental_grants_are_pinned_where_nothing_has_failed() -> None:
     cannot finish (#1150): with no failure, every active train can finish and
     the search never runs, so not one grant may move. Recorded again when the
     lock table came to follow a train by its sensors (#1171), which moves the
-    grants, the search still not running. Regenerate like the goldens, with
+    grants, the search still not running, and when a grant came to wait for
+    its transit to be set (#1425). Regenerate like the goldens, with
     TC49_REGEN_GOLDENS=1, and read the diff before committing it."""
     layout, roster, scenario = load("reversing-loops/saturation")
     trace = run_scenario(layout, roster, scenario, Incremental, DEFAULT_K)
@@ -143,27 +144,22 @@ def test_incremental_grants_are_pinned_where_nothing_has_failed() -> None:
     assert path.read_text() == grants
 
 
-def test_a_two_block_route_leaves_incremental_nothing_to_withhold() -> None:
-    """`reversing-loops/meet` no longer splits, and the reason is worth pinning.
+def test_a_two_block_route_is_not_locked_whole_at_its_launch() -> None:
+    """`reversing-loops/meet`'s routes are two blocks long: an increment plus
+    the one asked for ahead of it (ADR-0029). `FullRoute` locks `south`'s
+    whole route at its launch, and `north` is refused the station-A transit
+    until `south` has arrived.
 
-    Its routes are two blocks long, and an increment plus the one asked for
-    ahead of it (ADR-0029) is exactly two blocks — so `Incremental` locks the
-    whole route at the first grant and *is* `FullRoute` here. `south` takes
-    the station-A transit first and holds it until it crosses, `north` is
-    refused `transit_conflict` twice, and only then falls through to the
-    yellow. That is the cost ADR-0026 named as holding track speculatively,
-    seen at the smallest scale that can show it.
-
-    The strategies part company again as soon as a route is longer than the
-    lookahead; `reversing-loops/saturation` below is where that is asserted. If this
-    test ever fails, the lookahead or the route length changed, and the two
-    should be compared afresh rather than the numbers simply re-recorded.
+    `Incremental` asks for the increment ahead with the first grant, and the
+    first grant waits for its transit to be set (#1425). So `north` launches
+    in the same sweep as `south`, over a station-A transit that conflicts
+    with `south`'s second, and `south` waits in CE1 while `north` crosses.
+    The two runs overlap and `Incremental` finishes first.
     """
     results = {name: m for name, (_, m) in bench("reversing-loops/meet").items()}
     baseline, incremental = results["FullRoute"], results["Incremental"]
     assert incremental.makespan is not None and baseline.makespan is not None
-    assert incremental.makespan == baseline.makespan
-    assert incremental.moves_per_minute == baseline.moves_per_minute
+    assert incremental.makespan < baseline.makespan
 
 
 def test_incremental_drains_reversing_loops_saturation_faster() -> None:

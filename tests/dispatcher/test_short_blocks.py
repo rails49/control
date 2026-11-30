@@ -18,6 +18,7 @@ from tc49.dispatcher.table import broken
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import ON
+from tests.dispatcher.test_lock_rules import SET, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import POWER, load, retaining, settled
 
@@ -101,6 +102,7 @@ def test_a_tail_that_never_clears_the_entry_sensor_keeps_its_transit() -> None:
         "tc49/dispatch/move_granted", lambda topic, payload: granted.append(payload)
     )
     deliver(bus, POWER, {"power": ON})
+    deliver(bus, SET, {"transits": every_transit(state.layout)})
     deliver(bus, SETTINGS, said(True))
 
     deliver(

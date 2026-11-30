@@ -17,9 +17,11 @@ from tc49.dispatcher.dispatch import (
 from tc49.dispatcher.locking import Move
 from tc49.dispatcher.routing import Route, candidates
 from tc49.dispatcher.table import Active, Table, broken
+from tc49.lib.bus import Payload
 from tc49.lib.inventory import DRAINING, OFF, ON
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 from tc49.lib.scenario import TrainSpec
+from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
 from tests.generate import LAYOUTS, ROSTERS
 from tests.harness import events, load, power, press, run, settled, ticks
 from tests.invariants import check
@@ -28,7 +30,9 @@ ASPECTS = "tc49/dispatch/state/aspects"
 DISPUTED = "tc49/dispatch/state/disputed"
 OCCUPIED = True
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
+REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
+SET = "tc49/layout/state/set"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 VACATED = False
 
@@ -57,7 +61,7 @@ def a_route(layout: Layout) -> Route:
 
 def a_state(layout: Layout, route: Route, ahead: int) -> State:
     """`t` standing at the head of `route` with `ahead` blocks locked past it,
-    each with the transit into it, the power on."""
+    each with the transit into it, the power on and every transit set."""
     locks = {route.blocks[i]: "t" for i in range(ahead + 1)}
     locks |= {route.transits[i]: "t" for i in range(ahead)}
     request = Request("t-1", "t", f"{route.blocks[0]}.B", (), 0)
@@ -71,6 +75,7 @@ def a_state(layout: Layout, route: Route, ahead: int) -> State:
             {"t": Active(request.id, route, 0, None)},
         ),
         power=ON,
+        set=frozenset(route.transits),
     )
 
 
@@ -235,6 +240,73 @@ def test_the_grant_and_the_state_topic_tell_the_same_story() -> None:
         )
     }
     assert grants == {"caution", "clear"}, "the runs must show both"
+
+    # With the transit ahead locked and not yet set (#1425).
+    bare = Bare()
+    bare.wants_yard_e()
+    bare.set(FIRST)
+    [granted] = bare.said("move_granted")
+    assert granted["aspect"] == "caution"
+    assert bare.proceed() == {"yard_w.B": "caution"}
+
+
+FIRST = "west_ladder.to_dn"
+SECOND = "crossover.dn_straight"
+"""`freight_1`'s first two transits from yard_w to yard_e, by dn_w and dn_e."""
+
+
+class Bare:
+    """The dispatcher of `crossover-yard/meet` on a bus of its own with the
+    power on, and no `layout` or simulator: the test says which transits are
+    set, and none is to begin with."""
+
+    def __init__(self, strategy: type[Incremental | FullRoute] = Incremental) -> None:
+        self.bus, self.dispatcher, self._said = a_bus_dispatcher(strategy)
+        self.set()
+
+    def set(self, *transits: str) -> None:
+        """`state/set` listing `transits`, as `layout` would say it."""
+        deliver(self.bus, SET, {"transits": sorted(transits)})
+
+    def wants_yard_e(self) -> None:
+        """`freight_1` asks to go from yard_w to yard_e."""
+        deliver(
+            self.bus,
+            REQUEST_SUBMITTED,
+            {
+                "id": "freight_1-1",
+                "train": "freight_1",
+                "depart": "yard_w.B",
+                "dest": ["yard_e.A"],
+            },
+        )
+
+    def said(self, leaf: str) -> list[Payload]:
+        """Each `tc49/dispatch/<leaf>` the dispatcher published, in order."""
+        return [p for t, p in self._said if t == f"tc49/dispatch/{leaf}"]
+
+    def proceed(self) -> dict[str, str]:
+        """Every signal showing anything but `stop`."""
+        shown = self.bus.last_values[ASPECTS]["aspects"]
+        return {end: aspect for end, aspect in shown.items() if aspect != "stop"}
+
+
+def test_an_end_over_a_transit_not_set_shows_stop() -> None:
+    """`freight_1` holds its first two transits, and an exit shows its
+    aspect only once the transit past it is on `state/set`. A transit taken
+    off the row drops its end back to `stop` (#1425)."""
+    bare = Bare()
+    bare.wants_yard_e()
+    assert bare.proceed() == {}
+
+    bare.set(FIRST)
+    assert bare.proceed() == {"yard_w.B": "caution"}
+
+    bare.set(FIRST, SECOND)
+    assert bare.proceed() == {"yard_w.B": "clear", "dn_w.B": "caution"}
+
+    bare.set(FIRST)
+    assert bare.proceed() == {"yard_w.B": "caution"}
 
 
 def test_the_state_topic_carries_the_whole_picture_and_only_on_a_change() -> None:

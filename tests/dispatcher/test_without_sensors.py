@@ -26,6 +26,7 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.layout import Layout
 from tc49.lib.scenario import TrainSpec
+from tests.dispatcher.test_lock_rules import SET, every_transit
 from tests.dispatcher.test_power import Reordering
 from tests.harness import (
     events,
@@ -669,10 +670,11 @@ def test_turning_the_setting_on_releases_residue(strategy: Strategy) -> None:
 
 def bare(bus: InProcessBus) -> None:
     """The dispatcher alone over `reversing-loops`, `mover` in C4, the power
-    on."""
+    on and every transit set."""
     layout = drawing()
     Dispatcher(bus, layout, stock(mover=250), {"mover": "C4"}, Incremental(layout, 2))
     bus.publish(POWER, {"power": "on"})
+    bus.publish(SET, {"transits": every_transit(layout)})
     bus.drain()
 
 
@@ -724,6 +726,32 @@ def test_a_row_whose_field_does_not_read_changes_nothing() -> None:
 
     assert moves == []
     assert bus.last_values[ALLOCATION]["occupied"] == {"mover": ROUTE}
+
+
+def test_each_exit_along_the_route_shows_its_aspect_once_its_transit_is_set() -> None:
+    """`mover` holds its whole route, and each exit along it shows `stop`
+    until the transit past it is on `state/set`, whatever the transit before
+    it (#1425)."""
+    bus = InProcessBus(Clock())
+    bare(bus)
+    bus.publish(SET, {"transits": []})
+    bus.publish(SETTINGS, {"without_sensors": True})
+    bus.drain()
+    submit(bus)
+
+    def proceed() -> dict[str, str]:
+        shown = bus.last_values[ASPECTS]["aspects"]
+        return {end: aspect for end, aspect in shown.items() if aspect != "stop"}
+
+    assert proceed() == {}
+
+    bus.publish(SET, {"transits": [ROUTE[3]]})
+    bus.drain()
+    assert proceed() == {"CE2.B": "caution"}
+
+    bus.publish(SET, {"transits": [ROUTE[1], ROUTE[3]]})
+    bus.drain()
+    assert proceed() == {"C4.A": "clear", "CE2.B": "caution"}
 
 
 @each_strategy

@@ -284,3 +284,45 @@ def test_a_route_with_nothing_two_blocks_ahead_reaches_for_nothing() -> None:
     move = Incremental(layout, 2).grant("t", state)
     assert isinstance(move, Move)
     assert move.ahead == []
+
+
+def test_a_grant_over_a_transit_not_yet_locked_locks_it_and_waits_for_it() -> None:
+    """`crosser` holds j1 while `mover`, in CE2 on its way from C4 to C2, is
+    refused the transit through it, so `mover` holds nothing ahead. Once
+    j1 is free, the grant locks that transit and A2 alone and sends no
+    `move_granted`; the move, and the increment ahead with it, follow the
+    `state/set` row that lists the transit (#1425)."""
+    layout, _, _ = load("reversing-loops/positions")
+    scenario = Scenario(
+        "waits-for-its-points",
+        "reversing-loops",
+        {"crosser": TrainSpec("A1", "B-to-A"), "mover": TrainSpec("C4", "B-to-A")},
+        (
+            RequestSpec("crosser", "A1.A", ("CW.A",)),
+            RequestSpec("mover", "C4.A", ("C2.A",)),
+        ),
+    )
+    lines = events(run(layout, stock(crosser=250, mover=250), scenario, Incremental))
+    transit = "j1.A2_A__CE2_B"
+
+    def mover(event: str) -> list[int]:
+        return [
+            at
+            for at, line in enumerate(lines)
+            if line["event"] == event and line.get("train") == "mover"
+        ]
+
+    [locked] = [at for at in mover("lock_granted") if transit in lines[at]["resources"]]
+    [granted] = [at for at in mover("move_granted") if lines[at]["transit"] == transit]
+    listed = next(
+        at
+        for at, line in enumerate(lines)
+        if line["event"] == "set" and transit in line["transits"]
+    )
+
+    ahead = [at for at in mover("lock_granted") if locked < at < granted]
+
+    assert lines[locked]["resources"] == [transit, "A2"]
+    assert locked < listed < granted
+    assert [lines[at]["resources"] for at in ahead] == [["j1.A2_B__CE1_B", "CE1"]]
+    assert listed < ahead[0]

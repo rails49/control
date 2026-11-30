@@ -18,7 +18,12 @@ from tc49.dispatcher.dispatch import ALLOCATION, Adopted, restored
 from tc49.dispatcher.table import broken
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.inventory import ON
-from tests.dispatcher.test_lock_rules import a_bus_dispatcher, deliver
+from tests.dispatcher.test_lock_rules import (
+    SET,
+    a_bus_dispatcher,
+    deliver,
+    every_transit,
+)
 from tests.harness import POWER, load, retaining, settled
 
 STRATEGIES = [Incremental, FullRoute]
@@ -665,6 +670,7 @@ def test_after_a_restart_nothing_releases_until_the_next_move() -> None:
     assert not state.following
 
     bus.publish(POWER, {"power": ON})
+    bus.publish(SET, {"transits": every_transit(state.layout)})
     bus.publish(
         REQUEST_SUBMITTED,
         {"id": "r-1", "train": TRAIN, "depart": "dn_w.B", "dest": ["dn_e.A"]},

@@ -20,7 +20,6 @@ from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from typing import cast
 
-import pytest
 from hypothesis import note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
@@ -175,7 +174,6 @@ def only(name: str) -> frozenset[str]:
     return frozenset(every - {name})
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#1433")
 def test_a_proceed_waits_for_its_reported_point() -> None:
     """`single`'s move to up_w is granted at `caution` over reported point 12,
     which has not reported, so the signal shows `caution` over a point that
@@ -184,7 +182,6 @@ def test_a_proceed_waits_for_its_reported_point() -> None:
     started(bus)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#1433")
 def test_a_proceed_waits_a_point_gap_after_its_points() -> None:
     """With a point gap of half a second, `single`'s move to up_w is granted
     and its signal leaves `stop` in the sweep whose `align` has its points

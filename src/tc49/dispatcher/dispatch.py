@@ -7,7 +7,8 @@ the events that arrive (ADR-0047): a sensor reading is applied where it
 lands, and a **sweep** — one grant pass over the active trains and the whole
 pending queue — runs wherever the lock table or the waiting set changes: a
 request admitted, a reading releasing what a move held, the power
-coming back `on`, the sensors not reporting changing. Every grant is `safe()`-checked before it commits, so arrival
+coming back `on`, the sensors not reporting changing, the transits
+whose points are set changing. Every grant is `safe()`-checked before it commits, so arrival
 order picks among safe options and never reaches an unsafe state.
 Standing locks are seeded and published at startup — from the last
 picture where the bus binding has kept one across a restart, and from the
@@ -88,6 +89,7 @@ from tc49.dispatcher.table import (
     entered,
     granting,
     locked_ahead,
+    locking,
     not_reporting,
     opening,
     placing,
@@ -118,6 +120,7 @@ from tc49.lib.payload import (
     readable_id,
     said_short_blocks,
     said_without_sensors,
+    set_transits,
     settled_reading,
     taken,
     unknown_sensors,
@@ -137,6 +140,7 @@ ASPECTS = "tc49/dispatch/state/aspects"
 POWER = "tc49/layout/state/power"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+SET = "tc49/layout/state/set"
 TAKEN = "tc49/layout/state/taken"
 SETTINGS = "tc49/layout/state/settings"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
@@ -254,6 +258,10 @@ class State:
     # would be unprotected. `False` until a row says otherwise, so a railroad
     # just loaded routes on fit until its own row is heard.
     short_blocks: bool = False
+    # The transits `layout` last listed on `state/set`: those whose points
+    # are set (#1425). No row means none. An aspect's depth counts only
+    # through them (`locked_ahead`), and a move is granted only over one.
+    set: frozenset[str] = frozenset()
 
     @property
     def locks(self) -> Mapping[str, str]:
@@ -393,6 +401,12 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
     request was last refused. Its signals return in the sweep that
     grants it. A disputed block is not entered (ADR-0077), so depth counts only
     up to it (#1164).
+
+    **Nor is a train sent over points that are not set**, so depth counts
+    only through the transits `tc49/layout/state/set` lists (`State.set`),
+    and the exit of a block whose transit ahead is locked and not yet set
+    shows `stop` (#1425). The ends lit are still those of the blocks the
+    train holds, so an exit past a transit not yet set shows its own depth.
     """
     shown: dict[str, str] = {
         end: Aspect.STOP for end in sorted(state.layout.end_connection)
@@ -408,11 +422,17 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
         standing = active.cur_index
         if active.outstanding and state.block_of.get(train) != route.blocks[standing]:
             standing -= 1
-        last = standing + locked_ahead(state.table, train, route, standing)
+        # The blocks it holds, whether or not their transits are set: a
+        # transit not yet set stops the depth of the ends before it, and not
+        # the aspect of an end past it.
+        last = standing + locked_ahead(
+            state.table, train, route, standing, frozenset(route.transits)
+        )
         for i in range(standing, min(last + 1, len(route.transits))):
             ends = transit_ends(state.layout, route.blocks[i], route.transits[i])
             assert ends is not None  # a route's transits reach its blocks
-            shown[ends[0]] = aspect_of(locked_ahead(state.table, train, route, i))
+            depth = locked_ahead(state.table, train, route, i, state.set)
+            shown[ends[0]] = aspect_of(depth)
     return shown
 
 
@@ -781,8 +801,8 @@ class Dispatcher:
         self._allocation: Payload = {}  # likewise: the picture, when it moves
         self._disputed: Payload = {}  # and what the detectors dispute
         # The stamps held against the state topics this app consumes, which
-        # are `state/power`, `state/unknown_sensors`, `state/overdue` and
-        # `state/taken` (#240). Two power
+        # are `state/power`, `state/unknown_sensors`, `state/overdue`,
+        # `state/set` and `state/taken` (#240). Two power
         # values delivered backwards would otherwise leave the dispatcher
         # believing the track is dead while it is live, or the other way about,
         # with nothing to notice.
@@ -808,6 +828,11 @@ class Dispatcher:
         stated = bus.last_values.get(OVERDUE)
         if stated is not None and self._ordering.accepts(OVERDUE, stated):
             self._state.overdue = overdue(stated) or frozenset()
+        # And the transits whose points are set, so the first sweep grants
+        # over them and shows their aspects.
+        stated = bus.last_values.get(SET)
+        if stated is not None and self._ordering.accepts(SET, stated):
+            self._state.set = set_transits(stated) or frozenset()
         # And the trains a throttle holds, so the first `moving` counts them.
         stated = bus.last_values.get(TAKEN)
         if stated is not None and self._ordering.accepts(TAKEN, stated):
@@ -1630,6 +1655,9 @@ class Dispatcher:
         elif leaf == "taken":
             if self._ordering.accepts(topic, payload):
                 self._on_taken(payload)
+        elif topic == SET:
+            if self._ordering.accepts(topic, payload):
+                self._on_set(payload)
         elif leaf == "settings":
             if self._ordering.accepts(topic, payload) and self._on_settings(payload):
                 self._sweep()
@@ -1844,6 +1872,20 @@ class Dispatcher:
         self._state.overdue = listed
         self._publish_moving()
 
+    def _on_set(self, payload: Payload) -> None:
+        """Which transits `layout` says are set (#1425). A change sweeps
+        (ADR-0047): a move waiting for its points is granted in it, and the
+        aspects follow the row.
+
+        An unreadable row is dropped and the last value stands, and a row that
+        changes nothing sweeps nothing.
+        """
+        listed = set_transits(payload)
+        if listed is None or listed == self._state.set:
+            return
+        self._state.set = listed
+        self._sweep()
+
     def _on_settings(self, payload: Payload) -> bool:
         """What the railroad's settings say the dispatcher runs on: whether a
         route may end in or pass through a block shorter than the train
@@ -1903,7 +1945,8 @@ class Dispatcher:
         """One grant pass, run where the lock table or the waiting set
         changed: a request admitted, cancelled or moved in the list, a reading
         releasing what a move held, the power coming back `on`, the
-        sensors not reporting changing. A sweep
+        sensors not reporting changing, the transits on `state/set`
+        changing. A sweep
         covers the whole list, so a refused request is reconsidered exactly
         when the resource it waited on frees (ADR-0047).
 
@@ -2022,11 +2065,13 @@ class Dispatcher:
 
     def _launch(self, req: Request, launched: Launched) -> None:
         """A route taken: its locks, `route_chosen` and `lock_granted`, and
-        the first move at once. Each transit locked is aligned as it is
-        locked (`_locked`). While the railroad runs without sensors there is
-        no move: the train occupies the whole route, every transit of which is
-        locked and so aligned in route order, but for one held back by a
-        transit of the route it conflicts with (#1314)."""
+        the first move, at once where its transit is already on `state/set`
+        and otherwise in the sweep that follows the row listing it (#1425).
+        Each transit locked is aligned as it is locked (`_locked`). While the
+        railroad runs without sensors there is no move: the train occupies the
+        whole route, every transit of which is locked and so aligned in route
+        order, but for one held back by a transit of the route it conflicts
+        with (#1314)."""
         req.refused = None
         # The request stays where it is in the list, started (ADR-0080).
         self._publish(
@@ -2098,6 +2143,13 @@ class Dispatcher:
             )
             return
         req.refused = None
+        if result.transit not in self._state.set:
+            # The train waits for its points, which is no refusal. A transit
+            # not yet locked is locked with its block alone, and so aligned;
+            # the move and the increment ahead follow the row that lists it.
+            if result.locked:
+                self._take(locking(self._state.table, req.train, result.locked))
+            return
         self._take(granting(self._state.table, req.train, result))
         self._publish(
             "move_granted",
@@ -2114,6 +2166,7 @@ class Dispatcher:
                         req.train,
                         active.route,
                         active.cur_index,
+                        self._state.set,
                     )
                 ),
             },
