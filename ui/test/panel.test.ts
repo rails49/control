@@ -790,6 +790,89 @@ describe("the train on each leg", () => {
   });
 });
 
+/**
+ * A committed route lights from the first entry its train occupies (#1423):
+ * what the train has left behind is no longer counted by the dispatcher, so
+ * it draws as whatever else holds it.
+ */
+describe("a route behind its train", () => {
+  const ROUTE = ["a", "sw.main", "b", "jt.back", "c"];
+
+  /** t1 on its way from a to c, at the step `occupied` and `locks` say. */
+  const picture = (
+    occupied: Record<string, string[]>,
+    locks: Record<string, string>,
+    more: Partial<TraceEvent> = {},
+  ): Partial<TraceEvent> => ({
+    event: "allocation",
+    trains: { t1: occupied.t1[0] === "a" ? "a" : "b" },
+    occupied,
+    locks,
+    requests: [{ id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE }],
+    ...more,
+  });
+
+  it("lights nothing before the first entry the train occupies", () => {
+    for (const [locks, ahead] of [
+      [{ "jt.back": "t1", c: "t1" }, "locked"],
+      [{ "jt.back": "t1" }, "committed"],
+    ] as const) {
+      const model = panel();
+      feed(model, picture({ t1: ["jt.back"] }, locks, { crossing: { t1: "jt.back" } }));
+      expect(model.blocks().get("a")).toMatchObject({ state: "free" });
+      expect(model.blocks().get("b")).toMatchObject({ state: "free" });
+      expect(model.blocks().get("c")).toMatchObject({ state: ahead, train: "t1" });
+      const lit = model.lit();
+      expect(lit.legs.has("sw1")).toBe(false);
+      expect(lit.wires.has(wire("a.B", "sw1.toe"))).toBe(false);
+      expect(lit.wires.has(wire("sw1.straight", "b.A"))).toBe(false);
+      expect(claims(lit, "p2")).toEqual(["occupied"]);
+    }
+  });
+
+  it("lights from the block the train's tail is still in", () => {
+    const model = panel();
+    feed(model, picture({ t1: ["b", "jt.back"] }, { b: "t1", "jt.back": "t1", c: "t1" }));
+    expect(model.blocks().get("a")).toMatchObject({ state: "free" });
+    expect(model.blocks().get("b")).toMatchObject({ state: "occupied", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.has("sw1")).toBe(false);
+    expect(lit.wires.has(wire("a.B", "sw1.toe"))).toBe(false);
+    expect(claims(lit, "p2")).toEqual(["occupied"]);
+  });
+
+  it("lights the whole route of a train launched and not yet moved", () => {
+    const model = panel();
+    feed(model, picture({ t1: ["a"] }, { a: "t1" }));
+    expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
+    expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t1" });
+    expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
+    const lit = model.lit();
+    expect(claims(lit, "sw1")).toEqual(["committed"]);
+    expect(claims(lit, "p2")).toEqual(["committed"]);
+    expect(lit.wires.get(wire("a.B", "sw1.toe"))).toEqual({ claim: "committed", train: "t1" });
+  });
+
+  it("leaves a leg it has passed to another train's committed route", () => {
+    const model = panel();
+    feed(
+      model,
+      picture({ t1: ["jt.back"], t2: ["a"] }, { "jt.back": "t1", a: "t2" }, {
+        trains: { t1: "b", t2: "a" },
+        crossing: { t1: "jt.back" },
+        requests: [
+          { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE },
+          { id: "t2-1", train: "t2", depart: "a.B", dest: ["b.A"], route: ["a", "sw.main", "b"] },
+        ],
+      }),
+    );
+    const lit = model.lit();
+    expect(lit.legs.get("sw1")).toEqual(new Map([["straight", { claim: "committed", train: "t2" }]]));
+    expect(lit.wires.get(wire("a.B", "sw1.toe"))).toEqual({ claim: "committed", train: "t2" });
+    expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t2" });
+  });
+});
+
 /** The colour each train's route and marks are drawn in, off the roster the
  *  pane's photos come from (#1409). A train the roster does not have, such
  *  as the holder of a lock left behind, has none. */

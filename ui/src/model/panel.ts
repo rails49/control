@@ -1229,14 +1229,14 @@ export class Panel {
 
   /** Every block of the layout, at the strongest state that holds for it:
    *  on a train's `occupied` list, a lock holding it, a committed route heading
-   *  through it, or nothing. Occupancy outranks both route states — an
-   *  occupied block is still a lock, and the picture must never lose which
-   *  block a train is actually in (ui/PANEL.md). */
+   *  through it ahead of its train, or nothing. Occupancy outranks both route
+   *  states — an occupied block is still a lock, and the picture must never
+   *  lose which block a train is actually in (ui/PANEL.md). */
   blocks(): Map<string, BlockView> {
     const committed = new Map<string, string>();
     for (const request of this.requests.values()) {
       if (request.phase !== "committed") continue;
-      for (const resource of request.route ?? []) {
+      for (const resource of this.remaining(request)) {
         // The earlier request's, as on a leg two committed routes share.
         if (resource in this.layout.blocks && !committed.has(resource)) {
           committed.set(resource, request.train);
@@ -1429,10 +1429,11 @@ export class Panel {
   }
 
   /**
-   * What the committed routes light: the legs of the symbols their transits
-   * cross, keyed as `inspect.lit` keys them — `""` from the store means the
-   * symbol has no legs of its own and lights whole — the wires those
-   * transits are drawn over, and the claim on each and the train holding it.
+   * What the committed routes light, each from its train onward: the legs of
+   * the symbols their transits cross, keyed as `inspect.lit` keys them — `""`
+   * from the store means the symbol has no legs of its own and lights whole —
+   * the wires those transits are drawn over, and the claim on each and the
+   * train holding it.
    *
    * `locked` is read from the lock ledger alone, not from a route intersected
    * with it, which is how the block view already works. Its consequence is
@@ -1473,11 +1474,23 @@ export class Panel {
     for (const [resource, train] of this.locks) light(resource, "locked", train);
     for (const request of this.requests.values()) {
       if (request.phase !== "committed") continue;
-      for (const resource of request.route ?? []) {
+      for (const resource of this.remaining(request)) {
         light(resource, "committed", request.train);
       }
     }
     return { legs, wires };
+  }
+
+  /**
+   * The part of a request's route still ahead of its train, which is all a
+   * committed route lights (ui/PANEL.md, #1423): from the first entry on the
+   * train's `occupied` list, or the whole route where none of them is on it.
+   */
+  private remaining(request: Request): string[] {
+    const route = request.route ?? [];
+    const listed = this.occupied.get(request.train) ?? [];
+    const from = route.findIndex((resource) => listed.includes(resource));
+    return from === -1 ? route : route.slice(from);
   }
 
   /**
