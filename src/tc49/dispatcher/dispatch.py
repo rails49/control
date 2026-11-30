@@ -34,11 +34,19 @@ not read. The one thing left that could take the app off the bus was a sensor
 reading no granted move accounts for; it is named on `state/disputed` instead
 and the rest keeps running (#1154).
 
+A transit's points are asked for when the transit is locked to a train, one
+`tc49/layout/align` naming it per lock, and not when the move over it is
+granted (#1430). A transit that conflicts with an earlier transit of the same
+route that the train still holds waits for its `align` until the train has
+released the last such transit: a route back through a junction it came out
+by does not throw the points under its own train.
+
 While `state/settings` says `without_sensors` the railroad runs without
 sensors (#1314, DISPATCH.md, *Without sensors*): readings are recorded and
 ignored, a launch locks the whole route by the `FullRoute` rule whatever the
-strategy, sets every point of it in one `align` naming no transit, and grants
-no move. A person drives the train, and the run ends by "arrived"
+strategy, sends one `align` per transit of it in route order, but none for a
+transit that conflicts with an earlier one of the route, and grants no
+move. A person drives the train, and the run ends by "arrived"
 (`arrival_wanted`), a cancel, a placement or a removal.
 """
 
@@ -717,6 +725,10 @@ class Dispatcher:
         # whatever `strategy` is: the whole route or nothing (#1314).
         self._whole = FullRoute(layout, strategy.k)
         self._reread = reread
+        # train -> each transit locked to it whose `align` waits (`_locked`):
+        # the request it was locked for, the transit, and the earlier
+        # transits of that request's route it conflicts with.
+        self._waiting: dict[str, list[tuple[str, str, frozenset[str]]]] = {}
         # The last picture, where the bus binding held one across a restart:
         # the dispatcher's own state topic, found waiting exactly as it would
         # be against a broker that outlived the app (#123). Read here rather
@@ -1666,10 +1678,12 @@ class Dispatcher:
                     self._publish(
                         "lock_granted", {"train": train, "resources": list(resources)}
                     )
+                    self._locked(train, resources)
                 case Released(train, resources) | Opened(train, resources):
                     self._publish(
                         "lock_released", {"train": train, "resources": list(resources)}
                     )
+                    self._unheld(train, resources)
                 case HeadIn():
                     self._publish_aspects()
                     self._publish_allocation()
@@ -2008,9 +2022,11 @@ class Dispatcher:
 
     def _launch(self, req: Request, launched: Launched) -> None:
         """A route taken: its locks, `route_chosen` and `lock_granted`, and
-        the first move at once. While the railroad runs without sensors there
-        is no move: the train occupies the whole route and one `align` sets
-        all its points (#1314)."""
+        the first move at once. Each transit locked is aligned as it is
+        locked (`_locked`). While the railroad runs without sensors there is
+        no move: the train occupies the whole route, every transit of which is
+        locked and so aligned in route order, but for one held back by a
+        transit of the route it conflicts with (#1314)."""
         req.refused = None
         # The request stays where it is in the list, started (ADR-0080).
         self._publish(
@@ -2027,8 +2043,8 @@ class Dispatcher:
         # with it, which is what lets a request dragged in mid-route be
         # answered while it is asked.
         if self._state.without_sensors:
-            # The train occupies all of its route, and every point is set at
-            # once (`table.committing_whole`).
+            # The train occupies all of its route, and every transit of it is
+            # aligned as it is locked (`table.committing_whole`).
             self._take(
                 committing_whole(
                     self._state.table,
@@ -2038,7 +2054,6 @@ class Dispatcher:
                     launched.locked,
                 )
             )
-            self._align_route(launched.route)
             return
         self._take(
             committing(
@@ -2084,7 +2099,6 @@ class Dispatcher:
             return
         req.refused = None
         self._take(granting(self._state.table, req.train, result))
-        self._align(result.transit)
         self._publish(
             "move_granted",
             {
@@ -2105,8 +2119,62 @@ class Dispatcher:
             },
         )
 
+    def _locked(self, train: str, resources: Sequence[str]) -> None:
+        """Each transit just locked to a train on a run, aligned in the order
+        locked (`_align`), so an `align` stands for one lock and one crossing
+        (#305, #1430). A restart's adopted picture locks nothing new and
+        aligns nothing.
+
+        A transit that conflicts with an earlier transit of the same route
+        that the train still holds waits instead: its points are the ones
+        the train is on or about to be on. `_unheld` sends it once the train
+        has released the last of those."""
+        active = self._state.active.get(train)
+        if active is None:
+            return
+        transits = active.route.transits
+        layout = self._state.layout
+        for transit in resources:
+            if transit not in transits:
+                continue  # a block
+            earlier = frozenset(
+                other
+                for other in transits[: transits.index(transit)]
+                if layout.conflicts(transit, other)
+            )
+            if self._holds(train, earlier):
+                self._waiting.setdefault(train, []).append(
+                    (active.request_id, transit, earlier)
+                )
+            else:
+                self._align(transit)
+
+    def _unheld(self, train: str, resources: Sequence[str]) -> None:
+        """A train's waiting `align`s once it has released some locks
+        (`_locked`). One whose own transit is released, or whose run has
+        ended, is dropped; one whose conflicting transits are all released
+        is sent."""
+        active = self._state.active.get(train)
+        run = active.request_id if active is not None else None
+        waiting: list[tuple[str, str, frozenset[str]]] = []
+        for each in self._waiting.pop(train, []):
+            request_id, transit, earlier = each
+            if request_id != run or transit in resources:
+                continue
+            if self._holds(train, earlier):
+                waiting.append(each)
+            else:
+                self._align(transit)
+        if waiting:
+            self._waiting[train] = waiting
+
+    def _holds(self, train: str, resources: AbstractSet[str]) -> bool:
+        """Whether any of `resources` is locked to `train`."""
+        return any(self._state.locks.get(each) == train for each in resources)
+
     def _align(self, transit_id: str) -> None:
-        """Set the connection to the transit, before the move that takes it.
+        """Set the connection to the transit, when it is locked to a train and
+        so before the move that takes it (`_locked`).
 
         Setting the route is the dispatcher's responsibility — it answers for
         the route being free and correctly set up — so `align` is its command
@@ -2128,26 +2196,6 @@ class Dispatcher:
                 "transit": transit,
                 "points": [_aligned(point) for point in needed],
             },
-        )
-
-    def _align_route(self, route: Route) -> None:
-        """Set every point a route needs, for a launch while the railroad runs
-        without sensors (#1314): one `align` naming no transit, as a hand
-        throw's does (ADR-0068), so it authorises no crossing. The points of
-        each transit in route order, each as `_align` writes it, an address
-        already listed not repeated."""
-        connections = self._state.layout.connections
-        points: list[Payload] = []
-        listed: set[str] = set()
-        for transit_id in route.transits:
-            connection, _, transit = transit_id.partition(".")
-            for point in connections[connection].points.get(transit, ()):
-                if point.addr not in listed:
-                    listed.add(point.addr)
-                    points.append(_aligned(point))
-        self._bus.publish(
-            "tc49/layout/align",
-            {"connection": None, "transit": None, "points": points},
         )
 
     def _throw(self, payload: Payload) -> None:

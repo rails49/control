@@ -1,8 +1,8 @@
 """A railroad run without sensors (#1314, #1319).
 
 While `tc49/layout/state/settings` says `without_sensors: true` the dispatcher
-ignores sensor readings. A request that starts locks its whole route and sets
-all its points in one `align`, and no move is granted: a person drives the
+ignores sensor readings. A request that starts locks its whole route and sends
+one `align` per transit, and no move is granted: a person drives the
 train with a throttle. The run ends by "arrived" (`arrival_wanted`, #1320), a
 cancel, a placement or a removal.
 
@@ -138,7 +138,7 @@ def granted(assembly: Assembly, train: str) -> list[object]:
 def test_a_drag_locks_the_whole_route_and_sets_its_points(strategy: Strategy) -> None:
     """Every sensor unknown and one reading occupied in CE2, on the route:
     the launch takes the whole route in one `lock_granted` and every point in
-    one `align` naming no transit, and grants no move."""
+    one `align` per transit naming it, in route order, and grants no move."""
     assembly = railroad(strategy)
     every_sensor_unknown(assembly)
     press(assembly, *settled("CE2.A"))
@@ -151,7 +151,7 @@ def test_a_drag_locks_the_whole_route_and_sets_its_points(strategy: Strategy) ->
     assert [
         (line["connection"], line["transit"], line["points"])
         for line in aligns(assembly)
-    ] == [(None, None, POINTS)]
+    ] == [("j2", "C4_A__CE2_A", POINTS[:2]), ("j1", "A2_A__CE2_B", POINTS[2:])]
     assert leaves(assembly, "move_granted") == []
     assert events(assembly.trace, "move") == []
 
@@ -315,10 +315,50 @@ def test_a_route_over_free_track_launches_beside_the_run(strategy: Strategy) -> 
 
     assert launched(assembly) == ["mover", "loner"]
     assert granted(assembly, "loner") == [["C7"], ["j3.C3b_B__C7_A", "C3b"]]
-    assert aligns(assembly)[-1]["points"] == [
-        {"addr": "112", "position": "thrown", "reported": False},
-        {"addr": "113", "position": "thrown", "reported": False},
+    assert aligns(assembly)[-1] == {
+        "time": 0.0,
+        "event": "align",
+        "connection": "j3",
+        "transit": "C3b_B__C7_A",
+        "points": [
+            {"addr": "112", "position": "thrown", "reported": False},
+            {"addr": "113", "position": "thrown", "reported": False},
+        ],
+    }
+
+
+@each_strategy
+def test_a_route_back_over_a_junction_it_used_sends_no_align_for_the_way_back(
+    strategy: Strategy,
+) -> None:
+    """`crosser`'s route from A1 to A2 goes out through j1 and comes back
+    through it by a transit that conflicts with the way out. The route is
+    held until the run ends, so the points stay as the way out needs them."""
+    assembly = railroad(strategy, "crosser")
+    every_sensor_unknown(assembly)
+    wants(assembly, "crosser", "A2.A")
+
+    [chosen] = leaves(assembly, "route_chosen")
+    assert chosen["route"] == [
+        "A1",
+        "j1.A1_A__CE1_B",
+        "CE1",
+        "j5.C2_A__CE1_A",
+        "C2",
+        "j4.C2_B__CW_B",
+        "CW",
+        "j1.A2_A__CW_A",
+        "A2",
     ]
+    assert [f"{line['connection']}.{line['transit']}" for line in aligns(assembly)] == [
+        "j1.A1_A__CE1_B",
+        "j5.C2_A__CE1_A",
+        "j4.C2_B__CW_B",
+    ]
+
+    arrive(assembly, {"id": minted(assembly, "crosser")})
+
+    assert len(aligns(assembly)) == 3
 
 
 def released(assembly: Assembly, train: str) -> list[object]:
@@ -499,8 +539,8 @@ def test_a_request_chained_after_the_arrival_departs_from_the_destination(
     strategy: Strategy,
 ) -> None:
     """It waits while the first is under way, and launches at the arrival's
-    sweep as the first did: the whole route locked and occupied, its points
-    set in one `align`, no move."""
+    sweep as the first did: the whole route locked and occupied, one `align`
+    per transit, no move."""
     assembly = underway(strategy)
     rid = chained(assembly)
     assert events(assembly.trace, "route_chosen", rid=rid) == []
@@ -510,7 +550,9 @@ def test_a_request_chained_after_the_arrival_departs_from_the_destination(
     [chosen] = events(assembly.trace, "route_chosen", rid=rid)
     assert chosen["route"] == ONWARD
     assert granted(assembly, "mover")[-1] == ONWARD[1:]
-    assert aligns(assembly)[-1]["transit"] is None
+    assert [
+        (line["connection"], line["transit"]) for line in aligns(assembly)[-2:]
+    ] == [("j1", "A2_B__CE2_B"), ("j2", "C1_A__CE2_A")]
     assert leaves(assembly, "move_granted") == []
     picture = last(assembly, ALLOCATION)
     assert picture["trains"] == {"mover": "A2"}
@@ -604,7 +646,7 @@ def test_a_hand_throw_on_the_route_is_dropped_and_one_off_it_goes_out(
     throw(assembly, "110")
     throw(assembly, "112")
 
-    assert [line["points"] for line in aligns(assembly)[1:]] == [
+    assert [line["points"] for line in aligns(assembly) if line["transit"] is None] == [
         [{"addr": "112", "position": "closed", "reported": False}]
     ]
 
