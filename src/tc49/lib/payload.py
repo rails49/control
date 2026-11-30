@@ -1002,6 +1002,26 @@ def overdue(payload: object) -> frozenset[str] | None:
     return frozenset(listed)
 
 
+def set_transits(payload: object) -> frozenset[str] | None:
+    """The transits `state/set` lists, or None for a row that cannot be read,
+    which is dropped and leaves the last value standing (BUS.md).
+
+    All of it or none, as `overdue` is: one entry that is not a non-empty
+    string drops the row (#1425).
+    """
+    if not isinstance(payload, dict):
+        return None
+    entries = cast(dict[str, object], payload).get("transits")
+    if not isinstance(entries, list):
+        return None
+    listed: set[str] = set()
+    for entry in cast(list[object], entries):
+        if not isinstance(entry, str) or not entry:
+            return None
+        listed.add(entry)
+    return frozenset(listed)
+
+
 def detected(payload: object) -> str:
     """What one detector says it sees at the block end its report names:
     `occupied`, `clear` or `unknown`, and `unknown` for a report that cannot
