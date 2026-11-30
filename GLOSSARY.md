@@ -103,8 +103,8 @@ _Avoid_: switch, turnout (one kind of point)
 
 **Point gap**:
 The time after one point command before the next point command goes ahead,
-and before a transit it moved a point of is **set**: one per railroad, kept with it and set from
-the Settings dialog ([SYSTEM.md](docs/SYSTEM.md)).
+and before a transit it moved a point of is **set**: one per railroad, kept
+with it and set from the Settings dialog ([SYSTEM.md](docs/SYSTEM.md)).
 _Avoid_: point delay, throw interval
 
 **Arrival allowance**:
