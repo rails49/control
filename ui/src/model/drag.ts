@@ -11,9 +11,7 @@
  * an end is enterable, or whether a route exists — every drop submits and the
  * dispatcher answers. The one refusal here is the train's own block, which is
  * the cancel gesture and not a judgement about feasibility — or either of the
- * two its name is in while it passes from one to the next — and, for a train
- * crossing a transit, every block, since it has none of its own to be moved
- * from and only the drop on the roster pane means anything (ADR-0069).
+ * two its name is in while it passes from one to the next.
  *
  * The departure end is no part of this, and neither is a request id: a drop
  * is a gesture, and both are what the scheduler adds when it composes the
@@ -51,10 +49,8 @@ export interface Drop {
 
 interface Held {
   train: string;
-  /** The blocks the train's name is in, a drop on which cancels, or `null`
-   *  for a train crossing a transit: it has no block of its own, so no drop
-   *  on a block means anything for it (ADR-0069). */
-  own: readonly string[] | null;
+  /** The blocks the train's name is in, a drop on which cancels. */
+  own: readonly string[];
   from: Point;
   to: Point;
 }
@@ -93,11 +89,8 @@ export class Drag {
   ): boolean {
     const standing = trainAt(drawing, review, blocks, point);
     if (standing === null) return false;
-    const { train, block } = standing;
-    const own =
-      blocks.get(block)?.crossing === true
-        ? null
-        : [...blocks].filter(([, view]) => view.named === train).map(([name]) => name);
+    const { train } = standing;
+    const own = [...blocks].filter(([, view]) => view.named === train).map(([name]) => name);
     this.held = { train, own, from: point, to: point };
     this.proposal = null;
     return true;
@@ -133,14 +126,13 @@ export class Drag {
   }
 
   /** What a drop at `point` asks for: the block under it in thirds, or
-   *  nothing where the drop is one of the train's own blocks, bare paper, or any
-   *  block at all for a train that is crossing. */
+   *  nothing where the drop is one of the train's own blocks or bare paper. */
   private proposed(
     drawing: Drawing,
     review: Review,
     point: Point,
   ): Drop | null {
-    if (this.held === null || this.held.own === null) return null;
+    if (this.held === null) return null;
     const block = blockAt(drawing, review, point);
     if (block === null || this.held.own.includes(block)) return null;
     return { train: this.held.train, block, dest: endsOf(drawing, block, point) };
