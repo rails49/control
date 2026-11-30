@@ -149,6 +149,8 @@ export interface RosterRow extends Placed {
    *  has none, and no train has one unless the timetable's phase is
    *  `loaded`. */
   start?: Start;
+  /** Set where a throttle holds it, as `state/taken` last said (#1442). */
+  held?: true;
 }
 
 /**
@@ -168,6 +170,7 @@ export function roster(
   placed: readonly Placed[],
   refused: ReadonlyMap<string, string> = new Map(),
   starts: ReadonlyMap<string, Start> = new Map(),
+  taken: ReadonlyMap<string, string> = new Map(),
 ): RosterRow[] {
   const where = new Map(placed.map((train) => [train.train, train.block]));
   const names = new Set([...Object.keys(stock), ...where.keys()]);
@@ -182,6 +185,7 @@ export function roster(
       placed: where.has(train),
       ...(said === undefined ? {} : { refused: said }),
       ...(start === undefined ? {} : { start }),
+      ...(taken.has(train) ? { held: true as const } : {}),
     };
   });
 }
@@ -211,6 +215,9 @@ export interface BlockView {
   /** Set where the train named here is on `state/overdue`: `layout` stopped
    *  it for not arriving within its allowance (#1192). */
   overdue?: true;
+  /** Set where a throttle holds the train named here, as `state/taken` last
+   *  said (#1442). */
+  held?: true;
 }
 
 /** One sensor `state/unknown_sensors` lists (BUS.md). */
@@ -1270,10 +1277,11 @@ export class Panel {
       const dispute: Pick<BlockView, "dispute"> = this.disputed.has(block)
         ? { dispute: "occupied" }
         : {};
-      const marks: Pick<BlockView, "dispute" | "unknownSensor" | "overdue"> = {
+      const marks: Pick<BlockView, "dispute" | "unknownSensor" | "overdue" | "held"> = {
         ...dispute,
         ...(unknown.has(block) ? { unknownSensor: true } : {}),
         ...(named !== undefined && overdue.has(named) ? { overdue: true } : {}),
+        ...(named !== undefined && this.holders.has(named) ? { held: true } : {}),
       };
       if (train !== undefined) {
         const heading = this.heading.get(train);
@@ -1674,9 +1682,10 @@ export class Panel {
    *  order it serves them (`state/allocation`'s `requests`,
    *  [ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
    *  A request only submitted is not listed yet, and a rejected one never is:
-   *  the dispatcher holds neither. */
+   *  the dispatcher holds neither. A row whose train a throttle holds, as
+   *  `state/taken` last said, is marked `held` (#1442). */
   requestList(): RequestRow[] {
-    return requestRows(
+    const rows = requestRows(
       [...this.requests.values()].filter(
         (request) => request.phase === "admitted" || request.phase === "committed",
       ),
@@ -1686,6 +1695,7 @@ export class Panel {
         resource in this.layout.blocks ? resource : (this.stood.get(holder) ?? resource),
       this.unknownBlocks(),
     );
+    return rows.map((row) => (this.holders.has(row.train) ? { ...row, held: true } : row));
   }
 
   /** The loaded timetable as `tc49/schedule/state/timetable` last said it,
