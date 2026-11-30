@@ -150,7 +150,7 @@ export interface RosterRow extends Placed {
    *  `loaded`. */
   start?: Start;
   /** Set where a throttle holds it, as `state/taken` last said (#1442). */
-  held?: true;
+  taken?: true;
 }
 
 /**
@@ -185,7 +185,7 @@ export function roster(
       placed: where.has(train),
       ...(said === undefined ? {} : { refused: said }),
       ...(start === undefined ? {} : { start }),
-      ...(taken.has(train) ? { held: true as const } : {}),
+      ...(taken.has(train) ? { taken: true as const } : {}),
     };
   });
 }
@@ -217,7 +217,7 @@ export interface BlockView {
   overdue?: true;
   /** Set where a throttle holds the train named here, as `state/taken` last
    *  said (#1442). */
-  held?: true;
+  taken?: true;
 }
 
 /** One sensor `state/unknown_sensors` lists (BUS.md). */
@@ -1277,11 +1277,14 @@ export class Panel {
       const dispute: Pick<BlockView, "dispute"> = this.disputed.has(block)
         ? { dispute: "occupied" }
         : {};
-      const marks: Pick<BlockView, "dispute" | "unknownSensor" | "overdue" | "held"> = {
+      const marks: Pick<
+        BlockView,
+        "dispute" | "unknownSensor" | "overdue" | "taken"
+      > = {
         ...dispute,
         ...(unknown.has(block) ? { unknownSensor: true } : {}),
         ...(named !== undefined && overdue.has(named) ? { overdue: true } : {}),
-        ...(named !== undefined && this.holders.has(named) ? { held: true } : {}),
+        ...(named !== undefined && this.holders.has(named) ? { taken: true } : {}),
       };
       if (train !== undefined) {
         const heading = this.heading.get(train);
@@ -1683,7 +1686,7 @@ export class Panel {
    *  [ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
    *  A request only submitted is not listed yet, and a rejected one never is:
    *  the dispatcher holds neither. A row whose train a throttle holds, as
-   *  `state/taken` last said, is marked `held` (#1442). */
+   *  `state/taken` last said, is marked `taken` (#1442). */
   requestList(): RequestRow[] {
     const rows = requestRows(
       [...this.requests.values()].filter(
@@ -1695,7 +1698,7 @@ export class Panel {
         resource in this.layout.blocks ? resource : (this.stood.get(holder) ?? resource),
       this.unknownBlocks(),
     );
-    return rows.map((row) => (this.holders.has(row.train) ? { ...row, held: true } : row));
+    return rows.map((row) => (this.holders.has(row.train) ? { ...row, taken: true } : row));
   }
 
   /** The loaded timetable as `tc49/schedule/state/timetable` last said it,

@@ -141,7 +141,7 @@ describe("tc-requests", () => {
   /** Where a row says what it waits for, before that (#1442). */
   it("says driven by a throttle under each request of a held train", async () => {
     const element = await list([
-      { id: "g1", train: "goods", from: ["a.B"], to: ["b.A"], state: "waiting", held: true,
+      { id: "g1", train: "goods", from: ["a.B"], to: ["b.A"], state: "waiting", taken: true,
         note: ["waits for express to pass"] },
       { id: "l1", train: "local", from: ["d.A"], to: ["b.B"], state: "waiting" },
     ]);

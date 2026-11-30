@@ -122,14 +122,14 @@ name, so the list does not reshuffle as the railroad moves.
 ([#1442](https://github.com/rails49/control/issues/1442)): a person
 (`person-fill`, the driving control's manual glyph) after its name in the
 roster, labelled *held by a throttle* for a screen reader and with no
-tooltip ([#1305](https://github.com/rails49/control/issues/1305)); its photo or name in its block
-drawn faded, as the throttle view fades a train another throttle holds
-([THROTTLE.md](THROTTLE.md)); and *driven by a throttle* under each of its
-requests, described with the request rows. The marks are the same in `manual` and `automatic`, and whether the throttle is on
-this page or another. Each is worked out from `tc49/layout/state/taken` and
-the rows each time the view draws, so a take, a release, a throttle gone
-silent or a change of driving mode redraws it. Where still says where the
-train is; there is no new column, and nothing is added round the block.
+tooltip ([#1305](https://github.com/rails49/control/issues/1305)); its
+photo or name in its block drawn faded, as the throttle view fades a train
+another throttle holds ([THROTTLE.md](THROTTLE.md)); and *driven by a
+throttle* under each of its requests, described with the request rows. The
+marks are the same in `manual` and `automatic`, and whether the throttle is
+on this page or another. Each is worked out from `tc49/layout/state/taken`
+and the rows each time the view draws, so a take, a release, a throttle gone
+silent or a change of driving mode redraws it.
 
 A railroad's **roster** is every train it owns, whether on the layout or off
 it ([ADR-0039](../adr/0039-a-train-may-be-off-the-layout.md)), so the pane is
