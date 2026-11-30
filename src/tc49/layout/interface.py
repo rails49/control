@@ -59,17 +59,9 @@ reported point's report: the dispatcher sends it only once the transit is on
 `align` asked while the train may still be over it stops the train
 (ADR-0097).
 
-**Which transits are set** is said on `state/set` (#1425). Apart from the
-crossing an `align` authorises, this app keeps, per transit an `align` named,
-the position it asked of every point and which are reported, past the
-crossing. The transit is listed once no queued write is still to move one of
-those points, each has had its gap since the last write that changed its
-position, and each reported point says the position asked. A write of the
-position a point was last written at starts no gap for this. The record goes
-when a later `align`, one naming no transit included, asks another position
-of one of its points, and a later `align` naming the transit replaces it. A
-reported point saying another position takes the transit off until it says
-the asked one again.
+**Which transits are set** is said on `state/set` (#1425). The record and the
+rule are `SetTransits`' (`set_transits.py`); this app feeds it and publishes
+the list.
 
 **The near-end check.** A `move` is acted on only if that train is standing at
 the transit's near end (ADR-0047). At-least-once delivery can repeat one
@@ -230,6 +222,7 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
+from tc49.layout.set_transits import SetTransits
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.clock import Clock
@@ -643,16 +636,8 @@ class LayoutInterface:
         # were asked, and when the last was written.
         self._points_out: deque[tuple[str, str]] = deque()
         self._point_written: float | None = None
-        # What `state/set` is made of (#1425): per transit an `align` named,
-        # the position it asked of each of its points and which of them are
-        # reported, kept past the crossing until a later `align` gives one of
-        # them another position; per address, the position last written and
-        # when the gap after the last write that changed it ends; and the list
-        # as it was last published.
-        self._asked: dict[str, tuple[dict[str, str], frozenset[str]]] = {}
-        self._point_wanted: dict[str, str] = {}
-        self._changed_at: dict[str, float] = {}
-        self._set_said: list[str] = []
+        # What `state/set` is made of (#1425).
+        self._set = SetTransits()
         # Where each reported point last said it lies, by address: the
         # `device/point` rows, read and never written here.
         self._lies: dict[str, str] = {}
@@ -931,13 +916,10 @@ class LayoutInterface:
         taken to lie where `wanted/point` puts it once the gap after its
         write has passed.
 
-        **What it keeps for `state/set`** (#1425). The `align` takes off the
-        record of each transit one of whose points it asks another position
-        of, then keeps the position it asks of each of its own points and
-        which are reported, replacing any record of that transit. The
-        record outlives the crossing. The row is published here, from
-        `settle` once a gap ends, and on a `device/point` report, each time
-        only if the list changed.
+        **What it keeps for `state/set`** (#1425). The `align` is handed to
+        `SetTransits`, and the row is published here, from `settle` once a
+        gap ends, and on a `device/point` report, each time only if the list
+        changed.
 
         An `align` naming no transit is a throw by hand the dispatcher let
         through (ADR-0068): its points are written like any other's, and it
@@ -956,20 +938,12 @@ class LayoutInterface:
             thrown.setdefault(point.addr, point.position)
         self._points_out.extend(thrown.items())
         self._write_points()
-        self._asked = {
-            kept: (asked, reported)
-            for kept, (asked, reported) in self._asked.items()
-            if all(
-                thrown.get(addr, position) == position
-                for addr, position in asked.items()
-            )
-        }
         transit = aligning.transit_id
-        if transit is not None:
-            self._asked[transit] = (
-                thrown,
-                frozenset(point.addr for point in aligning.points if point.reported),
-            )
+        self._set.align(
+            transit,
+            thrown,
+            frozenset(point.addr for point in aligning.points if point.reported),
+        )
         self._publish_set()
         if transit is None:
             return
@@ -1250,33 +1224,10 @@ class LayoutInterface:
     def _publish_set(self) -> None:
         """`state/set`, the transits whose points are set, sorted, where the
         list differs from the one last published (#1425). The constructor's
-        empty row is the first.
-
-        A point is still to move while a write queued for it changes the
-        position written before it; a queued write of the same position moves
-        nothing, so it holds no transit back. Each point must then have had
-        its gap since the last write that changed it, and a reported point
-        must say the position asked."""
-        now = self._clock.now
-        wanted = dict(self._point_wanted)
-        moving: set[str] = set()
-        for addr, position in self._points_out:
-            if wanted.get(addr) != position:
-                moving.add(addr)
-            wanted[addr] = position
-        listed = sorted(
-            transit
-            for transit, (asked, reported) in self._asked.items()
-            if all(
-                addr not in moving and self._changed_at.get(addr, now) <= now
-                for addr in asked
-            )
-            and all(self._lies.get(addr) == asked[addr] for addr in reported)
-        )
-        if listed == self._set_said:
-            return
-        self._set_said = listed
-        self._bus.publish(SET, {"transits": listed})
+        empty row is the first."""
+        listed = self._set.changed(self._points_out, self._lies, self._clock.now)
+        if listed is not None:
+            self._bus.publish(SET, {"transits": listed})
 
     # -- the point gap ------------------------------------------------------
 
@@ -1295,9 +1246,7 @@ class LayoutInterface:
                 device_topic(WANTED_POINT, addr), {"addr": addr, "position": position}
             )
             self._point_written = now
-            if self._point_wanted.get(addr) != position:
-                self._changed_at[addr] = now + gap
-            self._point_wanted[addr] = position
+            self._set.written(addr, position, now + gap)
 
     def _on_point(self, addr: str, payload: Payload) -> None:
         """Where a point says it lies (ADR-0097, decisions 6 and 7).
