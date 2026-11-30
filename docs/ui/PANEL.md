@@ -118,6 +118,19 @@ are striped, with no rule lines between them; a train off the layout has its
 name dimmed, and the row being dragged is marked over its stripe. Ordered by
 name, so the list does not reshuffle as the railroad moves.
 
+**A train a throttle holds is marked in three places**
+([#1442](https://github.com/rails49/control/issues/1442)): a person
+(`person-fill`, the driving control's manual glyph) after its name in the
+roster, labelled *held by a throttle* for a screen reader and with no
+tooltip ([#1305](https://github.com/rails49/control/issues/1305)); its photo or name in its block
+drawn faded, as the throttle view fades a train another throttle holds
+([THROTTLE.md](THROTTLE.md)); and *driven by a throttle* under each of its
+requests, described with the request rows. The marks are the same in `manual` and `automatic`, and whether the throttle is on
+this page or another. Each is worked out from `tc49/layout/state/taken` and
+the rows each time the view draws, so a take, a release, a throttle gone
+silent or a change of driving mode redraws it. Where still says where the
+train is; there is no new column, and nothing is added round the block.
+
 A railroad's **roster** is every train it owns, whether on the layout or off
 it ([ADR-0039](../adr/0039-a-train-may-be-off-the-layout.md)), so the pane is
 fed from two places: `GET /rosters/<railroad>/trains` for what there is, how long
@@ -226,6 +239,11 @@ the obstacle is a transit, the block the holder last stood in. A holder of
 sensor of B7 to read clear". A holder of `""` on a block out of use, either
 of its sensors on `state/unknown_sensors`: "waits for a sensor of B7 to
 report" ([#1254](https://github.com/rails49/control/issues/1254)). The same note serves `unsafe`, `held` and `transit_conflict`.
+
+**A request of a train a throttle holds says *driven by a throttle***, on the
+same second line, before any "waits for" sentence, for as long as
+`tc49/layout/state/taken` names the train
+([#1442](https://github.com/rails49/control/issues/1442)).
 
 Each row has a **cancel**, which publishes `tc49/dispatch/cancel_wanted`
 (`{id}`) naming that request, the requests chained after it ending with it.

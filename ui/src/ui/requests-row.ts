@@ -23,8 +23,9 @@
  *   while a cancel is held. A press on either does not reach the row, so it
  *   picks nothing up.
  *
- * The note is a line per sentence of the request's `note` (#1114), and
- * nothing on any other row.
+ * The note is *driven by a throttle* where a throttle holds the request's
+ * train (#1442), then a line per sentence of the request's `note` (#1114),
+ * and nothing on any other row.
  */
 
 import { html, nothing, type TemplateResult } from "lit";
@@ -69,9 +70,12 @@ export function cells(
   `;
 }
 
-/** The "waits for" line under a refused request, a line per sentence. */
+/** The line under a request: *driven by a throttle* where a throttle holds
+ *  its train (#1442), then a line per sentence of what a refused request
+ *  waits for. */
 export function note({ request }: ListRow): TemplateResult {
-  return html`${(request?.note ?? []).map((sentence) => html`<span class="note">${sentence}</span>`)}`;
+  const lines = [...(request?.held ? ["driven by a throttle"] : []), ...(request?.note ?? [])];
+  return html`${lines.map((sentence) => html`<span class="note">${sentence}</span>`)}`;
 }
 
 /** Where an entry goes. */

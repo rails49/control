@@ -399,6 +399,13 @@ const running = css`
     pointer-events: none;
   }
 
+  /* A train a throttle holds: its photo or name faded, as the throttle's
+     picker fades a train another throttle holds (#1442). */
+  .photo.held,
+  .name.held {
+    opacity: 0.45;
+  }
+
   /* The direction arrow: where the occupying train's nose points. */
   .arrow {
     fill: var(--ink);

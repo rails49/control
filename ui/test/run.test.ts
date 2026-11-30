@@ -754,3 +754,56 @@ describe("a block naming a train overdue", () => {
     expect(notes(shell)).toEqual([]);
   });
 });
+
+/**
+ * A train a throttle holds (#1442): a person in its roster row, its photo or
+ * name faded in its block and a line under each of its requests, for as long
+ * as `state/taken` names it, in either driving mode.
+ */
+describe("a train a throttle holds", () => {
+  const TAKEN = "tc49/layout/state/taken";
+
+  /** The trains the roster marks, the blocks the drawing fades in and the
+   *  lines under each request. */
+  function marks(shell: TcApp) {
+    const view = running(shell).renderRoot;
+    const rows = view.querySelector("tc-roster")!.renderRoot.querySelectorAll("tbody tr");
+    const faded = view.querySelector("tc-canvas")!.renderRoot.querySelectorAll(".held");
+    const requests = view.querySelector("tc-requests")!.renderRoot.querySelectorAll("li");
+    return {
+      roster: [...rows]
+        .filter((row) => row.querySelector("sl-icon.held") !== null)
+        .map((row) => row.querySelector(".name")!.textContent!.trim()),
+      drawing: [...faded].map((mark) =>
+        mark.closest("[data-symbol]")!.getAttribute("data-symbol"),
+      ),
+      requests: [...requests].map((row) =>
+        [...row.querySelectorAll(".note")].map((line) => line.textContent!.trim()),
+      ),
+    };
+  }
+
+  it("marks it on a take and drops the marks on a release, in either mode", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a", shunter: "b" },
+      occupied: { goods: ["a"], shunter: ["b"] },
+      locks: { a: "goods", b: "shunter" },
+      requests: [{ id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] }],
+    });
+    const none = { roster: [], drawing: [], requests: [[]] };
+    expect(marks(shell)).toEqual(none);
+    for (const driving of ["manual", "automatic"]) {
+      await said(shell, "tc49/layout/state/driving", { driving });
+      await said(shell, TAKEN, { taken: { goods: "another-page" } });
+      expect(marks(shell)).toEqual({
+        roster: ["goods"],
+        drawing: ["a"],
+        requests: [["driven by a throttle"]],
+      });
+      // A release, whether a person let go or the throttle went silent.
+      await said(shell, TAKEN, { taken: {} });
+      expect(marks(shell)).toEqual(none);
+    }
+  });
+});

@@ -208,6 +208,25 @@ describe("what the pane lists", () => {
     ]);
   });
 
+  /** A person after the name, no new column, and Where still where the train
+   *  is (#1442). */
+  it("puts a person after the name of a train a throttle holds", async () => {
+    const roster = await pane([
+      { train: "goods", block: "a", length: 400, placed: true, locomotive: null, held: true },
+      { train: "shunter", block: "b", length: 200, placed: true, locomotive: null },
+    ]);
+    const marks = [...roster.renderRoot.querySelectorAll("tbody .name")].map((name) => {
+      const icon = name.querySelector("sl-icon.held");
+      return icon && [icon.getAttribute("name"), icon.getAttribute("label")];
+    });
+    expect(marks).toEqual([["person-fill", "held by a throttle"], null]);
+    expect(rows(roster)).toEqual([
+      ["goods", "400", "a"],
+      ["shunter", "200", "b"],
+    ]);
+    expect(headings(roster)).toEqual(["", "Train", "Where", "Length mm"]);
+  });
+
   /** Why the last placement was refused is said where the train is, which
    *  is where a person looks after letting go of the row (#1011). */
   it("says why a train's placement was refused in place of where it is", async () => {

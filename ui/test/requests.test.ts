@@ -138,6 +138,19 @@ describe("tc-requests", () => {
     ]);
   });
 
+  /** Where a row says what it waits for, before that (#1442). */
+  it("says driven by a throttle under each request of a held train", async () => {
+    const element = await list([
+      { id: "g1", train: "goods", from: ["a.B"], to: ["b.A"], state: "waiting", held: true,
+        note: ["waits for express to pass"] },
+      { id: "l1", train: "local", from: ["d.A"], to: ["b.B"], state: "waiting" },
+    ]);
+    const notes = [...element.renderRoot.querySelectorAll("li")].map((row) =>
+      [...row.querySelectorAll(".note")].map((line) => line.textContent!.trim()),
+    );
+    expect(notes).toEqual([["driven by a throttle", "waits for express to pass"], []]);
+  });
+
   /** The list is a table (#1393): the same columns with a timetable or
    *  without, the action's unlabelled. */
   it("heads its columns Time, Train, To, Dwell, Description and State", async () => {

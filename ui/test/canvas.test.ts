@@ -19,7 +19,7 @@ import type { Drawing } from "../src/model/drawing.js";
 import { Editor } from "../src/model/editor.js";
 import { editingMachine, Gesture } from "../src/model/gesture.js";
 import type { Chosen } from "../src/model/inspect.js";
-import type { Overlay } from "../src/model/panel.js";
+import type { BlockView, Overlay } from "../src/model/panel.js";
 import {
   photoUrl,
   UNREVIEWED,
@@ -1136,6 +1136,29 @@ describe("a train's photo in its block", () => {
   it("shows the name where the train has no locomotive", async () => {
     await running({ ...LIVE, locomotives: new Map() });
     expect(shown("west")).toEqual({ photo: null, text: "goods" });
+  });
+
+  /** As the throttle's picker fades a train another throttle holds, with
+   *  nothing added round the block (#1442). */
+  it("fades the photo or the name of a train a throttle holds", async () => {
+    const held = new Map<string, BlockView>([
+      ["west", { state: "occupied", train: "goods", named: "goods", held: true }],
+      ["east", { state: "free" }],
+    ]);
+    const faded = () =>
+      [...canvas.renderRoot.querySelectorAll(".held")].map((mark) => [
+        mark.tagName.toLowerCase(),
+        mark.closest("[data-symbol]")?.getAttribute("data-symbol") ?? null,
+      ]);
+    await running();
+    expect(faded()).toEqual([]);
+    canvas.live = { ...LIVE, blocks: held };
+    await canvas.updateComplete;
+    expect(faded()).toEqual([["image", "west"]]);
+    canvas.live = { ...LIVE, blocks: held, locomotives: new Map() };
+    await canvas.updateComplete;
+    expect(faded()).toEqual([["text", "west"]]);
+    expect(canvasStyles.cssText).toMatch(/\.name\.held \{\s*opacity: 0\.45;/);
   });
 
   it("shows the name where the photo does not load", async () => {
