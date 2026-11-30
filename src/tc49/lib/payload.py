@@ -141,6 +141,7 @@ start block was rejected (#1353).
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -970,20 +971,9 @@ def unknown_sensors(payload: object) -> frozenset[str] | None:
     `reason` and `reported` are a person's, and nothing here branches on them.
     Whether the railroad has the block is not asked here, as in `reported_sensor`.
     """
-    if not isinstance(payload, dict):
-        return None
-    entries = cast(dict[str, object], payload).get("sensors")
-    if not isinstance(entries, list):
-        return None
-    listed: set[str] = set()
-    for entry in cast(list[object], entries):
-        if not isinstance(entry, dict):
-            return None
-        sensor = _sensor(cast(dict[str, object], entry).get("sensor"))
-        if sensor is None:
-            return None
-        listed.add(sensor)
-    return frozenset(listed)
+    return _all_or_none(
+        payload, "sensors", lambda entry: _sensor(_field(entry, "sensor"))
+    )
 
 
 def overdue(payload: object) -> frozenset[str] | None:
@@ -993,20 +983,7 @@ def overdue(payload: object) -> frozenset[str] | None:
     All of it or none, as `unknown_sensors` is: one entry that names no train
     drops the row. `into` and `reason` are the page's, and are not read here.
     """
-    if not isinstance(payload, dict):
-        return None
-    entries = cast(dict[str, object], payload).get("trains")
-    if not isinstance(entries, list):
-        return None
-    listed: set[str] = set()
-    for entry in cast(list[object], entries):
-        if not isinstance(entry, dict):
-            return None
-        train = cast(dict[str, object], entry).get("train")
-        if not isinstance(train, str) or not train:
-            return None
-        listed.add(train)
-    return frozenset(listed)
+    return _all_or_none(payload, "trains", lambda entry: _name(_field(entry, "train")))
 
 
 def set_transits(payload: object) -> frozenset[str] | None:
@@ -1016,17 +993,39 @@ def set_transits(payload: object) -> frozenset[str] | None:
     All of it or none, as `overdue` is: one entry that is not a non-empty
     string drops the row (#1425).
     """
+    return _all_or_none(payload, "transits", _name)
+
+
+def _all_or_none(
+    payload: object, key: str, read: Callable[[object], str | None]
+) -> frozenset[str] | None:
+    """What `read` makes of each entry of the list under `key`, or None
+    where the payload is no object, `key` is no list, or `read` makes None
+    of any entry."""
     if not isinstance(payload, dict):
         return None
-    entries = cast(dict[str, object], payload).get("transits")
+    entries = cast(dict[str, object], payload).get(key)
     if not isinstance(entries, list):
         return None
     listed: set[str] = set()
     for entry in cast(list[object], entries):
-        if not isinstance(entry, str) or not entry:
+        name = read(entry)
+        if name is None:
             return None
-        listed.add(entry)
+        listed.add(name)
     return frozenset(listed)
+
+
+def _field(entry: object, name: str) -> object:
+    """`name` of an entry that is an object, or None where it is not one."""
+    if not isinstance(entry, dict):
+        return None
+    return cast(dict[str, object], entry).get(name)
+
+
+def _name(stated: object) -> str | None:
+    """A non-empty string, or None."""
+    return stated if isinstance(stated, str) and stated else None
 
 
 def detected(payload: object) -> str:
