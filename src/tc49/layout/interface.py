@@ -59,6 +59,18 @@ takes time to move: every point is written each time (#1136), one **point
 gap** apart behind whatever earlier `align` is still going out, and the move
 goes one gap after the last of them (#1127).
 
+**Which transits are set** is said on `state/set` (#1425). Apart from the
+crossing an `align` authorises, this app keeps, per transit an `align` named,
+the position it asked of every point and which are reported, past the
+crossing. The transit is listed once no queued write is still to move one of
+those points, each has had its gap since the last write that changed its
+position, and each reported point says the position asked. A write of the
+position a point was last written at starts no gap for this. The record goes
+when a later `align`, one naming no transit included, asks another position
+of one of its points, and a later `align` naming the transit replaces it. A
+reported point saying another position takes the transit off until it says
+the asked one again.
+
 **The near-end check.** A `move` is acted on only if that train is standing at
 the transit's near end (ADR-0047). At-least-once delivery can repeat one
 minutes late, and after arrival the train has left the near end — so a
@@ -307,6 +319,7 @@ FUNCTIONS = "tc49/layout/state/functions"
 SETTINGS = "tc49/layout/state/settings"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+SET = "tc49/layout/state/set"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 WANTED_TRACTION = "tc49/layout/state/wanted/traction"
 WANTED_FUNCTION = "tc49/layout/state/wanted/function"
@@ -627,6 +640,16 @@ class LayoutInterface:
         self._point_written: float | None = None
         self._moved_at: dict[str, float] = {}
         self._routed: dict[str, tuple[str, ...]] = {}
+        # What `state/set` is made of (#1425): per transit an `align` named,
+        # the position it asked of each of its points and which of them are
+        # reported, kept past the crossing until a later `align` gives one of
+        # them another position; per address, the position last written and
+        # when the gap after the last write that changed it ends; and the list
+        # as it was last published.
+        self._asked: dict[str, tuple[dict[str, str], frozenset[str]]] = {}
+        self._point_wanted: dict[str, str] = {}
+        self._changed_at: dict[str, float] = {}
+        self._set_said: list[str] = []
         # Where each reported point last said it lies, by address: the
         # `device/point` rows, read and never written here.
         self._lies: dict[str, str] = {}
@@ -776,6 +799,8 @@ class LayoutInterface:
         # No train is overdue: no move has been timed yet, and every build
         # starts on a broker the load cleared of the last one's row (#1189).
         bus.publish(OVERDUE, {"trains": []})
+        # No transit is set until an `align` names one (#1425).
+        bus.publish(SET, {"transits": []})
         bus.subscribe(ASPECTS, self._on_aspects)
         bus.subscribe(MOVING, self._on_moving)
         bus.subscribe(FACING, self._on_facing)
@@ -852,6 +877,7 @@ class LayoutInterface:
             self._put_back(train)
         self._stop_overdue()
         self._write_points()
+        self._publish_set()
         self._let_through()
         self._let_go_of_silent()
 
@@ -901,10 +927,19 @@ class LayoutInterface:
         (`_on_device`). A point not reported is taken to lie where
         `wanted/point` puts it once the gap after its write has passed.
 
+        **What it keeps for `state/set`** (#1425). The `align` takes off the
+        record of each transit one of whose points it asks another position
+        of, then keeps the position it asks of each of its own points and
+        which are reported, replacing any record of that transit. The
+        record outlives the crossing. The row is published here, from
+        `settle` once a gap ends, and on a `device/point` report, each time
+        only if the list changed.
+
         An `align` naming no transit is a throw by hand the dispatcher let
         through (ADR-0068): its points are written like any other's, and it
         authorises no crossing, so no waiting `move` is let through and
-        nothing is waited for. Nothing
+        nothing is waited for. It takes a transit off `state/set` as any
+        `align` does. Nothing
         else is checked — no lock, no power, no run state — because this app
         holds none of what a check would need, and with the rails dead the
         row is stored for when they come back (ADR-0054).
@@ -917,7 +952,21 @@ class LayoutInterface:
             thrown.setdefault(point.addr, point.position)
         self._points_out.extend(thrown.items())
         self._write_points()
+        self._asked = {
+            kept: (asked, reported)
+            for kept, (asked, reported) in self._asked.items()
+            if all(
+                thrown.get(addr, position) == position
+                for addr, position in asked.items()
+            )
+        }
         transit = aligning.transit_id
+        if transit is not None:
+            self._asked[transit] = (
+                thrown,
+                frozenset(point.addr for point in aligning.points if point.reported),
+            )
+        self._publish_set()
         if transit is None:
             return
         self._aligned[transit] = {
@@ -1210,6 +1259,37 @@ class LayoutInterface:
             for addr in self._routed.get(transit, ())
         ) and all(self._lies.get(addr) == position for addr, position in asked.items())
 
+    def _publish_set(self) -> None:
+        """`state/set`, the transits whose points are set, sorted, where the
+        list differs from the one last published (#1425). The constructor's
+        empty row is the first.
+
+        A point is still to move while a write queued for it changes the
+        position written before it; a queued write of the same position moves
+        nothing, so it holds no transit back. Each point must then have had
+        its gap since the last write that changed it, and a reported point
+        must say the position asked."""
+        now = self._clock.now
+        wanted = dict(self._point_wanted)
+        moving: set[str] = set()
+        for addr, position in self._points_out:
+            if wanted.get(addr) != position:
+                moving.add(addr)
+            wanted[addr] = position
+        listed = sorted(
+            transit
+            for transit, (asked, reported) in self._asked.items()
+            if all(
+                addr not in moving and self._changed_at.get(addr, now) <= now
+                for addr in asked
+            )
+            and all(self._lies.get(addr) == asked[addr] for addr in reported)
+        )
+        if listed == self._set_said:
+            return
+        self._set_said = listed
+        self._bus.publish(SET, {"transits": listed})
+
     def _let_through(self) -> None:
         """Every held `move` whose transit is now set, put back through the
         rules."""
@@ -1234,6 +1314,9 @@ class LayoutInterface:
             )
             self._point_written = now
             self._moved_at[addr] = now + gap
+            if self._point_wanted.get(addr) != position:
+                self._changed_at[addr] = now + gap
+            self._point_wanted[addr] = position
 
     def _on_point(self, addr: str, payload: Payload) -> None:
         """Where a point says it lies (ADR-0097, decisions 6 and 7).
@@ -1267,6 +1350,7 @@ class LayoutInterface:
                 if crossing.driving or crossing.train in self._taken:
                     self._stop(crossing.train)
                 self._crossing[block] = replace(crossing, implied=())
+        self._publish_set()
         self._let_through()
 
     # -- the traction write -------------------------------------------------
