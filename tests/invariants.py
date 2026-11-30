@@ -40,9 +40,9 @@ INCREMENTAL_ONLY = frozenset({"0026"})
 POINTS_BEHIND_A_PROCEED = frozenset(
     {"adr_0093_points_asked_for_a_proceed", "adr_0093_points_had_their_gap"}
 )
-"""The two invariants on the points past a signal that leaves `stop`, which
-the current code breaks (#1425). A suite they fail in leaves them out until
-#1433, and `tests/system/test_layout_stateful.py` shows each failing."""
+"""The two invariants on the points past a signal that leaves `stop`. The
+simulator writes no `wanted/point`, so a suite that runs it on a drawing whose
+points carry addresses leaves them out (#1433)."""
 
 
 def breaches(view: View, invariants: Collection[Invariant]) -> list[str]:
@@ -79,8 +79,8 @@ def checked(
     """Check the invariants on `bus` from now on.
 
     `strategy` is the dispatcher's, which decides whether ADR-0026 is among
-    them. `without` names invariants by function to leave out, each for an
-    `xfail` test that shows it failing on the current code.
+    them. `without` names invariants by function to leave out, each one the
+    assembly cannot meet.
     """
     held = [
         invariant

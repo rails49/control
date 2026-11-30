@@ -16,7 +16,6 @@ drives. After every message the invariants over what the bus shows hold
 """
 
 import unittest
-from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from typing import cast
 
@@ -31,13 +30,13 @@ from tc49.layout import LayoutInterface
 from tc49.layout.interface import SETTLING_S, THROTTLE_SILENCE_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
-from tc49.lib.invariants import HISTORY_INVARIANTS, INVARIANTS
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
 from tc49.scheduler import Scheduler
-from tests.invariants import POINTS_BEHIND_A_PROCEED, checked
+from tests.invariants import checked
 from tests.layout.railroad import (
     ALLOCATION,
+    ASPECTS,
     DEVICE_LINK,
     DEVICE_TRACK,
     DRIVING_WANTED,
@@ -48,6 +47,7 @@ from tests.layout.railroad import (
     TAKE_WANTED,
     THROTTLE_ALIVE,
     THROTTLE_WANTED,
+    WANTED_POINT,
     document,
     elapse,
     heard,
@@ -58,6 +58,7 @@ from tests.layout.railroad import (
 
 DEVICE_POINT = "tc49/layout/state/device/point"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
+MOVE_GRANTED = "tc49/dispatch/move_granted"
 
 NEVER_SILENT_S = 1e9
 """Longer than any run here: nothing repeats a report, so a shorter silence would
@@ -97,11 +98,9 @@ def railroad() -> Layout:
     return Layout.from_document(drawn)
 
 
-def assembled(
-    without: AbstractSet[str] = POINTS_BEHIND_A_PROCEED, point_gap: float = 0.0
-) -> tuple[InProcessBus, LayoutInterface, Clock]:
+def assembled(point_gap: float = 0.0) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """The bench railroad with every app but a translator on one bus, come
-    up and checked, bar the invariants named in `without`."""
+    up and checked."""
     layout, roster = railroad(), stock()
     clock = Clock()
     bus = InProcessBus(clock)
@@ -120,7 +119,7 @@ def assembled(
     Dispatcher(bus, layout, roster, {}, Incremental(layout, DEFAULT_K))
     Driver(bus)
     bus.drain()
-    checked(bus, layout, roster, Incremental, without)
+    checked(bus, layout, roster, Incremental)
     # Every sensor heard, or each block is out of use and nothing is granted
     # (#1152). A sensor goes unknown again by the `reading` rule, not by the
     # clock, so the rest of a run has a railroad that runs.
@@ -166,29 +165,115 @@ def press(bus: InProcessBus, topic: str, payload: Payload) -> None:
     bus.drain()
 
 
-def only(name: str) -> frozenset[str]:
-    """Every invariant's name but `name`: what to leave out so a run checks
-    that one alone."""
-    every = {each.breaches.__name__ for each in (*INVARIANTS, *HISTORY_INVARIANTS)}
-    assert name in every
-    return frozenset(every - {name})
+def aspect(bus: InProcessBus, end: str) -> str:
+    return str(bus.last_values[ASPECTS]["aspects"][end])
+
+
+def reported(bus: InProcessBus) -> None:
+    """`REPORTED` reports the position `layout` last wrote it."""
+    wanted = bus.last_values[f"{WANTED_POINT}/{REPORTED}"]["position"]
+    press(bus, f"{DEVICE_POINT}/{REPORTED}", {"addr": REPORTED, "position": wanted})
 
 
 def test_a_proceed_waits_for_its_reported_point() -> None:
-    """`single`'s move to up_w is granted at `caution` over reported point 12,
-    which has not reported, so the signal shows `caution` over a point that
-    may not lie right (#1419)."""
-    bus, _app, _clock = assembled(only("adr_0093_points_asked_for_a_proceed"))
+    """`single`'s move to up_w is over reported point 12: dn_e.A shows `stop`
+    and nothing is granted until 12 reports `thrown` (#1419)."""
+    bus, _app, _clock = assembled()
+    granted = heard(bus, MOVE_GRANTED)
     started(bus)
+    assert aspect(bus, "dn_e.A") == "stop"
+    assert granted == []
+
+    reported(bus)
+
+    assert aspect(bus, "dn_e.A") == "caution"
+    assert [payload["into"] for _topic, payload in granted] == ["up_w"]
 
 
 def test_a_proceed_waits_a_point_gap_after_its_points() -> None:
-    """With a point gap of half a second, `single`'s move to up_w is granted
-    and its signal leaves `stop` in the sweep whose `align` has its points
-    thrown, one gap apart (#1419)."""
-    bus, app, clock = assembled(only("adr_0093_points_had_their_gap"), 0.5)
+    """With a point gap of half a second, the points of `single`'s move to
+    up_w are written one gap apart, and dn_e.A shows `stop` until the last
+    has had its gap (#1419)."""
+    bus, app, clock = assembled(point_gap=0.5)
     started(bus)
+    reported(bus)
     settle(bus, app, clock, 0.5)
+    assert aspect(bus, "dn_e.A") == "stop"
+
+    settle(bus, app, clock, 0.5)
+
+    assert aspect(bus, "dn_e.A") == "caution"
+
+
+def crosses(
+    bus: InProcessBus,
+    app: LayoutInterface,
+    clock: Clock,
+    near: str,
+    far: str,
+    left: str,
+) -> None:
+    """A one-car train runs in at `near` and stops at `far`, clearing `left`,
+    the sensor it stood on, on the way: each reading settled before the
+    next."""
+    for end, level in [
+        (near, "occupied"),
+        (left, "clear"),
+        (near, "clear"),
+        (far, "occupied"),
+    ]:
+        press(bus, SENSOR, {"addr": end, "occupancy": level})
+        settle(bus, app, clock)
+
+
+def test_two_trains_run_over_both_ways_at_a_point_gap() -> None:
+    """At a point gap of half a second, `single` runs from dn_e to up_w and
+    back, and then `freight_1` from up_e to up_w, which throws point 12 back.
+    Each exit shows `stop` until the points of the transit past it have had
+    their gap and 12 has reported, and every invariant holds throughout
+    (#1425)."""
+    bus, app, clock = assembled(point_gap=0.5)
+    granted = heard(bus, MOVE_GRANTED)
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "dn_e"})
+    press(
+        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "up_e"}
+    )
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    for end in ("dn_e.A", "up_e.A"):
+        press(bus, SENSOR, {"addr": end, "occupancy": "occupied"})
+    settle(bus, app, clock)
+
+    # Points 12 and 13 thrown, one gap apart, and 12 reports last.
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
+    settle(bus, app, clock, 0.5)
+    settle(bus, app, clock, 0.5)
+    assert aspect(bus, "dn_e.A") == "stop"
+    reported(bus)
+    assert aspect(bus, "dn_e.A") == "caution"
+    crosses(bus, app, clock, "up_w.B", "up_w.A", "dn_e.A")
+
+    # The same transit back: its points still lie as asked.
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["dn_e.A"]})
+    assert aspect(bus, "up_w.B") == "caution"
+    crosses(bus, app, clock, "dn_e.A", "dn_e.B", "up_w.A")
+
+    # Point 12 back to closed for the straight way.
+    press(
+        bus, "tc49/schedule/request_wanted", {"train": "freight_1", "dest": ["up_w.B"]}
+    )
+    settle(bus, app, clock, 0.5)
+    assert aspect(bus, "up_e.A") == "stop"
+    reported(bus)
+    assert aspect(bus, "up_e.A") == "caution"
+    crosses(bus, app, clock, "up_w.B", "up_w.A", "up_e.A")
+
+    assert [payload["into"] for _topic, payload in granted] == ["up_w", "dn_e", "up_w"]
+    assert bus.last_values[ALLOCATION]["trains"] == {
+        "single": "dn_e",
+        "freight_1": "up_w",
+    }
 
 
 def test_on_switching_to_automatic_after_placing_a_train_granted_in_manual() -> None:
