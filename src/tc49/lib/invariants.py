@@ -48,14 +48,14 @@ and a block reading occupied is no obstacle. The `Record` holds the value it
 last heard that read, `false` until one does, and a change of it ends every
 move it follows. A `View` carries the value the `Record` holds.
 
-Two state what a signal waits for (#1425), named for ADR-0093 until the ADR
-that amends it is written. `adr_0093_points_asked_for_a_proceed`: every end
-shown as anything but `stop` has the points of the transit past it wanted at
-the position that transit needs, and reported there where the drawing says
-the point reports. `adr_0093_points_had_their_gap`: an end leaves `stop` only
-a point gap after the last move of each of those points. The `Record` keeps,
-per address, the stamp of the last `wanted/point` that changed the position,
-and the `point_gap` `state/settings` last said. Both read `wanted/point` and
+Two state what a signal waits for (#1425), named for ADR-0093.
+`adr_0093_points_asked_for_a_proceed`: every end shown as anything but `stop`
+has the points of the transit past it wanted at the position that transit
+needs, and reported there where the drawing says the point reports.
+`adr_0093_points_had_their_gap`: an end leaves `stop` only a point gap after
+the last move of each of those points. The `Record` keeps, per address, the
+stamp of the last `wanted/point` that changed the position, and the
+`point_gap` `state/settings` last said. Both read `wanted/point` and
 `device/point`, not `layout`'s word on which transits are set.
 
 `ADR-0026` holds only where the dispatcher locks `Incremental`. The strategy
@@ -2584,8 +2584,8 @@ def adr_0093_points_had_their_gap(
     nothing. The times are the rows' stamps and the gap is `state/settings`'s
     `point_gap`.
 
-    Checked once nothing is left to deliver, since the dispatcher publishes
-    `aspects` ahead of the allocation that names the transit."""
+    Checked when nothing is left to deliver, over the ends that left `stop`
+    since the last such check."""
     if topic != QUIET:
         return []
     through = _proceeding(view)
