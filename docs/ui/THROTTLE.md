@@ -197,8 +197,9 @@ railroad is in one driving mode, `manual` or `automatic`, stated on
 `tc49/layout/state/driving`; the band's driving control shows it and switches
 it in this view too ([PANEL.md](PANEL.md)). A take of a train another throttle holds is
 dropped. The speed is applied from the throttle holding the train at any time,
-granted move or not, while the rails are live: the move ending at its sensor
-writes `0.0`, and the next speed frame drives the train on. A frame reversing a
+granted move or not, while the rails are live. After `layout` stops a held
+train at its far sensor, the train stands until its throttle sends `0`; until
+then every nonzero frame writes `0.0` (#1421). A frame reversing a
 running train writes `0.0` until the throttle sends `0` or `layout` stops the
 train itself (ADR-0084, ADR-0088). A train no
 throttle holds stands at its signal in `manual` and is driven on its grant in
@@ -279,20 +280,16 @@ so a person driving a top-and-tail set moves one slider and both locomotives
 do the right thing. Which locomotive a speed reaches is never this view's
 question ([#292](https://github.com/rails49/control/issues/292)).
 
-**The slider goes to 0, sending nothing**, when the train's granted move ends
-(`layout` writes `0.0` at the move's sensor), when the train is released by
+**The slider goes to 0, sending nothing**, when the train is released by
 anybody, when a train is taken, when the run takes the train off the layout,
 and when `state/power` reads `off`. The reverser keeps its position through
 all of these except a take. A train released in `automatic` mid-move keeps the
 person's speed until the move ends, `layout`'s decision and not this view's;
 the slider here is at 0 because the panel's throttle no longer drives it.
 
-The move is read off the retained `state/allocation` picture and not worked
-out from the locks: the train is in its `crossing` — the dispatcher's own
-outstanding set, written at the grant and dropped at the arrival sensor — and
-one of its requests carries a `route`, the move behind it. A frame that leaves
-a train with no move, where it had none before, ends nothing and leaves the
-slider where it was.
+A move ending moves nothing here. Where `layout` stops a held train at its far
+sensor, the slider shows the speed the person left and the button under it is
+the stop; the train stands until the throttle sends `0` (#1421).
 
 What is on screen is what went on the bus: the slider publishes the value it
 is now showing, and the percentage above it is that value.
@@ -535,8 +532,9 @@ drag of the handle moves it by the distance dragged in steps of 0.01 and a
 touch on it publishes nothing, that a press on the grey publishes the value
 there, a drag from it follows the finger, and above and below the travel is 1
 and 0, that it stops at 0 and 1 and moves 0.01 on the arrows and 0.1 on
-PageUp and PageDown, that it goes to rest when a granted move ends and when
-power reads off and stays put on a frame that ends no move, that 21 marks
+PageUp and PageDown, that it stays where it was when a granted move ends or
+the head enters the next block, that it goes to rest when power reads off and
+stays put on a frame that ends no move, that 21 marks
 light up to the value, that the speed reads as a percentage and which way the
 reverser is set, that the button under the slider publishes 0 above 0 and
 leaves the reverser and at 0 flips the reverser, publishes nothing and signs
