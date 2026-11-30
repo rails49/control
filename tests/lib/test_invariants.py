@@ -39,6 +39,7 @@ from tc49.lib.invariants import (
     REQUEST_CANCELLED,
     REQUEST_COMPLETED,
     ROUTE_CHOSEN,
+    SET,
     SETTINGS,
     TAKEN,
     TIMETABLE,
@@ -144,6 +145,9 @@ ROUTE = [
 
 Rows = dict[str, Payload]
 
+ROUTE_SET: Rows = {SET: {"transits": sorted(e for e in ROUTE if "." in e)}}
+"""Every transit of ROUTE set (#1425)."""
+
 
 def allocation(
     trains: dict[str, str] | None = None,
@@ -182,14 +186,15 @@ def started(
     route: list[str] | None = None,
     dest: list[str] | None = None,
 ) -> Rows:
-    """t1 in west_1 on ROUTE, or `route`, holding `locks`."""
+    """t1 in west_1 on ROUTE, or `route`, holding `locks`, with every
+    transit of ROUTE set."""
     return {
         ALLOCATION: allocation(
             {"t1": "west_1"},
             locks=locks,
             requests=[request(route=route or ROUTE, dest=dest)],
         )
-    }
+    } | ROUTE_SET
 
 
 AHEAD_TWO = {
@@ -622,6 +627,20 @@ def test_blocks_its_own_cars_hold_are_not_counted_two_ahead() -> None:
 
     assert adr_0026_two_blocks_ahead(view(MEET, cars)) == []
     assert adr_0026_two_blocks_ahead(view(MEET, locked))
+
+
+def test_depth_counts_only_through_set_transits_in_the_aspects() -> None:
+    """Two ahead locked from west_1, and the transit into loop_up not set:
+    `caution` at west_1, and `stop` over the move into loop_up (#1425)."""
+    rows = started(AHEAD_TWO) | {POWER: {"power": "on"}}
+    rows[SET] = {"transits": ["west_throat.from_1"]}
+    caution = {ASPECTS: {"aspects": {"west_1.B": "caution", "w_main.B": "stop"}}}
+    clear = {ASPECTS: {"aspects": {"west_1.B": "clear", "w_main.B": "caution"}}}
+
+    assert (
+        breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | caution, []) == []
+    )
+    assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | clear, [])
 
 
 def test_depth_counts_a_block_only_with_its_transit_in_the_aspects() -> None:
@@ -2123,9 +2142,10 @@ WHOLE: Rows = {
         ),
         "occupied": {"t1": ROUTE},
     }
-}
+} | ROUTE_SET
 """t1 in west_1 holding the whole of ROUTE, every block and transit of it on
-its `occupied` list: a run under way on a railroad run without sensors."""
+its `occupied` list and set: a run under way on a railroad run without
+sensors."""
 
 LIT: Rows = {
     ASPECTS: {
@@ -2240,7 +2260,7 @@ def test_a_launch_and_its_arrival_breach_no_history_invariant() -> None:
         },
         ASPECTS: {"aspects": {}},
     }
-    rows = standing | ON | QUIETLY | WITHOUT
+    rows = standing | ON | QUIETLY | WITHOUT | ROUTE_SET
     launch: Messages = [
         CHOSEN,
         (LOCK_GRANTED, {"train": "t1", "resources": ROUTE[1:]}),

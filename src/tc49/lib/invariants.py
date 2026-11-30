@@ -119,6 +119,7 @@ from tc49.lib.payload import (
     readable_id,
     said_point_gap,
     said_without_sensors,
+    set_transits,
     shown_aspects,
     stamp,
     supply,
@@ -137,6 +138,7 @@ FACING = "tc49/schedule/state/facing"
 POWER = "tc49/layout/state/power"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+SET = "tc49/layout/state/set"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 DISPUTED = "tc49/dispatch/state/disputed"
 ROUTE_CHOSEN = "tc49/dispatch/route_chosen"
@@ -364,13 +366,15 @@ def _locked_ahead(
     locks: Mapping[str, str],
     journey: _Journey,
     index: int,
+    listed: frozenset[str],
     out_of_use: frozenset[str] = frozenset(),
     disputed: frozenset[str] = frozenset(),
 ) -> int:
     """How many blocks of the route past `index` are locked to its train with
     the transit into them and may be entered, counted until the first that is
-    not locked with its transit, is out of use or is disputed, and none at all
-    where the block at `index` is out of use (#1152, #1160, #1164, #1230)."""
+    not locked with its transit, whose transit is not in `listed`, or that is
+    out of use or disputed, and none at all where the block at `index` is out
+    of use (#1152, #1160, #1164, #1230, #1425)."""
     if journey.blocks[index] in out_of_use:
         return 0
     depth = 0
@@ -380,6 +384,7 @@ def _locked_ahead(
         if (
             locks.get(block) != journey.train
             or locks.get(transit) != journey.train
+            or transit not in listed
             or block in out_of_use
             or block in disputed
         ):
@@ -2526,8 +2531,9 @@ def adr_0093_aspects_along_the_locks(
     """With power `on`, the exit signal of every block from the one a train is
     recorded in to its last locked block shows `clear` with two or more blocks
     beyond locked, `caution` with one, `stop` with none, depth counting only up
-    to a block out of use (#1152) or disputed (#1164); a train refused its next
-    move lights nothing (#1160); every other end shows `stop`
+    to a block out of use (#1152) or disputed (#1164) and only through
+    transits `state/set` lists (#1425); a train refused its next move lights
+    nothing (#1160); every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and
     `adr_0048` holds the row to it. On a railroad run without sensors no block
@@ -2547,18 +2553,20 @@ def adr_0093_aspects_along_the_locks(
         else frozenset(block_of(sensor) for sensor in _listed(view))
     )
     disputed = record.disputed_blocks()
-
-    def depth(journey: _Journey, index: int) -> int:
-        return _locked_ahead(locks, journey, index, out, disputed)
+    listed = set_transits(view.rows.get(SET)) or frozenset()
 
     for journey in _journeys(view):
         if journey.refused:
             continue
-        last = journey.standing + depth(journey, journey.standing)
+        held = frozenset(journey.transits)
+        last = journey.standing + _locked_ahead(
+            locks, journey, journey.standing, held, out, disputed
+        )
         for i in range(journey.standing, min(last + 1, len(journey.transits))):
             ends = transit_ends(view.layout, journey.blocks[i], journey.transits[i])
             if ends is not None:
-                expected[ends[0]] = _aspect_of(depth(journey, i))
+                depth = _locked_ahead(locks, journey, i, listed, out, disputed)
+                expected[ends[0]] = _aspect_of(depth)
     return [
         f"{end} shows {shown.get(end, 'nothing')}, not {expected.get(end, 'stop')}"
         for end in sorted(expected.keys() | shown.keys())
@@ -2838,10 +2846,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "With power `on`, the exit signal of every block from the one a train"
         " is recorded in to its last locked block shows `clear` with two or"
         " more blocks beyond locked, `caution` with one, `stop` with none,"
-        " depth counting only up to a block out of use or disputed, of which"
-        " there is none on a railroad run without sensors; every other end"
-        " shows `stop`.",
-        (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SETTINGS)
+        " depth counting only through transits whose points are set and only"
+        " up to a block out of use or disputed, of which there is none on a"
+        " railroad run without sensors; every other end shows `stop`.",
+        (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SETTINGS, SET)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0093_aspects_along_the_locks,
     ),
