@@ -318,6 +318,7 @@ control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-
 | `tc49/layout/sensor` | event | any | what one sensor reads, from whatever watches it, at least once a second ([#1147](https://github.com/rails49/control/issues/1147)) |
 | `tc49/layout/state/unknown_sensors` | state | layout, simulator | the sensors that are not reporting ([#1148](https://github.com/rails49/control/issues/1148)) |
 | `tc49/layout/state/overdue` | state | layout, simulator | the trains `layout` stopped because a move did not arrive within the arrival allowance ([#1189](https://github.com/rails49/control/issues/1189)) |
+| `tc49/layout/state/set` | state | layout, simulator | the transits whose points are set ([#1425](https://github.com/rails49/control/issues/1425)) |
 | `tc49/layout/state/settled/sensor/<block>.<end>` | state | layout, simulator | what one sensor has read for the settling time ([#1168](https://github.com/rails49/control/issues/1168), [#1170](https://github.com/rails49/control/issues/1170)) |
 | `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([ADR-0051](adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([ADR-0041](adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
@@ -648,6 +649,26 @@ what a drop would cost:
   ([#1192](https://github.com/rails49/control/issues/1192)). A consumer with no row yet treats no train as
   overdue, and a payload that cannot be read is dropped and the last value
   stands ([#1189](https://github.com/rails49/control/issues/1189)).
+- `tc49/layout/state/set` — `transits`: a sorted list of transit ids
+  (`<connection>.<transit>`), the transits whose points are **set**: every
+  point the transit needs written at the position it needs, past its point gap
+  since that write, and, where the point is reported (ADR-0097), reporting that
+  position on `device/point`
+  ([#1425](https://github.com/rails49/control/issues/1425)). A transit is
+  listed once an `align` names it and it is set. It stays listed while every
+  point that `align` asked for still lies as asked, and comes off when a later
+  `align`, one naming no transit included, gives one of those points another
+  position, or a reported point of it reports another position. A write of the
+  position a point's last `wanted/point` row already shows moves nothing: it
+  takes no transit off and starts no gap for this. Leaving the list is not tied
+  to a train's crossing. Published from the constructor as `transits: []`, so a
+  client that joins is served a value
+  ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  and whenever the list changes. The simulator throws no points and lists a
+  transit as soon as an `align` naming it arrives. Its consumer is the
+  dispatcher, which counts an aspect's depth only through listed transits and
+  grants a move only over one. A consumer with no row yet treats no transit as
+  set, and a payload that cannot be read is dropped and the last value stands.
 - `tc49/layout/state/settled/sensor/<block>.<end>` — `addr`: the sensor,
   `<block>.<end>`, as on the topic. `occupancy`: `occupied` or `clear`. `layout`
   publishes it each time a level has stood for the settling time, a new one or
