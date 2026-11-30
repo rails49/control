@@ -192,9 +192,7 @@ def test_the_far_sensor_deletes_the_crossing() -> None:
     assert rig.wrote() == []
 
 
-def test_a_throttle_is_stopped_at_the_far_sensor_and_its_next_frame_is_written() -> (
-    None
-):
+def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -> None:
     rig = crossing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.4)
@@ -205,7 +203,10 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_its_next_frame_is_written()
     rig.read(FAR)
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 0.4)
-    assert rig.wrote() == given(0.4)
+    assert rig.takes_out() == stopped()
+    turns(rig.bus, "single", 0.0)
+    turns(rig.bus, "single", 0.4)
+    assert rig.wrote() == stopped() + given(0.4)
 
 
 def test_with_the_far_sensor_unknown_the_tail_clearing_stops_the_train() -> None:
@@ -723,8 +724,9 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
 
     assert {speed for _addr, speed in rig.takes_out()} == {0.0}
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
+    turns(rig.bus, "single", 0.0)
     turns(rig.bus, "single", 0.4)
-    assert rig.wrote() == given(0.4)
+    assert rig.wrote() == stopped() + given(0.4)
 
 
 def test_a_withdrawal_across_a_cut_answers_at_the_far_sensor() -> None:
@@ -1092,7 +1094,10 @@ def test_a_take_between_the_sensors_writes_nothing_and_the_arrival_writes_0() ->
     rig.read(FAR)
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 0.4)
-    assert rig.wrote() == given(0.4)
+    assert rig.takes_out() == stopped()
+    turns(rig.bus, "single", 0.0)
+    turns(rig.bus, "single", 0.4)
+    assert rig.wrote() == stopped() + given(0.4)
 
 
 def test_a_release_in_manual_stops_it_and_the_crossing_stays_outstanding() -> None:

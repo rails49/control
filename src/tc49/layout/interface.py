@@ -182,10 +182,14 @@ decide is who writes the wheels: the throttle holding a train, in either mode
 and at any time, granted move or not (ADR-0081); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
 throttle holds in `manual`, which stands at its signal. The move ending at its
-far sensor writes `0.0` whoever drives, and a lever reversing a running train
-writes `0.0` until its throttle sends `0` (ADR-0084). A throttle this app has
-not heard for `THROTTLE_SILENCE_S` by default, an installation setting its
-own (`installation.yaml`, #1132), lets go of its trains. A train let go of stops in
+far sensor writes `0.0` whoever drives. A held train that was running there
+stands until its throttle sends `0`: until then every nonzero frame from that
+throttle writes `0.0`, and a take, a release, a placement, a removal and
+`state/power` reading `off` end the wait without a `0` (#1421). A lever
+reversing a running train writes `0.0` until its throttle sends `0`
+(ADR-0084). A throttle this app has not heard for `THROTTLE_SILENCE_S` by
+default, an installation setting its own (`installation.yaml`, #1132), lets go
+of its trains. A train let go of stops in
 `manual`; in `automatic` mid-move it keeps the speed the person left until its
 move ends, bar the `caution` drop, or is given its grant's speed if it stands
 (ADR-0083), and with no move outstanding it is written `0.0`.
@@ -608,6 +612,9 @@ class LayoutInterface:
         # held against until the train is stopped (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
+        # The held trains stopped running at their far sensor, each standing
+        # until its throttle sends `0` (#1421).
+        self._wait_for_zero: set[str] = set()
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -1391,8 +1398,9 @@ class LayoutInterface:
         """`0.0` to each of the train's addressed cars, and the sign held
         against a reversing lever dropped with it: this app stopping a train,
         at an arrival, a release or a removal, stops it as its throttle's own
-        `0` does (ADR-0088). The page shows the slider at 0 after each of
-        these without sending it (#962)."""
+        `0` does (ADR-0088). The page shows the slider at 0 after a release
+        and a removal without sending it (#962), and keeps the person's speed
+        after an arrival (#1421)."""
         self._heading.pop(train, None)
         for addr, _orientation in self._addressed(train):
             self._traction_write(addr, 0.0)
@@ -1615,7 +1623,9 @@ class LayoutInterface:
         the person's first movement of the lever changes it: writing zero
         would stop a running train the instant somebody selected it (#207).
         What changes is the arrival's `0.0`, which is now written for the
-        throttle rather than for this app, and the next lever frame drives on.
+        throttle rather than for this app, and a train running there stands
+        until the throttle sends `0` (`_arrival`). A take is a new start from
+        0 on the page, so it ends that wait for the train it takes.
 
         `throttle: null` releases the train whoever holds it, which is the
         force release a panel makes (`_let_go`).
@@ -1650,6 +1660,7 @@ class LayoutInterface:
             if throttle == wanted.throttle:
                 self._let_go(train)
         self._taken[wanted.train] = wanted.throttle
+        self._wait_for_zero.discard(wanted.train)
         self._overdue.pop(wanted.train, None)
         self._publish_taken()
         flight = self._outstanding(wanted.train)
@@ -1735,6 +1746,7 @@ class LayoutInterface:
         """
         if self._taken.pop(train, None) is None:
             return
+        self._wait_for_zero.discard(train)
         self._publish_taken()
         self._unhold(train)
         if self._driving != AUTOMATIC:
@@ -1828,7 +1840,7 @@ class LayoutInterface:
         the block is the person's to avoid: nothing here stops a held train at
         its block's ends, and one that leaves is a reading no move explains,
         which is named for a person (#1154). The end of a granted move still
-        writes `0.0` (`_settled`), and the next frame drives the train on.
+        writes `0.0` (`_settled`).
 
         Four things drop a gesture, and none of them is an error to answer:
 
@@ -1859,6 +1871,15 @@ class LayoutInterface:
         throttle sends `0`. How hard a decoder reverses is its make and its
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
+
+        **A train stopped running at its far sensor stands until its throttle
+        sends `0`** (#1421). Until then every nonzero frame writes `0.0` to
+        each car, as a reversing lever does, and the `0` is applied as any
+        `0` is. The frame after it drives the train either way. A take, a
+        release, a placement, a removal and `state/power` reading `off` end
+        the wait without a `0`: the page shows the slider at 0 after each and
+        sends nothing. A train the far sensor found coasting on a `0` is not
+        held.
         """
         turned = wanted_throttle(payload)
         if turned is None or turned.throttle is None:
@@ -1871,6 +1892,12 @@ class LayoutInterface:
         if self._points(train) is None:
             return
         addressed = self._addressed(train)
+        if train in self._wait_for_zero:
+            if turned.speed != 0.0:
+                for addr, _orientation in addressed:
+                    self._traction_write(addr, 0.0)
+                return
+            self._wait_for_zero.discard(train)
         heading = self._heading.get(train)
         if turned.speed == 0.0:
             self._heading.pop(train, None)
@@ -2038,6 +2065,7 @@ class LayoutInterface:
         if placed.train not in self._roster.trains:
             self._learn()
         self._position[placed.train] = placed.block
+        self._wait_for_zero.discard(placed.train)
         self._forget(placed.train)
         if placed.train not in self._taken and self._running(placed.train):
             self._stop(placed.train)
@@ -2064,6 +2092,7 @@ class LayoutInterface:
         if train is None:
             return
         self._position.pop(train, None)
+        self._wait_for_zero.discard(train)
         self._forget(train)
         self._stop(train)
         self._publish_overdue()
@@ -2553,13 +2582,19 @@ class LayoutInterface:
 
     def _arrival(self, block: str, crossing: _Crossing) -> _Crossing:
         """The move over: the train told to stand whoever was driving it, this
-        app or a throttle, whose next lever frame drives it on (ADR-0081). A
-        train nobody was driving was never told to run and is told nothing.
+        app or a throttle. A held train that was running here stands until
+        its throttle sends `0`: every nonzero frame from it writes `0.0`, and
+        the frame after the `0` drives the train either way
+        (`_on_throttle_wanted`, #1421). A take, a release, a placement, a
+        removal and `state/power` reading `off` end that wait without a `0`.
+        A train nobody was driving was never told to run and is told nothing.
         Either way the grant implies nothing more, so what it implied goes.
         What a held move does next is `_put_back`'s, once the crossing is
         settled. The train leaves `state/overdue`, by any of the three readings
         (#1190)."""
         if crossing.driving or crossing.train in self._taken:
+            if crossing.train in self._taken and self._running(crossing.train):
+                self._wait_for_zero.add(crossing.train)
             self._stop(crossing.train)
         crossing = replace(crossing, implied=(), outstanding=False)
         self._crossing[block] = crossing
@@ -2651,6 +2686,8 @@ class LayoutInterface:
         if stated != self._power:
             self._power = stated
             self._time_from_power(stated)
+            if stated == OFF:
+                self._wait_for_zero.clear()
             self._bus.publish(POWER, {"power": stated})
             if stated == ON:
                 self._carry_out_kept()
