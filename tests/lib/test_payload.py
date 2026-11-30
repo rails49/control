@@ -60,6 +60,7 @@ from tc49.lib.payload import (
     said_short_blocks,
     said_speeds,
     said_without_sensors,
+    set_transits,
     settled_reading,
     shown_aspects,
     stamp,
@@ -867,6 +868,25 @@ def test_the_overdue_row_reads_as_the_trains_it_lists() -> None:
     ]
     for payload in refused:
         assert overdue(payload) is None, payload
+
+
+def test_the_set_row_reads_as_the_transits_it_lists() -> None:
+    """All of it or none, as `state/overdue` is: one entry that is not a
+    transit id drops the whole row (#1425)."""
+    listed = ["crossover.up_to_dn", "west_ladder.to_dn"]
+    assert set_transits({"transits": listed}) == set(listed)
+    assert set_transits({"transits": []}) == frozenset()
+    refused: list[object] = [
+        None,
+        {},
+        {"transits": None},
+        {"transits": "crossover.up_to_dn"},
+        {"transits": [*listed, ""]},
+        {"transits": [*listed, 3]},
+        {"transits": [*listed, None]},
+    ]
+    for payload in refused:
+        assert set_transits(payload) is None, payload
 
 
 def test_a_reason_is_read_where_one_is_given_and_never_demanded() -> None:

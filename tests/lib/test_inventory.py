@@ -54,6 +54,7 @@ FUNCTION_WANTED = "tc49/layout/function_wanted"
 FUNCTIONS = "tc49/layout/state/functions"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+SET = "tc49/layout/state/set"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 DRIVING_WANTED = "tc49/layout/driving_wanted"
 DRIVING = "tc49/layout/state/driving"
@@ -201,6 +202,14 @@ def test_the_trains_layout_stopped_for_not_arriving_are_state_no_page_writes() -
     assert is_state_topic(OVERDUE)
     assert TOPICS[OVERDUE].fields == (AT, "trains")
     assert OVERDUE not in INBOUND
+
+
+def test_the_transits_whose_points_are_set_are_state_no_page_writes() -> None:
+    """Which transits are set is what the binding running says, and a page
+    only reads it (#1425)."""
+    assert is_state_topic(SET)
+    assert TOPICS[SET].fields == (AT, "transits")
+    assert SET not in INBOUND
 
 
 def test_the_panel_commands_power_on_a_row_of_its_own() -> None:

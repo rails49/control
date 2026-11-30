@@ -106,6 +106,10 @@ TOPICS: dict[str, Topic] = {
     # move was entering as `move` names it and `reason` free text for a
     # person. The simulator says it empty and never changes it (#1189).
     "tc49/layout/state/overdue": Topic((AT, "trains")),
+    # The transits whose points are set, from the binding that is running:
+    # `transits` is a sorted list of transit ids, `<connection>.<transit>`.
+    # The simulator lists a transit as soon as an `align` names it (#1425).
+    "tc49/layout/state/set": Topic((AT, "transits")),
     "tc49/layout/power_wanted": Topic(("power",), browser=True),
     "tc49/layout/state/power": Topic((AT, "power")),
     "tc49/layout/align": Topic(("connection", "transit", "points")),
