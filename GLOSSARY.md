@@ -49,6 +49,14 @@ excluded without declaring anything
 _Avoid_: route (the request-level path), path, crossing (as a noun for a
 transit)
 
+**Set**:
+Of a transit: every point it needs has been written at the position it needs,
+has had its point gap since that write, and, where the point is reported,
+reports that position. A signal shows anything but `stop` only over a set
+transit, and `layout` lists the set transits on `tc49/layout/state/set`
+([#1425](https://github.com/rails49/control/issues/1425)).
+_Avoid_: aligned, which is the request and not the result
+
 **Signal**:
 What stands at a block end and tells a driver whether to go and how fast. It
 shows one aspect, set by the dispatcher, and an end nothing ever leaves carries
