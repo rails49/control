@@ -54,9 +54,8 @@ the ordinary order, the dispatcher sending an `align` with every lock of a
 transit, before the grant over it (#1430). Every point is written each time
 (#1136), one **point gap** apart behind whatever earlier `align` is still
 going out (#1127). The `move` is not held for those writes, their gap or a
-reported point's report: the dispatcher sends it only once the transit is on
-`state/set` (#1432). A reported point saying another position than its
-`align` asked while the train may still be over it stops the train
+reported point's report (#1432). A reported point saying another position
+than its `align` asked while the train may still be over it stops the train
 (ADR-0097).
 
 **Which transits are set** is said on `state/set` (#1425). The record and the
@@ -893,8 +892,7 @@ class LayoutInterface:
         a point is listed on `state/set` no sooner than one gap after that
         write. The gap is the one in force as each point is written; a
         person's change applies from the next. The `move` is not held for
-        it: the dispatcher sends the `move` only once the transit is listed
-        (#1432).
+        it (#1432).
 
         Whether this railroad holds the transit is not asked — this app holds
         no table of points and the command carries its own — and marking a
