@@ -5,7 +5,9 @@ it on one bus (#1324).
 `test_far_sensor_stop.py`, in `automatic`, with `tc49.lib.invariants` held
 throughout. The owner turns the setting on, drags a train, drives it over,
 presses "arrived", drags it on, and later turns the setting off and runs by
-sensors. No sensor row is published until then.
+sensors. No sensor row is published until then. On a line whose points carry
+addresses, each signal along a dragged route waits for the points past it
+(#1425).
 """
 
 from tc49.bench.runner import DEFAULT_K, NONCE
@@ -15,12 +17,15 @@ from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC
+from tc49.lib.layout import Layout
 from tc49.lib.roster import Colour, Coupled, Roster, Train
+from tc49.lib.settings import POINT_GAP_S
 from tc49.scheduler import Scheduler
 from tests.invariants import checked
 from tests.layout.railroad import (
     ALIGN,
     ALLOCATION,
+    ASPECTS,
     FACING,
     MOVE,
     PLACED,
@@ -64,13 +69,40 @@ AS_A_SHORT_TRAIN_BACK = [
 sensor reads it, and one sensor at a time everywhere."""
 
 
+def crossed() -> Layout:
+    """Four blocks in a row, the way out of `a` and the way into `d` over one
+    junction `j` and point 1 set differently for each: a route from `a` to
+    `d` crosses `j` twice. Points 1 and 2 carry addresses."""
+    return Layout.from_document(
+        {
+            "layout": "crossed",
+            "blocks": {block: {"length": 1000} for block in "abcd"},
+            "connections": {
+                "j": {
+                    "transits": {"ab": ["a.B", "b.A"], "cd": ["c.B", "d.A"]},
+                    "points": {
+                        "ab": [
+                            {"addr": "1", "position": "closed"},
+                            {"addr": "2", "position": "thrown"},
+                        ],
+                        "cd": [{"addr": "1", "position": "thrown"}],
+                    },
+                },
+                "bc": {"transits": {"t": ["b.B", "c.A"]}},
+            },
+        }
+    )
+
+
 class Unsensed:
     """Every app on one bus, `freight` standing in `block` facing `facing`, the
     railroad set to run without sensors, live and in `automatic`, and no
     sensor heard."""
 
-    def __init__(self, block: str = "a", facing: str = "a.A-to-B") -> None:
-        layout = line()
+    def __init__(
+        self, block: str = "a", facing: str = "a.A-to-B", layout: Layout | None = None
+    ) -> None:
+        layout = layout or line()
         roster = Roster(
             "line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)}
         )
@@ -123,6 +155,14 @@ class Unsensed:
     def read(self, end: str, level: str = "occupied") -> None:
         reads(self.bus, end, level)
         settle(self.bus, self.app, self.clock)
+
+    def waits(self, seconds: float) -> None:
+        settle(self.bus, self.app, self.clock, seconds)
+
+    def proceed(self) -> dict[str, str]:
+        """Every end showing anything but `stop`."""
+        shown = self.bus.last_values[ASPECTS]["aspects"]
+        return {end: str(aspect) for end, aspect in shown.items() if aspect != "stop"}
 
 
 def test_two_runs_without_sensors_and_one_by_them() -> None:
@@ -222,3 +262,34 @@ def test_a_propelled_run_without_sensors_faces_the_end_entered() -> None:
     railroad.requests("a.B")
     assert railroad.submitted[-1][1]["depart"] == "c.A"
     assert railroad.chosen[-1][1]["route"] == ["c", "bc.t", "b", "ab.t", "a"]
+
+
+def test_each_exit_shows_its_aspect_once_its_transit_is_set() -> None:
+    """A drag from `a` to `d` sends one `align` per transit but `j.cd`, which
+    crosses `j` back against `j.ab`. `b.B` shows `caution` at once, `bc.t`
+    having no points to set; `a.B` shows `clear` once both points of `j.ab`
+    have had their gap; `c.B` shows `stop` throughout (#1425)."""
+    railroad = Unsensed(layout=crossed())
+
+    railroad.requests("d.A")
+
+    assert railroad.chosen[-1][1]["route"] == [
+        "a",
+        "j.ab",
+        "b",
+        "bc.t",
+        "c",
+        "j.cd",
+        "d",
+    ]
+    assert [
+        (payload["connection"], payload["transit"])
+        for _topic, payload in railroad.aligns
+    ] == [("j", "ab"), ("bc", "t")]
+    assert railroad.proceed() == {"b.B": "caution"}
+
+    railroad.waits(POINT_GAP_S)
+    assert railroad.proceed() == {"b.B": "caution"}
+
+    railroad.waits(POINT_GAP_S)
+    assert railroad.proceed() == {"a.B": "clear", "b.B": "caution"}
