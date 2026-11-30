@@ -288,6 +288,22 @@ services:
        "--broker", "broker:1883",
        "--store", "http://store:8765"]
 
+  # Every message on the bus, appended to a file, so a district trip on the
+  # steel can be read back afterwards with `python -m tc49.recorder.trip`
+  # (#1418). Beside `layout` in the `steel` profile. The file is on a volume of
+  # its own and bounded at 50 MB.
+  recorder:
+    build: *app
+    image: *image
+    profiles: [steel]
+    restart: unless-stopped
+    volumes:
+      - record:/var/lib/tc49
+    command:
+      ["python", "-m", "tc49.recorder",
+       "--broker", "broker:1883",
+       "--out", "/var/lib/tc49/bus.jsonl"]
+
   # The simulator standing in for the steel, on a box that has none: the
   # second binding of the same interface (ADR-0030). Alone in the `sim`
   # profile, which a box asks for in place of `steel`.
@@ -359,3 +375,4 @@ networks:
 
 volumes:
   keys:
+  record:
