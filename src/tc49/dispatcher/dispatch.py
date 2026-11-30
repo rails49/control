@@ -675,6 +675,16 @@ def adopted_occupied(
     return adopted
 
 
+@dataclass(frozen=True)
+class Waiting:
+    """A transit locked to a train whose `align` waits (`Dispatcher._locked`)."""
+
+    request_id: str  # the request it was locked for
+    transit: str
+    # the earlier transits of that request's route it conflicts with
+    earlier: frozenset[str]
+
+
 @dataclass
 class Submission:
     """A payload read as the request it claims to be: the fields of
@@ -745,10 +755,8 @@ class Dispatcher:
         # whatever `strategy` is: the whole route or nothing (#1314).
         self._whole = FullRoute(layout, strategy.k)
         self._reread = reread
-        # train -> each transit locked to it whose `align` waits (`_locked`):
-        # the request it was locked for, the transit, and the earlier
-        # transits of that request's route it conflicts with.
-        self._waiting: dict[str, list[tuple[str, str, frozenset[str]]]] = {}
+        # train -> each transit locked to it whose `align` waits (`_locked`).
+        self._waiting: dict[str, list[Waiting]] = {}
         # The last picture, where the bus binding held one across a restart:
         # the dispatcher's own state topic, found waiting exactly as it would
         # be against a broker that outlived the app (#123). Read here rather
@@ -2197,7 +2205,7 @@ class Dispatcher:
             )
             if self._holds(train, earlier):
                 self._waiting.setdefault(train, []).append(
-                    (active.request_id, transit, earlier)
+                    Waiting(active.request_id, transit, earlier)
                 )
             else:
                 self._align(transit)
@@ -2209,15 +2217,14 @@ class Dispatcher:
         is sent."""
         active = self._state.active.get(train)
         run = active.request_id if active is not None else None
-        waiting: list[tuple[str, str, frozenset[str]]] = []
+        waiting: list[Waiting] = []
         for each in self._waiting.pop(train, []):
-            request_id, transit, earlier = each
-            if request_id != run or transit in resources:
+            if each.request_id != run or each.transit in resources:
                 continue
-            if self._holds(train, earlier):
+            if self._holds(train, each.earlier):
                 waiting.append(each)
             else:
-                self._align(transit)
+                self._align(each.transit)
         if waiting:
             self._waiting[train] = waiting
 
