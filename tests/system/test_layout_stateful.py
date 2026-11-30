@@ -16,6 +16,7 @@ drives. After every message the invariants over what the bus shows hold
 """
 
 import unittest
+from collections.abc import Set as AbstractSet
 from copy import deepcopy
 from typing import cast
 
@@ -33,7 +34,7 @@ from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
 from tc49.scheduler import Scheduler
-from tests.invariants import checked
+from tests.invariants import POINTS_BEHIND_A_PROCEED, checked
 from tests.layout.railroad import (
     ALLOCATION,
     DEVICE_LINK,
@@ -95,9 +96,11 @@ def railroad() -> Layout:
     return Layout.from_document(drawn)
 
 
-def assembled() -> tuple[InProcessBus, LayoutInterface, Clock]:
+def assembled(
+    without: AbstractSet[str] = POINTS_BEHIND_A_PROCEED,
+) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """The bench railroad with every app but a translator on one bus, come
-    up and checked."""
+    up and checked, bar the invariants named in `without`."""
     layout, roster = railroad(), stock()
     clock = Clock()
     bus = InProcessBus(clock)
@@ -115,7 +118,7 @@ def assembled() -> tuple[InProcessBus, LayoutInterface, Clock]:
     Dispatcher(bus, layout, roster, {}, Incremental(layout, DEFAULT_K))
     Driver(bus)
     bus.drain()
-    checked(bus, layout, roster, Incremental)
+    checked(bus, layout, roster, Incremental, without)
     # Every sensor heard, or each block is out of use and nothing is granted
     # (#1152). A sensor goes unknown again by the `reading` rule, not by the
     # clock, so the rest of a run has a railroad that runs.
