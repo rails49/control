@@ -562,7 +562,7 @@ export class TcPanel extends LitElement {
       standing,
       this.panel?.noses() ?? new Map(),
     );
-    return roster(session.owned, standing, session.refused, cells);
+    return roster(session.owned, standing, session.refused, cells, this.panel?.taken());
   }
 
   override updated(): void {

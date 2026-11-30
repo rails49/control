@@ -6,7 +6,10 @@
  * [#1392](https://github.com/rails49/control/issues/1392)). The columns are
  * a photo with no heading, Train, Where, Start and Length mm. Start is drawn,
  * its heading included, only while the loaded timetable's phase is `loaded`:
- * the block the timetable starts the train in, and whether it is there.
+ * the block the timetable starts the train in, and whether it is there. A
+ * train a throttle holds has a person (`person-fill`) after its name,
+ * labelled *held by a throttle* for a screen reader
+ * ([#1442](https://github.com/rails49/control/issues/1442)).
  *
  * It is in the run view's pane, left of the drawing or above it
  * (ui/PANEL.md).
@@ -25,6 +28,7 @@
  * what is under it.
  */
 
+import "@shoelace-style/shoelace/dist/components/icon/icon.js";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -103,8 +107,8 @@ export class TcRoster extends LitElement {
     `;
   }
 
-  /** One train: its photo, its name after a dot in its colour, where the run
-   *  has it, its start while the Start column is drawn, and its length. The
+  /** One train: its photo, its name after a dot in its colour and, where a
+   *  throttle holds it, a person after the name (#1442), where the run has it, its start while the Start column is drawn, and its length. The
    *  dot is in the hint colour for a train missing from the trains read
    *  (#1410). A train between two blocks
    *  stands in none and is on the layout all the same, so Where says what it
@@ -112,7 +116,7 @@ export class TcRoster extends LitElement {
    *  for a train that is not placed (GLOSSARY.md, **Placed** and
    *  **Transit**). Why its last placement was refused is said in that place
    *  instead, while the model has it (#1011). */
-  private row({ train, block, length, locomotive, placed, refused, start }: RosterRow) {
+  private row({ train, block, length, locomotive, placed, refused, start, held }: RosterRow) {
     return html`
       <tr
         class=${[
@@ -127,7 +131,15 @@ export class TcRoster extends LitElement {
         @pointercancel=${() => (this.held = null)}
       >
         <td>${this.photo(locomotive)}</td>
-        <td class="name">${dot(this.colours.get(train))}${train}</td>
+        <td class="name">
+          ${dot(this.colours.get(train))}${train}${held
+            ? html`<sl-icon
+                class="held"
+                name="person-fill"
+                label="held by a throttle"
+              ></sl-icon>`
+            : nothing}
+        </td>
         ${refused === undefined
           ? html`<td class="where">
               ${placed ? (block ?? "crossing a transit") : "off the layout"}

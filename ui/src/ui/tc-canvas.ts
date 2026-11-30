@@ -597,7 +597,9 @@ export class TcCanvas extends LitElement {
    * passes from one to the next (`Panel.blocks`, #897). A train's name is the
    * longer of the two, so this is where the fit usually does work. Where the
    * train's first locomotive has a photo the block shows that instead, and
-   * the name again for a while after a tap (#1018).
+   * the name again for a while after a tap (#1018). The photo or the train's
+   * name is faded where a throttle holds the train, as the throttle's picker
+   * fades a train another throttle holds (#1442).
    */
   private label(
     name: string,
@@ -607,13 +609,15 @@ export class TcCanvas extends LitElement {
     if (spec.kind === "portal") return this.portalLabel(spec, lone);
     if (spec.kind !== "block") return nothing;
     const live = this.running;
-    const train = live?.blocks.get(name)?.named;
+    const view = live?.blocks.get(name);
+    const train = view?.named;
+    const held = view?.held ? " held" : "";
     const model = train === undefined ? undefined : live?.locomotives.get(train);
     if (model !== undefined && !this.unseen.has(model) && !this.naming.has(name)) {
-      return this.blockPhoto(model, spec);
+      return this.blockPhoto(model, spec, held);
     }
     const worn =
-      train !== undefined ? "name train" : live === null ? "name" : "name dim";
+      train !== undefined ? `name train${held}` : live === null ? "name" : "name dim";
     return this.blockName(train ?? name, worn, spec);
   }
 
@@ -624,10 +628,10 @@ export class TcCanvas extends LitElement {
    * it is never mirrored. A photo that does not load is drawn as the name
    * from then on.
    */
-  private blockPhoto(model: string, spec: SymbolSpec): unknown {
+  private blockPhoto(model: string, spec: SymbolSpec, held: string): unknown {
     const { x, y } = centreOf(spec);
     const { w, h, border } = BLOCK.body;
-    return svg`<image class="photo"
+    return svg`<image class=${`photo${held}`}
       href=${photoUrl(model)}
       x=${x - w / 2 + border} y=${y - h / 2 + border}
       width=${w - 2 * border} height=${h - 2 * border}
