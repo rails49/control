@@ -50,7 +50,8 @@ crossing and the move that is acted on spends it, so the rule guards every
 crossing of a transit rather than only its first — a record of every transit
 ever aligned would let the second move through with the points unthrown, which
 is a train taking the wrong path (#305). It costs nothing in the ordinary
-order, the dispatcher sending an `align` with every grant. A point the `align`
+order, the dispatcher sending an `align` with every lock of a transit, before
+the grant over it (#1430). A point the `align`
 marks reported is **waited for**: the transit counts as aligned only once it
 says, on `device/point`, the position asked for, and one saying another while
 the train may still be over it stops the train (ADR-0097). And every point

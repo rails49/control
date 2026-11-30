@@ -763,12 +763,15 @@ what a drop would cost:
   ([ADR-0097](adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
   A point without `reported`, or with one that is not a boolean, fails the
   whole frame, as any other unreadable point does. `points` is `[]` where
-  nothing needs throwing. `connection` and `transit`
-  may both be `null`, for a throw by hand and for a route launched while the
-  railroad runs without sensors: the frame names no transit and `points`
-  carries the points to set, any number of them; for a route, every point its
-  transits need, in route order, each address once
-  ([#1319](https://github.com/rails49/control/issues/1319)). A frame with only
+  nothing needs throwing. The dispatcher sends one when it locks a transit to
+  a train, naming it, and holds it back while the transit conflicts with an
+  earlier transit of the same route that the train still holds, until the
+  train releases the last of those
+  ([#1430](https://github.com/rails49/control/issues/1430)). A route launched
+  while the railroad runs without sensors locks every transit at once, so it
+  gets one per transit, in route order. `connection` and `transit`
+  may both be `null`, for a throw by hand: the frame names no transit and
+  `points` carries the points to set, any number of them. A frame with only
   one of the two `null` is unreadable and dropped whole
   ([ADR-0068](adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
