@@ -745,6 +745,14 @@ def said_without_sensors(payload: object) -> bool | None:
     return _said_on_or_off(payload, "without_sensors")
 
 
+def said_point_gap(payload: object) -> float | None:
+    """The `point_gap` `tc49/layout/state/settings` says, in seconds, or None
+    where the row says none: the field missing or not a `point_gap` (#1427)."""
+    if not isinstance(payload, dict):
+        return None
+    return point_gap(cast(dict[str, object], payload).get("point_gap"))
+
+
 def _said_on_or_off(payload: object, field: str) -> bool | None:
     """`field` of a `tc49/layout/state/settings` row as `on_or_off` reads it,
     or None where the row is no object."""
