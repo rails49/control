@@ -1,12 +1,13 @@
-"""Points go out one point gap apart, and a move waits a gap after its last
-point (#1127).
+"""Points go out one point gap apart (#1127), and a move is not held for them
+(#1432).
 
 A point takes time to move — a stall motor a second or two, a solenoid on a
-shared CDU a recharge — and a train starting from rest onto one still moving
-derails. So `layout` writes every point an `align` names, whether or not
-`wanted/point` already holds it (#1136), one gap apart in route order behind
-whatever is still going out, and lets the move go one gap after the last of
-them. Time is the injected clock's, driven here.
+shared CDU a recharge. So `layout` writes every point an `align` names,
+whether or not `wanted/point` already holds it (#1136), one gap apart in route
+order behind whatever is still going out. The dispatcher sends the `move`
+only once the transit is on `state/set`, one gap after the last of them
+(#1425), so `layout` holds the `move` for none of this. Time is the injected
+clock's, driven here.
 
 The bench railroad's `to_dn` throws `12` and `13`; the suite's own `align`
 adds `14` where it wants three points.
@@ -99,15 +100,11 @@ def when(written: list[tuple[str, Payload]]) -> list[tuple[str, str, object]]:
     ]
 
 
-def test_three_points_go_out_a_gap_apart_and_the_move_a_gap_after() -> None:
+def test_three_points_go_out_a_gap_apart() -> None:
     bus, app, clock, written = ready()
     three(bus)
-    traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
 
     assert when(written) == [("12", "thrown", 0.0)]
-    assert speeds(traction) == []
-
     settle(bus, app, clock, after=GAP / 2)
     assert len(written) == 1
     settle(bus, app, clock, after=GAP / 2)
@@ -117,11 +114,18 @@ def test_three_points_go_out_a_gap_apart_and_the_move_a_gap_after() -> None:
         ("13", "thrown", 1.0),
         ("14", "thrown", 2.0),
     ]
-    assert app.position == {"single": "up_w"}
 
-    settle(bus, app, clock, after=GAP / 2)
-    assert speeds(traction) == []
-    settle(bus, app, clock, after=GAP / 2)
+
+def test_a_move_is_not_held_for_points_still_queued_or_inside_their_gap() -> None:
+    """The dispatcher sends the `move` once the transit is on `state/set`
+    (#1425), so `layout` acts on it as soon as an `align` has named the
+    transit."""
+    bus, app, _clock, written = ready()
+    three(bus)
+    traction = commanded(bus)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+
+    assert when(written) == [("12", "thrown", 0.0)]
     assert speeds(traction) == [("3", 0.6)]
     assert app.position == {"single": "dn_e"}
 
@@ -136,16 +140,10 @@ def test_an_align_repeated_writes_every_point_again_a_gap_apart() -> None:
     del written[:]
 
     align(bus, "crossover", "to_dn")
-    traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
 
     assert when(written) == [("12", "thrown", 2.0)]
     settle(bus, app, clock, after=GAP)
     assert when(written) == [("12", "thrown", 2.0), ("13", "thrown", 3.0)]
-    settle(bus, app, clock, after=GAP / 2)
-    assert speeds(traction) == []
-    settle(bus, app, clock, after=GAP / 2)
-    assert speeds(traction) == [("3", 0.6)]
 
 
 def test_points_a_bus_hands_back_are_written_again() -> None:
@@ -199,31 +197,27 @@ def test_a_hand_throw_spaces_the_points_after_it() -> None:
     assert when(written) == [("13", "thrown", 0.0), ("12", "closed", 1.0)]
 
 
-def test_a_reported_point_waits_for_both_its_gap_and_its_report() -> None:
-    bus, app, clock, _written = ready()
+def test_a_move_is_not_held_for_a_reported_point_inside_its_gap() -> None:
+    bus, app, _clock, _written = ready()
     align(bus, "crossover", "to_dn", reported=("12",))
+    lies(bus, "12", "thrown")
     traction = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
 
-    lies(bus, "12", "thrown")
-    assert speeds(traction) == []
-    settle(bus, app, clock, after=GAP)
-    assert speeds(traction) == []
-    settle(bus, app, clock, after=GAP)
     assert speeds(traction) == [("3", 0.6)]
+    assert app.position == {"single": "dn_e"}
 
 
-def test_a_reported_point_past_its_gap_still_waits_for_its_report() -> None:
+def test_a_move_is_not_held_for_a_reported_point_not_yet_reporting() -> None:
     bus, app, clock, _written = ready()
     align(bus, "crossover", "to_dn", reported=("12",))
+    settle(bus, app, clock, after=GAP)
+    settle(bus, app, clock, after=GAP)
     traction = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
-    settle(bus, app, clock, after=GAP)
-    settle(bus, app, clock, after=GAP)
-    assert speeds(traction) == []
 
-    lies(bus, "12", "thrown")
     assert speeds(traction) == [("3", 0.6)]
+    assert app.position == {"single": "dn_e"}
 
 
 def test_a_gap_set_is_the_gap_of_the_next_point_written() -> None:

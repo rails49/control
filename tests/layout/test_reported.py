@@ -1,12 +1,12 @@
-"""A move waits for its reported points, and a wrong report stops the train
-(ADR-0097, decisions 6 and 7, #1107).
+"""A wrong report of a reported point stops the train (ADR-0097, decision 7,
+#1107).
 
-A point whose address is reported lies where `device/point` says, so a train
-departs over it only once it says the position the `align` asked for. From
-then until the entry sensor has read occupied then clear, the train being past
-the points, a report of the other position stops the train, as an arrival does
-(#1110, #1169). A point not reported is taken for where
-`wanted/point` put it, as before.
+A point whose address is reported lies where `device/point` says. The
+dispatcher sends the `move` only once the transit is on `state/set`, the
+point saying the position its `align` asked for (#1425), so `layout` holds
+the `move` for no report (#1432). From the move until the entry sensor has
+read occupied then clear, the train being past the points, a report of the
+other position stops the train, as an arrival does (#1110, #1169).
 
 The bench railroad's `to_dn` throws `12` and `13`; here `12` is reported.
 """
@@ -43,33 +43,29 @@ def ready() -> tuple[InProcessBus, LayoutInterface, Clock]:
     return bus, app, clock
 
 
-def test_a_move_over_a_reported_point_waits_for_its_report() -> None:
+def test_a_move_over_a_reported_point_is_not_held_for_its_report() -> None:
+    """The dispatcher sends the `move` once the transit is on `state/set`
+    (#1425), so `layout` holds it for no report (#1432)."""
     bus, app, _clock = ready()
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
-
-    assert speeds(written) == []
-    assert app.position == {"single": "up_w"}
-
-    lies(bus, "12", "thrown")
 
     assert speeds(written) == [("3", 0.6)]
     assert app.position == {"single": "dn_e"}
 
 
-def test_a_report_of_the_other_position_keeps_it_waiting() -> None:
-    bus, app, _clock = ready()
+def test_a_first_report_of_the_other_position_stops_the_train() -> None:
+    bus, _app, _clock = ready()
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
     lies(bus, "12", "closed")
 
-    assert speeds(written) == []
-    assert app.position == {"single": "up_w"}
+    assert speeds(written) == [("3", 0.6), ("3", 0.0)]
 
 
 def test_a_point_already_reporting_the_position_lets_the_move_through() -> None:
     """The report came before the `align`: the point already lay where the
-    way wants it, so nothing is waited for."""
+    way wants it."""
     bus, _app, _clock = wired()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -200,9 +196,10 @@ def test_a_wrong_report_after_the_block_left_reads_clear_writes_nothing() -> Non
     assert speeds(written)[since:] == []
 
 
-def test_the_next_move_over_the_transit_waits_for_its_own_reports() -> None:
+def test_the_next_move_over_the_transit_is_checked_against_its_own_align() -> None:
     """Each `align` is one crossing (#305), and its reported points are its
-    own: a point thrown back since is waited for again."""
+    own: the next crossing is stopped by a report of the position the first
+    asked for, when its own `align` asked another."""
     bus, app, clock = ready()
     written = commanded(bus)
     lies(bus, "12", "thrown")
@@ -212,13 +209,22 @@ def test_the_next_move_over_the_transit_waits_for_its_own_reports() -> None:
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     stand(bus, "single", "up_w")
+    bus.publish(
+        "tc49/layout/align",
+        {
+            "connection": "crossover",
+            "transit": "to_dn",
+            "points": [{"addr": "12", "position": "closed", "reported": True}],
+        },
+    )
+    bus.drain()
     lies(bus, "12", "closed")
-    align(bus, "crossover", "to_dn", reported=("12",))
     since = len(written)
     move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    lies(bus, "12", "thrown")
 
-    assert speeds(written)[since:] == []
-    assert app.position == {"single": "up_w"}
+    assert speeds(written)[since:] == [("3", 0.6), ("3", 0.0)]
+    assert app.position == {"single": "dn_e"}
 
 
 def new_writes(bus: InProcessBus) -> list[tuple[str, Payload]]:
