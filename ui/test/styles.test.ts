@@ -50,6 +50,7 @@ import { rosterStyles } from "../src/ui/tc-roster.styles.js";
 import { settingsStyles } from "../src/ui/tc-settings.styles.js";
 import { stockStyles } from "../src/ui/tc-stock.styles.js";
 import { throttleStyles } from "../src/ui/tc-throttle.styles.js";
+import { pickerStyles } from "../src/ui/tc-train-picker.styles.js";
 
 /**
  * The component stylesheets, hand-listed: the imports above, named, so that a
@@ -880,6 +881,39 @@ describe("the roster's rows", () => {
       sheet.indexOf("tbody tr:nth-child(even) {"),
     );
     expect(sheet).not.toMatch(/border-top:/);
+  });
+});
+
+/**
+ * No double-tap zoom in the Run view or the throttle (#1443). WebKit starts
+ * the computed `touch-action` afresh at every element that scrolls, so the
+ * rule on the view does not reach into a scrolling pane: each one carries it.
+ */
+describe("a scrolling pane in the Run view or the throttle", () => {
+  const unzoomed = {
+    drivingStyles,
+    panelStyles,
+    pickerStyles,
+    requestsStyles,
+    rosterStyles,
+    throttleStyles,
+  };
+
+  it("carries touch-action: manipulation", () => {
+    for (const [name, sheet] of Object.entries(unzoomed)) {
+      const blocks = sheet.cssText.match(/[^{}]*\{[^{}]*\}/g) ?? [];
+      for (const block of blocks.filter((one) => /overflow(-[xy])?:\s*(auto|scroll)/.test(one))) {
+        expect(block, `${name}: ${block.split("{")[0]!.trim()}`).toMatch(
+          /touch-action:\s*(manipulation|none)/,
+        );
+      }
+    }
+  });
+
+  it("and so do the views", () => {
+    expect(appStyles.cssText).toMatch(
+      /tc-panel,\s*tc-throttle\s*\{\s*touch-action:\s*manipulation;/,
+    );
   });
 });
 

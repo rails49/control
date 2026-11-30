@@ -27,6 +27,7 @@ export const throttleStyles = css`
     align-items: start;
     justify-content: center;
     overflow: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
     min-height: 0;
   }
 
@@ -45,6 +46,7 @@ export const throttleStyles = css`
     display: flex;
     flex-direction: column;
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
   }
 
   main.row .panel {

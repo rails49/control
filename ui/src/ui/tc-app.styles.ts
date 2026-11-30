@@ -68,6 +68,14 @@ export const appStyles = css`
     overflow: hidden;
   }
 
+  /* No double-tap zoom on the Run view or the throttle (model/views.ts
+     unzoomed, #1443). WebKit starts the rule afresh at every element that
+     scrolls, so each scrolling pane inside these carries it too. */
+  tc-panel,
+  tc-throttle {
+    touch-action: manipulation;
+  }
+
   /* Not the HTML hidden attribute: its display:none would take the view's
      width and height away with it, and the shape is the half worth keeping. */
   .off {

@@ -53,6 +53,13 @@ export function viewOf(hash: string): ViewId {
   return found?.id ?? VIEWS[0]!.id;
 }
 
+/** Whether the browser is kept from zooming the page in a view: the Run view
+ *  and the throttle, where a zoomed page puts the band and the rail off the
+ *  screen. The stock view and the editor keep the browser's zoom (#1443). */
+export function unzoomed(view: ViewId): boolean {
+  return view === "run" || view === "throttle";
+}
+
 /**
  * Why a view does not open, `""` where it does. The Edit view does not open
  * while track power reads `on` or `draining`

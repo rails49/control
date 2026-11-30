@@ -203,3 +203,28 @@ describe("switching view", () => {
     expect(rail(shell).querySelectorAll("look-view")).toHaveLength(VIEWS.length);
   });
 });
+
+/** Safari's pinch zooms the page from its `gesturestart` unless that is
+ *  cancelled (#1443). */
+describe("Safari's page zoom", () => {
+  function pinched(): boolean {
+    const event = new Event("gesturestart", { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("is cancelled in the Run view and the throttle", async () => {
+    const shell = await mounted("run");
+    expect(pinched()).toBe(true);
+    await shows(shell, "throttle");
+    expect(pinched()).toBe(true);
+  });
+
+  it("is left alone in the stock view and the editor", async () => {
+    const shell = await mounted("run");
+    await shows(shell, "stock");
+    expect(pinched()).toBe(false);
+    await shows(shell, "edit");
+    expect(pinched()).toBe(false);
+  });
+});

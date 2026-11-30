@@ -68,6 +68,7 @@ export const pickerStyles = css`
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    touch-action: manipulation; /* no double-tap zoom (#1443) */
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-content: start;
