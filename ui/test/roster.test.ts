@@ -208,15 +208,14 @@ describe("what the pane lists", () => {
     ]);
   });
 
-  /** A person after the name, no new column, and Where still where the train
-   *  is (#1442). */
+  /** #1442. */
   it("puts a person after the name of a train a throttle holds", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: null, held: true },
+      { train: "goods", block: "a", length: 400, placed: true, locomotive: null, taken: true },
       { train: "shunter", block: "b", length: 200, placed: true, locomotive: null },
     ]);
     const marks = [...roster.renderRoot.querySelectorAll("tbody .name")].map((name) => {
-      const icon = name.querySelector("sl-icon.held");
+      const icon = name.querySelector("sl-icon.taken");
       return icon && [icon.getAttribute("name"), icon.getAttribute("label")];
     });
     expect(marks).toEqual([["person-fill", "held by a throttle"], null]);

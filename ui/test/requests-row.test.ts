@@ -218,4 +218,13 @@ describe("a row's note", () => {
     expect(lines({ request: GOODS })).toEqual([]);
     expect(lines({ entry: MEETS, state: "later" })).toEqual([]);
   });
+
+  /** On a request of its own and on an out entry's request alike (#1442). */
+  it("says driven by a throttle where a throttle holds the train", () => {
+    const taken = { ...GOODS, taken: true as const };
+    expect(lines({ request: taken })).toEqual(["driven by a throttle"]);
+    expect(lines({ entry: MEETS, state: "out", request: taken })).toEqual([
+      "driven by a throttle",
+    ]);
+  });
 });

@@ -68,7 +68,7 @@ export interface RequestRow {
   /** Where the train stops, on an underway request whose cancel is held. */
   cancelling?: string;
   /** Set where a throttle holds the train (`Panel.requestList`, #1442). */
-  held?: true;
+  taken?: true;
 }
 
 /** The rows, one per request in list order. `standsIn` is the block a train

@@ -74,7 +74,7 @@ export function cells(
  *  its train (#1442), then a line per sentence of what a refused request
  *  waits for. */
 export function note({ request }: ListRow): TemplateResult {
-  const lines = [...(request?.held ? ["driven by a throttle"] : []), ...(request?.note ?? [])];
+  const lines = [...(request?.taken ? ["driven by a throttle"] : []), ...(request?.note ?? [])];
   return html`${lines.map((sentence) => html`<span class="note">${sentence}</span>`)}`;
 }
 

@@ -108,7 +108,8 @@ export class TcRoster extends LitElement {
   }
 
   /** One train: its photo, its name after a dot in its colour and, where a
-   *  throttle holds it, a person after the name (#1442), where the run has it, its start while the Start column is drawn, and its length. The
+   *  throttle holds it, a person after the name (#1442), where the run has
+   *  it, its start while the Start column is drawn, and its length. The
    *  dot is in the hint colour for a train missing from the trains read
    *  (#1410). A train between two blocks
    *  stands in none and is on the layout all the same, so Where says what it
@@ -116,7 +117,7 @@ export class TcRoster extends LitElement {
    *  for a train that is not placed (GLOSSARY.md, **Placed** and
    *  **Transit**). Why its last placement was refused is said in that place
    *  instead, while the model has it (#1011). */
-  private row({ train, block, length, locomotive, placed, refused, start, held }: RosterRow) {
+  private row({ train, block, length, locomotive, placed, refused, start, taken }: RosterRow) {
     return html`
       <tr
         class=${[
@@ -132,9 +133,9 @@ export class TcRoster extends LitElement {
       >
         <td>${this.photo(locomotive)}</td>
         <td class="name">
-          ${dot(this.colours.get(train))}${train}${held
+          ${dot(this.colours.get(train))}${train}${taken
             ? html`<sl-icon
-                class="held"
+                class="taken"
                 name="person-fill"
                 label="held by a throttle"
               ></sl-icon>`

@@ -110,7 +110,7 @@ export const rosterStyles = css`
   }
 
   /* A person after the name of a train a throttle holds (#1442). */
-  .name .held {
+  .name .taken {
     margin-inline-start: 0.3em;
     vertical-align: -0.1em;
     color: var(--hint);

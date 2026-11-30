@@ -768,11 +768,11 @@ describe("a train a throttle holds", () => {
   function marks(shell: TcApp) {
     const view = running(shell).renderRoot;
     const rows = view.querySelector("tc-roster")!.renderRoot.querySelectorAll("tbody tr");
-    const faded = view.querySelector("tc-canvas")!.renderRoot.querySelectorAll(".held");
+    const faded = view.querySelector("tc-canvas")!.renderRoot.querySelectorAll(".taken");
     const requests = view.querySelector("tc-requests")!.renderRoot.querySelectorAll("li");
     return {
       roster: [...rows]
-        .filter((row) => row.querySelector("sl-icon.held") !== null)
+        .filter((row) => row.querySelector("sl-icon.taken") !== null)
         .map((row) => row.querySelector(".name")!.textContent!.trim()),
       drawing: [...faded].map((mark) =>
         mark.closest("[data-symbol]")!.getAttribute("data-symbol"),

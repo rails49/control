@@ -1138,27 +1138,26 @@ describe("a train's photo in its block", () => {
     expect(shown("west")).toEqual({ photo: null, text: "goods" });
   });
 
-  /** As the throttle's picker fades a train another throttle holds, with
-   *  nothing added round the block (#1442). */
+  /** #1442. */
   it("fades the photo or the name of a train a throttle holds", async () => {
-    const held = new Map<string, BlockView>([
-      ["west", { state: "occupied", train: "goods", named: "goods", held: true }],
+    const taken = new Map<string, BlockView>([
+      ["west", { state: "occupied", train: "goods", named: "goods", taken: true }],
       ["east", { state: "free" }],
     ]);
     const faded = () =>
-      [...canvas.renderRoot.querySelectorAll(".held")].map((mark) => [
+      [...canvas.renderRoot.querySelectorAll(".taken")].map((mark) => [
         mark.tagName.toLowerCase(),
         mark.closest("[data-symbol]")?.getAttribute("data-symbol") ?? null,
       ]);
     await running();
     expect(faded()).toEqual([]);
-    canvas.live = { ...LIVE, blocks: held };
+    canvas.live = { ...LIVE, blocks: taken };
     await canvas.updateComplete;
     expect(faded()).toEqual([["image", "west"]]);
-    canvas.live = { ...LIVE, blocks: held, locomotives: new Map() };
+    canvas.live = { ...LIVE, blocks: taken, locomotives: new Map() };
     await canvas.updateComplete;
     expect(faded()).toEqual([["text", "west"]]);
-    expect(canvasStyles.cssText).toMatch(/\.name\.held \{\s*opacity: 0\.45;/);
+    expect(canvasStyles.cssText).toMatch(/\.photo\.taken,\s*\.name\.taken \{\s*opacity: 0\.45;/);
   });
 
   it("shows the name where the photo does not load", async () => {

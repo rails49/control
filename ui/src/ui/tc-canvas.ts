@@ -598,8 +598,7 @@ export class TcCanvas extends LitElement {
    * longer of the two, so this is where the fit usually does work. Where the
    * train's first locomotive has a photo the block shows that instead, and
    * the name again for a while after a tap (#1018). The photo or the train's
-   * name is faded where a throttle holds the train, as the throttle's picker
-   * fades a train another throttle holds (#1442).
+   * name is faded where a throttle holds the train (#1442).
    */
   private label(
     name: string,
@@ -611,13 +610,19 @@ export class TcCanvas extends LitElement {
     const live = this.running;
     const view = live?.blocks.get(name);
     const train = view?.named;
-    const held = view?.held ? " held" : "";
+    const taken = view?.taken === true;
     const model = train === undefined ? undefined : live?.locomotives.get(train);
     if (model !== undefined && !this.unseen.has(model) && !this.naming.has(name)) {
-      return this.blockPhoto(model, spec, held);
+      return this.blockPhoto(model, spec, taken);
     }
     const worn =
-      train !== undefined ? `name train${held}` : live === null ? "name" : "name dim";
+      train === undefined
+        ? live === null
+          ? "name"
+          : "name dim"
+        : taken
+          ? "name train taken"
+          : "name train";
     return this.blockName(train ?? name, worn, spec);
   }
 
@@ -628,10 +633,10 @@ export class TcCanvas extends LitElement {
    * it is never mirrored. A photo that does not load is drawn as the name
    * from then on.
    */
-  private blockPhoto(model: string, spec: SymbolSpec, held: string): unknown {
+  private blockPhoto(model: string, spec: SymbolSpec, taken: boolean): unknown {
     const { x, y } = centreOf(spec);
     const { w, h, border } = BLOCK.body;
-    return svg`<image class=${`photo${held}`}
+    return svg`<image class=${taken ? "photo taken" : "photo"}
       href=${photoUrl(model)}
       x=${x - w / 2 + border} y=${y - h / 2 + border}
       width=${w - 2 * border} height=${h - 2 * border}
