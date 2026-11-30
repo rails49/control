@@ -91,9 +91,9 @@ One turn of the machine (ADR-0047):
 
 1. The scheduler submits a request — the scenario's requests at the start of a
    run, a person's gesture whenever it lands.
-2. The dispatcher admits it and sweeps: it chooses routes and publishes
-   granted moves, `align` before each, so the route is set before anything
-   moves.
+2. The dispatcher admits it and sweeps: it chooses routes, locks them, and
+   publishes granted moves. It sends `align` for each transit as it locks it,
+   so the points are thrown before the move over it is granted.
 3. The driver turns each grant it sees into a `move`.
 4. The layout interface executes it and reports what its sensors read: the head
    into the next block, then the tail off the last one.
@@ -1058,9 +1058,9 @@ settings it reads `short_blocks` and `without_sensors`. While `short_blocks` is
 admission prunes nothing as `no_fit`, and a placement and a restore keep their
 length check ([#1287](https://github.com/rails49/control/issues/1287)). While
 `without_sensors` is `true` readings are ignored, and a launch locks the whole
-route and publishes `route_chosen`, one `lock_granted` and one
-`tc49/layout/align` with no transit carrying every point of the route, and no
-`move_granted`: the run ends by "arrived" (`arrival_wanted`), a cancel, a
+route and publishes `route_chosen`, one `lock_granted`, one
+`tc49/layout/align` per transit of the route in route order, none for a transit
+that conflicts with an earlier one of the route, and no `move_granted`: the run ends by "arrived" (`arrival_wanted`), a cancel, a
 placement or a removal
 ([#1319](https://github.com/rails49/control/issues/1319),
 [DISPATCH.md](dispatcher/DISPATCH.md#without-sensors)). Until a row is heard
@@ -1070,6 +1070,11 @@ each is `false`, and a railroad load starts them so again.
 its picture of the run, written out from the lock table whenever it changes,
 so a client that joins an idle railroad has something to draw
 ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)).
+On the layout filter it publishes `tc49/layout/align`, one for each transit
+it locks to a train, at the lock. A transit that conflicts with an earlier
+transit of the same route that the train still holds gets its `align` when
+the train releases the last such transit
+([#1430](https://github.com/rails49/control/issues/1430)).
 
 **It routes only while power reads `on`**
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).

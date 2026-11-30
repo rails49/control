@@ -112,9 +112,10 @@ that changes it sweeps.
   `safe()` is not asked. A route that cannot be taken is refused `held` or
   `transit_conflict` naming the holder.
 - **What a launch publishes:** `route_chosen`; one `lock_granted` for the route
-  beyond the origin in crossing order; one `tc49/layout/align` with `connection`
-  and `transit` `null` carrying every point each transit of the route needs, in
-  route order, an address listed once. No `move_granted`.
+  beyond the origin in crossing order; one `tc49/layout/align` per transit of
+  the route, naming it, in route order. A transit that conflicts with an earlier
+  transit of the route gets none: the route is held until the run ends, so its
+  points stay as the earlier transit needs them. No `move_granted`.
 - **While the run is under way** the train is recorded in its origin block and
   is not crossing. Its `occupied` list is what it held before off the route,
   then the whole route, origin first, since it may be anywhere on it. It is
