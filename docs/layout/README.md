@@ -185,8 +185,11 @@ collision.
 **Align before move.** The two commands have two publishers and the bus
 promises no ordering between topics, so a `move` naming a transit no `align`
 has named is **held** until one does, and the points are written first.
-Starting a train onto points that have not thrown is what the rule prevents,
-and this is the only component that sees both commands. An `align` names its
+Starting a train onto points that were never asked for is what the rule
+prevents, and this is the only component that sees both commands. The `move`
+is not held for the points' gap or a reported point's report: the dispatcher
+sends it only once the transit is on `state/set`
+([#1432](https://github.com/rails49/control/issues/1432)). An `align` names its
 transit before every grant, so a held command waits for the next frame and not
 for a timer.
 
@@ -200,11 +203,11 @@ the ordinary order, the points being thrown for each crossing whether or not
 this app remembers the last one.
 
 **A reported point is waited for.** Each point on an `align` says whether its
-address is reported. The transit counts as aligned only once each reported
-point has a `device/point` saying the position the `align` asked for, so a
-point that fails to throw holds the train rather than sending it the wrong
-way. From when the move is let through until its entry sensor has read occupied
-then clear, the train then being past the points, a reported point saying another
+address is reported. The transit is listed on `state/set` only once each
+reported point has a `device/point` saying the position the `align` asked
+for, so a point that fails to throw holds the train at its signal rather than
+sending it the wrong way. From when the move is acted on until its entry
+sensor has read occupied then clear, the train then being past the points, a reported point saying another
 position stops the train, as an arrival does; a throttle may drive it on. What the
 block left reads does not come into it. A throw by hand waits for nothing
 ([ADR-0097](../adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).

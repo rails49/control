@@ -102,8 +102,8 @@ and two positions ([DRAWING.md](docs/store/DRAWING.md#hardware-ids)).
 _Avoid_: switch, turnout (one kind of point)
 
 **Point gap**:
-The time after one point command before the next point command, or before the
-move that waits on it, goes ahead: one per railroad, kept with it and set from
+The time after one point command before the next point command goes ahead,
+and before a transit it moved a point of is **set**: one per railroad, kept with it and set from
 the Settings dialog ([SYSTEM.md](docs/SYSTEM.md)).
 _Avoid_: point delay, throw interval
 

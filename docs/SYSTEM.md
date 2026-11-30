@@ -1476,10 +1476,10 @@ How the obligation is met is the binding's own business: on the harness's
 in-process bus the `align` is delivered first, and a hardware adapter pairs
 them.
 
-Where a point's address is reported, `layout` also waits for the point to say
-it lies as the `align` asked, on `device/point`, before the train departs, and
-stops the train if it says otherwise before the entry sensor has read occupied
-then clear ([ADR-0097](adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md),
+Where a point's address is reported, `layout` lists the transit on
+`state/set` only once the point says it lies as the `align` asked, on
+`device/point`, and stops the train if it says otherwise before the entry
+sensor has read occupied then clear ([ADR-0097](adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md),
 [#1169](https://github.com/rails49/control/issues/1169)).
 
 `layout` writes every point of an `align` each time, whether or not its
@@ -1491,10 +1491,11 @@ only way to put it right, and the gap lets the CDU recharge, so a solenoid
 fired where the point already lies costs a gap and nothing else. The points go
 out in route order, each no sooner than one **point gap** after the last point
 written by any `align`, a hand throw's included, so a later `align` waits
-behind an earlier one's points. The move goes ahead only once a gap has passed
-since the last of its points was written, so an `align` with points always
-waits at least one gap, and a reported point still waits for its
-`device/point` as well. Signals are not spaced. Time is the injected clock's, as the settling time's is.
+behind an earlier one's points. A transit is listed on `state/set` only once
+a gap has passed since the last write that moved one of its points, and a
+reported point says the position asked. `layout` does not hold the `move` for
+any of this: the dispatcher sends it only once the transit is listed
+([#1432](https://github.com/rails49/control/issues/1432)). Signals are not spaced. Time is the injected clock's, as the settling time's is.
 
 `layout` says the railroad's settings on `state/settings` as each railroad is
 loaded: the point gap, the driver's speeds, `short_blocks` and
