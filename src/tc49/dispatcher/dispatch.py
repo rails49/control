@@ -39,8 +39,7 @@ A transit's points are asked for when the transit is locked to a train, one
 `tc49/layout/align` naming it per lock, and not when the move over it is
 granted (#1430). A transit that conflicts with an earlier transit of the same
 route that the train still holds waits for its `align` until the train has
-released the last such transit: a route back through a junction it came out
-by does not throw the points under its own train.
+released the last such transit.
 
 While `state/settings` says `without_sensors` the railroad runs without
 sensors (#1314, DISPATCH.md, *Without sensors*): readings are recorded and
@@ -2187,9 +2186,8 @@ class Dispatcher:
         aligns nothing.
 
         A transit that conflicts with an earlier transit of the same route
-        that the train still holds waits instead: its points are the ones
-        the train is on or about to be on. `_unheld` sends it once the train
-        has released the last of those."""
+        that the train still holds waits instead. `_unheld` sends it once the
+        train has released the last of those."""
         active = self._state.active.get(train)
         if active is None:
             return
