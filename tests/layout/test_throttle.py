@@ -16,9 +16,9 @@ names is not asked, a facing lagging the train it is about.
 
 A throttle drives only the train it holds, and drives it at any time, granted
 move or not (ADR-0079, ADR-0081): the move ending at its sensor writes `0.0`,
-and the next lever frame drives the train on. A lever reversing a running train
-stops it instead, until the throttle has sent `0` or this app has stopped the
-train (ADR-0084, ADR-0088).
+and a train running there stands until its throttle sends `0` (#1421). A lever
+reversing a running train stops it instead, until the throttle has sent `0` or
+this app has stopped the train (ADR-0084, ADR-0088).
 """
 
 from tc49.layout import LayoutInterface
@@ -171,18 +171,91 @@ def test_a_lever_with_no_move_outstanding_writes_its_speed_in_manual() -> None:
     assert speeds(written) == [("3", 0.3)]
 
 
-def test_the_moves_end_zeroes_the_lever_and_the_lever_drives_on() -> None:
-    """The move ending at its far sensor writes `0.0` for the throttle's train as
-    for one this app drives, and the next lever frame is applied again with no
-    new grant (ADR-0081, decision 3)."""
+def arrived() -> tuple[InProcessBus, list[tuple[str, Payload]]]:
+    """`single` held and run at 0.4 to its far sensor, where this app stops
+    it, and every traction write from the grant on."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    settle(bus, app, clock)
+    return bus, written
 
+
+def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
+    """The move ending at its far sensor writes `0.0` for the throttle's train
+    as for one this app drives. The train then stands until its throttle
+    sends `0`: a nonzero frame writes `0.0`, and the frame after the `0`
+    drives with no new grant (#1421)."""
+    bus, written = arrived()
+    for speed in (0.4, 0.0, 0.4):
+        turns(bus, "single", speed)
+
+    assert speeds(written) == [
+        ("3", 0.4),
+        ("3", 0.0),
+        ("3", 0.0),
+        ("3", 0.0),
+        ("3", 0.4),
+    ]
+
+
+def test_a_release_and_take_after_the_far_sensor_stop_drives_at_once() -> None:
+    """A take starts the page's slider at 0 with no `0` sent, so the next
+    frame drives (#1421)."""
+    bus, written = arrived()
+    gives(bus, "single")
+    takes(bus, "single")
+    turns(bus, "single", 0.4)
+
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+
+
+def test_a_placement_after_the_far_sensor_stop_drives_at_once() -> None:
+    """`train_placed` puts the page's slider at 0 with no `0` sent (#1421)."""
+    bus, written = arrived()
+    stand(bus, "single", "dn_e")
+    turns(bus, "single", 0.4)
+
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.4)]
+
+
+def test_a_removal_after_the_far_sensor_stop_drives_at_once() -> None:
+    """`train_removed` puts the page's slider at 0 with no `0` sent. The train
+    is driven again once it is placed (#1421)."""
+    bus, written = arrived()
+    removed(bus, "single")
+    stand(bus, "single", "dn_e")
+    turns(bus, "single", 0.4)
+
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+
+
+def test_power_off_after_the_far_sensor_stop_drives_at_once() -> None:
+    """`state/power` reading `off` puts the page's slider at 0 with no `0`
+    sent, so the first frame once the rails are live again drives (#1421)."""
+    bus, written = arrived()
+    bus.publish(POWER_WANTED, {"power": "off"})
+    bus.drain()
+    bus.publish(POWER_WANTED, {"power": "on"})
+    bus.drain()
+    energised(bus)
+    turns(bus, "single", 0.4)
+
+    assert speeds(written)[-1] == ("3", 0.4)
+
+
+def test_a_train_coasting_on_a_zero_drives_on_after_its_far_sensor() -> None:
+    """A train whose last write was `0.0` when it reached its far sensor was
+    not running, so the far sensor did not stop it, and the next frame
+    drives (#1421)."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 0.4)
+    turns(bus, "single", 0.0)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", 0.4)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
 
 
 def test_a_lever_while_draining_writes_its_speed() -> None:
@@ -238,15 +311,17 @@ def test_a_flip_at_speed_writes_zero_until_the_lever_is_at_zero() -> None:
 
 def test_an_arrival_lets_the_lever_drive_the_other_way() -> None:
     """The arrival's `0.0` stops the train as the throttle's own `0` would,
-    and the page shows the slider at 0 without sending it, so the other way
-    is free from there (#962)."""
+    so the other way is free from there (#962). The train here was stopped
+    by its reversed lever before it arrived, so it was not running and the
+    far sensor does not hold it for a `0` (#1421)."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 0.4)
+    turns(bus, "single", -0.4)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", -0.4)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", -0.4)]
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", -0.4)]
 
 
 def test_a_cut_lets_the_lever_drive_the_other_way() -> None:
