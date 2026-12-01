@@ -52,7 +52,7 @@ async function heard(): Promise<{ shell: TcApp; dialog: TcSettings }> {
   await said(shell, STATE_SETTINGS, {
     at: 1,
     point_gap: 0.5,
-    speeds: { clear: 0.6, caution: 0.3 },
+    speeds: { clear: 60, caution: 30 },
     throttle_silence: 5,
     short_blocks: false,
     without_sensors: false,
@@ -80,18 +80,26 @@ describe("the Automatic driving and Throttles sections", () => {
     expect(sections(dialog, "installation")[0]).toBe("Throttles");
   });
 
-  it("show the speeds in percent and the silence in seconds state/settings says", async () => {
+  it("show the speeds in km/h and the silence in seconds state/settings says", async () => {
     const { dialog } = await heard();
     expect(field(dialog, "driving", "clear").value).toBe("60");
     expect(field(dialog, "driving", "caution").value).toBe("30");
+    for (const which of ["clear", "caution"]) {
+      expect(field(dialog, "driving", which).querySelector("[slot=suffix]")!.textContent).toBe(
+        "km/h",
+      );
+    }
+    expect(dialog.renderRoot.querySelector("div.driving p.hint")!.textContent).toBe(
+      "In scale km/h.",
+    );
     expect(field(dialog, "throttles", "silence").value).toBe("5");
     expect(field(dialog, "driving", "clear").disabled).toBe(false);
     expect(field(dialog, "throttles", "silence").disabled).toBe(false);
   });
 
   it.each([
-    ["driving", "clear", "70", { speeds: { clear: 0.7 } }],
-    ["driving", "caution", "45", { speeds: { caution: 0.45 } }],
+    ["driving", "clear", "70", { speeds: { clear: 70 } }],
+    ["driving", "caution", "45", { speeds: { caution: 45 } }],
     ["throttles", "silence", "10", { throttle_silence: 10 }],
   ])("publish a commit in %s %s as that one field", async (tab, which, typed, payload) => {
     const { shell, dialog } = await heard();
@@ -126,7 +134,7 @@ describe("the Automatic driving section's short_blocks checkbox (#1288)", () => 
     await said(shell, STATE_SETTINGS, {
       at: 1,
       point_gap: 0.5,
-      speeds: { clear: 0.6, caution: 0.3 },
+      speeds: { clear: 60, caution: 30 },
       throttle_silence: 5,
     });
     const dialog = await settingsOpened(shell);
@@ -162,7 +170,7 @@ describe("the Automatic driving section's without_sensors checkbox (#1322)", () 
     await said(shell, STATE_SETTINGS, {
       at: 1,
       point_gap: 0.5,
-      speeds: { clear: 0.6, caution: 0.3 },
+      speeds: { clear: 60, caution: 30 },
       throttle_silence: 5,
       short_blocks: false,
     });

@@ -24,7 +24,8 @@ import { sections } from "./shared.styles.js";
  * thing missing reads in. A row's trash sits at its end, and pressed, the
  * row gives way to what deleting it costs and the two presses beside it.
  * The Points, Automatic driving, Throttles and Sensors sections are narrow
- * fields, the hints beneath them. A field's label runs on one line past its
+ * fields, and the Scale section a select as narrow, the hints beneath them.
+ * A field's label runs on one line past its
  * field where the window is wider than 30rem (#1250): `white-space` is
  * inherited, so the label inside `sl-input` takes it from the host.
  */
@@ -128,7 +129,8 @@ export const settingsStyles = css`
   .points sl-input,
   .driving sl-input,
   .throttles sl-input,
-  .sensors sl-input {
+  .sensors sl-input,
+  .scale sl-select {
     max-width: 14rem;
   }
 
@@ -136,7 +138,8 @@ export const settingsStyles = css`
     .points sl-input,
     .driving sl-input,
     .throttles sl-input,
-    .sensors sl-input {
+    .sensors sl-input,
+    .scale sl-select {
       white-space: nowrap;
     }
   }
