@@ -183,9 +183,14 @@ function lever(shell: TcApp): HTMLElement | null {
   return part<HTMLElement>(shell, ".track");
 }
 
-/** Where the slider stands, 0 to 1, as it says it does. */
+/** Where the slider stands, in km/h, as it says it does. */
 function standing(track: HTMLElement): number {
   return Number(track.getAttribute("aria-valuenow"));
+}
+
+/** The top of the slider's travel, the train's top speed in km/h. */
+function top(track: HTMLElement): number {
+  return Number(track.getAttribute("aria-valuemax"));
 }
 
 /** How tall a track is drawn here: happy-dom lays nothing out, so every
@@ -201,7 +206,7 @@ async function dragged(
   dy: number,
   pointerId = 1,
 ): Promise<void> {
-  const at = TRACK_PAD_PX + (1 - standing(track)) * TRACK;
+  const at = TRACK_PAD_PX + (1 - Math.min(1, standing(track) / top(track))) * TRACK;
   await pointed(shell, track, track.querySelector(".thumb")!, at, dy, pointerId);
 }
 
@@ -234,12 +239,28 @@ async function pointed(
   await settled(shell);
 }
 
-/** Move the first panel's slider to `to`, the way a hand does: a drag from
- *  where it stands by the distance that takes. */
+/** Move the first panel's slider to `to` km/h, the way a hand does: a drag
+ *  from where it stands by the distance that takes. */
 async function moved(shell: TcApp, to: number): Promise<void> {
   const track = lever(shell)!;
-  await dragged(shell, track, Math.round((to - standing(track)) * TRACK));
+  await dragged(shell, track, Math.round(((to - standing(track)) / top(track)) * TRACK));
 }
+
+/** A key pressed on the first panel's slider. */
+async function key(shell: TcApp, name: string): Promise<void> {
+  lever(shell)!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+  await settled(shell);
+}
+
+const SETTINGS = "tc49/layout/state/settings";
+
+/** The speed curve row of the locomotive at `addr` (#1469). */
+function curve(addr: string): string {
+  return `tc49/curves/state/curve/${addr}`;
+}
+
+/** 120 km/h in N as mm/s, as `tc49.lib.settings.mm_per_s` gives it. */
+const TOP_120 = 208.33333333333334;
 
 /** Which way the reverser is set, as the line under the speed says. */
 function reverser(shell: TcApp): "forward" | "reverse" {
@@ -608,30 +629,45 @@ describe("the slider", () => {
     const before = written().length;
 
     expect(lever(shell)!.getAttribute("aria-disabled")).toBe("false");
-    await moved(shell, 0.35);
+    await moved(shell, 35);
 
     expect(written().slice(before)).toEqual([
       {
         topic: THROTTLE_WANTED,
-        payload: { train: "goods", speed: 0.35, throttle: mine() },
+        payload: { train: "goods", speed: 35, throttle: mine() },
       },
     ]);
   });
 
-  /** Unsigned: which way is the reverser's. */
-  it("runs from 0 at the bottom to 1 at the top", async () => {
+  /** Unsigned: which way is the reverser's. With no curve row the top is the
+   *  assumed 250 km/h (#1480). */
+  it("runs from 0 at the bottom to 250 km/h at the top with no curve row", async () => {
     const shell = await driving();
     await held(shell);
     expect(lever(shell)!.getAttribute("role")).toBe("slider");
     expect(lever(shell)!.getAttribute("aria-valuemin")).toBe("0");
-    expect(lever(shell)!.getAttribute("aria-valuemax")).toBe("1");
+    expect(lever(shell)!.getAttribute("aria-valuemax")).toBe("250");
     expect(standing(lever(shell)!)).toBe(0);
+  });
+
+  /** `goods` is addresses 12 and 47: a curve row for one of them at 120 km/h
+   *  in N is the top of its travel. */
+  it("runs to the train's top speed from its curve row", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await said(shell, curve("47"), { addr: "47", top: TOP_120 });
+    expect(lever(shell)!.getAttribute("aria-valuemax")).toBe("120");
+
+    await pressedAt(shell, lever(shell)!, 4);
+    expect(written().at(-1)).toMatchObject({ payload: { speed: 120 } });
   });
 
   /** Dragged by its thumb it moves by the distance the finger travels over
    *  the track's usable height, so a touch on the thumb moves nothing and a
-   *  drag moves the value by as much, in hundredths. */
-  it("moves by the distance its thumb is dragged, in steps of 0.01, and not on a touch", async () => {
+   *  drag moves the value by as much, in whole km/h: a pixel here is
+   *  1.25 km/h. */
+  it("moves by the distance its thumb is dragged, in whole km/h, and not on a touch", async () => {
     const shell = await driving();
     await held(shell);
     const track = lever(shell)!;
@@ -641,20 +677,20 @@ describe("the slider", () => {
     expect(written().length).toBe(before);
     expect(standing(track)).toBe(0);
 
-    await dragged(shell, track, 2);
-    expect(standing(track)).toBe(0.01);
     await dragged(shell, track, 1);
-    expect(standing(track)).toBe(0.02);
-    await dragged(shell, track, 70);
-    expect(standing(track)).toBe(0.37);
-    await dragged(shell, track, -20);
-    expect(standing(track)).toBe(0.27);
+    expect(standing(track)).toBe(1);
+    await dragged(shell, track, 4);
+    expect(standing(track)).toBe(6);
+    await dragged(shell, track, 40);
+    expect(standing(track)).toBe(56);
+    await dragged(shell, track, -16);
+    expect(standing(track)).toBe(36);
 
     expect(
       written()
         .slice(before)
         .map((one) => (one as { payload: { speed: number } }).payload.speed),
-    ).toEqual([0.01, 0.02, 0.37, 0.27]);
+    ).toEqual([1, 6, 56, 36]);
   });
 
   /** A press on the grey goes to the finger at once (#996). */
@@ -666,11 +702,11 @@ describe("the slider", () => {
 
     await pressedAt(shell, track, TRACK_PAD_PX + 0.4 * TRACK);
 
-    expect(standing(track)).toBe(0.6);
+    expect(standing(track)).toBe(150);
     expect(written().slice(before)).toEqual([
       {
         topic: THROTTLE_WANTED,
-        payload: { train: "goods", speed: 0.6, throttle: mine() },
+        payload: { train: "goods", speed: 150, throttle: mine() },
       },
     ]);
   });
@@ -684,54 +720,52 @@ describe("the slider", () => {
 
     await pressedAt(shell, track, TRACK_PAD_PX + 0.4 * TRACK, 0.2 * TRACK);
 
-    expect(standing(track)).toBe(0.8);
+    expect(standing(track)).toBe(200);
     expect(
       written()
         .slice(before)
         .map((one) => (one as { payload: { speed: number } }).payload.speed),
-    ).toEqual([0.6, 0.8]);
+    ).toEqual([150, 200]);
   });
 
-  /** The pads above and below the thumb's travel are 1 and 0. */
-  it("is 1 pressed above its travel and 0 below it", async () => {
+  /** The pads above and below the thumb's travel are the top speed and 0. */
+  it("is the top speed pressed above its travel and 0 below it", async () => {
     const shell = await driving();
     await held(shell);
     const track = lever(shell)!;
     await pressedAt(shell, track, 4);
-    expect(standing(track)).toBe(1);
+    expect(standing(track)).toBe(250);
+    expect(written().at(-1)).toMatchObject({ payload: { speed: 250 } });
     await pressedAt(shell, track, TRACK_HEIGHT - 4);
     expect(standing(track)).toBe(0);
+    expect(written().at(-1)).toMatchObject({ payload: { speed: 0 } });
   });
 
-  /** Held at the ends: a drag past the top is full speed, and back past the
-   *  bottom is 0. */
-  it("stops at 0 and at 1", async () => {
+  /** Held at the ends: a drag past the top is the top speed, and back past
+   *  the bottom is 0. */
+  it("stops at 0 and at the top speed", async () => {
     const shell = await driving();
     await held(shell);
     const track = lever(shell)!;
     await dragged(shell, track, 3 * TRACK);
-    expect(standing(track)).toBe(1);
+    expect(standing(track)).toBe(250);
     await dragged(shell, track, -3 * TRACK);
     expect(standing(track)).toBe(0);
   });
 
-  it("moves a hundredth on the arrows and a tenth on PageUp and PageDown", async () => {
+  it("moves 1 km/h on the arrows and 10 km/h on PageUp and PageDown", async () => {
     const shell = await driving();
     await held(shell);
     const track = lever(shell)!;
-    const key = async (key: string) => {
-      track.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-      await settled(shell);
-    };
 
-    await key("PageUp");
-    await key("PageUp");
-    await key("ArrowUp");
-    await key("ArrowDown");
-    await key("ArrowDown");
-    expect(standing(track)).toBe(0.19);
-    await key("PageDown");
-    await key("PageDown");
+    await key(shell, "PageUp");
+    await key(shell, "PageUp");
+    await key(shell, "ArrowUp");
+    await key(shell, "ArrowDown");
+    await key(shell, "ArrowDown");
+    expect(standing(track)).toBe(19);
+    await key(shell, "PageDown");
+    await key(shell, "PageDown");
     expect(standing(track)).toBe(0);
   });
 
@@ -741,11 +775,11 @@ describe("the slider", () => {
   it("stays where it was when the granted move ends, the button the stop", async () => {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
 
     await said(shell, ALLOCATION, PICTURE);
 
-    expect(standing(lever(shell)!)).toBe(0.5);
+    expect(standing(lever(shell)!)).toBe(125);
     expect(part(shell, "button.go.stop")).not.toBeNull();
   });
 
@@ -756,7 +790,7 @@ describe("the slider", () => {
   it("stays where it was when the head enters the next block", async () => {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
 
     await said(shell, ALLOCATION, {
       ...GRANTED,
@@ -765,7 +799,7 @@ describe("the slider", () => {
       occupied: { goods: ["a", "j.over", "b"] },
     });
 
-    expect(standing(lever(shell)!)).toBe(0.5);
+    expect(standing(lever(shell)!)).toBe(125);
   });
 
   /** A frame that changes something about a train with no move leaves the
@@ -773,8 +807,8 @@ describe("the slider", () => {
   it("stays where it was on a frame that leaves no move where there was none", async () => {
     const shell = await driving();
     await held(shell);
-    await moved(shell, 0.35);
-    expect(written().at(-1)).toMatchObject({ payload: { speed: 0.35 } });
+    await moved(shell, 35);
+    expect(written().at(-1)).toMatchObject({ payload: { speed: 35 } });
 
     await said(shell, ALLOCATION, {
       ...PICTURE,
@@ -783,39 +817,65 @@ describe("the slider", () => {
       ],
     });
 
-    expect(standing(lever(shell)!)).toBe(0.35);
+    expect(standing(lever(shell)!)).toBe(35);
   });
 
   it("goes to rest when the track power reads off", async () => {
     const shell = await driving();
     await held(shell);
-    await moved(shell, 0.35);
+    await moved(shell, 35);
 
     await said(shell, POWER, { power: "off" });
 
     expect(standing(lever(shell)!)).toBe(0);
   });
 
-  /** The marks every 5 %, those at or below the value lit. */
+  /** The marks every 5 % of the travel, those at or below the value lit:
+   *  every 12.5 km/h of 250. */
   it("has 21 marks, lit up to the value", async () => {
     const shell = await driving();
     await held(shell);
     expect(parts(shell, ".track .tick")).toHaveLength(21);
-    await moved(shell, 0.35);
+    await moved(shell, 90);
     expect(parts(shell, ".track .tick.lit")).toHaveLength(8);
   });
 
-  it("reads as a whole percentage and which way the reverser is set", async () => {
+  it("reads as whole km/h and which way the reverser is set", async () => {
     const shell = await driving();
     await held(shell);
-    expect(part(shell, ".reading")!.textContent!.trim()).toBe("0%");
+    expect(part(shell, ".reading")!.textContent!.trim()).toBe("0km/h");
     expect(reverser(shell)).toBe("forward");
 
     await reversed(shell);
-    await moved(shell, 0.35);
-    expect(written().at(-1)).toMatchObject({ payload: { speed: -0.35 } });
-    expect(part(shell, ".reading")!.textContent!.trim()).toBe("35%");
+    await moved(shell, 35);
+    expect(written().at(-1)).toMatchObject({ payload: { speed: -35 } });
+    expect(part(shell, ".reading")!.textContent!.trim()).toBe("35km/h");
+    expect(lever(shell)!.getAttribute("aria-valuetext")).toBe("35 km/h Reverse");
     expect(reverser(shell)).toBe("reverse");
+  });
+
+  /** A curve row arriving can lower the top below where the slider stands:
+   *  nothing moves and nothing is sent, the thumb is drawn at the top, and
+   *  the next input sends a speed within the new range. */
+  it("sends nothing when a row lowers the top below it, and the next arrow is within it", async () => {
+    const shell = await driving();
+    await held(shell);
+    await moved(shell, 200);
+    const before = written().length;
+
+    await said(shell, SETTINGS, { scale: "N" });
+    await said(shell, curve("12"), { addr: "12", top: TOP_120 });
+
+    const track = lever(shell)!;
+    expect(written().length).toBe(before);
+    expect(top(track)).toBe(120);
+    expect(part(shell, ".reading")!.textContent!.trim()).toBe("200km/h");
+    expect(track.getAttribute("style")).toContain("--value: 1");
+
+    await key(shell, "ArrowDown");
+    const sent = written().slice(before);
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { payload: { speed: number } }).payload.speed).toBeLessThanOrEqual(120);
   });
 });
 
@@ -829,7 +889,7 @@ describe("the button under the slider", () => {
     const shell = await driving();
     await held(shell);
     await reversed(shell);
-    await moved(shell, 0.8);
+    await moved(shell, 200);
     expect(part(shell, "button.go")!.getAttribute("aria-label")).toBe("Stop");
 
     await pressed(shell, "button.go");
@@ -856,11 +916,11 @@ describe("the button under the slider", () => {
 
     expect(written().length).toBe(before);
     expect(reverser(shell)).toBe("reverse");
-    await moved(shell, 0.35);
+    await moved(shell, 35);
     expect(written().slice(before)).toEqual([
       {
         topic: THROTTLE_WANTED,
-        payload: { train: "goods", speed: -0.35, throttle: mine() },
+        payload: { train: "goods", speed: -35, throttle: mine() },
       },
     ]);
   });
@@ -869,7 +929,7 @@ describe("the button under the slider", () => {
     const shell = await driving();
     await held(shell);
     expect(part(shell, "button.go.reverser")).not.toBeNull();
-    await moved(shell, 0.2);
+    await moved(shell, 50);
     expect(part(shell, "button.go.stop")).not.toBeNull();
     expect(part(shell, "button.go.reverser")).toBeNull();
   });
@@ -1436,7 +1496,7 @@ describe("giving it back", () => {
   it("publishes take_wanted null and goes back to the picker, the train free to take", async () => {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
 
     (await release(shell)).click();
     await settled(shell);
@@ -1461,7 +1521,7 @@ describe("giving it back", () => {
   it("sends no speed of its own with the release", async () => {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
     const before = written().length;
 
     (await release(shell)).click();
@@ -1476,7 +1536,7 @@ describe("giving it back", () => {
   it("puts the lever back at rest when the train is released elsewhere", async () => {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
 
     await said(shell, TAKEN, { taken: {} });
     await said(shell, TAKEN, { taken: { goods: mine() } });
@@ -1937,7 +1997,7 @@ describe("with the rails dead", () => {
     onPicker<HTMLButtonElement>(shell, "button.close")!.click();
     await settled(shell);
     part<HTMLButtonElement>(shell, "button.go")!.click();
-    await moved(shell, 0.7);
+    await moved(shell, 175);
     const track = lever(shell)!;
     track.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
     await settled(shell);
@@ -2270,7 +2330,7 @@ describe("a row of throttles", () => {
     expect(written().slice(before)).toEqual([
       {
         topic: THROTTLE_WANTED,
-        payload: { train: "goods", speed: 0.3, throttle: second },
+        payload: { train: "goods", speed: 75, throttle: second },
       },
     ]);
   });
@@ -2293,7 +2353,7 @@ describe("a row of throttles", () => {
     await wide(shell, 390);
     expect(columns(shell)[0]).toBe(same);
 
-    expect(standing(speed)).toBe(0.5);
+    expect(standing(speed)).toBe(125);
     expect(reverser(shell)).toBe("reverse");
     expect(written().length).toBe(before);
   });
@@ -2354,7 +2414,7 @@ describe("the screen kept awake", () => {
   async function drove(): Promise<unknown[]> {
     const shell = await driving();
     await taken(shell);
-    await moved(shell, 0.5);
+    await moved(shell, 125);
     (await release(shell)).click();
     await settled(shell);
     await said(shell, TAKEN, { taken: {} });
