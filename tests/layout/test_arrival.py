@@ -8,6 +8,8 @@ Unless a test is about the `caution` drop, every far end shows `clear`, so the
 only speeds written are the move's and the stops.
 """
 
+import logging
+
 import pytest
 
 from tc49.layout import LayoutInterface
@@ -30,6 +32,7 @@ from tests.layout.railroad import (
     faces,
     gives,
     heard,
+    levels,
     lies,
     move,
     reads,
@@ -186,6 +189,48 @@ def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
 
     settle(rig.bus, rig.app, rig.clock, after=0.05)
     assert rig.wrote() == stopped()
+
+
+def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = crossing()
+
+    with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
+        reads(rig.bus, FAR, "occupied")
+        settle(rig.bus, rig.app, rig.clock, after=0.3)
+
+    assert rig.wrote() == stopped()
+    assert caplog.messages == ["single arrived at x.B with no reading from x.A"]
+
+
+def test_an_arrival_with_an_entry_report_is_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One report is enough, standing or not."""
+    rig = crossing()
+
+    with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
+        reads(rig.bus, ENTRY, "occupied")
+        reads(rig.bus, ENTRY, "clear")
+        rig.read(FAR)
+
+    assert rig.wrote() == stopped()
+    assert caplog.messages == []
+
+
+def test_an_entry_report_from_before_the_move_does_not_spare_the_log_line(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rig = Rig()
+    reads(rig.bus, ENTRY, "occupied")
+    reads(rig.bus, ENTRY, "clear")
+    rig.crosses()
+
+    with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
+        rig.read(FAR)
+
+    assert caplog.messages == ["single arrived at x.B with no reading from x.A"]
 
 
 def test_a_move_that_was_not_acted_on_leaves_no_crossing_behind() -> None:
@@ -921,6 +966,104 @@ def test_the_head_in_with_the_far_end_at_stop_drops_each_car_to_caution() -> Non
     rig = cautioned("topped")
     rig.read(ENTRY)
     assert rig.wrote() == [("8", CAUTION), ("4", -CAUTION)]
+
+
+def test_the_entry_sensors_first_occupied_report_drops_it_in_the_same_turn() -> None:
+    """Before the confirm time: an action that lowers a speed does not wait
+    for it (rails49/.github#88)."""
+    rig = cautioned("topped")
+    reads(rig.bus, ENTRY, "occupied")
+    assert rig.wrote() == [("8", CAUTION), ("4", -CAUTION)]
+
+
+def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_drop() -> None:
+    """A short train whose tail clears the entry sensor, or a report that did
+    not stand: nothing is given back, and no level stood."""
+    rig = cautioned()
+    settled = levels(rig.bus)
+    reads(rig.bus, ENTRY, "occupied")
+    settle(rig.bus, rig.app, rig.clock, after=0.2)
+    reads(rig.bus, ENTRY, "clear")
+    rig.settle()
+    assert rig.wrote() == given(CAUTION)
+    assert settled == []
+
+
+def test_a_drop_made_on_a_report_that_did_not_stand_is_what_on_gives() -> None:
+    rig = cautioned()
+    reads(rig.bus, ENTRY, "occupied")
+    reads(rig.bus, ENTRY, "clear")
+    rig.settle()
+    rig.bus.publish(POWER_WANTED, {"power": "off"})
+    rig.bus.drain()
+    rig.takes_out()
+
+    rig.bus.publish(POWER_WANTED, {"power": "on"})
+    rig.bus.drain()
+
+    assert rig.wrote() == given(CAUTION)
+
+
+def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
+    rig = crossing()
+    reads(rig.bus, ENTRY, "occupied")
+    assert rig.wrote() == []
+    aspects(rig, "stop")
+    assert rig.wrote() == given(CAUTION)
+
+
+def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it() -> (
+    None
+):
+    rig = crossing()
+    reads(rig.bus, ENTRY, "occupied")
+    reads(rig.bus, ENTRY, "clear")
+    rig.settle()
+    aspects(rig, "stop")
+    assert rig.wrote() == given(CAUTION)
+
+
+def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
+    """Standing or still counting, the drop waits for a report after the move
+    was acted on."""
+    for standing in (True, False):
+        rig = Rig(far_clear=False)
+        reads(rig.bus, ENTRY, "occupied")
+        if standing:
+            rig.settle()
+        rig.crosses()
+        assert rig.takes_out() == given(CLEAR)
+
+        reads(rig.bus, ENTRY, "occupied")
+        assert rig.wrote() == given(CAUTION)
+
+
+def test_the_first_report_writes_nothing_to_a_train_at_caution_or_slower() -> None:
+    for speed in (CAUTION, 0.2):
+        rig = cautioned(speed=speed)
+        reads(rig.bus, ENTRY, "occupied")
+        assert rig.wrote() == []
+
+
+def test_the_first_report_writes_nothing_to_a_train_a_throttle_holds() -> None:
+    rig = cautioned()
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", CLEAR)
+    rig.takes_out()
+    reads(rig.bus, ENTRY, "occupied")
+    assert rig.wrote() == []
+
+
+@pytest.mark.parametrize("far", ["caution", "clear"])
+def test_the_first_report_writes_nothing_with_the_far_end_not_at_stop(
+    far: str,
+) -> None:
+    rig = Rig(far_clear=False)
+    aspects(rig, far)
+    rig.crosses()
+    rig.takes_out()
+    reads(rig.bus, ENTRY, "occupied")
+    assert rig.wrote() == []
 
 
 def test_the_far_end_not_at_stop_writes_nothing() -> None:

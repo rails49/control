@@ -144,9 +144,12 @@ A train a throttle holds is the person's and is never stopped for this
 
 **The arrival is at the far sensor** (#1169). A train with no further grant runs
 on through its block and stops at its far sensor, so it stands at its signal with
-its tail off the turnout behind. Once its head is in, one whose far signal shows
-`stop` drops to the railroad's `caution` speed, having only a stopping distance
-left after that sensor (`_lower`). A further `move` carries it through with no
+its tail off the turnout behind. One whose far signal shows `stop` drops to the
+railroad's `caution` speed at its entry sensor's first `occupied` report since
+the move was acted on, having only a stopping distance left after the far sensor
+(`_lower`). An action that lowers a speed does not wait for the confirm time,
+and the drop is not given back, whatever the entry sensor reads next
+(rails49/.github#88). A further `move` carries it through with no
 stop (`_passed`), and one going back out by the end it came in at waits for the
 arrival, so it does not flip with its tail on the turnout (`_reverses`).
 
@@ -387,6 +390,11 @@ class _Crossing(Seen):
     being in (`Facts.whole_in`). Both are kept whether or not the crossing is
     outstanding, the sensors going on saying them (#1169).
 
+    `entry_said` is whether the entry sensor has reported `occupied` since the
+    move was acted on: one report, whatever the count does afterwards. An
+    action that lowers a speed reads it and does not wait for the confirm
+    time (`_due`), and it is never taken back (rails49/.github#88).
+
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
     holds, and moved by a take, a release in `automatic` and a change of
@@ -418,6 +426,7 @@ class _Crossing(Seen):
     outstanding: bool = True
     reported: tuple[tuple[str, str], ...] = ()
     tail_in: bool = False
+    entry_said: bool = False
     timed: float | None = None
 
     @property
@@ -1477,13 +1486,16 @@ class LayoutInterface:
     def _due(self, crossing: _Crossing) -> bool:
         """Whether this crossing is one the `caution` drop applies to: this app
         driving it with its head in the block and a speed to give, towards a
-        far signal at `stop`. An end `state/aspects` does not name reads `stop`,
-        which covers an end with no signal and the time before the first value
-        (#1169)."""
+        far signal at `stop`. The head counts as in from the entry sensor's
+        first `occupied` report since the move was acted on (`entry_said`), or
+        from a level that has stood (`head_in`): an action that lowers a speed
+        does not wait for the confirm time (rails49/.github#88). An end
+        `state/aspects` does not name reads `stop`, which covers an end with no
+        signal and the time before the first value (#1169)."""
         return (
             crossing.outstanding
             and crossing.driving
-            and crossing.head_in
+            and (crossing.entry_said or crossing.head_in)
             and bool(crossing.implied)
             and self._aspects.get(crossing.far, Aspect.STOP) == Aspect.STOP
         )
@@ -1506,9 +1518,14 @@ class LayoutInterface:
     def _lower(self, block: str) -> None:
         """The `caution` drop, checked (#1169): a train at `clear` whose far
         signal shows `stop` has only a stopping distance left after its far
-        sensor. Kept on the crossing, so whatever gives the speed later gives
+        sensor. Checked at the entry sensor's first `occupied` report since the
+        move was acted on (`_entered`), when that level has stood
+        (`_read_crossing`) and at each `state/aspects` (rails49/.github#88).
+        Kept on the crossing, so whatever gives the speed later gives
         this one (`_give`), and written where the train runs faster than
-        `caution` the way the move takes it. Measured on what it runs at and not
+        `caution` the way the move takes it. It is not given back: the entry
+        sensor reading `clear` again before the confirm time, as under a short
+        train, raises nothing. Measured on what it runs at and not
         on the grant, as a train released at a person's slow speed does not
         lurch; and a train a person left running back the other way is not
         heading for that sensor, and no sign changes here (ADR-0084)."""
@@ -2383,6 +2400,10 @@ class LayoutInterface:
         Any report at all, `unknown` or a level, restarts the sensor's silence,
         by this app's clock at receipt.
 
+        An `occupied` report for the entry sensor of a crossing is kept on it
+        at once, whatever the count does afterwards, and is a check of the
+        `caution` drop (`_entered`).
+
         The address is the block end the detector watches, the report's
         `addr`, and a reading for an end no block here has is never listed: it
         goes out on its row, and the dispatcher already names a reading it
@@ -2407,6 +2428,8 @@ class LayoutInterface:
                 )
             return
         self._going_unknown.pop(end, None)
+        if level == OCCUPIED:
+            self._entered(end)
         if level == self._level.get(end) and end not in self._unknown:
             self._counts.pop(end, None)
             return
@@ -2414,6 +2437,18 @@ class LayoutInterface:
         if count is not None and count.level == level:
             return
         self._counts[end] = _Count(level, now)
+
+    def _entered(self, end: str) -> None:
+        """An `occupied` report from `end`, kept where it is the entry sensor
+        of a crossing (`entry_said`), and a check of the `caution` drop
+        (`_lower`). It is one report and has not stood: the sensor reading
+        `clear` again before the confirm time takes nothing back."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if crossing is None or end != crossing.entry:
+            return
+        self._crossing[block] = replace(crossing, entry_said=True)
+        self._lower(block)
 
     def _stands_for(self, level: str) -> float:
         """How long a level has to stand, as the installation now has it: the
@@ -2563,6 +2598,10 @@ class LayoutInterface:
         move is `follow`'s. The entry sensor reading occupied stops nothing,
         and each time it does is a check of the `caution` drop.
 
+        A move the far sensor ends with no `occupied` report from the entry
+        sensor since it was acted on is logged once, naming that sensor, and
+        is the arrival like any other (rails49/.github#88).
+
         A blind crossing is given its speed back by anything else that comes
         back: the entry sensor occupied, and then stopped when it reads clear;
         the entry sensor clear with no `head_in`; the far sensor clear
@@ -2583,6 +2622,13 @@ class LayoutInterface:
         )
         if facts.at_far:
             if crossing.outstanding:
+                if not crossing.entry_said:
+                    _log.info(
+                        "%s arrived at %s with no reading from %s",
+                        crossing.train,
+                        crossing.far,
+                        crossing.entry,
+                    )
                 crossing = self._arrival(block, crossing)
             del self._crossing[block]
             self._put_back(crossing.train)
