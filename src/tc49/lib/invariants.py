@@ -1507,12 +1507,17 @@ class Record:
     def _report(self, payload: object) -> None:
         """A sensor's report, before its level has stood: an `occupied` from
         the far sensor of a move begun, or heard and not yet driven, puts its
-        train at that sensor."""
+        train at that sensor. One that repeats a level which has stood starts
+        no count in `layout` and puts no train there, bar a sensor
+        `state/unknown_sensors` lists."""
         level, end = detected(payload), reported_sensor(payload)
         if level == UNKNOWN or end is None:
             return
         if level != OCCUPIED:
             self.counting.discard(end)
+            return
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        if self.readings.get(end) is True and end not in listed:
             return
         self.counting.add(end)
         self.started = {
