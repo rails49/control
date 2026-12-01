@@ -57,6 +57,10 @@ export interface SymbolSpec {
    * ([ADR-0063](../../../docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
    */
   sensors?: Record<string, string>;
+  /** How far in mm a train may run past the sensor at each end, keyed by the
+   *  end. An end absent is 0 and is written only above 0
+   *  ([DRAWING.md](../../../docs/store/DRAWING.md#stopping-distance)). */
+  stopping?: Record<string, number>;
   /** A portal's pairing label: two portals wearing one label join. */
   label?: string;
   /** What the hardware behind a motorised symbol answers to. */

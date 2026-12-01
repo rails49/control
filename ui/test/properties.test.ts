@@ -218,6 +218,8 @@ describe("a block", () => {
       "Signal at B",
       "Sensor at A",
       "Sensor at B",
+      "Stopping distance at A",
+      "Stopping distance at B",
     ]);
   });
 
@@ -394,6 +396,91 @@ describe("a block", () => {
     });
     await typed(dialog, "Sensor at A", "");
     expect((await applied(dialog)).spec.sensors).toEqual({ B: "jmri/LS4" });
+  });
+
+  const STOP = "a stopping distance is a whole number of millimetres from 0 to 1000";
+
+  it("shows no stopping distance, with placeholder 0, where none is written", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    for (const end of ["A", "B"]) {
+      expect(field(dialog, `Stopping distance at ${end}`).value).toBe("");
+      expect(field(dialog, `Stopping distance at ${end}`).placeholder).toBe("0");
+    }
+  });
+
+  it("keeps the stopping distance it already carries", async () => {
+    const dialog = await opened("b1", {
+      kind: "block",
+      length: 1000,
+      stopping: { B: 40 },
+    });
+    expect(field(dialog, "Stopping distance at B").value).toBe("40");
+    expect(field(dialog, "Stopping distance at A").value).toBe("");
+  });
+
+  it("takes a typed stopping distance back as a number", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    await typed(dialog, "Stopping distance at B", "40");
+    expect((await applied(dialog)).spec).toEqual({
+      kind: "block",
+      length: 1000,
+      stopping: { B: 40 },
+    });
+  });
+
+  it("round-trips the stopping distances it was opened on", async () => {
+    const spec: SymbolSpec = {
+      kind: "block",
+      length: 1000,
+      at: [2, 4],
+      sensors: { A: "jmri/LS3" },
+      stopping: { A: 25, B: 40 },
+    };
+    const dialog = await opened("b1", spec);
+    expect((await applied(dialog)).spec).toEqual(spec);
+  });
+
+  it("writes no stopping at all where the only end was cleared or is 0", async () => {
+    for (const value of ["", "0"]) {
+      const dialog = await opened("b1", {
+        kind: "block",
+        length: 1000,
+        stopping: { A: 25 },
+      });
+      await typed(dialog, "Stopping distance at A", value);
+      expect((await applied(dialog)).spec).not.toHaveProperty("stopping");
+    }
+  });
+
+  it("keeps the other end's stopping distance when one is cleared", async () => {
+    const dialog = await opened("b1", {
+      kind: "block",
+      length: 1000,
+      stopping: { A: 25, B: 40 },
+    });
+    await typed(dialog, "Stopping distance at A", "");
+    expect((await applied(dialog)).spec.stopping).toEqual({ B: 40 });
+  });
+
+  it("refuses a stopping distance the store would, beside its field", async () => {
+    for (const value of ["1001", "-1", "12.5"]) {
+      const dialog = await opened("b1", { kind: "block", length: 1000 });
+      await typed(dialog, "Stopping distance at A", value);
+      expect(applying(dialog)).toEqual([]);
+      expect(field(dialog, "Stopping distance at A").helpText).toBe(STOP);
+      expect(refused(dialog, "Stopping distance at A")).toBe(true);
+      expect(refused(dialog, "Length")).toBe(false);
+    }
+  });
+
+  it("says a bad length and a bad stopping distance together", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    await typed(dialog, "Length", "0");
+    await typed(dialog, "Stopping distance at A", "1001");
+    expect(applying(dialog)).toEqual([]);
+    expect(refused(dialog, "Length")).toBe(true);
+    expect(refused(dialog, "Stopping distance at A")).toBe(true);
+    expect(field(dialog, "Stopping distance at A").helpText).toBe(STOP);
   });
 });
 

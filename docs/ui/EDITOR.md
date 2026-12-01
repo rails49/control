@@ -1058,7 +1058,7 @@ portal-label questions that rare layout editing does not justify.
 ### Properties
 
 The right-click dialog edits, per kind: a block's name, its length, the address
-of the signal at each of its ends and the name each end's sensor is known by, a
+of the signal at each of its ends and the name each end's sensor is known by, the stopping distance at each of its ends, a
 portal's label, a turnout's or a slip's address, and whether that address is
 reported.
 
@@ -1108,6 +1108,13 @@ is typed: an end is watched either way, so an empty field is not an unwatched
 end. Left empty it is written out of the document, so the ordinary railroad
 carries none of these and cannot drift from the topic.
 
+`Stopping distance at A` and `Stopping distance at B` are how far in mm a train
+may run past that end's sensor before it reaches anything
+([DRAWING.md](../store/DRAWING.md#stopping-distance)). An empty field or a 0 is
+an end that stops a train at once, and is written out of the document. The
+sensor sits at least that far, plus a margin, in from where the block ends
+([SENSORS.md](../SENSORS.md#where-a-sensor-sits)).
+
 A block's key is its only name: the one drawn in the block, read in the
 netlist, and prefixed to every transit id in a trace. That is why it is minted
 short and why renaming one is a real change. **A name the drawing already has is
@@ -1123,8 +1130,10 @@ written onto the drawing and answered with a 400 on the save — the same
 keystroke reported from across the network instead of beside the field. The
 reason stands beside the Length field the number was typed in, the way a
 rejected name's stands beside the Name field, and a bad name and a bad length
-are said together rather than one after the other. Apply does nothing until
-both are gone.
+are said together rather than one after the other. A stopping distance the
+store would refuse, anything but a whole number from 0 to 1000
+(`check_stopping`, in `model/rules.ts`), is refused beside its field the same
+way, and Apply does nothing until every refusal is gone.
 
 **A widget's dialog** edits its name and the kind's own fields: a text's
 size of words (`small`, `normal`, `large`), alignment (`left`, `center`,
