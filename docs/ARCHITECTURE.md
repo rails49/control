@@ -76,6 +76,10 @@ binding changes no app.
 that wires apps together. Top-level `bench/` is the fixture data it roots
 itself at, and is not code at all.
 
+`src/tc49/stop_test/` is not an app either. It is a program a maintainer runs,
+`uv run stop-test`, a client of the broker that imports `lib` only
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+
 ## Package layout
 
 ```
@@ -258,6 +262,11 @@ src/tc49/
                             file the UI is handed rather than keeps by hand
                 sweep.py    the seeded workload generator and the fixed grid
                 metrics.py  metrics(trace) -> Metrics
+  stop_test/    program.py  StopTest — drive a train between two blocks on a
+                            throttle and measure each stop; Plan, refusal
+                occupancy.py HttpRows — occupancy-service's POST <base>/row
+                report.py   the CSV of the runs and the Markdown summary
+                cli.py      `stop-test --broker … --store … --occupancy …`
 
 ui/                         the layout editor: TypeScript, pnpm, Lit
                             (ADR-0014). Outside src/tc49/, which is Python.
@@ -379,6 +388,7 @@ tests/
   camera/      test_face  test_stream  test_main
   recorder/    test_record  test_trip
   curves/      test_fit  test_curves  test_main
+  stop_test/   test_program  test_occupancy  test_report  test_cli
   system/      test_skeleton  test_properties  test_gestures_and_readings
                test_layout_stateful
                test_safety_conditions  test_app_boundaries  test_cold_start  test_reload
@@ -396,7 +406,8 @@ one binding of the interface.
 modules and reading off what they import. The rule is the kind that decays
 silently — one convenient import and two containers are welded together with
 nothing failing — so it is checked rather than reviewed. `bench` is exempt,
-being the code that assembles the apps.
+being the code that assembles the apps. `stop_test` is held to it, though it
+is no app.
 
 `test_cold_start`, `test_reload` and `test_compose` keep the other half of
 the same shape (ADR-0059, decision 5). The first starts each app as `python
