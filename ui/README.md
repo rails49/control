@@ -193,6 +193,9 @@ src/
     <component>.styles.ts  a component's styles, beside it
     shared.styles.ts   what more than one of them wears: the palette and the
                    symbol rules
+public/
+  manifest.json  a Home Screen icon opens the page full screen, at the view
+                 it was added from
 test/            vitest; the suites that mount a component need a DOM
                  (happy-dom), the rest run without one
   setup.ts       turns off Shoelace's glyph fetches for every suite
