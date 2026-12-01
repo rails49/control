@@ -589,6 +589,17 @@ a report.
 _Avoid_: camera (the device one kind is built on), block detector, sensor (the
 block end watched)
 
+**Confirm time**:
+How long an `occupied` or `unknown` reading must stand before `control` acts on
+it in a way it does not undo: ending a move, disputing a block, listing the
+sensor. A speed change does not wait for it. An installation setting.
+_Avoid_: settling time, debounce
+
+**Clear hold**:
+How long a `clear` reading must stand before `control` releases anything on
+it. An installation setting.
+_Avoid_: settling time, debounce
+
 **Link**:
 Whether a participant can reach the hardware it drives, `up` or `down`. It is
 published like any other device state and keyed by the id the publisher calls
