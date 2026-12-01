@@ -10,7 +10,7 @@ against its reader directly, and one pair met in no test at all: the
 So the apps are run, everything they publish is recorded, and each recorded
 frame is handed to its topic's reader twice: as published, and after a JSON
 round trip, which is what a reader on the other side of a broker is handed.
-Four kinds of run between them cover every writer in the table:
+Five kinds of run between them cover every writer in the table:
 
 1. every bench scenario, assembled as the bench assembles it and run to
    quiescence — the dispatcher, scheduler, driver and simulator — and one
@@ -24,7 +24,9 @@ Four kinds of run between them cover every writer in the table:
 3. one scheduler given a store, recording a drag as a timetable (#1352): a
    bench run's scheduler is given none and writes no timetable row;
 4. one scheduler given a store that loads a timetable, starts it and
-   releases an entry (#1353): the scheduler's `clock_wanted`.
+   releases an entry (#1353): the scheduler's `clock_wanted`;
+5. one `curves` app given a stub store, built with one addressed locomotive
+   and handed one timed pass (#1478).
 
 A frame the test publishes itself is not checked: it is not an app's.
 """
@@ -72,8 +74,10 @@ from tc49.lib.payload import (
     unknown_sensors,
     wanted_clock,
 )
+from tc49.lib.speed_curve import speed_curve
 from tc49.lib.timetable import Entry, Timetable
 from tc49.scheduler.release import restarted
+from tests.curves import test_curves
 from tests.harness import ASSETS, load
 from tests.layout.railroad import (
     ALIGN,
@@ -267,6 +271,11 @@ TABLE: tuple[Rule, ...] = (
         "commanded_power",
         lambda f: commanded_power(f) is not None,
     ),
+    Rule(
+        "tc49/curves/state/curve/+",
+        "speed_curve",
+        lambda f: speed_curve(f) is not None,
+    ),
 )
 
 
@@ -424,6 +433,18 @@ def loading_run() -> Recorded:
     return [(topic, payload) for topic, payload in seen if topic not in ours]
 
 
+def curves_run() -> Recorded:
+    """A `curves` app as `tests/curves/test_curves.py` builds one: a
+    locomotive at "11" and a stub store, handed one timed pass. The pass is
+    the test's and left out, so what is left is the app's."""
+    running = test_curves.Running(test_curves.Store())
+    seen = recording(running.bus)
+    running.say(test_curves.PASS_TIMED, test_curves.timed())
+    return [
+        (topic, payload) for topic, payload in seen if topic != test_curves.PASS_TIMED
+    ]
+
+
 @pytest.fixture(scope="module")
 def runs() -> dict[str, Recorded]:
     recorded = {scenario: bench_run(scenario) for scenario in scenario_ids()}
@@ -431,6 +452,7 @@ def runs() -> dict[str, Recorded]:
     recorded["layout"] = layout_run()
     recorded["recording"] = recording_run()
     recorded["loading"] = loading_run()
+    recorded["curves"] = curves_run()
     return recorded
 
 
