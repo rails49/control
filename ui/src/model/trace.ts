@@ -37,9 +37,14 @@ export interface Frame {
  *  [ADR-0043](../../../docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)). */
 const DEVICE = "tc49/layout/state/";
 
+/** The topic above a locomotive's speed curve, its address the level under
+ *  it (`ADDRESSED_TOPICS`, `tc49.lib.inventory`, #1469). */
+const CURVE = "tc49/curves/state/curve/";
+
 /** What the model calls the event a message carries: the topic's leaf, except
  *  under the device vocabulary, where it is the two levels past
- *  `tc49/layout/state/`.
+ *  `tc49/layout/state/`, and for a speed curve, which is `curve` whatever
+ *  its address.
  *
  *  The same name `tc49.lib.trace` gives a device row, and for the same reason:
  *  the address is trailing levels a railroad's wiring decides, so the leaf of
@@ -52,6 +57,7 @@ function named(topic: string): string {
     const [row, under] = topic.slice(DEVICE.length).split("/");
     if (under !== undefined) return `${row}/${under}`;
   }
+  if (topic.startsWith(CURVE) && !topic.slice(CURVE.length).includes("/")) return "curve";
   return topic.slice(topic.lastIndexOf("/") + 1);
 }
 
@@ -424,7 +430,9 @@ export function sensorReport(
  *  device topic is named by its row and the address under it rather than by a
  *  leaf, so the one a view reads is named as `Live` names it
  *  ([ADR-0043](../../../docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md),
- *  [#602](https://github.com/rails49/control/issues/602), #898).
+ *  [#602](https://github.com/rails49/control/issues/602), #898). So is
+ *  `curve`, a locomotive's speed curve, named by the leaf of the topic above
+ *  its address (`ADDRESSED_TOPICS`, #1469).
  *
  *  `moving` is the dispatcher's `state/moving`: a boolean, true while any
  *  train is crossing, and a payload that cannot be read says `true`
@@ -449,6 +457,7 @@ export const STATE_NAMES: ReadonlySet<string> = new Set([
   "unfit",
   "broken",
   "allocation",
+  "curve",
   "device/track",
   "device/point",
 ]);
@@ -501,12 +510,14 @@ export class Ordering {
 }
 
 /** Which topic a state value is a value of: its name, and for a device row
- *  addressed under that name the address too, which the payload's `addr`
- *  repeats (BUS.md). Two points are two topics, and a retained position
- *  of one must not lose to a later one of another. */
+ *  or a speed curve addressed under that name the address too, which the
+ *  payload's `addr` repeats (BUS.md). Two points are two topics, and a
+ *  retained position of one must not lose to a later one of another; so are
+ *  two locomotives' curves. */
 function topicOf(event: TraceEvent): string {
   const addr = event["addr"];
-  return event.event.startsWith("device/") && typeof addr === "string"
+  return (event.event.startsWith("device/") || event.event === "curve") &&
+    typeof addr === "string"
     ? `${event.event}/${addr}`
     : event.event;
 }

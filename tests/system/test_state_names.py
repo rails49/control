@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from tc49.lib.inventory import (
+    ADDRESSED_TOPICS,
     DEVICE_PREFIX,
     DEVICE_TOPICS,
     INBOUND,
@@ -51,12 +52,17 @@ def declared() -> set[str]:
 
 
 def test_the_browsers_state_names_are_the_inventorys_state_rows() -> None:
-    """Every transit-level state row, and the device rows a view reads. The
-    rest of the device vocabulary is absent and is not missing either: a
-    device topic is named by its row and the address under it rather than by
-    a leaf, and nothing above the layout interface reads one (ADR-0043)."""
+    """Every transit-level state row, the device rows a view reads, and each
+    addressed row under the leaf of the topic above its address, as
+    `lib.trace` names it (#1469). The rest of the device vocabulary is absent
+    and is not missing either: a device topic is named by its row and the
+    address under it rather than by a leaf, and nothing above the layout
+    interface reads one (ADR-0043)."""
     assert (
-        declared() == {leaf(topic) for topic in TOPICS if is_state_topic(topic)} | READ
+        declared()
+        == {leaf(topic) for topic in TOPICS if is_state_topic(topic)}
+        | READ
+        | {leaf(key) for key in ADDRESSED_TOPICS}
     ), f"{TRACE_TS} and tc49.lib.inventory disagree about the state topics"
 
 
