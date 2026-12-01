@@ -318,6 +318,8 @@ class _Binding:
             speeds=(settings or KeptSettings()).speeds,
             sensor_silence_s=self._installation.sensor_silence,
             arrival_allowance_s=self._installation.arrival_allowance,
+            confirm_time_s=self._installation.confirm_time,
+            clear_hold_s=self._installation.clear_hold,
             short_blocks=(settings or KeptSettings()).short_blocks,
             without_sensors=(settings or KeptSettings()).without_sensors,
         )

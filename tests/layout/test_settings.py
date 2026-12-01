@@ -163,6 +163,8 @@ def test_a_gap_beside_good_speeds_and_silence_is_taken_with_them() -> None:
         "throttle_silence": 10.0,
         "sensor_silence": 3.0,
         "arrival_allowance": 60.0,
+        "confirm_time": 0.3,
+        "clear_hold": 1.0,
     }
 
 
@@ -204,6 +206,8 @@ def test_a_speed_set_is_kept_with_the_railroad_beside_what_was_not_set() -> None
             "throttle_silence": 5.0,
             "sensor_silence": 3.0,
             "arrival_allowance": 60.0,
+            "confirm_time": 0.3,
+            "clear_hold": 1.0,
         },
     )
     assert app.point_gap == 1.5
@@ -321,6 +325,91 @@ def test_an_arrival_allowance_out_of_range_changes_nothing(allowance: int) -> No
     before = list(said)
     sets(bus, {"arrival_allowance": allowance})
     sets(bus, {"point_gap": 2, "arrival_allowance": allowance})
+    assert said == before
+    assert kept == []
+    assert app.point_gap == POINT_GAP_S
+
+
+@pytest.mark.parametrize(("field", "value"), [("confirm_time", 2), ("clear_hold", 0)])
+def test_a_confirm_time_or_clear_hold_set_is_said_at_once_and_kept_with_the_installation(
+    field: str, value: float
+) -> None:
+    """Beside the other installation settings as they stand, which are the
+    same document, and not with the railroad (rails49/.github#88)."""
+    bus, _app, kept = kept_by_app()
+    said = heard(bus, SETTINGS)
+    sets(bus, {"throttle_silence": 8, "arrival_allowance": 120})
+    sets(bus, {field: value})
+    assert kept[-1] == KeptInstallation(
+        8.0, arrival_allowance=120.0, **{field: float(value)}
+    )
+    assert said[-1] == (
+        SETTINGS,
+        {
+            "at": 0.0,
+            **settings_row(
+                throttle_silence=8, arrival_allowance=120, **{field: value}
+            ),
+        },
+    )
+
+
+def test_a_throttle_silence_set_keeps_the_confirm_time_and_clear_hold() -> None:
+    """Any installation setting set writes the whole document, so the
+    others survive (rails49/.github#88)."""
+    bus, _app, kept = kept_by_app()
+    sets(bus, {"confirm_time": 2, "clear_hold": 0})
+    sets(bus, {"throttle_silence": 8})
+    assert kept[-1] == KeptInstallation(8.0, confirm_time=2.0, clear_hold=0.0)
+
+
+def test_a_confirm_time_and_clear_hold_kept_are_the_ones_a_layout_built_afterwards_says(
+    tmp_path: Path,
+) -> None:
+    """Through `installation.yaml` and the store's own check, as `__main__`
+    carries them (rails49/.github#88)."""
+    bus, _app, kept = kept_by_app()
+    sets(bus, {"confirm_time": 2, "clear_hold": 0})
+    store = AssetStore(tmp_path)
+    store.put_installation(cast(KeptInstallation, kept[-1]).document())
+
+    read = kept_installation(store.installation())
+    clock = Clock()
+    later = InProcessBus(clock)
+    LayoutInterface(
+        later,
+        railroad(),
+        stock(),
+        clock,
+        confirm_time_s=read.confirm_time,
+        clear_hold_s=read.clear_hold,
+    )
+    later.drain()
+    assert later.last_values[SETTINGS]["confirm_time"] == 2.0
+    assert later.last_values[SETTINGS]["clear_hold"] == 0.0
+
+
+def test_a_layout_built_with_no_confirm_time_or_clear_hold_says_the_defaults() -> None:
+    """0.3 s and 1 s (rails49/.github#88)."""
+    bus, _app, _kept = kept_by_app()
+    assert bus.last_values[SETTINGS]["confirm_time"] == 0.3
+    assert bus.last_values[SETTINGS]["clear_hold"] == 1.0
+
+
+@pytest.mark.parametrize(
+    "wanted", [{"confirm_time": 5.1}, {"clear_hold": -0.1}, {"confirm_time": True}]
+)
+def test_a_confirm_time_or_clear_hold_out_of_range_changes_nothing(
+    wanted: dict[str, object],
+) -> None:
+    """Dropped whole: nothing said and nothing kept, a good field beside it
+    included (rails49/.github#88)."""
+    bus, app, kept = kept_by_app()
+    said = heard(bus, SETTINGS)
+    bus.drain()
+    before = list(said)
+    sets(bus, wanted)
+    sets(bus, {"point_gap": 2, **wanted})
     assert said == before
     assert kept == []
     assert app.point_gap == POINT_GAP_S

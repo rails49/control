@@ -169,7 +169,10 @@ TOPICS: dict[str, Topic] = {
     # (#1130). `sensor_silence` is the installation's too, 2 to 60 seconds a
     # sensor may go unheard (#1149), and so is `arrival_allowance`, 5 to 600
     # seconds a move may run without arriving before `layout` stops its
-    # train (#1188).
+    # train (#1188). `confirm_time` and `clear_hold` are the installation's
+    # too, 0 to 5 seconds an `occupied` or `unknown` reading, and a `clear`
+    # one, must stand before `layout` acts on it; 0 is no wait
+    # (rails49/.github#88).
     "tc49/layout/state/settings": Topic(
         (
             AT,
@@ -180,12 +183,15 @@ TOPICS: dict[str, Topic] = {
             "throttle_silence",
             "sensor_silence",
             "arrival_allowance",
+            "confirm_time",
+            "clear_hold",
         )
     ),
     # A person sets the settings from the Settings dialog: any of the point
-    # gap, the speeds, `short_blocks`, `without_sensors`, the two silences
-    # and the arrival allowance, at least one, each in the range
-    # `state/settings` gives it (#1126, #1131, #1286, #1316). `speeds` names `clear`, `caution` or both. A field left out keeps its value; an
+    # gap, the speeds, `short_blocks`, `without_sensors`, the two silences,
+    # the arrival allowance, the confirm time and the clear hold, at least
+    # one, each in the range `state/settings` gives it (#1126, #1131, #1286,
+    # #1316, rails49/.github#88). `speeds` names `clear`, `caution` or both. A field left out keeps its value; an
     # unknown field or a value out of range drops the gesture whole. Taken
     # whatever track power and the run are doing, and needs no rebuild.
     "tc49/layout/settings_wanted": Topic(
@@ -197,6 +203,8 @@ TOPICS: dict[str, Topic] = {
             "throttle_silence",
             "sensor_silence",
             "arrival_allowance",
+            "confirm_time",
+            "clear_hold",
         ),
         browser=True,
     ),

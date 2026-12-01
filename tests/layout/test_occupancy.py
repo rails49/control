@@ -111,6 +111,21 @@ def test_the_settling_time_is_the_one_that_was_injected() -> None:
     assert seen == [("up_e.A", "occupied")]
 
 
+def test_a_confirm_time_and_clear_hold_are_not_yet_waited() -> None:
+    """Kept and said, and nothing runs on them yet: a level still settles
+    after the settling time (rails49/.github#88)."""
+    bus, app, clock = wired(confirm_time_s=2.0, clear_hold_s=5.0)
+    seen = levels(bus)
+
+    reads(bus, "up_e.A", "occupied")
+    settle(bus, app, clock, after=0.3)
+    assert seen == [("up_e.A", "occupied")]
+
+    reads(bus, "up_e.A", "clear")
+    settle(bus, app, clock, after=0.3)
+    assert seen == [("up_e.A", "occupied"), ("up_e.A", "clear")]
+
+
 def test_the_same_level_delivered_twice_publishes_one_row() -> None:
     """At-least-once delivery may repeat a level, and a repeat re-asserts what
     is already held. No counter and no dedup: the level is the whole of the

@@ -378,8 +378,9 @@ def kept_installation(doc: object) -> KeptInstallation:
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
     """The payload of `tc49/layout/state/settings`: the railroad's point gap,
     speeds, `short_blocks` and `without_sensors`, and the installation's
-    throttle silence, sensor silence and arrival allowance, every field always
-    present (#1130, #1149, #1188, #1286, #1316)."""
+    throttle silence, sensor silence, arrival allowance, confirm time and
+    clear hold, every field always present (#1130, #1149, #1188, #1286,
+    #1316, rails49/.github#88)."""
     return {
         "point_gap": kept.point_gap,
         "speeds": dict(kept.speeds),
@@ -388,6 +389,8 @@ def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object
         "throttle_silence": installation.throttle_silence,
         "sensor_silence": installation.sensor_silence,
         "arrival_allowance": installation.arrival_allowance,
+        "confirm_time": installation.confirm_time,
+        "clear_hold": installation.clear_hold,
     }
 
 
@@ -396,10 +399,11 @@ def taken(
 ) -> tuple[KeptSettings, KeptInstallation, list[KeptSettings | KeptInstallation]]:
     """The settings as they stand once a person's `settings_wanted` is
     taken, the rule both bindings of the layout interface take it by
-    (#1126, #1132, #1140, #1149, #1188, #1286, #1316): the railroad's, the
-    installation's, and the documents to keep — the railroad's where the
-    gesture set the gap, a speed, `short_blocks` or `without_sensors`, the installation's where it set either silence or the
-    arrival allowance. A field left out,
+    (#1126, #1132, #1140, #1149, #1188, #1286, #1316, rails49/.github#88):
+    the railroad's, the installation's, and the documents to keep — the
+    railroad's where the gesture set the gap, a speed, `short_blocks` or
+    `without_sensors`, the installation's where it set either silence, the
+    arrival allowance, the confirm time or the clear hold. A field left out,
     and a speed left out of `speeds`, keeps its value."""
     changed: list[KeptSettings | KeptInstallation] = []
     if (
@@ -423,6 +427,8 @@ def taken(
         wanted.throttle_silence is not None
         or wanted.sensor_silence is not None
         or wanted.arrival_allowance is not None
+        or wanted.confirm_time is not None
+        or wanted.clear_hold is not None
     ):
         installation = KeptInstallation(
             (
@@ -439,6 +445,16 @@ def taken(
                 installation.arrival_allowance
                 if wanted.arrival_allowance is None
                 else wanted.arrival_allowance
+            ),
+            (
+                installation.confirm_time
+                if wanted.confirm_time is None
+                else wanted.confirm_time
+            ),
+            (
+                installation.clear_hold
+                if wanted.clear_hold is None
+                else wanted.clear_hold
             ),
         )
         changed.append(installation)
