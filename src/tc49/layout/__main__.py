@@ -304,9 +304,10 @@ class _Binding:
         naming a train it was not built with (ADR-0092, decision 2). It
         starts at the settings the railroad keeps, the defaults where it keeps
         none, and a person's change to them is kept with the railroad (#1126).
-        A throttle silence, a sensor silence or an arrival allowance a person
-        sets is kept with the installation and is the one every later build
-        starts at (#1132, #1149, #1188)."""
+        A throttle silence, a sensor silence, an arrival allowance, a confirm
+        time, a clear hold or a scale a person sets is kept with the
+        installation and is the one every later build starts at (#1132,
+        #1149, #1188, rails49/.github#88, rails49/.github#90)."""
         retained(self._bus, self._stop)
         layout, roster, kept, settings = read
         clock = Clock()
@@ -332,6 +333,7 @@ class _Binding:
             arrival_allowance_s=self._installation.arrival_allowance,
             confirm_time_s=self._installation.confirm_time,
             clear_hold_s=self._installation.clear_hold,
+            scale=self._installation.scale,
             short_blocks=(settings or KeptSettings()).short_blocks,
             without_sensors=(settings or KeptSettings()).without_sensors,
         )

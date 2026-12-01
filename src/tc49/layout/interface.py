@@ -511,6 +511,7 @@ class LayoutInterface:
         without_sensors: bool = False,
         confirm_time_s: float = settings.CONFIRM_TIME_S,
         clear_hold_s: float = settings.CLEAR_HOLD_S,
+        scale: str = settings.SCALE,
     ) -> None:
         """`layout`: the railroad this app answers for — the transits a `move`
         may name, and the signal standing at each block end. The whole of what
@@ -558,6 +559,12 @@ class LayoutInterface:
         check of what has stood, so a change holds from the next `settle()`,
         and `0` is no wait (rails49/.github#88).
 
+        `scale`: the installation's scale, `SCALE` by default, one of
+        `SCALE_RATIOS`. `__main__` reads it off `installation.yaml` beside the
+        silences, it is said on `state/settings` and a person changes it on
+        `settings_wanted`. This app runs on nothing by it yet
+        (rails49/.github#90).
+
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
         the dispatcher places one; the last build's, less any train whose
@@ -583,11 +590,12 @@ class LayoutInterface:
         person on `tc49/layout/settings_wanted` (#1126).
 
         `keep`: where a changed setting is kept, handed the railroad's
-        settings as they now stand where a person changed the gap, a
-        speed, `short_blocks` or `without_sensors`, and the installation's where they changed either silence or
-        the arrival allowance. `__main__` writes them to the store off the loop's thread;
-        None keeps them nowhere, which is the simulator binding's and a
-        test's.
+        settings as they now stand where a person changed the gap, a speed,
+        `short_blocks` or `without_sensors`, and the installation's where they
+        changed either silence, the arrival allowance, the confirm time, the
+        clear hold or the scale. `__main__` writes them to the store off the
+        loop's thread; None keeps them nowhere, which is the simulator
+        binding's and a test's.
 
         `speeds`: the driver's `clear` and `caution`, the ones the railroad
         keeps or `lib.settings.SPEEDS` where it keeps none, said on
@@ -619,6 +627,7 @@ class LayoutInterface:
             arrival_allowance_s,
             confirm_time_s,
             clear_hold_s,
+            scale,
         )
         self._settings = KeptSettings(
             point_gap, dict(speeds), short_blocks, without_sensors

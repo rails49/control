@@ -172,7 +172,9 @@ TOPICS: dict[str, Topic] = {
     # train (#1188). `confirm_time` and `clear_hold` are the installation's
     # too, 0 to 5 seconds an `occupied` or `unknown` reading, and a `clear`
     # one, must stand before `layout` acts on it; 0 is no wait
-    # (rails49/.github#88).
+    # (rails49/.github#88). `scale` is the installation's too, one of `Z`,
+    # `N`, `TT`, `H0`, `S`, `0`, `1` and `G` as a string, `N` where it keeps
+    # none (rails49/.github#90).
     "tc49/layout/state/settings": Topic(
         (
             AT,
@@ -185,13 +187,15 @@ TOPICS: dict[str, Topic] = {
             "arrival_allowance",
             "confirm_time",
             "clear_hold",
+            "scale",
         )
     ),
     # A person sets the settings from the Settings dialog: any of the point
     # gap, the speeds, `short_blocks`, `without_sensors`, the two silences,
-    # the arrival allowance, the confirm time and the clear hold, at least
-    # one, each in the range `state/settings` gives it (#1126, #1131, #1286,
-    # #1316, rails49/.github#88). `speeds` names `clear`, `caution` or both. A field left out keeps its value; an
+    # the arrival allowance, the confirm time, the clear hold and the scale,
+    # at least one, each in the range `state/settings` gives it (#1126,
+    # #1131, #1286, #1316, rails49/.github#88, rails49/.github#90). `scale`
+    # is one of the eight as a string; `0` the number is no scale. `speeds` names `clear`, `caution` or both. A field left out keeps its value; an
     # unknown field or a value out of range drops the gesture whole. Taken
     # whatever track power and the run are doing, and needs no rebuild.
     "tc49/layout/settings_wanted": Topic(
@@ -205,6 +209,7 @@ TOPICS: dict[str, Topic] = {
             "arrival_allowance",
             "confirm_time",
             "clear_hold",
+            "scale",
         ),
         browser=True,
     ),
