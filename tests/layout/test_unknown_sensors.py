@@ -13,6 +13,7 @@ from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     POWER,
     POWER_WANTED,
     SETTINGS_WANTED,
@@ -31,6 +32,7 @@ from tests.layout.railroad import (
     moves,
     reads,
     report,
+    runs,
     sensors,
     settle,
     speeds,
@@ -47,8 +49,11 @@ GRANTED_KMH = 125
 """The speed each move here states, in scale km/h."""
 GRANTED = 0.5
 CAUTION = 0.12
-"""What that speed and the default `caution`, 30 km/h, write: each over the
-250 km/h assumed at full (rails49/.github#90)."""
+"""What that speed and the default `caution`, 30 km/h, write once reached:
+each over the 250 km/h assumed at full (rails49/.github#90)."""
+TO_GRANTED_S = 12.5
+"""How long the granted speed takes to reach from rest under momentum, at 10
+km/h per second."""
 
 
 def listed(bus: InProcessBus) -> dict[str, tuple[str, bool]]:
@@ -79,17 +84,30 @@ def went_silent(
 
 
 def crossing(
-    driving: str = AUTOMATIC, train: str = "single"
+    driving: str = AUTOMATIC,
+    train: str = "single",
+    sensor_silence_s: float = NEVER_SILENT_S,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
-    """A live railroad with `train` granted `up_w` to `up_e`, and every
-    traction write from the grant on."""
-    bus, app, clock = wired(driving=driving)
+    """A live railroad with `train` granted `up_w` to `up_e` and running at
+    its grant's speed, and every traction write from that speed on.
+
+    The steps up to the speed are taken out, every sensor is heard once a
+    second on the way, and the clock is back at zero with every sensor heard
+    there. No sensor goes silent afterwards unless a test gives the silence,
+    so a speed given back can be read after its steps (`runs`)."""
+    bus, app, clock = wired(driving=driving, sensor_silence_s=sensor_silence_s)
     energised(bus)
     stand(bus, train, "up_w")
     faces(bus, **{train: "up_w.A-to-B"})
     align(bus, "crossover", "straight")
     written = commanded(bus)
     move(bus, train, "crossover", "straight", "up_e", speed=GRANTED_KMH)
+    for _second in range(13):
+        runs(bus, app, clock, 1.0)
+        report(bus)
+    clock.now = 0.0
+    report(bus)
+    del written[:-1]
     return bus, app, clock, written
 
 
@@ -337,7 +355,7 @@ def test_the_entry_sensor_going_unknown_alone_stops_nothing() -> None:
 
 
 def test_the_sensors_going_silent_stop_the_train() -> None:
-    bus, app, clock, written = crossing()
+    bus, app, clock, written = crossing(sensor_silence_s=SENSOR_SILENCE_S)
     went_silent(bus, app, clock, ENTRY)
     assert speeds(written) == [("3", GRANTED)]
     goes_unknown(bus, app, clock, FAR)
@@ -371,7 +389,8 @@ def test_with_the_far_sensor_unknown_the_entry_sensor_stops_the_train() -> None:
     goes_unknown(bus, app, clock, FAR)
     assert speeds(written) == [("3", GRANTED)]
     comes_back(bus, app, clock, ENTRY, "occupied")
-    assert speeds(written) == [("3", GRANTED), ("3", CAUTION)]
+    runs(bus, app, clock, 7.0)
+    assert speeds(written)[-1] == ("3", CAUTION)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert speeds(written) == [("3", 0.0)]
@@ -435,20 +454,22 @@ def test_the_entry_sensor_returning_clear_gives_the_granted_speed() -> None:
     blinded(bus, app, clock)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
-    assert speeds(written) == [("3", GRANTED)]
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
 
 
 def test_a_repeat_after_the_return_writes_nothing_more() -> None:
     bus, app, clock, written = crossing()
     blinded(bus, app, clock)
     comes_back(bus, app, clock, ENTRY, "clear")
+    runs(bus, app, clock, TO_GRANTED_S)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert written == []
 
 
 def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> None:
-    bus, app, clock = wired()
+    bus, app, clock = wired(sensor_silence_s=NEVER_SILENT_S)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -457,7 +478,8 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
     written = commanded(bus)
     move(bus, "single", "crossover", "straight", "up_e", speed=GRANTED_KMH)
     comes_back(bus, app, clock, ENTRY, "clear")
-    assert speeds(written) == [("3", GRANTED)]
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
 
 
 def test_the_entry_sensor_returning_occupied_gives_its_speed_back() -> None:
@@ -468,7 +490,8 @@ def test_the_entry_sensor_returning_occupied_gives_its_speed_back() -> None:
     blinded(bus, app, clock)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "occupied")
-    assert speeds(written) == [("3", CAUTION)]
+    runs(bus, app, clock, 3.0)
+    assert speeds(written)[-1] == ("3", CAUTION)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert speeds(written) == [("3", 0.0)]
@@ -481,7 +504,8 @@ def test_the_return_carries_on_through_a_drain() -> None:
     moves(bus, True)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
-    assert speeds(written) == [("3", GRANTED)]
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
 
 
 def test_under_off_the_return_writes_nothing_and_on_resumes() -> None:
@@ -494,7 +518,8 @@ def test_under_off_the_return_writes_nothing_and_on_resumes() -> None:
     assert written == []
     bus.publish(POWER_WANTED, {"power": "on"})
     bus.drain()
-    assert speeds(written) == [("3", GRANTED)]
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
 
 
 def test_in_manual_a_returning_sensor_writes_nothing() -> None:
@@ -512,16 +537,24 @@ def test_a_train_stopped_then_switched_to_manual_stays_until_automatic() -> None
     comes_back(bus, app, clock, ENTRY, "clear")
     assert written == []
     switches(bus, AUTOMATIC)
-    assert speeds(written) == [("3", GRANTED)]
+    runs(bus, app, clock, TO_GRANTED_S)
+    assert speeds(written)[-1] == ("3", GRANTED)
 
 
 # -- a train a throttle holds --------------------------------------------------
 
 
 def test_a_train_a_throttle_holds_keeps_its_speed_through_all_of_it() -> None:
-    bus, app, clock, written = crossing()
+    bus, app, clock, written = crossing(sensor_silence_s=SENSOR_SILENCE_S)
     takes(bus, "single")
     turns(bus, "single", 50)
+    # Down to the lever's 50 km/h, the sensors and the throttle heard on the
+    # way.
+    for _second in range(5):
+        runs(bus, app, clock, 1.0)
+        report(bus)
+        alive(bus)
+    assert speeds(written)[-1] == ("3", 0.2)
     written.clear()
     went_silent(bus, app, clock, ENTRY)
     alive(bus)

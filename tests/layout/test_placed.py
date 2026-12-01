@@ -15,6 +15,7 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     align,
     commanded,
     energised,
@@ -22,6 +23,7 @@ from tests.layout.railroad import (
     loco,
     move,
     reads,
+    runs,
     settle,
     speeds,
     stand,
@@ -43,15 +45,16 @@ def test_a_placed_train_made_since_the_build_is_driven_in_automatic() -> None:
             "bench", {"railcar": Train((Coupled(loco("7")),), colour=Colour.ORANGE)}
         )
 
-    bus, _app, _clock = wired(reread=reread)
+    bus, app, clock = wired(reread=reread, sensor_silence_s=NEVER_SILENT_S)
     energised(bus)
     stand(bus, "railcar", "up_w")
     faces(bus, railcar="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
     move(bus, "railcar", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("7", 0.6)]
+    assert speeds(written)[-1] == ("7", 0.6)
     assert len(asked) == 1
 
 
@@ -85,7 +88,9 @@ def test_a_take_reads_again_for_a_train_placed_while_the_store_did_not_answer() 
         asked.append(None)
         return answers.pop(0)
 
-    bus, _app, _clock = wired(driving=MANUAL, reread=reread)
+    bus, app, clock = wired(
+        driving=MANUAL, reread=reread, throttle_silence_s=NEVER_SILENT_S
+    )
     energised(bus)
     stand(bus, "railcar", "up_w")
     faces(bus, railcar="up_w.A-to-B")
@@ -93,8 +98,9 @@ def test_a_take_reads_again_for_a_train_placed_while_the_store_did_not_answer() 
     written = commanded(bus)
     takes(bus, "railcar")
     turns(bus, "railcar", 100)
+    runs(bus, app, clock, 10.0)
 
-    assert speeds(written) == [("7", 0.4)]
+    assert speeds(written)[-1] == ("7", 0.4)
     assert len(asked) == 2
 
 

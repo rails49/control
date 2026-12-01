@@ -178,7 +178,8 @@ interface is where a clock is allowed to be read (ADR-0009) — the simulator
 advances one and this app reads one, which is the same rule from the two
 bindings. `settle()` is what applies a level that has stood long enough,
 called by whoever owns the loop, so nothing here sleeps and a test drives the
-clock directly.
+clock directly. It also writes the next step of each speed changing under
+momentum (below).
 
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
@@ -188,6 +189,16 @@ its address (`tc49/curves/state/curve/<addr>`), and through the assumed curve
 where no row has come: a straight line from 0 to 250 km/h at full. A train
 runs at most at its top speed, the lowest of its locomotives' curves, and one
 asked for more runs at that (`_fractions`, `_top`, rails49/.github#90).
+**How soon** is momentum: this app holds, for each train, the speed it last
+wrote and the speed asked, and changes the one towards the other in steps
+`STEP_S` apart, 10 km/h per second where the magnitude grows and 15 where it
+shrinks, the first step of a change half a step. A step never passes 0: it
+writes `0.0` and the next goes up the other way. A grant's start, the
+`caution` drop, a speed given back and a lever's speed are reached that way
+(`_ask`). Every stop this app makes of its own is written at once and ends
+the change under way: the far sensor's, the arrival's, the one for both
+sensors unknown, the overdue stop, a release, a placement, a removal, a
+withdrawal, a wrong point report, a cut and the reverser's (`_stop`).
 **Which way** is two facts composed: whether the move leaves the end the train
 faces — read off `tc49/schedule/state/facing`, there being nowhere else facing
 lives (ADR-0045) — and which way round each car is coupled. A move whose
@@ -205,7 +216,8 @@ gets its points thrown and its near end checked whoever drives. What they
 decide is who writes the wheels: the throttle holding a train, in either mode
 and at any time, granted move or not (ADR-0081); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
-throttle holds in `manual`, which stands at its signal. The far sensor writes
+throttle holds in `manual`, which stands at its signal. A lever's speed
+reaches the wheels under momentum, its `0` included. The far sensor writes
 `0.0` whoever drives, on its first `occupied` report. A held train that was
 running there
 stands until its throttle sends `0`: until then every nonzero frame from that
@@ -217,7 +229,8 @@ default, an installation setting its own (`installation.yaml`, #1132), lets go
 of its trains. A train let go of stops in
 `manual`; in `automatic` mid-move it keeps the speed the person left until its
 move ends, bar the `caution` drop, or is given its grant's speed if it stands
-(ADR-0083), and with no move outstanding it is written `0.0`.
+or is slowing to the lever's `0` (ADR-0083), and with no move outstanding it
+is written `0.0`.
 
 **A train's functions.** A throttle switches one by the name the catalogue
 gives it, on `function_wanted`, and the press is the holding throttle's
@@ -376,6 +389,18 @@ ARRIVAL_ALLOWANCE_S = settings.ARRIVAL_ALLOWANCE_S
 default: an installation keeps its own, which a person sets on
 `settings_wanted` (#1188)."""
 
+ACCELERATION_KMH_S = 10.0
+"""How fast a train's speed goes up under momentum, its magnitude growing, in
+scale km/h per second (rails49/.github#90)."""
+
+DECELERATION_KMH_S = 15.0
+"""How fast a train's speed goes down under momentum, its magnitude
+shrinking, in scale km/h per second."""
+
+STEP_S = 0.1
+"""How long after one step of a speed changing under momentum the next is
+written, in seconds of the run clock."""
+
 NO_REPORT_SINCE_START = "no report since start"
 NO_REASON_GIVEN = "no reason given"
 
@@ -490,6 +515,19 @@ class _Count:
     level: str
     since: float
     reason: str = ""
+
+
+@dataclass(frozen=True)
+class _Momentum:
+    """A train's speed under momentum (rails49/.github#90): `speed` is the
+    one last written, `asked` the one the train is to reach, both in scale
+    km/h and signed for the train, nose-first positive, and `at` is the
+    reading of the run clock at the last step. The speed is changing where
+    the two differ."""
+
+    speed: float
+    asked: float
+    at: float
 
 
 class LayoutInterface:
@@ -663,6 +701,10 @@ class LayoutInterface:
         # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
+        # Each train's speed under momentum, the one last written and the one
+        # asked: a train with no entry stands at 0 and is asked 0, and a train
+        # with no addressed car has none (rails49/.github#90).
+        self._momentum: dict[str, _Momentum] = {}
         # The speed curve `curves` last said for each address, read at each
         # write of a speed other than `0.0` (rails49/.github#90).
         self._curves: dict[str, SpeedCurve] = {}
@@ -884,7 +926,8 @@ class LayoutInterface:
         goes occupied and stays occupied has no second frame to be noticed on,
         and an app that only did this when the next reading arrived would sit
         on a quiet railroad holding an arrival nobody was told about. `due`
-        says when the next count ends, and the loop's owner calls this then.
+        says when the next count ends and when the next step is to be
+        written, and the loop's owner calls this then.
         What else is done here by the clock is done at the loop's period.
 
         The same turn lets go of the trains of every throttle silent for
@@ -896,7 +939,10 @@ class LayoutInterface:
         app drives that has run for the arrival allowance without arriving is
         stopped and listed on `state/overdue`, after the levels, so a far sensor
         whose `occupied` has stood by the same call is the arrival
-        (`_stop_overdue`, #1190). And
+        (`_stop_overdue`, #1190). After that stop it writes the next step
+        of each train whose speed is changing under momentum and whose last
+        step is `STEP_S` old (`_step`, rails49/.github#90), so a train
+        stopped in this call takes no step. And
         it writes the next point a gap has come round for (#1127), and lists
         on `state/set` the transits whose points have had their gap (#1425),
         which nothing else would wake.
@@ -924,18 +970,22 @@ class LayoutInterface:
         for train in arrived:
             self._put_back(train)
         self._stop_overdue()
+        self._step()
         self._write_points()
         self._publish_set()
         self._let_go_of_silent()
 
     def due(self) -> float | None:
-        """The reading of the run clock at which the next count comes due, or
-        None with none running: when `settle` next has a level to act on. A
-        count is an `occupied` waiting out the confirm time, a `clear` waiting
-        out the clear hold, the one that gives a train standing for its far
-        sensor its speed back among them, and a report of `unknown` waiting
-        out the confirm time. Both durations are the installation's as they
-        stand at this call.
+        """The reading of the run clock at which `settle` next has a level to
+        act on or a step to write, or None with neither: the sooner of the
+        next count coming due and the next step of a speed changing under
+        momentum. A count is an `occupied` waiting out the confirm time, a
+        `clear` waiting out the clear hold, the one that gives a train
+        standing for its far sensor its speed back among them, and a report
+        of `unknown` waiting out the confirm time. Both durations are the
+        installation's as they stand at this call. A step is due `STEP_S`
+        after the last one of each train whose speed is changing
+        (rails49/.github#90).
 
         What else `settle` does by the clock is not counted: the sensor
         silence, the arrival allowance, the point gap and the throttle
@@ -947,6 +997,11 @@ class LayoutInterface:
         ends += [
             going.since + self._installation.confirm_time
             for going in self._going_unknown.values()
+        ]
+        ends += [
+            held.at + STEP_S
+            for held in self._momentum.values()
+            if held.speed != held.asked
         ]
         return min(ends, default=None)
 
@@ -1550,13 +1605,93 @@ class LayoutInterface:
         if heading != 0.0:
             self._heading[train] = heading
 
+    def _ask(self, train: str, speed: float) -> None:
+        """The speed the train is to reach, in scale km/h and signed for the
+        train, its magnitude held to the train's top speed (`_top`), so a
+        change ends at the speed the train runs at. It is reached under
+        momentum, in steps (`_take_step`, rails49/.github#90).
+
+        Where it is the speed last written, nothing is written. Otherwise a
+        train that was at the speed asked of it, or stood with no entry, is
+        written the first step of the change in this turn, half a step. A
+        train whose speed was changing already takes its next step when it
+        was due (`_step`), towards the speed asked here. A train with no
+        addressed car has nothing to write and gets no entry."""
+        if not self._addressed(train):
+            return
+        top = self._top(train)
+        asked = max(-top, min(top, speed))
+        held = self._momentum.get(train, _Momentum(0.0, 0.0, self._clock.now))
+        if asked == held.speed:
+            if asked == 0.0:
+                self._momentum.pop(train, None)
+                self._heading.pop(train, None)
+            else:
+                self._momentum[train] = replace(held, asked=asked)
+            return
+        changing = held.speed != held.asked
+        self._momentum[train] = replace(held, asked=asked)
+        if not changing:
+            self._take_step(train, 0.5)
+
+    def _take_step(self, train: str, part: float = 1.0) -> None:
+        """The next step of the train's speed towards the one asked, written
+        to each of its addressed cars: `ACCELERATION_KMH_S` × `STEP_S` where
+        the magnitude grows and `DECELERATION_KMH_S` × `STEP_S` where it
+        shrinks, times `part`, which is a half for the first step of a
+        change. With that half step the distance covered is that of a speed
+        changing evenly from the moment it was asked.
+
+        The step that would pass the speed asked writes it. A step never
+        passes 0: the one that would writes `0.0`, and the next goes up the
+        other way. A nonzero step is held as the train's heading (`_headed`).
+        The one that writes `0.0` with 0 asked ends the entry and drops the
+        heading, as `_stop` does."""
+        held = self._momentum[train]
+        speed, asked = held.speed, held.asked
+        if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
+            reached = abs(speed) + ACCELERATION_KMH_S * STEP_S * part
+            reached = min(reached, abs(asked))
+            speed = reached if asked > 0.0 else -reached
+        else:
+            # Down to the speed asked, or to 0 where that lies the other way.
+            floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
+            reached = abs(speed) - DECELERATION_KMH_S * STEP_S * part
+            reached = max(reached, floor)
+            speed = reached if speed > 0.0 else -reached
+        if speed == 0.0 and asked == 0.0:
+            del self._momentum[train]
+            self._heading.pop(train, None)
+        else:
+            self._momentum[train] = _Momentum(speed, asked, self._clock.now)
+        self._headed(train, speed)
+        if speed == 0.0:
+            for addr, _orientation in self._addressed(train):
+                self._traction_write(addr, 0.0)
+            return
+        for addr, fraction in self._fractions(train, speed > 0.0, abs(speed)):
+            self._traction_write(addr, fraction)
+
+    def _step(self) -> None:
+        """The next step of every train whose speed is changing and whose
+        last step is `STEP_S` old or older (`_take_step`). Called from
+        `settle`, after the overdue stop, so a train stopped there takes no
+        step."""
+        now = self._clock.now
+        for train, held in list(self._momentum.items()):
+            if held.speed != held.asked and held.at + STEP_S <= now:
+                self._take_step(train)
+
     def _stop(self, train: str) -> None:
-        """`0.0` to each of the train's addressed cars, and the sign held
-        against a reversing lever dropped with it: this app stopping a train,
-        at its far sensor, a release or a removal, stops it as its throttle's
-        own `0` does (ADR-0088). The page shows the slider at 0 after a release
-        and a removal without sending it (#962), and keeps the person's speed
-        after a stop at the far sensor (#1421)."""
+        """`0.0` to each of the train's addressed cars, at once, and the sign
+        held against a reversing lever dropped with it: this app stopping a
+        train, at its far sensor, a release or a removal, stops it as its
+        throttle's own `0` does once reached (ADR-0088). A change of speed
+        under way ends here: the train's momentum goes first, so no step
+        follows the `0.0` (rails49/.github#90). The page shows the slider at
+        0 after a release and a removal without sending it (#962), and keeps
+        the person's speed after a stop at the far sensor (#1421)."""
+        self._momentum.pop(train, None)
         self._heading.pop(train, None)
         for addr, _orientation in self._addressed(train):
             self._traction_write(addr, 0.0)
@@ -1575,12 +1710,15 @@ class LayoutInterface:
         runs is told `0.0`, and it is given the speed when the sensor has read
         `clear` for the clear hold (`_stood_clear`, rails49/.github#88).
 
-        Each car's fraction is computed at this write, from the crossing's
-        `heading` and the speed curves held now, so a curve row that came
-        since the move was acted on holds from here (rails49/.github#90).
+        The speed is the crossing's `heading`, asked of the train's momentum
+        (`_ask`): it is reached in steps from the speed the train has, the
+        first of them written here, and a train already running at it is
+        written nothing. Each car's fraction is computed at each step, from
+        the speed curves held then, so a curve row that came since the move
+        was acted on holds from here (rails49/.github#90).
 
         A speed other than `0.0` starts the arrival allowance again, in full,
-        and a `_give` that writes none leaves the crossing untimed (#1190),
+        and a `_give` that asks none leaves the crossing untimed (#1190),
         bar one to a train standing for its far sensor, whose allowance runs
         on as it was."""
         crossing = self._lowered(replace(crossing, driving=True))
@@ -1604,14 +1742,9 @@ class LayoutInterface:
             return
         if not crossing.implied:
             return
-        self._headed(crossing.train, crossing.heading)
-        fractions = self._fractions(
-            crossing.train, crossing.heading > 0.0, abs(crossing.heading)
-        )
-        if any(speed != 0.0 for _addr, speed in fractions):
+        if any(speed != 0.0 for _addr, speed in crossing.implied):
             self._driven.add(crossing.train)
-        for addr, speed in fractions:
-            self._traction_write(addr, speed)
+        self._ask(crossing.train, crossing.heading)
 
     def _timeable(self, crossing: _Crossing) -> bool:
         """Whether the arrival allowance may time this crossing (#1190): a
@@ -1683,12 +1816,14 @@ class LayoutInterface:
         move was acted on (`_entered`), when that level has stood
         (`_read_crossing`) and at each `state/aspects` (rails49/.github#88).
         Kept on the crossing, so whatever gives the speed later gives
-        this one (`_give`), and written where the train runs faster than
-        `caution` the way the move takes it. It is not given back: the entry
+        this one (`_give`), and asked of the train's momentum where the speed
+        asked of it is above `caution` the way the move takes it, so the
+        train slows to `caution` in steps (`_ask`). It never raises a speed
+        and is not given back: the entry
         sensor reading `clear` again before the confirm time, as under a short
-        train, raises nothing. Measured on what it runs at and not
-        on the grant, as a train released at a person's slow speed does not
-        lurch; and a train a person left running back the other way is not
+        train, raises nothing. Measured on the speed asked of the train and
+        not on the grant, as a train released at a person's slow speed does
+        not lurch; and a train a person left running back the other way is not
         heading for that sensor, and no sign changes here (ADR-0084)."""
         crossing = self._crossing.get(block)
         if crossing is None or not self._due(crossing):
@@ -1697,22 +1832,17 @@ class LayoutInterface:
         self._crossing[block] = crossing
         train = crossing.train
         caution = self._settings.speeds["caution"]
-        heading = self._heading.get(train, 0.0)
-        if (
-            not self._running(train)
-            or abs(heading) <= caution
-            or (heading > 0.0) != (crossing.heading > 0.0)
-        ):
+        held = self._momentum.get(train)
+        asked = held.asked if held is not None else 0.0
+        if abs(asked) <= caution or (asked > 0.0) != (crossing.heading > 0.0):
             return
-        nose_first = heading > 0.0
-        self._headed(train, caution if nose_first else -caution)
-        for addr, speed in self._fractions(train, nose_first, caution):
-            self._traction_write(addr, speed)
+        self._ask(train, caution if asked > 0.0 else -caution)
 
     def _traction_rest(self) -> None:
         """Zero over every retained `wanted/traction` row the bus holds: the
         railroad at rest, which this app writes when it comes up and again
-        when a cut is applied (ADR-0054, #435).
+        when a cut is applied (ADR-0054, #435). At once: every change of
+        speed under way ends, and no step follows (rails49/.github#90).
 
         Every row and not the ones this app has commanded: a row a session
         that is gone left behind, or one a person's throttle wrote, is
@@ -1729,8 +1859,9 @@ class LayoutInterface:
             split = split_device(topic)
             if split is not None and split[0] == WANTED_TRACTION:
                 self._traction_write(split[1], 0.0)
-        # Every train stopped, so none is held to the way it last ran
-        # (ADR-0088).
+        # Every train stopped, so no speed is changing and none is held to
+        # the way it last ran (ADR-0088).
+        self._momentum.clear()
         self._heading.clear()
 
     # -- who drives, and a person's throttle ---------------------------------
@@ -1922,8 +2053,13 @@ class LayoutInterface:
         **standing**, whose last speed written is `0.0` on every car or none
         at all, the zeros at startup and at a cut counting: it would hold its
         route and never reach its far sensor, so it is given its grant's speed
-        (ADR-0083, `_take_up`). And bar one in a block with both sensors
-        reading unknown, which `_take_up` stops (#1151). A train left running
+        (ADR-0083, `_take_up`). A train is running here only where its
+        momentum asks a speed other than 0: one whose lever was at `0` and
+        which is still slowing is taken up as a standing train is, and
+        reaches its grant's speed from the speed it has, through `0.0` where
+        the grant runs the other way (rails49/.github#90). And bar one in a
+        block with both sensors reading unknown, which `_take_up` stops
+        (#1151). A train left running
         has the arrival allowance from the release, and one given its grant's
         speed from that speed (#1190). One standing for its far sensor is
         given no speed (`_give`), and one the person drove on from there and
@@ -1948,7 +2084,7 @@ class LayoutInterface:
         if (
             flight is not None
             and self._power != OFF
-            and self._running(train)
+            and self._asked(train)
             and not self._blind(flight[1])
         ):
             block, crossing = flight
@@ -1967,6 +2103,14 @@ class LayoutInterface:
             self._wrote.get(addr, 0.0) != 0.0
             for addr, _orientation in self._addressed(train)
         )
+
+    def _asked(self, train: str) -> bool:
+        """Whether the train's momentum asks a speed other than 0: the speed
+        it runs at or is on its way to. False for a train slowing to a
+        lever's `0`, which `_running` still reads as running until its `0.0`
+        is written (rails49/.github#90)."""
+        held = self._momentum.get(train)
+        return held is not None and held.asked != 0.0
 
     def _take_up(self, train: str) -> None:
         """This app taking up the driving of a train no throttle holds, in
@@ -2028,6 +2172,12 @@ class LayoutInterface:
         forward and the train moves nose-first, whichever way round the
         locomotives are wired and however many of them there are.
 
+        **The lever's speed is reached under momentum** (`_ask`,
+        rails49/.github#90): in steps from the speed the train has, the first
+        written in this turn where no change was under way, and `0` like any
+        other speed. A frame asking the speed the train already has writes
+        nothing, a `0` to a standing train included.
+
         **A throttle drives the train it holds at any time,** granted move or
         not, in either driving mode (ADR-0081, decision 1). A person backs a
         train up a few centimetres at a platform with no request made. Leaving
@@ -2062,18 +2212,22 @@ class LayoutInterface:
         frame whose sign is opposite to the last nonzero speed written for the
         train — the lever's or a grant's, signed for the train — writes `0.0`
         to each car, and so does every later frame of that sign until the
-        throttle sends `0`. How hard a decoder reverses is its make and its
+        throttle sends `0`. That `0.0` is at once and ends the change of speed
+        under way, and the speed held against the lever stays. A train
+        slowing to a lever's `0` is held to the way it runs until the step
+        that writes its `0.0`, so a frame of the other sign in that time is
+        refused the same way. How hard a decoder reverses is its make and its
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
 
         **A train stopped running at its far sensor stands until its throttle
         sends `0`** (#1421). Until then every nonzero frame writes `0.0` to
-        each car, as a reversing lever does, and the `0` is applied as any
-        `0` is. The frame after it drives the train either way. A take, a
+        each car, at once, as a reversing lever does, and the `0` is applied
+        as any `0` is. The frame after it drives the train either way. A take, a
         release, a placement, a removal and `state/power` reading `off` end
         the wait without a `0`: the page shows the slider at 0 after each and
-        sends nothing. A train the far sensor found coasting on a `0` is not
-        held.
+        sends nothing. A train the far sensor found with its lever at `0`,
+        standing or still slowing to it, is not held.
 
         A nonzero speed written here leaves the train standing for its far
         sensor (`_Crossing.standing`): a further `occupied` report in the same
@@ -2092,24 +2246,23 @@ class LayoutInterface:
         addressed = self._addressed(train)
         if train in self._wait_for_zero:
             if turned.speed != 0.0:
+                self._momentum.pop(train, None)
                 for addr, _orientation in addressed:
                     self._traction_write(addr, 0.0)
                 return
             self._wait_for_zero.discard(train)
         heading = self._heading.get(train)
         if turned.speed == 0.0:
-            self._heading.pop(train, None)
+            if train not in self._momentum:
+                self._heading.pop(train, None)
         elif heading is not None and (turned.speed > 0.0) != (heading > 0.0):
+            self._momentum.pop(train, None)
             for addr, _orientation in addressed:
                 self._traction_write(addr, 0.0)
             return
-        self._headed(train, turned.speed)
         if turned.speed != 0.0 and addressed:
             self._driven.add(train)
-        for addr, speed in self._fractions(
-            train, turned.speed >= 0.0, abs(turned.speed)
-        ):
-            self._traction_write(addr, speed)
+        self._ask(train, turned.speed)
 
     # -- a train's functions ------------------------------------------------
 
@@ -2496,7 +2649,8 @@ class LayoutInterface:
         standing on a live railroad with its move outstanding. In `manual`
         nothing is written, the trains that carry on being the ones a
         throttle holds, whose speed the person sets (#825). A train still
-        running when `on` ends a drain is written the speed it already has.
+        running at its grant's speed when `on` ends a drain is written
+        nothing (`_ask`).
         """
         if self._driving != AUTOMATIC:
             return
@@ -2639,8 +2793,9 @@ class LayoutInterface:
         """An `occupied` report from `end` whose count runs, where it is the
         far sensor of an outstanding crossing this app drives or whose train a
         throttle holds: the train is told `0.0` in this turn and stands
-        (`_Crossing.standing`). A held train that was running also stands
-        until its throttle sends `0` (`_on_throttle_wanted`, #1421). A train
+        (`_Crossing.standing`). A held train whose lever asked a speed also
+        stands until its throttle sends `0` (`_on_throttle_wanted`, #1421);
+        one slowing to its lever's `0` waits for none (`_asked`). A train
         nobody drives is written nothing, and neither is one that stands
         already, which a held train its throttle drove on still does."""
         block = block_of(end)
@@ -2653,7 +2808,7 @@ class LayoutInterface:
             or not (crossing.driving or crossing.train in self._taken)
         ):
             return
-        if crossing.train in self._taken and self._running(crossing.train):
+        if crossing.train in self._taken and self._asked(crossing.train):
             self._wait_for_zero.add(crossing.train)
         self._stop(crossing.train)
         self._crossing[block] = replace(crossing, standing=True)
@@ -2893,8 +3048,8 @@ class LayoutInterface:
         app or a throttle. One standing for its far sensor was told so on that
         sensor's first `occupied` report, and is written no second `0.0`
         (`_stand`), nor where its throttle has driven it on since. A held
-        train that was running there, or is running here with no such report,
-        stands until its throttle sends `0`: every nonzero frame from it writes
+        train whose lever asked a speed there, or asks one here with no such
+        report, stands until its throttle sends `0`: every nonzero frame from it writes
         `0.0`, and the frame after the `0` drives the train either way
         (`_on_throttle_wanted`, #1421). A take, a release, a placement, a
         removal and `state/power` reading `off` end that wait without a `0`.
@@ -2907,7 +3062,7 @@ class LayoutInterface:
         if not crossing.standing and (
             crossing.driving or crossing.train in self._taken
         ):
-            if crossing.train in self._taken and self._running(crossing.train):
+            if crossing.train in self._taken and self._asked(crossing.train):
                 self._wait_for_zero.add(crossing.train)
             self._stop(crossing.train)
         crossing = replace(crossing, implied=(), outstanding=False, standing=False)
@@ -3028,8 +3183,8 @@ class LayoutInterface:
         from the hardware and can come back after the press. Each one meets
         every rule again: a train no longer at the near end is dropped, and a
         move whose `align` has not landed is held for it. Where `_resume` also
-        writes a speed to a move carried out here, it is the same value on the
-        same row.
+        gives a speed to a move carried out here, it asks the speed already
+        asked and writes nothing more.
         """
         kept, self._kept = self._kept, {}
         for commanded in kept.values():

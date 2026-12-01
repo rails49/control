@@ -54,6 +54,7 @@ from tests.layout.railroad import (
     moves,
     railroad,
     reads,
+    runs,
     settings_row,
     settle,
     speeds,
@@ -62,7 +63,7 @@ from tests.layout.railroad import (
     takes,
     turns,
     unheard,
-    wired,
+    unhurried,
 )
 
 WANTED = "tc49/layout/state/wanted/#"
@@ -546,14 +547,15 @@ def test_an_applied_off_writes_zero_over_a_standing_traction_row() -> None:
     Nothing else writes this row down: the arrival zero reaches only a train
     this app drives, so a plain `off` would otherwise leave a person's lever
     standing in the row and the next `on` would bring current back over it."""
-    bus, _app = build()
+    bus, app, clock = unhurried()
     live(bus)
     written = commanded(bus)
     hand_driven(bus)
+    runs(bus, app, clock, 12.5)
 
     commands(bus, "off")()
 
-    assert speeds(written) == [("3", 0.5), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.5), ("3", 0.0)]
 
 
 def test_the_zero_goes_out_before_the_supply_is_cut() -> None:
@@ -590,15 +592,18 @@ def test_a_drain_leaves_the_rows_where_they_stand() -> None:
     """Not on `draining`. The supply stays on and each moving train runs to
     the end of its move, so zeroing a row there would strand it between two
     blocks."""
-    bus, _app = build()
+    bus, app, clock = unhurried()
     moves(bus, True)
     live(bus)
     written = commanded(bus)
     hand_driven(bus)
+    runs(bus, app, clock, 12.5)
+    assert speeds(written)[-1] == ("3", 0.5)
+    before = len(written)
 
     commands(bus, "draining")()
 
-    assert speeds(written) == [("3", 0.5)]
+    assert len(written) == before
 
 
 # -- `on` resumes ---------------------------------------------------------------
@@ -616,44 +621,53 @@ def test_on_after_off_restores_a_crossing_trains_speed() -> None:
     """A train a cut left between blocks finishes its move (ADR-0078,
     decision 6): the press gives it the speed its grant implies, on the
     press and not when the hardware reports the supply back."""
-    bus, _app = build()
+    bus, app, clock = unhurried()
     live(bus)
     written = commanded(bus)
     crossing(bus)
+    runs(bus, app, clock, 15.0)
     commands(bus, "off")()
     bus.publish(DEVICE_TRACK, {"power": "off"})
     bus.drain()
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
 
     commands(bus, "on")()
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0), ("3", 0.6)]
+    # The first step of its start is written on the press.
+    assert speeds(written)[-2:] == [("3", 0.0), ("3", 0.002)]
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
-    bus, app, clock = wired()
+    bus, app, clock = unhurried()
     live(bus)
     written = commanded(bus)
     crossing(bus)
+    runs(bus, app, clock, 15.0)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     commands(bus, "off")()
 
     commands(bus, "on")()
+    runs(bus, app, clock, 1.0)
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0), ("3", 0.0)]
+    assert speeds(written)[-3:] == [("3", 0.6), ("3", 0.0), ("3", 0.0)]
 
 
 def test_on_leaves_a_train_a_throttle_holds_to_the_person() -> None:
     """Its speed is the person's (#825), and the cut left it at zero."""
-    bus, _app = build()
+    bus, app, clock = unhurried()
     live(bus)
     written = commanded(bus)
     hand_driven(bus)
+    runs(bus, app, clock, 12.5)
     commands(bus, "off")()
 
     commands(bus, "on")()
+    runs(bus, app, clock, 1.0)
 
-    assert speeds(written) == [("3", 0.5), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.5), ("3", 0.0)]
 
 
 def test_on_in_manual_writes_nothing() -> None:
@@ -697,16 +711,17 @@ def test_a_move_granted_while_draining_runs_to_its_sensor() -> None:
     """The supply is on through a drain and the move was granted, so it is
     acted on as it is while `on`, and the drain ends at the next `moving:
     false` (ADR-0078, decision 4)."""
-    bus, app = build()
+    bus, app, clock = unhurried()
     moves(bus, True)
     track = live(bus)
     written = commanded(bus)
     commands(bus, "draining")()
 
     granted(bus)
+    runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
     assert powers(track) == ["on"]
     moves(bus, False)
     assert powers(track) == ["on", "off"]
@@ -716,7 +731,7 @@ def test_a_move_granted_after_a_drain_is_kept_until_on() -> None:
     """Dead rails act on no move, and `on` resumes every granted one
     (ADR-0078, decision 6) — once the supply reports it back, since that is
     when `state/power` reads `on`."""
-    bus, app = build()
+    bus, app, clock = unhurried()
     drained(bus)
     written = commanded(bus)
 
@@ -726,9 +741,10 @@ def test_a_move_granted_after_a_drain_is_kept_until_on() -> None:
 
     commands(bus, "on")()
     energised(bus)
+    runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
@@ -736,7 +752,7 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     are written and the crossing authorised all the same, the rows being
     stored for when the rails come back (ADR-0054), and at `on` the kept move
     finds its `align` landed."""
-    bus, app = build()
+    bus, app, clock = unhurried()
     drained(bus)
     written = commanded(bus)
     stand(bus, "single", "up_w")
@@ -747,9 +763,10 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
 
     commands(bus, "on")()
     energised(bus)
+    runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_a_kept_move_for_a_train_taken_off_is_dropped_at_on() -> None:
@@ -770,7 +787,7 @@ def test_a_kept_move_for_a_train_taken_off_is_dropped_at_on() -> None:
 
 
 def test_a_move_granted_after_an_emergency_stop_is_kept_until_on() -> None:
-    bus, app = build()
+    bus, app, clock = unhurried()
     live(bus)
     commands(bus, "off")()
     bus.publish(DEVICE_TRACK, {"power": "off"})
@@ -783,9 +800,10 @@ def test_a_move_granted_after_an_emergency_stop_is_kept_until_on() -> None:
 
     commands(bus, "on")()
     energised(bus)
+    runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_a_kept_move_in_manual_is_a_crossing_with_no_speed_at_on() -> None:

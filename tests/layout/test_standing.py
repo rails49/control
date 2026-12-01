@@ -26,6 +26,7 @@ from tests.layout.test_arrival import (
     CLEAR,
     ENTRY,
     FAR,
+    STARTED,
     Rig,
     crossing,
     given,
@@ -103,7 +104,8 @@ def test_in_manual_a_clear_that_stands_gives_nothing() -> None:
 
     # It stands for its far sensor no longer, so a switch drives it on.
     switches(rig.bus, AUTOMATIC)
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_with_the_power_off_a_clear_that_stands_gives_nothing() -> None:
@@ -115,7 +117,8 @@ def test_with_the_power_off_a_clear_that_stands_gives_nothing() -> None:
     assert rig.wrote() == []
 
     powers(rig, "on")
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_a_far_sensor_listed_unknown_comes_off_the_list_by_the_clear_that_stands() -> (
@@ -135,7 +138,8 @@ def test_a_far_sensor_listed_unknown_comes_off_the_list_by_the_clear_that_stands
     passes(rig, 0.7)
 
     assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [ENTRY]
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 # -- who drives ---------------------------------------------------------------
@@ -187,7 +191,8 @@ def test_that_train_starts_when_the_clear_has_stood() -> None:
     assert rig.wrote() == []
 
     passes(rig, 0.05)
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_that_move_ends_when_the_occupied_has_stood() -> None:
@@ -218,7 +223,8 @@ def test_a_train_taken_up_while_the_far_count_runs_is_given_no_speed() -> None:
 
     reads(rig.bus, FAR, "clear")
     passes(rig, 1.0)
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_a_running_train_sent_on_while_the_next_far_count_runs_is_stopped() -> None:
@@ -238,12 +244,15 @@ def test_a_further_move_onward_while_it_stands_is_acted_on_at_once() -> None:
     rig = standing()
 
     onward(rig)
-    assert rig.takes_out() == given()
+    assert rig.wrote() == given(STARTED)
 
-    # The far sensor it stood for ends nothing more, whichever way it goes.
+    # The far sensor it stood for ends nothing more, whichever way it goes:
+    # the train goes on up to its speed and is not stopped.
     passes(rig, 0.3)
     rig.read(FAR, "clear")
-    assert rig.wrote() == []
+    rig.runs(6.0)
+    assert rig.wrote()[-1:] == given()
+    assert ("3", 0.0) not in rig.wrote()
 
 
 def test_a_move_back_out_while_it_stands_is_acted_on_at_once() -> None:
@@ -253,12 +262,14 @@ def test_a_move_back_out_while_it_stands_is_acted_on_at_once() -> None:
     faces(rig.bus, single="x.A-to-B")
 
     rig.backs()
-    assert rig.takes_out() == given(-CLEAR)
+    assert rig.wrote() == given(-STARTED)
     assert rig.app.position["single"] == "w"
 
     passes(rig, 0.3)
     rig.read(FAR, "clear")
-    assert rig.wrote() == []
+    rig.runs(6.0)
+    assert rig.wrote()[-1:] == given(-CLEAR)
+    assert ("3", 0.0) not in rig.wrote()
 
 
 # -- a throttle taking a standing train -------------------------------------------
@@ -272,7 +283,8 @@ def test_a_standing_train_released_standing_is_given_no_speed() -> None:
     assert rig.wrote() == []
 
     rig.read(FAR, "clear")
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> None:
@@ -284,30 +296,33 @@ def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> 
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
     gives(rig.bus, "single")
-    assert rig.takes_out() == given(0.4)
+    assert rig.takes_out() == given(STARTED)
 
     passes(rig, 1.0)
 
-    assert rig.wrote() == []
+    assert rig.reaches(10.0) == given(0.4)
 
 
 def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
     """The person's speed did not end its standing for the far sensor, which
     has said `clear` since: released at `0` it is given its grant's speed when
-    that `clear` has stood for the clear hold."""
+    that `clear` has stood for the clear hold. The lever's `0` is reached a
+    tenth of a second after it is sent."""
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
     turns(rig.bus, "single", 0.0)
-    rig.takes_out()
+    rig.runs(0.1)
+    assert rig.takes_out() == given(STARTED) + stopped()
 
     gives(rig.bus, "single")
-    passes(rig, 0.95)
+    passes(rig, 0.85)
     assert rig.wrote() == []
 
     passes(rig, 0.05)
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
 
 def test_the_same_with_the_far_count_still_running_stands_again() -> None:
@@ -315,10 +330,12 @@ def test_the_same_with_the_far_count_still_running_stands_again() -> None:
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
     turns(rig.bus, "single", 0.0)
-    rig.takes_out()
+    rig.runs(0.1)
+    assert rig.takes_out() == given(STARTED) + stopped()
 
     gives(rig.bus, "single")
     assert rig.wrote() == []
 
     rig.read(FAR, "clear")
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()

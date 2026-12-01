@@ -13,7 +13,11 @@ here, so a reading has stood by the next whole second, and nothing sleeps.
 """
 
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import ARRIVAL_ALLOWANCE_S
+from tc49.layout.interface import (
+    ACCELERATION_KMH_S,
+    ARRIVAL_ALLOWANCE_S,
+    STEP_S,
+)
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
@@ -47,12 +51,18 @@ from tests.layout.railroad import (
 BLOCKS = ("w", "x", "y", "z")
 ENTRY = "x.A"
 FAR = "x.B"
-GRANTED_KMH = 125
-"""The speed each move here states, in scale km/h."""
-GRANTED = 0.5
-CAUTION = 0.12
-"""What that speed and the default `caution`, 30 km/h, write: each over the
-250 km/h assumed at full (rails49/.github#90)."""
+GRANTED_KMH = ACCELERATION_KMH_S * STEP_S / 2
+"""The speed each move here states, in scale km/h: the first step of a start
+under momentum, half a step, so it is reached in the turn it is asked. The
+clock here runs a whole second a step, and a higher speed would be a step
+nearer each second (`test_momentum.py` reads those steps)."""
+CAUTION_KMH = GRANTED_KMH / 2
+"""The `caution` a test of the drop sets, in scale km/h: below the speed
+granted and within the first step down from it."""
+GRANTED = 0.002
+CAUTION = 0.001
+"""What those two speeds write: each over the 250 km/h assumed at full
+(rails49/.github#90)."""
 STANDS = 0.5
 """The confirm time and the clear hold here."""
 ALLOWANCE = ARRIVAL_ALLOWANCE_S
@@ -282,6 +292,8 @@ def test_the_far_sensor_standing_at_the_deadline_is_the_arrival() -> None:
 
 def test_the_caution_drop_does_not_restart_the_clock() -> None:
     rig = Rig()
+    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": CAUTION_KMH}})
+    rig.bus.drain()
     rig.crosses()
     rig.to(10.0)
     rig.read(ENTRY)
@@ -492,7 +504,7 @@ def test_a_train_a_throttle_holds_is_never_listed() -> None:
     rig.crosses()
     turns(rig.bus, "single", 100)
     rig.to(3 * ALLOWANCE)
-    assert rig.wrote() == [("3", 0.4)]
+    assert rig.wrote()[-1] == ("3", 0.4)
     assert rig.listed() == []
     assert rig.rows == []
 
@@ -532,7 +544,8 @@ def test_a_further_move_gets_a_full_allowance_from_its_own_speed() -> None:
     rig.to(10.0)
     rig.onward()
     rig.to(10.0 + ALLOWANCE - 0.01)
-    assert rig.wrote() == [("3", GRANTED), ("3", GRANTED)]
+    # The further move asks the speed the train runs at, and writes nothing.
+    assert rig.wrote() == [("3", GRANTED)]
     assert rig.listed() == []
     rig.to(10.0 + ALLOWANCE)
     assert rig.listed() == overdue_row("y")
@@ -629,8 +642,8 @@ def test_a_take_takes_it_off_and_the_lever_drives_on() -> None:
     takes(rig.bus, "single")
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
     assert rig.listed() == []
-    turns(rig.bus, "single", 100)
-    assert rig.wrote()[-1] == ("3", 0.4)
+    turns(rig.bus, "single", GRANTED_KMH)
+    assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
     rig.read(FAR)
     rig.to(ALLOWANCE + 1.0)
     assert rig.wrote()[-1] == ("3", 0.0)

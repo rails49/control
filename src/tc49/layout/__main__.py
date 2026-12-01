@@ -36,9 +36,11 @@ Then the loop, which is this app's own and not the one the other apps run:
 advance the clock to wall time, `settle()`, drain, then wait on the bus. It
 moves here out of `bench/runner.py`, whose physical branch paced this app in
 one process. The wait ends when a message arrives, so a report is taken as it
-comes, and when the next count comes due (`LayoutInterface.due`), so a level is
-acted on as it has stood for the confirm time or the clear hold, and a train
-standing for its far sensor is given its speed back as the clear hold ends. A
+comes, and at the time `LayoutInterface.due` says: when the next count comes
+due, so a level is acted on as it has stood for the confirm time or the clear
+hold, and a train standing for its far sensor is given its speed back as the
+clear hold ends; and when the next step of a speed changing under momentum is
+to be written, 0.1 s after the last (rails49/.github#90). A
 detector publishes a level *change* and nothing else, so a process that woke
 on a message alone would sit on a quiet railroad holding an arrival nobody was
 told about. With neither, the wait lasts the period, 0.1 s, which is the
@@ -397,7 +399,8 @@ class _Running:
 
     def _timeout(self) -> float:
         """How long the turn waits with no message arriving: the period, or
-        the time until the next count comes due where that is sooner."""
+        the time until the next count comes due or the next step of a speed
+        is to be written, where that is sooner."""
         due = self._app.due()
         if due is None:
             return self._period_s

@@ -15,6 +15,7 @@ from tc49.layout import LayoutInterface
 from tc49.layout.interface import (
     ARRIVAL_ALLOWANCE_S,
     SENSOR_SILENCE_S,
+    STEP_S,
     THROTTLE_SILENCE_S,
 )
 from tc49.lib.bus import InProcessBus, Payload
@@ -311,6 +312,19 @@ def wired(
     return bus, app, clock
 
 
+def unhurried(
+    driving: str = AUTOMATIC,
+) -> tuple[InProcessBus, LayoutInterface, Clock]:
+    """`wired`, with no sensor and no throttle ever silent: for a test whose
+    speeds take longer to reach under momentum than the installation's
+    silences last (`runs`, rails49/.github#90)."""
+    return wired(
+        driving=driving,
+        throttle_silence_s=NEVER_SILENT_S,
+        sensor_silence_s=NEVER_SILENT_S,
+    )
+
+
 def build(driving: str = AUTOMATIC) -> tuple[InProcessBus, LayoutInterface]:
     """The same, for a suite with no business with time."""
     bus, app, _clock = wired(driving=driving)
@@ -418,6 +432,11 @@ def fitted(
 
 THROTTLE = "t-1"
 """The id the suite's throttle minted when its page opened."""
+
+NEVER_SILENT_S = 1e9
+"""A sensor silence or a throttle silence no run here outlasts, for a suite
+whose speeds take longer to reach than the installation's silences
+(`runs`)."""
 
 
 def switches(bus: InProcessBus, driving: str) -> None:
@@ -574,3 +593,11 @@ def settle(
     elapse(clock, after)
     app.settle()
     bus.drain()
+
+
+def runs(bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float) -> None:
+    """Time passing in steps of `STEP_S`, `settle()` and `drain()` at each, as
+    the loop does: what a speed changing under momentum takes
+    (rails49/.github#90)."""
+    for _step in range(round(seconds / STEP_S)):
+        settle(bus, app, clock, after=STEP_S)

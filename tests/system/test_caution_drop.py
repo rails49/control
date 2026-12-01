@@ -15,23 +15,29 @@ import logging
 import pytest
 
 from tests.layout.railroad import SETTINGS_WANTED, levels, reads, settle, speeds
-from tests.system.test_far_sensor_stop import Railroad
+from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
 
 GRANTED = 0.12
-"""What a grant at the default `caution`, 30 km/h, writes: 30 over the 250
-km/h assumed at full (rails49/.github#90)."""
+"""What a grant at the default `caution`, 30 km/h, writes once reached: 30 over
+the 250 km/h assumed at full (rails49/.github#90)."""
 LOWERED_KMH = 20
 LOWERED = 0.08
 """The `caution` a person sets, in scale km/h, and what it writes."""
+FIRST_STEP_DOWN = 0.117
+"""What the first step of the drop writes, in the turn of the report: half a
+step under 30 km/h, 29.25."""
 
 
 def running_above_caution() -> Railroad:
-    """The train granted into `b` and running, `caution` then set below its
-    speed."""
+    """The train granted into `b` and running at its grant's speed, `caution`
+    then set below it. The steps up to that speed are taken out of
+    `written`."""
     railroad = Railroad()
     railroad.requests("b.A")
+    steps(railroad, TO_GRANTED_S)
     railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": LOWERED_KMH}})
     railroad.bus.drain()
+    del railroad.written[:-1]
     assert speeds(railroad.written) == [("3", GRANTED)]
     return railroad
 
@@ -40,16 +46,19 @@ def test_the_drop_is_at_the_first_report_and_a_clear_does_not_give_it_back() -> 
     railroad = running_above_caution()
     settled = levels(railroad.bus)
 
-    # The same turn, before the confirm time.
+    # The same turn, before the confirm time: the first step down.
     reads(railroad.bus, "b.A", "occupied")
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", LOWERED)]
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", FIRST_STEP_DOWN)]
 
     # The sensor reads `clear` again before the confirm time: no level stood,
-    # and the train keeps the lowered speed.
+    # and the train goes on down to the lowered speed and keeps it.
     settle(railroad.bus, railroad.app, railroad.clock, after=0.2)
     reads(railroad.bus, "b.A", "clear")
     railroad.settle()
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", LOWERED)]
+    steps(railroad, 1.0)
+    assert speeds(railroad.written)[-1] == ("3", LOWERED)
+    lowered = [speed for _addr, speed in speeds(railroad.written)]
+    assert lowered == sorted(lowered, reverse=True)
     assert settled == []
 
     railroad.read("b.B")

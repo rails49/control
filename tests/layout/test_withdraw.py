@@ -14,6 +14,7 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     align,
     commanded,
     energised,
@@ -22,6 +23,7 @@ from tests.layout.railroad import (
     heard,
     move,
     reads,
+    runs,
     settle,
     speeds,
     stand,
@@ -129,13 +131,15 @@ def test_a_move_a_throttle_drove_and_stopped_is_not_withdrawn() -> None:
 def test_a_throttle_before_the_move_was_acted_on_does_not_count() -> None:
     """Driven means since the move was acted on: a person shunting the train
     in its block beforehand moved it nowhere the move goes."""
-    bus, _app, _clock = wired(driving=MANUAL)
+    bus, app, clock = wired(driving=MANUAL)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 1.0)
     turns(bus, "single", 0.0)
+    runs(bus, app, clock, 1.0)
     align(bus, "crossover", "to_dn")
     move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     answered = answers(bus)
@@ -185,7 +189,7 @@ def test_a_withdrawal_before_the_move_is_answered_and_the_move_dropped() -> None
 
 
 def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
-    bus, app, _clock = wired()
+    bus, app, clock = wired(sensor_silence_s=NEVER_SILENT_S)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -195,8 +199,9 @@ def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
     written = told(bus)
 
     move(bus, "single", "crossover", "to_dn", "dn_e", 75)
+    runs(bus, app, clock, 7.5)
 
-    assert speeds(written) == [("3", 0.3)]
+    assert speeds(written)[-1] == ("3", 0.3)
     assert app.position == {"single": "dn_e"}
 
 

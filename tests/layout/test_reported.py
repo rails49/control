@@ -22,11 +22,13 @@ from tests.layout.railroad import (
     lies,
     move,
     reads,
+    runs,
     settle,
     speeds,
     stand,
     takes,
     turns,
+    unhurried,
     wired,
 )
 
@@ -34,8 +36,9 @@ from tests.layout.railroad import (
 def ready() -> tuple[InProcessBus, LayoutInterface, Clock]:
     """A live railroad with `single` standing in `up_w` facing nose-first
     over `to_dn`, and the way over the crossover asked for with `12`
-    reported."""
-    bus, app, clock = wired()
+    reported. No sensor and no throttle goes silent, so a speed is
+    read after its steps (`runs`)."""
+    bus, app, clock = unhurried()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -46,27 +49,29 @@ def ready() -> tuple[InProcessBus, LayoutInterface, Clock]:
 def test_a_move_over_a_reported_point_is_not_held_for_its_report() -> None:
     """The dispatcher sends the `move` once the transit is on `state/set`
     (#1425), so `layout` holds it for no report (#1432)."""
-    bus, app, _clock = ready()
+    bus, app, clock = ready()
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
     assert app.position == {"single": "dn_e"}
 
 
 def test_a_first_report_of_the_other_position_stops_the_train() -> None:
-    bus, _app, _clock = ready()
+    bus, app, clock = ready()
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
     lies(bus, "12", "closed")
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
 
 
 def test_a_point_already_reporting_the_position_lets_the_move_through() -> None:
     """The report came before the `align`: the point already lay where the
     way wants it."""
-    bus, _app, _clock = wired()
+    bus, app, clock = unhurried()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -74,14 +79,15 @@ def test_a_point_already_reporting_the_position_lets_the_move_through() -> None:
     align(bus, "crossover", "to_dn", reported=("12",))
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_a_report_of_a_point_not_reported_is_not_waited_for() -> None:
     """`13` is on the way and not reported: `wanted/point` stands for where
     it lies, and what `device/point` says of it holds nothing."""
-    bus, _app, _clock = wired()
+    bus, app, clock = unhurried()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -89,8 +95,9 @@ def test_a_report_of_a_point_not_reported_is_not_waited_for() -> None:
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1] == ("3", 0.6)
 
 
 def test_a_throw_by_hand_waits_for_nothing_and_authorises_nothing() -> None:
@@ -118,13 +125,14 @@ def test_a_throw_by_hand_waits_for_nothing_and_authorises_nothing() -> None:
 
 
 def test_a_wrong_report_after_departure_stops_the_train() -> None:
-    bus, _app, _clock = ready()
+    bus, app, clock = ready()
     lies(bus, "12", "thrown")
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
     lies(bus, "12", "closed")
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
 
 
 def test_a_wrong_report_after_the_arrival_still_stops_the_train() -> None:
@@ -140,6 +148,7 @@ def test_a_wrong_report_after_the_arrival_still_stops_the_train() -> None:
     faces(bus, single="dn_e.A-to-B")
     written = commanded(bus)
     turns(bus, "single", 75)
+    runs(bus, app, clock, 7.5)
     lies(bus, "12", "closed")
 
     assert speeds(written)[-2:] == [("3", 0.3), ("3", 0.0)]
@@ -158,6 +167,7 @@ def test_a_repeated_wrong_report_does_not_stop_the_train_again() -> None:
     lies(bus, "12", "closed")
     written = commanded(bus)
     turns(bus, "single", 75)
+    runs(bus, app, clock, 7.5)
     lies(bus, "12", "closed")
 
     assert speeds(written)[-1] == ("3", 0.3)
@@ -219,11 +229,11 @@ def test_the_next_move_over_the_transit_is_checked_against_its_own_align() -> No
     )
     bus.drain()
     lies(bus, "12", "closed")
-    since = len(written)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    runs(bus, app, clock, 15.0)
     lies(bus, "12", "thrown")
 
-    assert speeds(written)[since:] == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
     assert app.position == {"single": "dn_e"}
 
 
@@ -366,6 +376,7 @@ def test_a_wrong_report_of_a_freed_point_leaves_the_next_move_running() -> None:
     align(bus, "crossover", "to_dn")
     written = new_writes(bus)
     move(bus, "single", "crossover", "to_dn", "up_w", 100)
+    runs(bus, app, clock, 10.0)
     lies(bus, "12", "closed")
 
-    assert speeds(written) == [("3", 0.4)]
+    assert speeds(written)[-1] == ("3", 0.4)

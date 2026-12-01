@@ -40,6 +40,9 @@ from tests.layout.railroad import (
 
 GAP = 1.0
 """The gap the suite runs at, a round number to read the times by."""
+STARTED = 0.002
+"""What a move acted on writes in that turn: the first step of its start, 0.5
+km/h over the 250 km/h assumed at full (rails49/.github#90)."""
 
 
 def ready(
@@ -126,7 +129,7 @@ def test_a_move_is_not_held_for_points_still_queued_or_inside_their_gap() -> Non
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
     assert when(written) == [("12", "thrown", 0.0)]
-    assert speeds(traction) == [("3", 0.6)]
+    assert speeds(traction) == [("3", STARTED)]
     assert app.position == {"single": "dn_e"}
 
 
@@ -204,7 +207,7 @@ def test_a_move_is_not_held_for_a_reported_point_inside_its_gap() -> None:
     traction = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
-    assert speeds(traction) == [("3", 0.6)]
+    assert speeds(traction) == [("3", STARTED)]
     assert app.position == {"single": "dn_e"}
 
 
@@ -216,7 +219,7 @@ def test_a_move_is_not_held_for_a_reported_point_not_yet_reporting() -> None:
     traction = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
-    assert speeds(traction) == [("3", 0.6)]
+    assert speeds(traction) == [("3", STARTED)]
     assert app.position == {"single": "dn_e"}
 
 

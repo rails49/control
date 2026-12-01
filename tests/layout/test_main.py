@@ -393,8 +393,10 @@ def crossing_into_up_e(
     """A train `layout` drives, running from `up_w` into `up_e`, whose far
     sensor is `up_e.B`: the railroad's stock given an addressed car before the
     app reads it, every sensor of `up_e` reading `clear`, the power on, the
-    railroad in `automatic` and the move acted on. What comes back is the
-    client that said all of it, for the far sensor's report."""
+    railroad in `automatic` and the move acted on. The move is at 0.5 km/h,
+    which the first step of a start reaches, so no step of a speed wakes the
+    loop after it (rails49/.github#90). What comes back is the client that
+    said all of it, for the far sensor's report."""
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
 
@@ -420,11 +422,11 @@ def crossing_into_up_e(
             "connection": "crossover",
             "transit": "up_straight",
             "into": "up_e",
-            "speed": 150,
+            "speed": 0.5,
         },
     )
     assert drained(
-        witness, lambda: [row["speed"] for row in rows(heard, RAILCAR)][-1:] == [0.6]
+        witness, lambda: [row["speed"] for row in rows(heard, RAILCAR)][-1:] == [0.002]
     ), "the move was never driven"
     return hand
 
