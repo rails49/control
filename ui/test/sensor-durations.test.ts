@@ -97,4 +97,13 @@ describe("the confirm time and the clear hold", () => {
     expect(field(dialog, "silence").disabled).toBe(false);
     expect(field(dialog, "allowance").disabled).toBe(false);
   });
+
+  it("disables only the clear hold where state/settings carries no clear_hold", async () => {
+    const { clear_hold: _, ...row } = ROW;
+    const { dialog } = await heard(row);
+    expect(field(dialog, "hold").disabled).toBe(true);
+    expect(field(dialog, "confirm").disabled).toBe(false);
+    expect(field(dialog, "silence").disabled).toBe(false);
+    expect(field(dialog, "allowance").disabled).toBe(false);
+  });
 });
