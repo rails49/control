@@ -133,8 +133,8 @@ def hand_driven(bus: InProcessBus) -> None:
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
-    turns(bus, "single", 0.5)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    turns(bus, "single", 125)
     bus.drain()
 
 
@@ -185,7 +185,7 @@ def test_the_speeds_and_the_throttle_silence_are_said_on_the_settings_row() -> N
     LayoutInterface(bus, railroad(), stock(), clock, throttle_silence_s=8.0)
     bus.drain()
     row = bus.last_values[SETTINGS]
-    assert row["speeds"] == {"clear": 0.6, "caution": 0.3}
+    assert row["speeds"] == {"clear": 60.0, "caution": 30.0}
     assert row["throttle_silence"] == 8.0
 
 
@@ -609,7 +609,7 @@ def crossing(bus: InProcessBus) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
 
 def test_on_after_off_restores_a_crossing_trains_speed() -> None:
@@ -679,7 +679,7 @@ def granted(bus: InProcessBus) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
 
 def drained(bus: InProcessBus) -> None:
@@ -741,7 +741,7 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     written = commanded(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
     align(bus, "crossover", "to_dn")
     assert app.position == {"single": "up_w"}
 

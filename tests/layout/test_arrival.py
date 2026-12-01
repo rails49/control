@@ -47,8 +47,13 @@ from tests.layout.railroad import (
 
 ENTRY = "x.A"
 FAR = "x.B"
-CLEAR = 0.6
-CAUTION = 0.3
+CLEAR_KMH = 60
+CAUTION_KMH = 30
+"""The railroad's speeds where it keeps none, in scale km/h."""
+CLEAR = 0.24
+CAUTION = 0.12
+"""What those speeds write: each over the 250 km/h assumed at full
+(rails49/.github#90)."""
 BLOCKS = ("w", "x", "y", "z")
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
@@ -116,13 +121,13 @@ class Rig:
         self.bus.publish(ASPECTS, {"aspects": aspects})
         self.bus.drain()
 
-    def crosses(self, into: str = "x", speed: float = CLEAR) -> None:
+    def crosses(self, into: str = "x", speed: float = CLEAR_KMH) -> None:
         """The move into `into`, from the block before it on the line."""
         connection = f"{BLOCKS[BLOCKS.index(into) - 1]}{into}"
         align(self.bus, connection, "t")
         move(self.bus, self.train, connection, "t", into, speed)
 
-    def backs(self, into: str = "w", speed: float = CLEAR) -> None:
+    def backs(self, into: str = "w", speed: float = CLEAR_KMH) -> None:
         """The move back into `into`, from the block after it on the line."""
         connection = f"{into}{BLOCKS[BLOCKS.index(into) + 1]}"
         align(self.bus, connection, "t")
@@ -262,17 +267,17 @@ def test_the_far_sensor_deletes_the_crossing() -> None:
 def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -> None:
     rig = crossing()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
 
     rig.read(ENTRY)
     assert rig.wrote() == []
     rig.read(FAR)
     assert rig.takes_out() == stopped()
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 0.0)
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.wrote() == stopped() + given(0.4)
 
 
@@ -342,7 +347,7 @@ def test_a_move_acted_on_with_both_unknown_writes_no_speed() -> None:
 def test_a_train_a_throttle_holds_is_stopped_for_neither(ends: tuple[str, ...]) -> None:
     rig = crossing()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
     rig.unknown(*ends)
     assert rig.wrote() == []
@@ -471,7 +476,7 @@ def test_after_a_further_move_the_later_far_sensor_stops_the_train() -> None:
 def test_a_further_move_a_throttle_holds_stops_at_no_far_sensor() -> None:
     rig = crossing()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     onward(rig)
     rig.takes_out()
 
@@ -638,7 +643,7 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
 
 def test_a_second_move_for_the_transit_replaces_the_one_held() -> None:
     rig, every = reversing()
-    rig.backs(speed=CAUTION)
+    rig.backs(speed=CAUTION_KMH)
     rig.read(FAR)
     assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CAUTION)]
 
@@ -783,7 +788,7 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
     rig, _every = reversing()
     answered = asks_back(rig)
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
     assert answered == []
 
@@ -792,7 +797,7 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
     assert {speed for _addr, speed in rig.takes_out()} == {0.0}
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
     turns(rig.bus, "single", 0.0)
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.wrote() == stopped() + given(0.4)
 
 
@@ -869,7 +874,7 @@ def test_a_second_move_naming_another_into_leaves_the_withdrawal_standing() -> N
     rig, every = reversing()
     answered = asks_back(rig)
     align(rig.bus, "wx", "t")
-    move(rig.bus, "single", "wx", "t", "x", CAUTION)
+    move(rig.bus, "single", "wx", "t", "x", CAUTION_KMH)
     assert answered == []
     assert speeds(every) == given()
 
@@ -951,7 +956,7 @@ def test_a_placement_and_a_removal_drop_the_move_held(
 # -- the caution drop ----------------------------------------------------------
 
 
-def cautioned(train: str = "single", speed: float = CLEAR) -> Rig:
+def cautioned(train: str = "single", speed: float = CLEAR_KMH) -> Rig:
     """A train running into `x` with no aspect said: its far end reads `stop`."""
     rig = Rig(train=train, far_clear=False)
     rig.crosses(speed=speed)
@@ -1041,7 +1046,7 @@ def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
 
 
 def test_the_first_report_writes_nothing_to_a_train_at_caution_or_slower() -> None:
-    for speed in (CAUTION, 0.2):
+    for speed in (CAUTION_KMH, 20):
         rig = cautioned(speed=speed)
         reads(rig.bus, ENTRY, "occupied")
         assert rig.wrote() == []
@@ -1050,7 +1055,7 @@ def test_the_first_report_writes_nothing_to_a_train_at_caution_or_slower() -> No
 def test_the_first_report_writes_nothing_to_a_train_a_throttle_holds() -> None:
     rig = cautioned()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", CLEAR)
+    turns(rig.bus, "single", CLEAR_KMH)
     rig.takes_out()
     reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote() == []
@@ -1078,7 +1083,7 @@ def test_the_far_end_not_at_stop_writes_nothing() -> None:
 
 
 def test_a_train_at_caution_or_slower_writes_nothing() -> None:
-    for speed in (CAUTION, 0.2):
+    for speed in (CAUTION_KMH, 20):
         rig = cautioned(speed=speed)
         rig.read(ENTRY)
         assert rig.wrote() == []
@@ -1121,7 +1126,7 @@ def test_a_far_end_with_no_signal_counts_as_stop() -> None:
 def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
     rig = cautioned()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", CLEAR)
+    turns(rig.bus, "single", CLEAR_KMH)
     rig.takes_out()
     rig.read(ENTRY)
     aspects(rig, "stop")
@@ -1157,7 +1162,7 @@ def test_a_release_at_a_slow_speed_is_not_raised() -> None:
     `caution`, whatever the grant was worth."""
     rig = cautioned()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.1)
+    turns(rig.bus, "single", 25)
     rig.read(ENTRY)
     rig.takes_out()
     gives(rig.bus, "single")
@@ -1170,7 +1175,7 @@ def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
     rig = cautioned()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
-    turns(rig.bus, "single", -CLEAR)
+    turns(rig.bus, "single", -CLEAR_KMH)
     rig.read(ENTRY)
     rig.takes_out()
     gives(rig.bus, "single")
@@ -1179,10 +1184,10 @@ def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
 
 def test_a_caution_changed_in_the_settings_holds_from_the_next_check() -> None:
     rig = cautioned()
-    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
     rig.bus.drain()
     rig.read(ENTRY)
-    assert rig.wrote() == given(0.2)
+    assert rig.wrote() == given(0.08)
 
 
 def test_the_drop_is_on_the_crossing_for_whatever_gives_the_speed_next() -> None:
@@ -1258,17 +1263,17 @@ def test_a_take_between_the_sensors_writes_nothing_and_the_arrival_writes_0() ->
     assert rig.wrote() == []
     rig.read(FAR)
     assert rig.takes_out() == stopped()
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 0.0)
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.wrote() == stopped() + given(0.4)
 
 
 def test_a_release_in_manual_stops_it_and_the_crossing_stays_outstanding() -> None:
     rig = between_sensors(MANUAL)
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
     gives(rig.bus, "single")
     assert rig.takes_out() == stopped()
@@ -1281,7 +1286,7 @@ def test_a_release_in_manual_stops_it_and_the_crossing_stays_outstanding() -> No
 def test_a_release_in_automatic_running_keeps_the_persons_speed() -> None:
     rig = between_sensors()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
     gives(rig.bus, "single")
     assert rig.wrote() == []
@@ -1323,7 +1328,7 @@ def test_a_drain_lets_a_train_between_its_sensors_run_to_the_far_sensor() -> Non
 def test_a_wrong_report_stops_a_train_between_its_sensors_with_the_tail_out() -> None:
     rig = Rig()
     align_reported(rig)
-    move(rig.bus, "single", "wx", "t", "x", CLEAR)
+    move(rig.bus, "single", "wx", "t", "x", CLEAR_KMH)
     rig.read(ENTRY)
     rig.takes_out()
     lies(rig.bus, "20", "closed")

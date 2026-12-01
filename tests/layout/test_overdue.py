@@ -47,8 +47,12 @@ from tests.layout.railroad import (
 BLOCKS = ("w", "x", "y", "z")
 ENTRY = "x.A"
 FAR = "x.B"
+GRANTED_KMH = 125
+"""The speed each move here states, in scale km/h."""
 GRANTED = 0.5
-CAUTION = 0.3
+CAUTION = 0.12
+"""What that speed and the default `caution`, 30 km/h, write: each over the
+250 km/h assumed at full (rails49/.github#90)."""
 STANDS = 0.5
 """The confirm time and the clear hold here."""
 ALLOWANCE = ARRIVAL_ALLOWANCE_S
@@ -137,7 +141,7 @@ class Rig:
         reads(self.bus, end, level, "a test" if level == "unknown" else None)
 
     def crosses(
-        self, into: str = "x", speed: float = GRANTED, reported: bool = False
+        self, into: str = "x", speed: float = GRANTED_KMH, reported: bool = False
     ) -> None:
         """The move into `into` from the block before it, its `align` first,
         point 12 reported where `reported` says and lying as asked."""
@@ -486,7 +490,7 @@ def test_a_train_a_throttle_holds_is_never_listed() -> None:
     rig = Rig()
     takes(rig.bus, "single")
     rig.crosses()
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.to(3 * ALLOWANCE)
     assert rig.wrote() == [("3", 0.4)]
     assert rig.listed() == []
@@ -625,7 +629,7 @@ def test_a_take_takes_it_off_and_the_lever_drives_on() -> None:
     takes(rig.bus, "single")
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
     assert rig.listed() == []
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     assert rig.wrote()[-1] == ("3", 0.4)
     rig.read(FAR)
     rig.to(ALLOWANCE + 1.0)

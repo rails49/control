@@ -408,11 +408,11 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
     `speeds` (#1131)."""
     assert wanted_settings({"point_gap": 1.5}) == SettingsWanted(point_gap=1.5)
     assert wanted_settings({"point_gap": 0}) == SettingsWanted(point_gap=0.0)
-    assert wanted_settings({"speeds": {"clear": 1}}) == SettingsWanted(
-        speeds={"clear": 1.0}
+    assert wanted_settings({"speeds": {"clear": 500}}) == SettingsWanted(
+        speeds={"clear": 500.0}
     )
-    assert wanted_settings({"speeds": {"caution": 0.25}}) == SettingsWanted(
-        speeds={"caution": 0.25}
+    assert wanted_settings({"speeds": {"caution": 0.5}}) == SettingsWanted(
+        speeds={"caution": 0.5}
     )
     assert wanted_settings({"throttle_silence": 2}) == SettingsWanted(
         throttle_silence=2.0
@@ -420,10 +420,10 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
     assert wanted_settings(
         {
             "point_gap": 5,
-            "speeds": {"clear": 0.7, "caution": 0.2},
+            "speeds": {"clear": 175, "caution": 50},
             "throttle_silence": 60,
         }
-    ) == SettingsWanted(5.0, {"clear": 0.7, "caution": 0.2}, 60.0)
+    ) == SettingsWanted(5.0, {"clear": 175.0, "caution": 50.0}, 60.0)
     assert wanted_settings({"sensor_silence": 2}) == SettingsWanted(sensor_silence=2.0)
     assert wanted_settings({"sensor_silence": 60}) == SettingsWanted(
         sensor_silence=60.0
@@ -473,19 +473,19 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
         {"point_gap": None},
         {"speeds": {}},  # neither speed
         {"speeds": {"clear": 0}},  # not greater than 0
-        {"speeds": {"clear": 1.1}},  # past the maximum
+        {"speeds": {"clear": 500.1}},  # past the maximum
         {"speeds": {"caution": float("nan")}},
-        {"speeds": {"caution": "0.3"}},
+        {"speeds": {"caution": "30"}},
         {"speeds": {"caution": True}},
-        {"speeds": {"clear": 0.6, "stop": 0}},  # an unknown aspect
-        {"speeds": 0.6},  # not an object
+        {"speeds": {"clear": 60, "stop": 0}},  # an unknown aspect
+        {"speeds": 60},  # not an object
         {"throttle_silence": 1},  # shorter than a throttle's heartbeat
         {"throttle_silence": 61},
         {"throttle_silence": float("inf")},
         {"throttle_silence": "5"},
         {"throttle_silence": False},
         {"point_gap": 1, "throttle_silence": 100},  # one bad field fails all
-        {"point_gap": 1, "speeds": {"clear": 2}},
+        {"point_gap": 1, "speeds": {"clear": 501}},
         {"sensor_silence": 1},  # one missed report is not a failure
         {"sensor_silence": 61},
         {"sensor_silence": float("nan")},
@@ -536,12 +536,12 @@ def test_the_settings_row_reads_as_the_speeds_it_says() -> None:
     """`state/settings` says `clear` and `caution` beside the point gap and
     the throttle silence, which the driver does not read (#1133)."""
     row = {"at": 3.0, "point_gap": 0.5, "throttle_silence": 5.0}
-    assert said_speeds({**row, "speeds": {"clear": 0.5, "caution": 0.25}}) == {
-        "clear": 0.5,
-        "caution": 0.25,
+    assert said_speeds({**row, "speeds": {"clear": 60, "caution": 30}}) == {
+        "clear": 60.0,
+        "caution": 30.0,
     }
-    assert said_speeds({"speeds": {"clear": 1, "caution": 0.01}}) == {
-        "clear": 1.0,
+    assert said_speeds({"speeds": {"clear": 500, "caution": 0.01}}) == {
+        "clear": 500.0,
         "caution": 0.01,
     }
 
@@ -549,7 +549,7 @@ def test_the_settings_row_reads_as_the_speeds_it_says() -> None:
 def test_the_settings_row_reads_as_the_short_blocks_it_says() -> None:
     """`true` or `false`, and None for a row without the field or with one
     that is no bool (#1286)."""
-    row = {"at": 3.0, "point_gap": 0.5, "speeds": {"clear": 0.6, "caution": 0.3}}
+    row = {"at": 3.0, "point_gap": 0.5, "speeds": {"clear": 60, "caution": 30}}
     assert said_short_blocks({**row, "short_blocks": True}) is True
     assert said_short_blocks({**row, "short_blocks": False}) is False
     refused: list[object] = [
@@ -594,21 +594,21 @@ def test_the_settings_row_reads_as_the_point_gap_it_says() -> None:
 
 
 def test_a_settings_row_whose_speeds_do_not_read_says_none() -> None:
-    """Both speeds, each above 0 and at most 1, or the row says no speeds at
+    """Both speeds, each above 0 and at most 500, or the row says no speeds at
     all: half a pair is not a pair (#1133)."""
     refused: list[object] = [
         "not a row",
         {},  # no speeds
         {"point_gap": 0.5},
         {"speeds": None},
-        {"speeds": 0.6},  # not an object
-        {"speeds": {"clear": 0.6}},  # one of the two
-        {"speeds": {"clear": 1.5, "caution": 0.3}},
-        {"speeds": {"clear": 0.6, "caution": 0}},
-        {"speeds": {"clear": 0.6, "caution": -0.3}},
-        {"speeds": {"clear": float("nan"), "caution": 0.3}},
-        {"speeds": {"clear": "0.6", "caution": 0.3}},
-        {"speeds": {"clear": True, "caution": 0.3}},
+        {"speeds": 60},  # not an object
+        {"speeds": {"clear": 60}},  # one of the two
+        {"speeds": {"clear": 500.1, "caution": 30}},
+        {"speeds": {"clear": 60, "caution": 0}},
+        {"speeds": {"clear": 60, "caution": -30}},
+        {"speeds": {"clear": float("nan"), "caution": 30}},
+        {"speeds": {"clear": "60", "caution": 30}},
+        {"speeds": {"clear": True, "caution": 30}},
     ]
     for payload in refused:
         assert said_speeds(payload) is None, payload
@@ -669,11 +669,11 @@ def test_a_power_press_that_cannot_be_read_is_dropped() -> None:
 def test_a_throttle_gesture_reads_as_the_train_and_the_signed_speed() -> None:
     """Signed for the train and not for a locomotive: positive is the way the
     train points, and which decoder that reaches is `layout`'s."""
-    assert wanted_throttle({"train": "freight_1", "speed": 0.4}) == Throttle(
-        "freight_1", 0.4
+    assert wanted_throttle({"train": "freight_1", "speed": 100}) == Throttle(
+        "freight_1", 100.0
     )
-    assert wanted_throttle({"train": "freight_1", "speed": -1}) == Throttle(
-        "freight_1", -1.0
+    assert wanted_throttle({"train": "freight_1", "speed": -60}) == Throttle(
+        "freight_1", -60.0
     )
 
 
@@ -681,8 +681,8 @@ def test_a_throttle_gesture_reads_the_throttle_that_turns_it() -> None:
     """The id of the throttle turning the lever, which `layout` compares with
     the one holding the train (ADR-0079)."""
     assert wanted_throttle(
-        {"train": "freight_1", "speed": 0.4, "throttle": "k3x9"}
-    ) == Throttle("freight_1", 0.4, "k3x9")
+        {"train": "freight_1", "speed": 100, "throttle": "k3x9"}
+    ) == Throttle("freight_1", 100.0, "k3x9")
 
 
 def test_a_throttle_gesture_without_a_throttle_reads_as_naming_none() -> None:
@@ -690,13 +690,13 @@ def test_a_throttle_gesture_without_a_throttle_reads_as_naming_none() -> None:
     reader keeps the train and the speed, and whether a frame naming no
     throttle is dropped is `layout`'s (#825)."""
     for payload in [
-        {"train": "freight_1", "speed": 0.4},
-        {"train": "freight_1", "speed": 0.4, "throttle": None},
-        {"train": "freight_1", "speed": 0.4, "throttle": ""},
-        {"train": "freight_1", "speed": 0.4, "throttle": 7},
+        {"train": "freight_1", "speed": 100},
+        {"train": "freight_1", "speed": 100, "throttle": None},
+        {"train": "freight_1", "speed": 100, "throttle": ""},
+        {"train": "freight_1", "speed": 100, "throttle": 7},
     ]:
-        assert wanted_throttle(payload) == Throttle("freight_1", 0.4), payload
-    assert Throttle("freight_1", 0.4).throttle is None
+        assert wanted_throttle(payload) == Throttle("freight_1", 100.0), payload
+    assert Throttle("freight_1", 100.0).throttle is None
 
 
 def test_a_payload_turning_no_throttle_reads_as_none() -> None:
@@ -1021,8 +1021,8 @@ def test_a_command_carries_the_speed_it_states_and_none_where_it_states_one_badl
         "transit": "to_dn",
         "into": "dn_w",
     }
-    assert command(named | {"speed": 0.4}) == Command(
-        "freight_1", "west_ladder", "to_dn", "dn_w", 0.4
+    assert command(named | {"speed": 60}) == Command(
+        "freight_1", "west_ladder", "to_dn", "dn_w", 60.0
     )
     for stated in ({}, {"speed": True}, {"speed": "fast"}, {"speed": None}):
         read = command(named | stated)

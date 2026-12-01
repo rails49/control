@@ -181,7 +181,11 @@ clock directly.
 
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
-block it enters are unknown, and `0.0` for each of them again at its far sensor. **How fast** is the move's own speed, a magnitude.
+block it enters are unknown, and `0.0` for each of them again at its far sensor. **How fast** is the move's own speed, a magnitude in scale km/h,
+turned into each car's fraction of its maximum through the speed curve
+assumed for a locomotive with no measurements: a straight line from 0 to
+250 km/h at full. A train asked for more runs at that top speed
+(`_assumed_fraction`, rails49/.github#90).
 **Which way** is two facts composed: whether the move leaves the end the train
 faces — read off `tc49/schedule/state/facing`, there being nowhere else facing
 lives (ADR-0045) — and which way round each car is coupled. A move whose
@@ -385,12 +389,14 @@ class _Crossing(Seen):
     `withdraw_wanted` names the move it asks back (#1068).
 
     `implied` is what this move is worth on each addressed car — the speed the
-    grant implies, which is what a train is given when this app takes up its
+    grant implies, as that car's signed fraction, which is what a train is
+    given when this app takes up its
     driving mid-transit: released standing in `automatic`, the railroad
     switched to `automatic` under it, or `on` after a cut. `heading` is the
-    same speed signed for the train, nose-first positive, before it is
-    composed onto the cars: what a lever reversing the train is compared
-    against (ADR-0084).
+    same speed in scale km/h, signed for the train, nose-first positive,
+    before it is composed onto the cars: what a lever reversing the train is
+    compared against (ADR-0084) and what the `caution` drop reads
+    (rails49/.github#90).
 
     `outstanding` is whether the move is still going anywhere. It goes false
     on the arrival, and with a further `move` that carries the train through
@@ -471,12 +477,25 @@ class _Count:
     reason: str = ""
 
 
+_ASSUMED_TOP_KMH = 250.0
+"""What a locomotive with no measurements is assumed to run at full, in
+scale km/h (rails49/.github#90)."""
+
+
+def _assumed_fraction(kmh: float) -> float:
+    """The fraction of its maximum a locomotive is given for `kmh`, a
+    magnitude in scale km/h, through the speed curve of a locomotive with no
+    measurements: a straight line from 0 to `_ASSUMED_TOP_KMH` at fraction 1.
+    A speed above that top speed is the top speed (rails49/.github#90)."""
+    return min(kmh, _ASSUMED_TOP_KMH) / _ASSUMED_TOP_KMH
+
+
 def _composed(
-    addressed: tuple[tuple[str, str], ...], nose_first: bool, magnitude: float
+    addressed: tuple[tuple[str, str], ...], nose_first: bool, kmh: float
 ) -> tuple[tuple[str, float], ...]:
-    """The signed speed each addressed car is given, out of how fast the train
-    is to run, whether it runs nose-first, and which way round each of its cars
-    is coupled.
+    """The signed fraction each addressed car is given, out of how fast the
+    train is to run, in scale km/h (`_assumed_fraction`), whether it runs
+    nose-first, and which way round each of its cars is coupled.
 
     The one composition, made twice: a `move` gets `nose_first` from the end it
     departs through against the train's facing, and a person's throttle gets it
@@ -485,8 +504,9 @@ def _composed(
     movement is nose-first and the car is `forward`, or when the movement is
     propelled and the car is `reverse` — which is what lets one number drive a
     top-and-tail set, the two locomotives running opposite (ADR-0045)."""
+    fraction = _assumed_fraction(kmh)
     return tuple(
-        (addr, magnitude if (orientation == FORWARD) == nose_first else -magnitude)
+        (addr, fraction if (orientation == FORWARD) == nose_first else -fraction)
         for addr, orientation in addressed
     )
 
@@ -597,8 +617,8 @@ class LayoutInterface:
         loop's thread; None keeps them nowhere, which is the simulator
         binding's and a test's.
 
-        `speeds`: the driver's `clear` and `caution`, the ones the railroad
-        keeps or `lib.settings.SPEEDS` where it keeps none, said on
+        `speeds`: the driver's `clear` and `caution`, in scale km/h, the ones
+        the railroad keeps or `lib.settings.SPEEDS` where it keeps none, said on
         `state/settings` and changed on `settings_wanted` (#1132). This app
         keeps and says them, and reads `caution` for the drop (`_lower`);
         running at them is the driver's.
@@ -652,11 +672,12 @@ class LayoutInterface:
         self._driving = MANUAL
         self._taken: dict[str, str] = {}
         self._heard: dict[str, float] = {}
-        # The last speed written on each address, zeros at startup and at a
-        # cut included, which is what says whether a train released mid-move
-        # is running (ADR-0083); and the last nonzero speed written for each
-        # train, signed for the train, which is what a lever reversing it is
-        # held against until the train is stopped (ADR-0084, ADR-0088).
+        # The last speed written on each address, a fraction, zeros at startup
+        # and at a cut included, which is what says whether a train released
+        # mid-move is running (ADR-0083); and the last nonzero speed written
+        # for each train, in scale km/h and signed for the train, which is
+        # what a lever reversing it is held against until the train is stopped
+        # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
         # The held trains stopped running at their far sensor, each standing
@@ -1369,15 +1390,17 @@ class LayoutInterface:
         self, commanded: Command, near: str
     ) -> tuple[float, tuple[tuple[str, float], ...]] | None:
         """What this move is worth on each of the train's decoders: one signed
-        speed per addressed car, `()` where the train has none, and None where
-        the move cannot be acted on for want of the facts to sign it (#296).
-        Beside it, the same speed signed for the train, nose-first positive,
-        which is the lever's sign and `0.0` where nothing is written.
+        fraction per addressed car, `()` where the train has none, and None
+        where the move cannot be acted on for want of the facts to sign it
+        (#296). Beside it, the move's speed in scale km/h signed for the
+        train, nose-first positive, which is the lever's sign and `0.0` where
+        nothing is written.
 
-        **How fast** is the move's own speed, a magnitude — the sign is this
-        app's to give and never the command's, so the magnitude is taken and
-        whatever sign a publisher put on it is not (SYSTEM.md, *Layout
-        interface*).
+        **How fast** is the move's own speed, a magnitude in scale km/h — the
+        sign is this app's to give and never the command's, so the magnitude
+        is taken and whatever sign a publisher put on it is not (SYSTEM.md,
+        *Layout interface*). Each car's fraction is `_assumed_fraction` of it
+        (rails49/.github#90).
 
         **Which way** is two facts composed. The first is whether the move
         leaves the end the train faces: `near` is the end of the origin block
@@ -1417,10 +1440,10 @@ class LayoutInterface:
         if facing is None or commanded.speed is None:
             return None
         nose_first = facing_ends(facing)[1] == near
-        magnitude = abs(commanded.speed)
+        kmh = abs(commanded.speed)
         return (
-            magnitude if nose_first else -magnitude,
-            _composed(addressed, nose_first, magnitude),
+            kmh if nose_first else -kmh,
+            _composed(addressed, nose_first, kmh),
         )
 
     def _addressed(self, train: str) -> tuple[tuple[str, str], ...]:
@@ -1475,10 +1498,10 @@ class LayoutInterface:
         )
 
     def _headed(self, train: str, heading: float) -> None:
-        """A speed written for the train, signed for the train: held as the
-        last nonzero one, which a lever of the other sign is refused against
-        (ADR-0084). A zero leaves the one held standing: the `0.0` a refused
-        lever writes is not a stop the person asked for."""
+        """A speed written for the train, in scale km/h and signed for the
+        train: held as the last nonzero one, which a lever of the other sign
+        is refused against (ADR-0084). A zero leaves the one held standing:
+        the `0.0` a refused lever writes is not a stop the person asked for."""
         if heading != 0.0:
             self._heading[train] = heading
 
@@ -1941,10 +1964,12 @@ class LayoutInterface:
 
     def _on_throttle_wanted(self, topic: str, payload: Payload) -> None:
         """A person turned a lever, which reaches a locomotive by the same road
-        a grant does: one signed speed per addressed car, composed the way a
+        a grant does: one signed fraction per addressed car, composed the way a
         `move`'s is (#297).
 
-        The lever is signed for the **train** — positive nose-first — so the
+        The lever is scale km/h signed for the **train** — positive nose-first
+        — and a train asked for more than its top speed runs at its top speed
+        (`_assumed_fraction`, rails49/.github#90). So the
         sign is the composition's `nose_first` outright, and what the facing is
         for here is not the number but the refusal beside it. A person pushes
         forward and the train moves nose-first, whichever way round the

@@ -69,11 +69,11 @@ def ready(train: str, facing: str) -> tuple[InProcessBus, LayoutInterface]:
 
 def test_a_nose_first_move_runs_the_locomotive_forward() -> None:
     """The train faces the end it departs through and the locomotive is
-    coupled `forward`, so the speed goes out positive, at the magnitude the
-    command asked for."""
+    coupled `forward`, so the speed goes out positive, at the fraction the
+    command's km/h is of the 250 assumed at full (rails49/.github#90)."""
     bus, app = ready("single", "up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
     assert speeds(written) == [("3", 0.6)]
     assert app.position == {"single": "dn_e"}
@@ -84,7 +84,7 @@ def test_a_propelled_move_runs_the_same_locomotive_backwards() -> None:
     points away from: the same magnitude, negative."""
     bus, _app = ready("single", "up_w.B-to-A")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
 
     assert speeds(written) == [("3", -0.6)]
 
@@ -95,17 +95,27 @@ def test_a_top_and_tail_set_runs_its_two_locomotives_opposite() -> None:
     told opposite signs by one move."""
     bus, _app = ready("topped", "up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "topped", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 125)
 
-    assert speeds(written) == [("8", 1.0), ("4", -1.0)]
+    assert speeds(written) == [("8", 0.5), ("4", -0.5)]
 
 
 def test_a_propelled_top_and_tail_set_swaps_both_signs() -> None:
     bus, _app = ready("topped", "up_w.B-to-A")
     written = commanded(bus)
-    move(bus, "topped", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 125)
 
-    assert speeds(written) == [("8", -1.0), ("4", 1.0)]
+    assert speeds(written) == [("8", -0.5), ("4", 0.5)]
+
+
+def test_a_move_past_the_top_speed_runs_the_train_at_its_top_speed() -> None:
+    """A locomotive with no measurements is assumed to run 250 km/h at full,
+    and a train asked for more runs at that (rails49/.github#90)."""
+    bus, _app = ready("single", "up_w.A-to-B")
+    written = commanded(bus)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 300)
+
+    assert speeds(written) == [("3", 1.0)]
 
 
 def test_a_car_with_no_address_is_not_commanded() -> None:
@@ -114,7 +124,7 @@ def test_a_car_with_no_address_is_not_commanded() -> None:
     front of it is not."""
     bus, _app = ready("van", "up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "van", "crossover", "to_dn", "dn_e", 0.5)
+    move(bus, "van", "crossover", "to_dn", "dn_e", 125)
 
     assert speeds(written) == [("9", 0.5)]
 
@@ -158,7 +168,7 @@ def test_the_arrival_writes_zero_to_exactly_the_addresses_commanded() -> None:
     faces(bus, topped="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "topped", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 250)
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
@@ -177,18 +187,18 @@ def test_the_entry_sensor_stops_nothing_and_the_far_sensor_stops_each_car_once()
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 30)
 
     reads(bus, "dn_e.A", "occupied")
     settle(bus, app, clock)
-    assert speeds(written) == [("3", 0.3)]
+    assert speeds(written) == [("3", 0.12)]
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
-    assert speeds(written) == [("3", 0.3), ("3", 0.0)]
+    assert speeds(written) == [("3", 0.12), ("3", 0.0)]
 
 
 def test_a_move_for_a_train_with_no_published_facing_waits_for_one() -> None:
@@ -200,7 +210,7 @@ def test_a_move_for_a_train_with_no_published_facing_waits_for_one() -> None:
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == []
     assert app.position == {"single": "up_w"}
@@ -220,7 +230,7 @@ def test_facing_arriving_after_the_move_runs_the_train_the_way_it_says() -> None
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
     faces(bus, single="up_w.B-to-A")
 
     assert speeds(written) == [("3", -1.0)]
@@ -233,7 +243,7 @@ def test_a_facing_naming_another_block_is_no_facing_for_this_move() -> None:
     propelled: the move waits for one naming `up_w`."""
     bus, app = ready("single", "up_e.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == []
     assert app.position == {"single": "up_w"}
@@ -250,7 +260,7 @@ def test_a_facing_outside_the_vocabulary_is_no_facing() -> None:
     at, and the move waits for one it can read."""
     bus, app = ready("single", "up_w.B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == []
     assert app.position == {"single": "up_w"}
@@ -270,7 +280,7 @@ def test_a_move_held_for_its_facing_is_dropped_for_a_train_placed_elsewhere() ->
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
     stand(bus, "single", "up_e")
     faces(bus, single="up_w.A-to-B")
 
@@ -288,7 +298,7 @@ def test_a_move_held_for_its_facing_is_dropped_for_a_train_lifted_and_set_back()
     energised(bus)
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     removed(bus, "single")
     stand(bus, "single", "up_w")
     written = commanded(bus)
@@ -306,7 +316,7 @@ def test_a_move_held_for_its_facing_is_dropped_for_a_train_placed_away_and_back(
     energised(bus)
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     stand(bus, "single", "up_e")
     stand(bus, "single", "up_w")
     written = commanded(bus)
@@ -322,8 +332,8 @@ def test_a_second_move_for_the_transit_replaces_the_one_held() -> None:
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.4)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.7)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 100)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 175)
     faces(bus, single="up_w.A-to-B")
 
     assert speeds(written) == [("3", 0.7)]
@@ -348,7 +358,7 @@ def test_the_sign_is_this_apps_and_never_the_commands() -> None:
     anyway does not get to reverse a locomotive by it."""
     bus, _app = ready("single", "up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", -0.4)
+    move(bus, "single", "crossover", "to_dn", "dn_e", -100)
 
     assert speeds(written) == [("3", 0.4)]
 
@@ -361,7 +371,7 @@ def test_an_unreadable_facing_leaves_the_facing_already_held_alone() -> None:
     bus.publish(FACING, {"trains": {"single": "up_w.B-to-A"}})
     bus.drain()
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == [("3", 1.0)]
     assert app.position == {"single": "dn_e"}
@@ -374,7 +384,7 @@ def test_a_train_missing_from_a_value_that_reads_has_no_facing() -> None:
     bus, app = ready("single", "up_w.A-to-B")
     faces(bus, topped="up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == []
     assert app.position == {"single": "up_w"}
@@ -397,7 +407,7 @@ def test_the_facing_left_on_the_topic_is_there_at_startup() -> None:
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == [("3", 1.0)]
     assert app.position == {"single": "dn_e"}
@@ -421,7 +431,7 @@ def test_an_older_facing_delivered_late_does_not_turn_a_train_round() -> None:
     bus.publish(FACING, {"at": 1.0, "facing": {"single": "up_w.B-to-A"}})
     bus.drain()
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == [("3", 1.0)]
     assert app.position == {"single": "dn_e"}
@@ -436,7 +446,7 @@ def test_a_move_held_for_its_align_is_signed_on_the_facing_it_acts_on() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
     assert speeds(written) == []
 
     faces(bus, single="up_w.B-to-A")
@@ -451,8 +461,8 @@ def test_a_redelivered_move_commands_no_second_start() -> None:
     no-op writes no speed: the train has arrived and is not started again."""
     bus, _app = ready("single", "up_w.A-to-B")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == [("3", 1.0)]
 
@@ -465,7 +475,7 @@ def test_nothing_is_commanded_while_the_rails_are_dead() -> None:
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
 
     assert speeds(written) == []
 

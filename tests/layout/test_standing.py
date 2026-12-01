@@ -153,7 +153,7 @@ def test_a_train_nobody_drives_is_written_nothing_on_the_first_report() -> None:
 def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_too() -> None:
     rig = crossing()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     rig.takes_out()
 
     reads(rig.bus, FAR, "occupied")
@@ -282,7 +282,7 @@ def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> 
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     gives(rig.bus, "single")
     assert rig.takes_out() == given(0.4)
 
@@ -298,7 +298,7 @@ def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     turns(rig.bus, "single", 0.0)
     rig.takes_out()
 
@@ -313,7 +313,7 @@ def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
 def test_the_same_with_the_far_count_still_running_stands_again() -> None:
     rig = standing()
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 100)
     turns(rig.bus, "single", 0.0)
     rig.takes_out()
 

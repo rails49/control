@@ -49,7 +49,7 @@ def test_a_placed_train_made_since_the_build_is_driven_in_automatic() -> None:
     faces(bus, railcar="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "railcar", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "railcar", "crossover", "to_dn", "dn_e", 150)
 
     assert speeds(written) == [("7", 0.6)]
     assert len(asked) == 1
@@ -92,7 +92,7 @@ def test_a_take_reads_again_for_a_train_placed_while_the_store_did_not_answer() 
     assert len(asked) == 1
     written = commanded(bus)
     takes(bus, "railcar")
-    turns(bus, "railcar", 0.4)
+    turns(bus, "railcar", 100)
 
     assert speeds(written) == [("7", 0.4)]
     assert len(asked) == 2
@@ -115,7 +115,7 @@ def test_a_train_placed_mid_move_is_stopped_and_its_move_forgotten() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     written = told(bus)
 
     stand(bus, "single", "up_e")
@@ -140,7 +140,7 @@ def test_a_move_granted_in_manual_is_not_driven_after_a_placement() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     stand(bus, "single", "dn_e")
     faces(bus, single="dn_e.B-to-A")
     written = told(bus)
@@ -157,7 +157,7 @@ def test_a_train_a_throttle_holds_keeps_its_speed_on_a_placement() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     written = told(bus)
 
     stand(bus, "single", "up_e")
@@ -184,7 +184,7 @@ def test_a_move_held_for_its_align_is_dropped_by_a_placement() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.3)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
     stand(bus, "single", "up_e")
     stand(bus, "single", "up_w")
     written = told(bus)

@@ -592,16 +592,16 @@ def test_a_speed_a_person_sets_is_said_and_kept_with_the_railroad(
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    witness.publish(SETTINGS_WANTED, {"speeds": {"clear": 0.5}})
+    witness.publish(SETTINGS_WANTED, {"speeds": {"clear": 125}})
     assert drained(
         witness,
-        lambda: any(row["speeds"]["clear"] == 0.5 for row in rows(heard, SETTINGS)),
+        lambda: any(row["speeds"]["clear"] == 125 for row in rows(heard, SETTINGS)),
     ), "the speed was never said"
     path = root / "layouts" / f"{RAILROAD_NAME}.settings.yaml"
     assert until(path.exists), "the speed was never kept"
     assert AssetStore(root).settings(RAILROAD_NAME) == {
         "point_gap": POINT_GAP_S,
-        "speeds": {"clear": 0.5, "caution": 0.3},
+        "speeds": {"clear": 125.0, "caution": 30.0},
         "short_blocks": False,
         "without_sensors": False,
     }
@@ -630,7 +630,7 @@ def test_short_blocks_a_person_sets_is_kept_and_said_by_the_next_simulator(
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(RAILROAD_NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": {"clear": 0.6, "caution": 0.3},
+            "speeds": {"clear": 60.0, "caution": 30.0},
             "short_blocks": True,
             "without_sensors": False,
         }
@@ -680,7 +680,7 @@ def test_without_sensors_a_person_sets_is_kept_and_said_by_the_next_simulator(
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(RAILROAD_NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": {"clear": 0.6, "caution": 0.3},
+            "speeds": {"clear": 60.0, "caution": 30.0},
             "short_blocks": False,
             "without_sensors": True,
         }

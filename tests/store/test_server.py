@@ -1430,16 +1430,16 @@ def test_settings_keep_the_speeds_beside_the_gap(
     """`speeds` is optional, and a document without it means the defaults
     (#1132)."""
     store = AssetStore(tmp_path)
-    kept = {"point_gap": 1.5, "speeds": {"clear": 0.7, "caution": 0.2}}
+    kept = {"point_gap": 1.5, "speeds": {"clear": 80, "caution": 25}}
     assert handle(store, backup, "PUT", "/settings/shed", kept)[0] == 200
     assert handle(store, backup, "GET", "/settings/shed", None) == (200, kept)
     for body in (
-        {"point_gap": 1, "speeds": {"clear": 0.7}},
-        {"point_gap": 1, "speeds": {"clear": 0, "caution": 0.2}},
-        {"point_gap": 1, "speeds": {"clear": 1.2, "caution": 0.2}},
-        {"point_gap": 1, "speeds": {"clear": 0.7, "caution": 0.2, "stop": 0}},
-        {"point_gap": 1, "speeds": [0.7, 0.2]},
-        {"speeds": {"clear": 0.7, "caution": 0.2}},
+        {"point_gap": 1, "speeds": {"clear": 80}},
+        {"point_gap": 1, "speeds": {"clear": 0, "caution": 25}},
+        {"point_gap": 1, "speeds": {"clear": 500.1, "caution": 25}},
+        {"point_gap": 1, "speeds": {"clear": 80, "caution": 25, "stop": 0}},
+        {"point_gap": 1, "speeds": [80, 25]},
+        {"speeds": {"clear": 80, "caution": 25}},
     ):
         assert handle(store, backup, "PUT", "/settings/shed", body)[0] == 400, body
     assert handle(store, backup, "GET", "/settings/shed", None) == (200, kept)

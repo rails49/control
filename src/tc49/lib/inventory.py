@@ -160,8 +160,8 @@ TOPICS: dict[str, Topic] = {
     # loaded (#1125), every field always present. `point_gap` is the
     # seconds, 0 to 5, it waits after a point command before the next one or
     # the move waiting on it; 0 is no wait. `speeds` is the railroad's
-    # `clear` and `caution`, each a fraction of the locomotive's maximum
-    # above 0 and at most 1, which the driver runs at. `short_blocks` is the
+    # `clear` and `caution`, each in scale km/h, greater than 0 and at most
+    # 500, which the driver runs at (rails49/.github#90). `short_blocks` is the
     # railroad's too, whether a route may end in or pass through a block
     # shorter than the train (#1286), and so is `without_sensors`, whether
     # the railroad runs without sensors (#1316). `throttle_silence` is

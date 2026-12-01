@@ -8,9 +8,11 @@ last heard.
 
 Its whole judgement is **how fast**, and it is a pure function of the aspect
 the grant shows (ADR-0025): the railroad's speeds for `clear` and `caution`,
-which `layout` says on `tc49/layout/state/settings` and a person sets from the
-Settings dialog (#1133), since how fast a railroad's trains should run depends
-on its stock and scale. How fast is the only open question, because the
+in scale km/h, which `layout` says on `tc49/layout/state/settings` and a person
+sets from the Settings dialog (#1133, rails49/.github#90), since how fast a
+railroad's trains should run depends on its stock and scale. The km/h it heard
+is the km/h on the `move`, and `layout` turns it into each locomotive's
+fraction. How fast is the only open question, because the
 turnouts are already thrown when the aspect clears; and it is *how fast* and
 not which way, direction being the layout interface's to compose out of
 geometry the driver does not hold.
@@ -38,8 +40,8 @@ class Driver:
         """Subscribed to the row before the grants, so that the retained row
         is in hand by the time a grant can be."""
         self._bus = bus
-        # What each aspect is worth as a speed, a fraction of the
-        # locomotive's maximum (ADR-0025): the last `speeds` heard on
+        # What each aspect is worth as a speed, in scale km/h (ADR-0025,
+        # rails49/.github#90): the last `speeds` heard on
         # `state/settings`, and none until one is. `stop` is never here: a
         # grant showing it is no permission to move, so there is no command
         # to send and an entry would invent one.

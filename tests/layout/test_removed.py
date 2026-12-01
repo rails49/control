@@ -48,7 +48,7 @@ def test_a_standing_train_with_a_speed_written_is_told_to_stand() -> None:
     stand(bus, "topped", "up_w")
     faces(bus, topped="up_w.A-to-B")
     takes(bus, "topped")
-    turns(bus, "topped", 0.4)
+    turns(bus, "topped", 100)
     written = told(bus)
 
     removed(bus, "topped")
@@ -79,7 +79,7 @@ def test_a_train_with_a_move_in_flight_is_stopped_and_its_move_forgotten() -> No
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
     written = told(bus)
 
     removed(bus, "single")
@@ -104,7 +104,7 @@ def test_a_manual_train_is_stopped_the_same_way() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
-    turns(bus, "single", -0.3)
+    turns(bus, "single", -75)
     written = told(bus)
 
     removed(bus, "single")
@@ -136,7 +136,7 @@ def test_another_trains_move_is_left_alone() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 1.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
     written = told(bus)
 
     removed(bus, "freight_1")

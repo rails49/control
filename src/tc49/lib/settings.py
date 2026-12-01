@@ -1,5 +1,6 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
-**point gap**, the driver's **speeds** (#1125, #1126, #1132),
+**point gap**, the driver's **speeds**, in scale km/h (#1125, #1126, #1132,
+rails49/.github#90),
 `short_blocks`, whether a route may use a block shorter than the train
 (#1286), and `without_sensors`, whether the railroad runs **without sensors**
 (#1316), and the installation's, its **throttle silence** (#1132), **sensor silence**
@@ -38,11 +39,13 @@ POINT_GAP_MAX_S = 5.0
 moved in five seconds has not moved."""
 
 
-SPEEDS: dict[str, float] = {"clear": 0.6, "caution": 0.3}
-"""What `clear` and `caution` are worth as a speed, a fraction of the
-locomotive's maximum, where a railroad sets none (ADR-0025, ADR-0079). The
-railroad's, since how fast its trains should run depends on its stock and
-scale (#1130)."""
+SPEEDS: dict[str, float] = {"clear": 60.0, "caution": 30.0}
+"""What `clear` and `caution` are worth as a speed, in scale km/h, where a
+railroad sets none (ADR-0025, ADR-0079, rails49/.github#90). The railroad's,
+since how fast its trains should run depends on its stock and scale (#1130)."""
+
+SPEED_MAX_KMH = 500.0
+"""The fastest speed a person may set, in scale km/h."""
 
 THROTTLE_SILENCE_S = 5.0
 """How long a throttle holding a train may go unheard before `layout` lets go
@@ -129,12 +132,12 @@ def kmh(mm_per_s: float, scale: str) -> float:
 
 def speed(value: object) -> float | None:
     """`value` as one of the driver's speeds, or None where it is not one: a
-    finite fraction of the locomotive's maximum above `0` and at most `1`
-    (#1131)."""
+    finite number of scale km/h above `0` and at most `SPEED_MAX_KMH`
+    (#1131, rails49/.github#90)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     # Written so that `nan`, which compares false with everything, fails.
-    if not 0 < value <= 1:
+    if not 0 < value <= SPEED_MAX_KMH:
         return None
     return float(value)
 
@@ -233,7 +236,8 @@ without_sensors = on_or_off
 @dataclass(frozen=True)
 class KeptSettings:
     """What a railroad keeps of its settings: the point gap, in seconds, the
-    driver's speeds, `clear` and `caution` (#1132), `short_blocks`,
+    driver's speeds, `clear` and `caution`, in scale km/h (#1132,
+    rails49/.github#90), `short_blocks`,
     whether a route may end in or pass through a block shorter than the
     train (#1286), and `without_sensors`, whether the railroad runs without
     sensors (#1316)."""
@@ -299,7 +303,8 @@ def kept_settings(doc: object) -> KeptSettings:
 
 def _kept_speeds(stated: object) -> dict[str, float]:
     """The speeds a settings document keeps: `clear` and `caution`, both,
-    each above 0 and at most 1, or `ValueError` or `TypeError`."""
+    each in scale km/h above 0 and at most `SPEED_MAX_KMH`, or `ValueError`
+    or `TypeError`."""
     if not isinstance(stated, dict):
         raise TypeError("settings 'speeds' are a document of 'clear' and 'caution'")
     named = cast(dict[str, Any], stated)
@@ -310,13 +315,13 @@ def _kept_speeds(stated: object) -> dict[str, float]:
         )
     speeds: dict[str, float] = {}
     for aspect in SPEEDS:
-        fraction = speed(named[aspect])
-        if fraction is None:
+        kmh = speed(named[aspect])
+        if kmh is None:
             raise ValueError(
                 f"settings speed '{aspect}' is {named[aspect]!r},"
-                " not a fraction above 0 and at most 1"
+                f" not a speed in km/h above 0 and at most {SPEED_MAX_KMH:g}"
             )
-        speeds[aspect] = fraction
+        speeds[aspect] = kmh
     return speeds
 
 

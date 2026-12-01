@@ -255,7 +255,7 @@ def test_the_settings_a_railroad_keeps_are_what_was_put(url: str) -> None:
 
 def test_the_speeds_a_railroad_keeps_are_what_was_put(url: str) -> None:
     documents = client(url)
-    kept = KeptSettings(1.0, {"clear": 0.8, "caution": 0.2})
+    kept = KeptSettings(1.0, {"clear": 80.0, "caution": 25.0})
     documents.put_settings(RAILROAD, kept)
     assert documents.settings(RAILROAD) == kept
 
