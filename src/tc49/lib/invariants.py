@@ -1109,7 +1109,11 @@ class Record:
     The raw report, `tc49/layout/sensor`, is followed too: per train with a
     move begun, whether the far sensor of that move has reported `occupied`
     since it began (`at_far`). A nonzero speed written to one of the train's
-    cars clears it, and so does the end of the move.
+    cars clears it, and so does the end of the move. A `move` heard and not
+    yet driven counts the same from the far sensor's `occupied` report, and
+    from the start where that sensor's last report was `occupied` and its
+    level had not yet stood when the `move` was heard. Either counts too for
+    as long as the far sensor's last report is `occupied` and has not stood.
     """
 
     def __init__(
@@ -1163,6 +1167,11 @@ class Record:
         self.arrived: dict[str, str] = {}  # addr -> train at its sensor, owed a 0
         self.released: dict[str, str] = {}  # addr -> train let go of, owed a 0
         self.keeps: set[str] = set()  # trains let go of mid-move in automatic
+        # sensors whose last report said `occupied`, until their level stands
+        self.counting: set[str] = set()
+        # trains whose `move`, heard and not yet driven, has had its far
+        # sensor counting, with no nonzero speed written to the train since
+        self.stands: set[str] = set()
         self.lies: dict[str, str] = {}  # addr -> where `device/point` says
         self.halted: set[str] = set()  # trains a wrong report stopped mid-move
         self.without_sensors = False  # what `state/settings` last said that read
@@ -1455,6 +1464,7 @@ class Record:
         level = detected(payload)
         if level == UNKNOWN:
             return
+        self.counting.discard(end)
         occupied = level == OCCUPIED
         self._read(end, occupied)
         for train, commanded in list(self.commanded.items()):
@@ -1486,22 +1496,51 @@ class Record:
 
     def _report(self, payload: object) -> None:
         """A sensor's report, before its level has stood: an `occupied` from
-        the far sensor of a move begun puts its train at that sensor."""
-        if detected(payload) != OCCUPIED:
+        the far sensor of a move begun, or heard and not yet driven, puts its
+        train at that sensor."""
+        level, end = detected(payload), reported_sensor(payload)
+        if level == UNKNOWN or end is None:
             return
-        end = reported_sensor(payload)
+        if level != OCCUPIED:
+            self.counting.discard(end)
+            return
+        self.counting.add(end)
         self.started = {
             train: replace(started, at_far=started.at_far or started.far == end)
             for train, started in self.started.items()
         }
+        self.stands |= {
+            train
+            for train, commanded in self.commanded.items()
+            if self._far(commanded) == end
+        }
+
+    def _far(self, commanded: Command) -> str | None:
+        """The far sensor of the block this `move` enters, None where the
+        drawing has no such transit."""
+        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
+        return None if ends is None else opposite_end(ends[0])
 
     def at_far(self, train: str) -> bool:
         """Whether the far sensor of the move the train has begun has reported
         `occupied` since it began, with no nonzero speed written to the
-        train's cars since that report. `layout` may stop the train there
-        before the level has stood."""
+        train's cars since that report, or its last report is `occupied` and
+        that level has not stood. `layout` stops the train there before
+        the level has stood, and gives it no speed until the level has stood
+        or the sensor has read `clear` for the clear hold. A `move` heard and
+        not yet driven counts the same, from that report or from the start
+        where the far sensor's `occupied` had not yet stood as it was heard."""
         started = self.started.get(train)
-        return started is not None and started.at_far
+        if started is not None and self._stands(started):
+            return True
+        commanded = self.commanded.get(train)
+        return commanded is not None and (
+            train in self.stands or self._far(commanded) in self.counting
+        )
+
+    def _stands(self, started: _Started) -> bool:
+        """Whether the train of this move stands at its far sensor (`at_far`)."""
+        return started.at_far or started.far in self.counting
 
     def _over(self, listed: frozenset[str]) -> None:
         """Every move that has now arrived forgotten, `listed` being what
@@ -1710,11 +1749,14 @@ class Record:
 
     def _reverses(self, train: str, commanded: Command) -> bool:
         """Whether this move goes back out by the end the train's move still
-        under way came in at, which `layout` holds until that one arrives."""
+        under way came in at, which `layout` holds until that one arrives. Bar
+        a train standing at its far sensor (`at_far`): it has stopped, and the
+        move is acted on at once."""
         started = self.started.get(train)
         ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
         return (
             started is not None
+            and not self._stands(started)
             and ends is not None
             and ends[1] == opposite_end(started.far)
         )
@@ -1754,6 +1796,10 @@ class Record:
         ):
             self.priced.setdefault(granted[1], commanded.speed)
         self.commanded[commanded.train] = commanded
+        if self._far(commanded) in self.counting:
+            self.stands.add(commanded.train)
+        else:
+            self.stands.discard(commanded.train)
 
     def _wrote(self, addr: str, speed: float) -> None:
         """A speed `layout` wrote on `addr`: whatever stop it owed is written,
@@ -1773,6 +1819,7 @@ class Record:
             }
             return
         self.signs[addr] = speed
+        starts = self.starts(addr)
         self.started = {
             train: (
                 replace(started, at_far=False)
@@ -1781,7 +1828,12 @@ class Record:
             )
             for train, started in self.started.items()
         }
-        for train, commanded in self.starts(addr):
+        self.stands = {
+            train
+            for train in self.stands
+            if all(each != addr for each, _ in _addresses(self.roster, train))
+        }
+        for train, commanded in starts:
             self._begun(train, commanded)
 
     def _begun(self, train: str, commanded: Command) -> None:
@@ -1805,6 +1857,7 @@ class Record:
             going,
             signs or {},
             () if going.tail_in else tuple(asked.items()),
+            train in self.stands,
         )
 
     def _let_go(self, payload: object) -> None:
@@ -2749,7 +2802,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0052",
         "A car's traction is positive when the move is nose-first and the car"
         " is `forward`, or propelled and `reverse`, and negative otherwise.",
-        (EVERY_TRACTION, MOVE, FACING, TAKEN, EVERY_SETTLED, TRAIN_REMOVED),
+        (EVERY_TRACTION, MOVE, FACING, TAKEN, EVERY_SETTLED, TRAIN_REMOVED, SENSOR),
         adr_0052_sign_composed,
     ),
     HistoryInvariant(
@@ -2879,7 +2932,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "By the time the far sensor of a move `layout` drove has read `occupied`"
         " for the confirm time, the train's cars are at 0, written then or since"
         " the sensor's first `occupied` report, whoever drives the train.",
-        (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED),
+        (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
+        + (SENSOR,),
         adr_0081_arrival_stops_the_train,
     ),
     HistoryInvariant(

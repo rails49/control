@@ -1324,9 +1324,11 @@ def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:
 
 def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> None:
     """The next nonzero speed written to the train ends its standing at the
-    far sensor: with no further report from that sensor, a `0.0` after it is a
-    train stopped mid-move, and a train released at `0` is left standing."""
-    standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)]
+    far sensor, once that sensor has said `clear`: with no further `occupied`
+    report from it, a `0.0` after that speed is a train stopped mid-move, and
+    a train released at `0` is left standing."""
+    cleared = reported("dn_e.B", False)
+    standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), cleared]
     stopped: Messages = [*standing, LET_GO, wrote("3", 0.3), wrote("3", 0.0)]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == [
         "single released mid-move and stopped"
@@ -1340,12 +1342,28 @@ def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> Non
         LET_GO,
         reported("dn_e.B"),
         wrote("3", 0.0),
+        cleared,
         wrote("3", 0.3),
         wrote("3", 0.0),
     ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, again) == [
         "single released mid-move and stopped"
     ]
+
+
+def test_a_train_stands_while_its_far_sensors_occupied_has_not_stood() -> None:
+    """The far sensor's last report is `occupied` and its level has not stood,
+    so `layout` gives the train no speed, whatever speed its throttle wrote
+    it since that report: released at `0`, it is not one left standing."""
+    driven_on: Messages = [
+        *INSIDE,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        wrote("3", 0.3),
+        wrote("3", 0.0),
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, driven_on) == []
 
 
 def test_a_train_that_arrived_standing_is_not_reported_on_its_next_grant() -> None:
@@ -1393,6 +1411,166 @@ def test_a_released_train_with_no_far_report_is_reported_as_before(
     left: Messages = [*INSIDE, *reports, wrote("3", 0.0), LET_GO]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, left) == [
         "single released mid-move and left standing"
+    ]
+
+
+TAKES: tuple[str, Payload] = (TAKEN, {"taken": {"single": "t-1"}})
+
+
+def test_a_train_standing_from_the_start_and_released_is_not_reported() -> None:
+    """The far sensor's last report is `occupied` and has not stood when the
+    `move` is heard, so `layout` gives the train no speed. Taken and released,
+    it still stands, and is not one left standing."""
+    from_the_start: Messages = [
+        reported("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        TAKES,
+        LET_GO,
+    ]
+    assert (
+        breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, from_the_start)
+        == []
+    )
+
+
+def test_a_far_report_before_the_trains_first_speed_counts_too() -> None:
+    """A throttle holds the train and its `move` has been given no speed by
+    `layout`. The far sensor reports `occupied`, and the train released
+    standing is not one left standing, with its head in or not."""
+    not_begun: Messages = [TO_DN, ALIGNED, moved(), reported("dn_e.B"), LET_GO]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, not_begun) == []
+    head_in: Messages = [
+        TO_DN,
+        ALIGNED,
+        moved(),
+        reported("dn_e.B"),
+        sensor("dn_e.A"),
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, head_in) == []
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        [reported("dn_e.B"), reported("dn_e.B", False)],
+        [reported("dn_e.B"), sensor("dn_e.B"), sensor("dn_e.B", False)],
+    ],
+    ids=["clear again", "stood"],
+)
+def test_a_far_report_no_longer_counting_when_the_move_is_heard_does_not_count(
+    before: Messages,
+) -> None:
+    """The far sensor said `clear` after its `occupied`, or its level has
+    stood: `layout` gives that train its speed, so one released standing is
+    left standing."""
+    left: Messages = [*before, TO_DN, ALIGNED, moved(), TAKES, LET_GO]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, left) == [
+        "single released mid-move and left standing"
+    ]
+
+
+def test_a_speed_written_ends_the_standing_from_the_start() -> None:
+    """The far sensor says `clear`, and `layout` gives the train its speed
+    once that has stood."""
+    given: Messages = [
+        reported("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        reported("dn_e.B", False),
+        wrote("3", 0.3),
+        wrote("3", 0.0),
+        TAKES,
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, given) == [
+        "single released mid-move and left standing"
+    ]
+
+
+IN_DN: Messages = [
+    TO_DN,
+    ALIGNED,
+    moved(),
+    wrote("3", 0.3),
+    (FACING, {"facing": {"single": "dn_e.A-to-B"}}),
+    sensor("dn_e.A"),
+]
+"""From `STANDING`: `layout` has driven `single` into dn_e, its head past the
+entry sensor, and its facing names dn_e."""
+BACK_OUT: Messages = [
+    (
+        MOVE_GRANTED,
+        {
+            "id": "r2",
+            "train": "single",
+            "transit": "crossover.to_dn",
+            "into": "up_w",
+            "aspect": "caution",
+        },
+    ),
+    ALIGNED,
+    (
+        MOVE,
+        {
+            "train": "single",
+            "connection": "crossover",
+            "transit": "to_dn",
+            "into": "up_w",
+            "speed": 0.3,
+        },
+    ),
+]
+"""The move back out through dn_e.A, the end `single` came in at: propelled,
+so the other sign."""
+
+
+def test_a_move_back_out_starts_at_once_for_a_train_standing_at_its_far_sensor() -> (
+    None
+):
+    """`layout` holds a move back out by the entry end until the arrival, bar
+    a train standing since its far sensor's first `occupied` report: that move
+    is acted on at once. Its speed is the move's own sign, and the far sensor
+    the train stood for owes it no `0` once its level has stood."""
+    back: Messages = [
+        *IN_DN,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        *BACK_OUT,
+        wrote("3", -0.3),
+    ]
+    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == []
+    stood: Messages = [*back, sensor("dn_e.B")]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, stood) == []
+
+
+def test_a_move_back_out_starts_at_once_while_the_far_occupied_has_not_stood() -> None:
+    """A person took the standing train, drove it on, stopped it and let it
+    go. The far sensor's `occupied` has not stood, so it stands again, and the
+    move back out is acted on at once."""
+    back: Messages = [
+        *IN_DN,
+        TAKES,
+        reported("dn_e.B"),
+        wrote("3", 0.2),
+        wrote("3", 0.0),
+        LET_GO,
+        *BACK_OUT,
+        wrote("3", -0.3),
+        sensor("dn_e.B"),
+    ]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, back) == []
+
+
+def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
+    """With no `occupied` report from its far sensor the train runs on, the
+    move back out is held, and a speed of that move's sign is not its start."""
+    back: Messages = [*IN_DN, wrote("3", 0.0), *BACK_OUT, wrote("3", -0.3)]
+    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == [
+        "single's car 3 is written -0.3, the move gives it +1"
     ]
 
 
@@ -1995,6 +2173,17 @@ def test_the_release_invariant_reads_the_sensor_report() -> None:
     release = by_name["adr_0081_release_in_automatic"]
     assert "tc49/layout/sensor" in release.reads
     assert cross_app(release)
+
+
+def test_the_sign_and_arrival_invariants_read_the_sensor_report() -> None:
+    """A move back out is acted on at once for a train standing since its far
+    sensor's first `occupied` report, so the rules that read which move a
+    speed starts name `tc49/layout/sensor` among their reads."""
+    by_name = {
+        invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
+    }
+    for name in ("adr_0052_sign_composed", "adr_0081_arrival_stops_the_train"):
+        assert "tc49/layout/sensor" in by_name[name].reads
 
 
 def test_the_moving_invariants_read_state_taken() -> None:
