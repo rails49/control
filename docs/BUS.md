@@ -388,7 +388,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Scheduler | `tc49/dispatch/#` **and** `tc49/schedule/#`, **and** `tc49/layout/state/clock` and `tc49/layout/state/power` where it keeps timetables |
 | Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
 | Driver | `tc49/dispatch/move_granted` |
-| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing` `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
+| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
 | Trace tap | `tc49/#` |
 
@@ -429,7 +429,9 @@ Two things the inventory has to keep true:
   whole of `dispatch` would mean discarding most of what it heard. Its one
   prefix filter is `tc49/layout/state/device/#`, the observed half of the
   vocabulary below, which is a filter of the ordinary shape: the addresses
-  under it are a railroad's wiring and cannot be listed.
+  under it are a railroad's wiring and cannot be listed. Beside it,
+  `tc49/curves/state/curve/+` is one level of addresses for the same reason:
+  the addresses under it are a roster's.
 
 **What a payload carries.** Events are tied together by the request id, and
 no event repeats what another has already said. An event in a request's life
@@ -1644,7 +1646,9 @@ with them, and where it cannot, is in that translator's own repository.
 each press of the power (#287), `wanted/traction` on each `move` it acts on,
 on the `caution` drop (#1169) and again on the arrival, its sign composed from the train's facing and the
 way round each car is coupled
-([#296](https://github.com/rails49/control/issues/296)), and
+([#296](https://github.com/rails49/control/issues/296)) and its fraction each
+car's own, read off the speed curve for its address
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)), and
 `wanted/function` on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)) and off for each
 momentary function on when it lets go of a train
@@ -1659,7 +1663,7 @@ addresses it recognises and holds no table of the ones it does not
 
 | Topic | Payload | Values |
 | --- | --- | --- |
-| `tc49/layout/state/wanted/traction/<addr>` | `addr`, `speed` | `speed` a number in −1.0 … 1.0 |
+| `tc49/layout/state/wanted/traction/<addr>` | `addr`, `speed` | `speed` a number in −1.0 … 1.0, a fraction of that decoder's maximum: each car's own, through the speed curve for its address |
 | `tc49/layout/state/wanted/function/<addr>/<number>` | `addr`, `function`, `value` | `function` the function number as a string; `value` a **boolean** |
 | `tc49/layout/state/wanted/point/<addr>` | `addr`, `position` | `position` `closed` or `thrown` |
 | `tc49/layout/state/wanted/signal/<addr>` | `addr`, `aspect` | `aspect` `stop`, `caution` or `clear` |

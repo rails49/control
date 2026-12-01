@@ -293,10 +293,19 @@ person's speed. A release in
 it: the one exception to a release keeping the speed, and it is not raised for one
 running slower. A `caution` a person changes is used from the next check.
 
-**How fast** is the move's own `speed`, a magnitude in 0.0 … 1.0
-([#283](https://github.com/rails49/control/issues/283)). The sign is this app's
-to give and never the command's, so what is taken is the magnitude and a frame
-that signed one anyway does not get to reverse a locomotive by it.
+**How fast** is the move's own `speed`, a magnitude in scale km/h
+([#283](https://github.com/rails49/control/issues/283),
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)). The sign
+is this app's to give and never the command's, so what is taken is the
+magnitude and a frame that signed one anyway does not get to reverse a
+locomotive by it. The km/h is turned into each car's fraction of its maximum
+through the speed curve for its address, `tc49/curves/state/curve/<addr>`, on
+the points of the way that car runs, and through the assumed curve where no
+row has come: a straight line from 0 to 250 km/h at full. A train runs at most
+at its **top speed**, the lowest `top` of its locomotives' curves, and one
+asked for more runs at that. A fraction is written to six decimal places. The
+curves held and the installation's scale are read at each write, so a row that
+arrives writes nothing and holds from the train's next speed change.
 
 **Which way** is two facts composed:
 
@@ -319,9 +328,10 @@ car is `forward`, or when the move is propelled and the car is `reverse`, and
 negative otherwise.
 
 **Which cars.** Every car of the train that has an `addr`, in the train's own
-order. A car whose model's `kind` is not a locomotive but which carries a
-decoder is commanded too — nothing here reads `kind`, because a powered van is
-a real thing and the address is what says a car can be told a speed.
+order. A car whose `kind` is not locomotive but which carries a decoder is
+written too, through the speed curve for its address, because a powered van is
+a real thing and the address is what says a car can be told a speed. It does
+not count for the train's top speed, which is the one place `kind` is read.
 
 ### Two refusals
 
