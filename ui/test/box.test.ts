@@ -248,7 +248,7 @@ describe("the dialog's tabs", () => {
       "Points (turnouts and slips)",
       "Automatic driving",
     ]);
-    expect(sections(dialog, "installation")).toEqual(["Throttles", "Sensors"]);
+    expect(sections(dialog, "installation")).toEqual(["Throttles", "Sensors", "Scale"]);
   });
 
   it("end Installation with Shutdown where the box can turn off (#1238)", async () => {
@@ -258,7 +258,7 @@ describe("the dialog's tabs", () => {
     const dialog = await settingsOpened(shell);
 
     expect(tabs(dialog)).toEqual(["Railroad", "Installation", "Backup"]);
-    expect(sections(dialog, "installation")).toEqual(["Throttles", "Sensors", "Shutdown"]);
+    expect(sections(dialog, "installation")).toEqual(["Throttles", "Sensors", "Scale", "Shutdown"]);
   });
 
   it("say once at the top of Installation that it holds whatever railroad is loaded", async () => {

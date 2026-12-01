@@ -41,16 +41,17 @@
  * showing the row, not the press (ADR-0035), except that a refused commit
  * stays in it beside the reason until a commit is not refused or the row
  * says a different value for it (#1137). **Automatic driving**, after Points, does
- * the same for the driver's speeds at clear and at caution, in percent of
- * the locomotive's top speed (#1134): each commit sends the one field
- * committed. It ends with a checkbox letting the dispatcher send a train into
+ * the same for the driver's speeds at clear and at caution, in scale km/h
+ * (#1134, #1479): each commit sends the one field committed. It ends with a checkbox letting the dispatcher send a train into
  * a block shorter than itself, showing `short_blocks` and sending it alone
  * when ticked or unticked (#1288), then one running the railroad without
  * sensors, which does the same for `without_sensors` (#1322). Installation's **Throttles** does the same for the throttle
  * silence (#1142), and **Sensors**, after it, for the sensor silence, the
  * confirm time, the clear hold and the arrival allowance (#1149, #1455,
  * #1192). Each field of these sections is drawn
- * from its `SETTING_FIELDS` entry (#1185).
+ * from its `SETTING_FIELDS` entry (#1185). **Scale**, after Sensors, is a
+ * select of the installation's scale, showing `scale` and sending it alone
+ * when another is chosen (#1479).
  * **Shutdown**, Installation's last section, turns the box off (#745), and is drawn only
  * where the installation says this box can be: it is asked each time the
  * dialog opens, and the rest of the dialog does not wait on it. The press asks
@@ -89,6 +90,8 @@ import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
 import "@shoelace-style/shoelace/dist/components/icon/icon.js";
 import "@shoelace-style/shoelace/dist/components/input/input.js";
+import "@shoelace-style/shoelace/dist/components/option/option.js";
+import "@shoelace-style/shoelace/dist/components/select/select.js";
 import "@shoelace-style/shoelace/dist/components/spinner/spinner.js";
 import "@shoelace-style/shoelace/dist/components/tab/tab.js";
 import "@shoelace-style/shoelace/dist/components/tab-group/tab-group.js";
@@ -106,6 +109,7 @@ import {
   pickRefusal,
   refusal,
   reheard,
+  scaleChange,
   SETTING_FIELDS,
   SETTINGS_UNHEARD,
   shownIn,
@@ -116,6 +120,7 @@ import {
   type SettingField,
   type SettingsChange,
 } from "../model/settings.js";
+import { SCALES } from "../model/stock.js";
 import { copyRailroad, deleteRailroad, said, saveDrawing } from "../model/store.js";
 import type { Power } from "../model/trace.js";
 import { settingsStyles } from "./tc-settings.styles.js";
@@ -294,6 +299,10 @@ export class TcSettings extends LitElement {
               <legend>Sensors</legend>
               <div class="sensors">${this.sensors()}</div>
             </fieldset>
+            <fieldset>
+              <legend>Scale</legend>
+              <div class="scale">${this.scale()}</div>
+            </fieldset>
             ${this.canTurnOff
               ? html`<fieldset>
                   <legend>Shutdown</legend>
@@ -406,8 +415,8 @@ export class TcSettings extends LitElement {
     return this.setting(["gap"], nothing);
   }
 
-  /** The Automatic driving section (#1134, #1250): the speeds at clear and at caution, in percent
-   *  of the locomotive's top speed, then the checkboxes for `short_blocks`
+  /** The Automatic driving section (#1134, #1250): the speeds at clear and at caution, in scale
+   *  km/h (#1479), then the checkboxes for `short_blocks`
    *  (#1288) and `without_sensors` (#1322), each dead while the row does not
    *  say it. */
   private driving() {
@@ -415,7 +424,7 @@ export class TcSettings extends LitElement {
     const withoutSensors = this.settings?.withoutSensors ?? null;
     return this.setting(
       ["clear", "caution"],
-      html`<p class="hint">In percent of the locomotive's top speed.</p>
+      html`<p class="hint">In scale km/h.</p>
         <sl-checkbox
           class="short"
           help-text="A train sent so stands with its tail outside the block. Placing a train still needs a block it fits."
@@ -449,6 +458,31 @@ export class TcSettings extends LitElement {
    *  and how long a move may take to arrive. */
   private sensors() {
     return this.setting(["sensorSilence", "confirmTime", "clearHold", "arrivalAllowance"], nothing);
+  }
+
+  /** The Scale section (#1479): the scale of the installation's trains,
+   *  showing `scale` off the row and dead while the row does not say it. A
+   *  choice asks for what `scaleChange` sends. */
+  private scale() {
+    const scale = this.settings?.scale ?? null;
+    return html`
+      <sl-select
+        class="scale"
+        label="Scale of the trains"
+        hoist
+        size="small"
+        .value=${live(scale ?? "")}
+        ?disabled=${scale === null}
+        @sl-change=${(event: Event) => {
+          const change = scaleChange((event.target as HTMLSelectElement).value, this.settings);
+          if (change !== null) this.settingsWanted(change);
+        }}
+      >
+        ${SCALES.map((one) => html`<sl-option value=${one}>${one}</sl-option>`)}
+      </sl-select>
+      <p class="hint">Speeds in km/h are scale speeds at this scale.</p>
+      ${scale === null ? html`<p class="hint unheard">${SETTINGS_UNHEARD}</p>` : nothing}
+    `;
   }
 
   /**
@@ -489,7 +523,7 @@ export class TcSettings extends LitElement {
         .value=${live(shownIn(this.settingRefused, field, this.settings))}
         @sl-change=${(event: Event) => this.committed(field, event)}
       >
-        <span slot="suffix">${spec.unit === "seconds" ? "s" : "%"}</span>
+        <span slot="suffix">${spec.unit === "seconds" ? "s" : "km/h"}</span>
       </sl-input>
       ${this.refusedIn(field)}
     `;
