@@ -592,20 +592,24 @@ what a drop would cost:
   and at once on a change. An event and not retained, so after a restart
   nothing old waits on the broker and the next report says the level. Anything
   may publish it, and nothing says who sent a report or asks: `control` does not
-  care which detector watches a sensor. What it asks of any publisher: a sensor
-  reads `occupied` without a break from the moment a train's head reaches the
-  point it watches until its tail has left it, and `unknown` may be reported at
-  any time. `control` does not guard this: a `clear` reported between two cars
-  is taken for the train's tail
-  ([#1167](https://github.com/rails49/control/issues/1167)). A sensor has one
-  publisher. `layout` does not know the sender, so a camera's `clear` between
-  two `occupied` reports from another detector counts as such a `clear`.
-  Nothing enforces this. A railroad may mix detectors across sensors, and
-  [SENSORS.md](SENSORS.md) is how a layout owner publishes their own. `layout`
-  settles each report,
-  believing every report and dropping one whose `addr` is unreadable, and the
-  page shows it, a repeat of the level already shown adding no line and causing
-  no redraw.
+  care which detector watches a sensor. What it asks of any publisher: it
+  reports each change as soon as it sees it, with no filter in time. From the
+  moment a train's head reaches the point a sensor watches until its tail has
+  left it, no `clear` lasts as long as the clear hold. `control` acts on an
+  `occupied` that lasts the confirm time; a shorter one only slows or stops a
+  train. A publisher sends `unknown` when it cannot say. How late a report is,
+  and how much that varies, are figures of the publisher's hardware, which a
+  layout owner reads off its spec sheet; the contract sets no number. `control`
+  does not guard the rule on `clear`: one that lasts the clear hold under a
+  train is taken for its tail
+  ([rails49/.github#88](https://github.com/rails49/.github/issues/88)). A sensor
+  has one publisher. `layout` does not know the sender, so a camera's `clear`
+  between two `occupied` reports from another detector counts as a `clear`
+  under the train. Nothing enforces this. A railroad may mix detectors across
+  sensors, and [SENSORS.md](SENSORS.md) is how a layout owner publishes their
+  own. `layout` believes every report, dropping one whose `addr` is
+  unreadable, and the page shows it, a repeat of the level already shown
+  adding no line and causing no redraw.
 - `tc49/layout/state/unknown_sensors` — `sensors`: a list sorted by `sensor`,
   each `{sensor, reason, reported}`. `sensor` is `<block>.<end>`. `reason` is
   free text for a person: no consumer acts on what the text says, and the page
