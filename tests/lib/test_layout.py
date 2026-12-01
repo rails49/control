@@ -181,6 +181,37 @@ def test_two_ends_may_share_one_signal_address() -> None:
     }
 
 
+def test_a_block_end_carries_its_stopping_distance() -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["stopping"] = {"A": 25, "B": 40}
+    assert Layout.from_document(doc).stopping_at == {"a.A": 25, "a.B": 40}
+
+
+def test_a_layout_nothing_brakes_in_holds_no_stopping_distance() -> None:
+    assert Layout.from_document(minimal_layout()).stopping_at == {}
+
+
+def test_a_stopping_distance_of_zero_is_not_held() -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["stopping"] = {"A": 0, "B": 40}
+    assert Layout.from_document(doc).stopping_at == {"a.B": 40}
+
+
+def test_stopping_must_name_an_end_the_block_has() -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["stopping"] = {"C": 40}
+    with pytest.raises(ValueError, match="block 'a': stopping names 'C'"):
+        Layout.from_document(doc)
+
+
+@pytest.mark.parametrize("value", [-1, 1001, 12.5, True, "40", None])
+def test_a_stopping_distance_out_of_range_is_refused(value: Any) -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["stopping"] = {"B": value}
+    with pytest.raises(ValueError, match="block 'a': stopping at 'B' must be"):
+        Layout.from_document(doc)
+
+
 def test_an_end_is_taken_apart_into_its_block_and_its_letter() -> None:
     assert block_of("yard_w.B") == "yard_w"
     assert end_letter("yard_w.B") == "B"
