@@ -331,6 +331,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/move` | command | any | take the train across, this fast |
 | `tc49/layout/withdraw_wanted` | event | any | take back this move, unless the train is running or was running when the move was acted on, or has been given a non-zero speed since ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076)) |
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train never left its block ([#1068](https://github.com/rails49/control/issues/1068)) |
+| `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its head took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -853,6 +854,24 @@ what a drop would cost:
   outstanding move
   ([#1068](https://github.com/rails49/control/issues/1068),
   [#1080](https://github.com/rails49/control/issues/1080)).
+- `tc49/layout/pass_timed` — `train`; `block`: the block the train passed
+  through; `entry`: the end it entered by, `<block>.<A|B>`; `seconds`: a number
+  above 0, the time from the entry sensor's first `occupied` report to the far
+  sensor's first, on `layout`'s run clock; `length`: whole mm above 0, the
+  block's length as the layout document gives it; `cars`: a whole number from
+  1, how many cars the train has; `addr`: the address of the train's one
+  locomotive; `fraction`: a number from −1 to 1 and not 0, the speed `layout`
+  last wrote to that address, signed as written. Published by `layout` once per
+  move it acted on, at the far sensor's first `occupied` report since then and
+  before anything that report writes, where the train is on a move `layout`
+  drives or whose train a throttle holds, the train has exactly one car of kind
+  `locomotive` with an address, the entry sensor reported `occupied` first, and
+  the speed written to that locomotive did not change between the two reports.
+  Both readings come through the same detector, so its report delay cancels,
+  and the block's length is the distance between its two sensors (GLOSSARY.md,
+  **Block**). The simulator publishes none: it ignores speeds.
+  `tc49.lib.payload.timed_pass` reads it, and a frame it cannot read is dropped
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 - `tc49/layout/throttle_wanted` — browser-writable — `train`; `speed`: a
   number, scale km/h, `0` being
   stop, signed for which way the train runs along its own length — positive

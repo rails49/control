@@ -538,6 +538,24 @@ def test_layout_is_asked_to_take_a_move_back_and_says_when_it_has() -> None:
         assert not is_state_topic(topic)
 
 
+def test_layout_says_a_pass_it_timed_as_an_event_no_page_writes() -> None:
+    """A train with one locomotive passed through a block at one steady speed
+    (rails49/.github#90): `layout`'s to say, and nothing keeps it."""
+    topic = "tc49/layout/pass_timed"
+    assert TOPICS[topic].fields == (
+        "train",
+        "block",
+        "entry",
+        "seconds",
+        "length",
+        "cars",
+        "addr",
+        "fraction",
+    )
+    assert topic not in INBOUND
+    assert not is_state_topic(topic)
+
+
 def test_the_loaded_timetable_is_the_schedulers_state_and_two_gestures_ask() -> None:
     """A page asks for a new timetable and switches Record (#1345, #1352).
     The row is the scheduler's and no page writes it."""

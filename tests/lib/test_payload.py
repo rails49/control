@@ -1,5 +1,7 @@
 """Reading a payload from outside, in the one place both apps read one (#127)."""
 
+import json
+
 import pytest
 
 from tc49.lib.inventory import (
@@ -26,6 +28,7 @@ from tc49.lib.payload import (
     Switch,
     Take,
     Throttle,
+    TimedPass,
     TimetableWanted,
     alignment,
     alive_throttle,
@@ -67,6 +70,7 @@ from tc49.lib.payload import (
     stamp,
     supply,
     taken,
+    timed_pass,
     unknown_sensors,
     wanted_clock,
     wanted_driving,
@@ -975,6 +979,56 @@ def test_a_payload_naming_no_placement_reads_as_none() -> None:
     ]
     for payload in refused:
         assert placement(payload) is None, payload
+
+
+PASS: dict[str, object] = {
+    "train": "freight",
+    "block": "b",
+    "entry": "b.A",
+    "seconds": 4.25,
+    "length": 1000,
+    "cars": 4,
+    "addr": "11",
+    "fraction": -0.3,
+}
+"""A pass `layout` timed, as it publishes one (rails49/.github#90)."""
+
+
+def test_a_pass_timed_reads_as_the_pass_it_states() -> None:
+    """As published and as a broker hands it over. The fraction is signed as
+    it was written to the locomotive, so a negative one reads negative."""
+    read = TimedPass("freight", "b", "b.A", 4.25, 1000, 4, "11", -0.3)
+    assert timed_pass(PASS) == read
+    assert timed_pass(json.loads(json.dumps(PASS))) == read
+    assert timed_pass({**PASS, "entry": "b.B", "fraction": 0.3}) == TimedPass(
+        "freight", "b", "b.B", 4.25, 1000, 4, "11", 0.3
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "freight through b",  # not an object
+        {**PASS, "train": ""},
+        {**PASS, "entry": "c.A"},  # an end of another block
+        {**PASS, "entry": "b.C"},  # no end of a block
+        {**PASS, "seconds": 0},
+        {**PASS, "seconds": -1},
+        {**PASS, "seconds": float("nan")},
+        {**PASS, "seconds": True},
+        {**PASS, "length": 0},
+        {**PASS, "length": 2.0},  # a whole number is written as one
+        {**PASS, "length": True},
+        {**PASS, "cars": 0},
+        {**PASS, "fraction": 0},
+        {**PASS, "fraction": 1.5},
+        {**PASS, "fraction": -1.5},
+        {**PASS, "fraction": True},
+        {**PASS, "addr": 11},  # an address is a string
+    ],
+)
+def test_a_payload_stating_no_pass_reads_as_none(payload: object) -> None:
+    assert timed_pass(payload) is None
 
 
 def test_a_command_reads_as_the_train_the_transit_and_the_block_entered() -> None:
