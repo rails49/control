@@ -17,12 +17,14 @@
  * (`tc-train-picker`), which gives the train back and takes another:
  * `selector-wanted`, to the panel and not the app (#967).
  *
- * **The speed is in the train's frame.** The slider runs 0 to 1 and the
- * reverser gives it its sign: Forward nose first, `+`, Reverse tail first,
+ * **The speed is in the train's frame.** The slider runs in whole scale km/h
+ * from 0 to the train's top speed (`Cab.top`, #1480) and the reverser gives
+ * it its sign: Forward nose first, `+`, Reverse tail first,
  * `−` (GLOSSARY.md, **Reverser**). `layout` composes the sign each locomotive
  * is given from the train's facing and the way round its car is coupled — so
  * one slider drives a top-and-tail set and this sends one number and never a
- * direction for a locomotive (GLOSSARY.md, **Throttle**).
+ * direction for a locomotive (GLOSSARY.md, **Throttle**). `layout` turns the
+ * km/h into each locomotive's own fraction through its speed curve.
  */
 
 import { LitElement, html, nothing, svg } from "lit";
@@ -57,18 +59,14 @@ export interface FunctionWanted {
   on: boolean;
 }
 
-/** How many steps the slider divides its travel into: hundredths, the whole
- *  percentage a person reads, so the number on screen is what goes on the
- *  bus. */
-const STEPS = 100;
+/** What an arrow key moves it by, in km/h: one step, the whole km/h a person
+ *  reads, so the number on screen is what goes on the bus. */
+const STEP = 1;
 
-/** What an arrow key moves it by: one step. */
-const STEP = 1 / STEPS;
+/** What PageUp and PageDown move it by, in km/h. */
+const PAGE = 10;
 
-/** What PageUp and PageDown move it by. */
-const PAGE = 0.1;
-
-/** The tick marks up the track, one every 5 %: 0 through 20. */
+/** The tick marks up the track, one every 5 % of its travel: 0 through 20. */
 const TICKS = Array.from({ length: 21 }, (_, at) => at);
 
 /** The signal's lamps, as SBB system L draws them (ADR-0094): a main
@@ -121,8 +119,9 @@ const SWAP = svg`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h12l-3
  *  button. */
 const HOLD_KEYS: ReadonlySet<string> = new Set([" ", "Enter"]);
 
-/** A drag on the track under way: where the pointer went down, the value it
- *  stood at then, and the pixels the whole of its travel spans. */
+/** A drag on the track under way: where the pointer went down, where on its
+ *  travel the thumb stood then, 0 to 1, and the pixels the whole of its
+ *  travel spans. */
 interface Drag {
   pointer: number;
   y: number;
@@ -166,9 +165,11 @@ export class TcDriving extends LitElement {
    *  `null` or `""` while none is loaded. */
   @property() railroad: string | null = null;
 
-  /** Where the slider stands, as the person left it: 0 through 1. It is the
-   *  panel's own and not the bus's — nothing publishes a throttle's position
-   *  back — so it is what this shows and, signed, what it last sent. */
+  /** Where the slider stands, as the person left it: whole km/h from 0. It
+   *  is the panel's own and not the bus's — nothing publishes a throttle's
+   *  position back — so it is what this shows and, signed, what it last
+   *  sent. A top speed lowered under it leaves it where it is until the next
+   *  input. */
   @state() private slider = 0;
 
   /** The reverser: Reverse where `true`, Forward where not. Like the slider
@@ -550,15 +551,18 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as a whole percentage of the train's maximum, with no
-   * sign — which way the reverser is set is said under it. The slider runs
-   * 0 at the bottom to 1 at the top in hundredths and is live whenever this
-   * throttle holds the train over live rails, granted move or not (ADR-0081).
-   * A drag on the thumb moves it by the distance the pointer travels over
-   * the track's usable height, so a touch on the thumb does not move it; a
-   * press anywhere else on the track puts it under the pointer, and a drag
-   * from there follows the pointer (#996). The arrow keys move it a
-   * hundredth and PageUp and PageDown a tenth.
+   * The speed reads as whole scale km/h, with no sign — which way the
+   * reverser is set is said under it. The slider runs from 0 at the bottom
+   * to the train's top speed at the top in steps of 1 km/h (#1480) and is
+   * live whenever this throttle holds the train over live rails, granted
+   * move or not (ADR-0081). A drag on the thumb moves it by the distance the
+   * pointer travels over the track's usable height, so a touch on the thumb
+   * does not move it; a press anywhere else on the track puts it under the
+   * pointer, and a drag from there follows the pointer (#996). The arrow
+   * keys move it 1 km/h and PageUp and PageDown 10 km/h. A top that falls
+   * below where it stands moves nothing and sends nothing: the reading
+   * keeps the km/h last sent and the thumb is drawn at the top of its
+   * travel.
    *
    * The button is two presses by where the slider is. Above 0 it is the
    * stop: the slider to 0 in one press, what a person reaches for when
@@ -567,11 +571,10 @@ export class TcDriving extends LitElement {
    * slider move carries the new sign (ADR-0084).
    */
   private driving(cab: Cab) {
-    const percent = Math.round(this.slider * 100);
     const way = this.reverse ? "Reverse" : "Forward";
     const moving = this.slider > 0;
     return html`
-      <div class="reading">${percent}<span class="unit">%</span></div>
+      <div class="reading">${this.slider}<span class="unit">km/h</span></div>
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <div
         class="track"
@@ -580,21 +583,21 @@ export class TcDriving extends LitElement {
         aria-label="speed"
         aria-orientation="vertical"
         aria-valuemin="0"
-        aria-valuemax="1"
+        aria-valuemax=${String(cab.top)}
         aria-valuenow=${String(this.slider)}
-        aria-valuetext=${`${percent} % ${way}`}
+        aria-valuetext=${`${this.slider} km/h ${way}`}
         aria-disabled=${String(!this.live)}
-        style=${`--value: ${this.slider}`}
-        @pointerdown=${(event: PointerEvent) => this.grab(cab.train, event)}
-        @pointermove=${(event: PointerEvent) => this.dragging(cab.train, event)}
+        style=${`--value: ${Math.min(1, this.slider / cab.top)}`}
+        @pointerdown=${(event: PointerEvent) => this.grab(cab, event)}
+        @pointermove=${(event: PointerEvent) => this.dragging(cab, event)}
         @pointerup=${() => (this.drag = null)}
         @pointercancel=${() => (this.drag = null)}
-        @keydown=${(event: KeyboardEvent) => this.keyed(cab.train, event)}
+        @keydown=${(event: KeyboardEvent) => this.keyed(cab, event)}
       >
         <span class="fill"></span>
         ${TICKS.map(
           (at) =>
-            html`<b class=${at / 20 <= this.slider + 1e-9 ? "tick lit" : "tick"}
+            html`<b class=${(at / 20) * cab.top <= this.slider + 1e-9 ? "tick lit" : "tick"}
               style=${`--at: ${at}`}></b>`,
         )}
         <span class="thumb"><i></i><i></i><i></i></span>
@@ -615,32 +618,32 @@ export class TcDriving extends LitElement {
   // --- what goes on the bus -------------------------------------------------
 
   /** A pointer down on the track. On the thumb, the drag starts from where
-   *  the slider stands and nothing moves until the pointer does; anywhere
-   *  else, the slider goes to the pointer first, 0 below its travel and 1
-   *  above it, and the drag starts from there. */
-  private grab(train: string, event: PointerEvent): void {
+   *  the thumb is drawn and nothing moves until the pointer does; anywhere
+   *  else, the slider goes to the pointer first, 0 below its travel and the
+   *  top speed above it, and the drag starts from there. */
+  private grab(cab: Cab, event: PointerEvent): void {
     const track = this.track;
     if (!this.live || track === null) return;
     track.setPointerCapture?.(event.pointerId);
     const box = track.getBoundingClientRect();
     const span = box.height - 2 * TRACK_PAD_PX;
     if (span > 0 && !(event.target as Element).closest(".thumb")) {
-      this.slide(train, (box.bottom - TRACK_PAD_PX - event.clientY) / span);
+      this.slide(cab, ((box.bottom - TRACK_PAD_PX - event.clientY) / span) * cab.top);
     }
-    this.drag = { pointer: event.pointerId, y: event.clientY, from: this.slider, span };
+    const from = Math.min(1, this.slider / cab.top);
+    this.drag = { pointer: event.pointerId, y: event.clientY, from, span };
   }
 
   /** The pointer moved over the track: the slider by the distance it went
-   *  up, over the track's usable height. */
-  private dragging(train: string, event: PointerEvent): void {
+   *  up, over the track's usable height, times the top speed. */
+  private dragging(cab: Cab, event: PointerEvent): void {
     const drag = this.drag;
     if (drag === null || drag.pointer !== event.pointerId || drag.span <= 0) return;
-    this.slide(train, drag.from + (drag.y - event.clientY) / drag.span);
+    this.slide(cab, (drag.from + (drag.y - event.clientY) / drag.span) * cab.top);
   }
 
-  /** A key on the track: the arrows a hundredth, PageUp and PageDown a
-   *  tenth. */
-  private keyed(train: string, event: KeyboardEvent): void {
+  /** A key on the track: the arrows 1 km/h, PageUp and PageDown 10 km/h. */
+  private keyed(cab: Cab, event: KeyboardEvent): void {
     const by: Record<string, number> = {
       ArrowUp: STEP,
       ArrowRight: STEP,
@@ -652,14 +655,15 @@ export class TcDriving extends LitElement {
     const step = by[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    this.slide(train, this.slider + step);
+    this.slide(cab, this.slider + step);
   }
 
-  /** Move the slider to `to`, held to 0–1 and to the hundredth, and drive
-   *  the train there where that is a value it is not at already. */
-  private slide(train: string, to: number): void {
-    const value = Math.round(Math.min(1, Math.max(0, to)) * STEPS) / STEPS;
-    if (value !== this.slider) this.drive(train, value);
+  /** Move the slider to `to` km/h, held to 0 and the top speed and rounded
+   *  to the whole km/h, and drive the train there where that is a value it
+   *  is not at already. */
+  private slide(cab: Cab, to: number): void {
+    const value = Math.round(Math.min(cab.top, Math.max(0, to)));
+    if (value !== this.slider) this.drive(cab.train, value);
   }
 
   /** The button under the slider: the stop above 0, the reverser at 0. */
