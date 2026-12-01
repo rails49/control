@@ -91,6 +91,14 @@ How common detectors meet these rules:
   the clear hold, on a slow train for example, does not fit, or its owner
   raises the clear hold.
 
+## Where a sensor sits
+
+A train stopping at a sensor brakes to rest past it, over the stopping
+distance its block end gives. So each sensor sits at least that distance, plus
+a margin for its report delay, in from where the block ends, and the block's
+length is measured between its two sensor points
+([DRAWING.md](store/DRAWING.md#stopping-distance)).
+
 ## `unknown`
 
 Send `unknown` when the script cannot say what a sensor reads: the hardware
