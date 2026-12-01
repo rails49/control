@@ -1323,17 +1323,24 @@ def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:
 
 
 def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> None:
-    """The next nonzero speed written to the train ends its standing at the
-    far sensor, once that sensor has said `clear`: with no further `occupied`
-    report from it, a `0.0` after that speed is a train stopped mid-move, and
-    a train released at `0` is left standing."""
+    """The next nonzero speed `layout` gives the train ends its standing at
+    the far sensor, once that sensor has said `clear`: with no further
+    `occupied` report from it, a `0.0` after that speed is a train stopped
+    mid-move, and a train released at `0` is left standing."""
     cleared = reported("dn_e.B", False)
     standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), cleared]
     stopped: Messages = [*standing, LET_GO, wrote("3", 0.3), wrote("3", 0.0)]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == [
         "single released mid-move and stopped"
     ]
-    left: Messages = [*standing, wrote("3", 0.3), wrote("3", 0.0), LET_GO]
+    left: Messages = [
+        *standing,
+        LET_GO,
+        wrote("3", 0.3),
+        TAKES,
+        wrote("3", 0.0),
+        LET_GO,
+    ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, left) == [
         "single released mid-move and left standing"
     ]
@@ -1349,6 +1356,82 @@ def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> Non
     assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, again) == [
         "single released mid-move and stopped"
     ]
+
+
+def test_a_speed_the_throttle_wrote_leaves_the_train_standing_at_its_far_sensor() -> (
+    None
+):
+    """A person drives the held train on after its stop, the far sensor says
+    `clear`, and they stop and release it. `layout` gives it no speed until
+    the `clear` has stood for the clear hold, so it is not one left
+    standing."""
+    driven_on: Messages = [
+        *INSIDE,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        wrote("3", 0.3),
+        reported("dn_e.B", False),
+        wrote("3", 0.0),
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, driven_on) == []
+
+
+def test_a_held_train_driven_on_after_its_far_sensor_stop_is_owed_no_second_0() -> None:
+    """A held train is stopped once for its far sensor. A car at `0` since
+    that sensor's first `occupied` report, which its throttle then drove on,
+    is owed nothing when the level has stood."""
+    stopped: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)]
+    driven_on: Messages = [*stopped, wrote("3", 0.3), sensor("dn_e.B")]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, HELD, driven_on) == []
+    at_0_already: Messages = [
+        TO_DN,
+        ALIGNED,
+        moved(),
+        sensor("dn_e.A"),
+        reported("dn_e.B"),
+        wrote("3", 0.3),
+        sensor("dn_e.B"),
+    ]
+    assert (
+        breaches_over(adr_0081_arrival_stops_the_train, BENCH, HELD, at_0_already) == []
+    )
+    from_the_start: Messages = [
+        reported("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        TAKES,
+        wrote("3", 0.3),
+        sensor("dn_e.A"),
+        sensor("dn_e.B"),
+    ]
+    assert (
+        breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, from_the_start)
+        == []
+    )
+
+
+def test_a_held_train_never_at_0_since_its_far_sensors_report_is_owed_a_0() -> None:
+    """Running through the report with no `0.0`, or given a speed by `layout`
+    after its release, the train is owed its `0` when the level has stood."""
+    owed = ["single reached its far sensor and ['3'] were never written 0"]
+    ran_through: Messages = [*INSIDE, reported("dn_e.B"), sensor("dn_e.B")]
+    assert (
+        breaches_over(adr_0081_arrival_stops_the_train, BENCH, HELD, ran_through)
+        == owed
+    )
+    given_back: Messages = [
+        *INSIDE,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        LET_GO,
+        wrote("3", 0.3),
+        sensor("dn_e.B"),
+    ]
+    assert (
+        breaches_over(adr_0081_arrival_stops_the_train, BENCH, HELD, given_back) == owed
+    )
 
 
 def test_a_train_stands_while_its_far_sensors_occupied_has_not_stood() -> None:
