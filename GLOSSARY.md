@@ -590,14 +590,14 @@ _Avoid_: camera (the device one kind is built on), block detector, sensor (the
 block end watched)
 
 **Confirm time**:
-How long an `occupied` or `unknown` reading must stand before `control` acts on
-it in a way it does not undo: ending a move, disputing a block, listing the
-sensor. A speed change does not wait for it. An installation setting.
+How long an `occupied` or `unknown` reading must stand before `control` ends a
+move, disputes a block or lists the sensor on it. Slowing or stopping a train
+does not wait for it. An installation setting.
 _Avoid_: settling time, debounce
 
 **Clear hold**:
-How long a `clear` reading must stand before `control` releases anything on
-it. An installation setting.
+How long a `clear` reading must stand before `control` acts on it. An
+installation setting.
 _Avoid_: settling time, debounce
 
 **Link**:
