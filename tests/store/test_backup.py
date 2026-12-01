@@ -183,6 +183,7 @@ def test_a_changed_path_is_named_as_the_document_it_is() -> None:
     assert document("timetables/reversing-loops/evening.timetable.yaml") == (
         "reversing-loops/evening timetable"
     )
+    assert document("decoders/11.yaml") == "decoder 11"
 
 
 def test_a_path_the_store_does_not_know_is_passed_through() -> None:
@@ -773,6 +774,25 @@ def test_a_file_left_by_a_write_is_neither_named_nor_committed(
     assert backup.outstanding() == ["reversing-loops"]
     assert backup.commit().ok
     assert run_git(repository, "ls-files") == "layouts/reversing-loops.drawing.yaml\n"
+    assert backup.outstanding() == []
+
+
+def test_occupancy_services_frames_are_neither_named_nor_committed(
+    repository: Path,
+) -> None:
+    """occupancy-service keeps its archives in the store's `occupancy/` and
+    saves a frame per scored row in `occupancy/frames/` (#1476). The archives
+    are backed up; the frames are not."""
+    archive = repository / "occupancy" / "layout.r49" / "manifest.json"
+    frame = repository / "occupancy" / "frames" / "20261202T201405.123456Z.jpg"
+    for path in (archive, frame):
+        path.parent.mkdir(parents=True)
+        path.write_text("{}")
+    backup = Backup(repository, log=lambda _: None)
+
+    assert backup.outstanding() == ["occupancy/layout.r49/manifest.json"]
+    assert backup.commit().ok
+    assert run_git(repository, "ls-files") == "occupancy/layout.r49/manifest.json\n"
     assert backup.outstanding() == []
 
 
