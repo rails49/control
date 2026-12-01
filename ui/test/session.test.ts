@@ -681,6 +681,8 @@ describe("the layout's settings", () => {
     throttle_silence: 5,
     sensor_silence: 3,
     arrival_allowance: 60,
+    confirm_time: 0.3,
+    clear_hold: 1,
     short_blocks: false,
     without_sensors: false,
   };
@@ -690,6 +692,8 @@ describe("the layout's settings", () => {
     throttleSilence: 5,
     sensorSilence: 3,
     arrivalAllowance: 60,
+    confirmTime: 0.3,
+    clearHold: 1,
     shortBlocks: false,
     withoutSensors: false,
   };
@@ -701,6 +705,24 @@ describe("the layout's settings", () => {
     stood.broker.says(STATE_SETTINGS, ROW);
 
     expect(stood.session.status.settings).toEqual(READ);
+  });
+
+  it("takes a row that differs only in the confirm time or the clear hold as a change", () => {
+    const stood = joined();
+    stood.broker.says(STATE_SETTINGS, ROW);
+    const heard = stood.session.status;
+
+    stood.broker.says(STATE_SETTINGS, ROW);
+    expect(stood.session.status).toBe(heard);
+
+    stood.broker.says(STATE_SETTINGS, { ...ROW, confirm_time: 0.5 });
+    const confirmed = stood.session.status;
+    expect(confirmed).not.toBe(heard);
+    expect(confirmed.settings).toEqual({ ...READ, confirmTime: 0.5 });
+
+    stood.broker.says(STATE_SETTINGS, { ...ROW, confirm_time: 0.5, clear_hold: 2 });
+    expect(stood.session.status).not.toBe(confirmed);
+    expect(stood.session.status.settings).toEqual({ ...READ, confirmTime: 0.5, clearHold: 2 });
   });
 
   it("has none again after a reconnect, until the row comes again", () => {

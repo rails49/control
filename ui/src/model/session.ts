@@ -1105,6 +1105,8 @@ function sameSettings(was: LayoutSettings | null, now: LayoutSettings | null): b
     was.throttleSilence === now.throttleSilence &&
     was.sensorSilence === now.sensorSilence &&
     was.arrivalAllowance === now.arrivalAllowance &&
+    was.confirmTime === now.confirmTime &&
+    was.clearHold === now.clearHold &&
     was.shortBlocks === now.shortBlocks &&
     was.withoutSensors === now.withoutSensors
   );
