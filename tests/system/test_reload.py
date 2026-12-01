@@ -127,7 +127,7 @@ def store(root: Path, tmp_path: Path) -> Iterator[Store]:
 
 
 def named(app: str) -> App:
-    """One of the five by name, so a test reads as the app it is about."""
+    """One of the six by name, so a test reads as the app it is about."""
     return next(one for one in APPS if one.name == app)
 
 
@@ -643,7 +643,7 @@ def test_a_publisher_that_reads_the_store_builds_its_sensor_names_again(
 # --- the railroad already loaded, built again (#688) ------------------------
 
 
-@pytest.mark.parametrize("app", ["scheduler", "dispatcher", "driver"])
+@pytest.mark.parametrize("app", ["scheduler", "dispatcher", "driver", "curves"])
 def test_a_follower_rebuilds_the_railroad_built_again(
     app: str, broker: Broker, store: Store, tmp_path: Path
 ) -> None:
