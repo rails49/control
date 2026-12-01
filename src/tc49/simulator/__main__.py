@@ -358,10 +358,9 @@ class _Running:
 
 
 def _waiting(stop: threading.Event, alive: Alive) -> Callable[[float], None]:
-    """The loop's wait: a sleep a stop cuts short, which is what the other
-    apps get from `stop.wait(period_s)` at the foot of their own loops, and
-    `alive_confirmed` said before it where a second has passed. A wait is
-    never longer than the period, so the beat keeps to the second.
+    """The loop's wait: a sleep a stop cuts short, and `alive_confirmed`
+    said before it where a second has passed. A wait is never longer than the
+    period, so the beat keeps to the second.
 
     The deployment sets `stop` never, so a wait here runs its whole length
     there; the suite sets it, and a turn waiting out a transit would otherwise

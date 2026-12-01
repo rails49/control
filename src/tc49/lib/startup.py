@@ -98,7 +98,7 @@ ALIVE_S = 1.0
 """How often an app built on a railroad says it is up, in seconds of the
 monotonic clock and not in turns of its loop: a page names an app it has not
 heard for 3 s (#1113), and that bound is set against this rate, which the
-drain period must not move."""
+period must not move."""
 
 
 class Alive:
@@ -221,7 +221,7 @@ def command_line(
     is a repetition.
 
     A period is not a flag anywhere: nothing outside a process has an opinion
-    about how often it takes what the broker's network thread left waiting.
+    about how long it waits with nothing arriving.
     """
     parser = argparse.ArgumentParser(prog=prog, description=description)
     if broker:

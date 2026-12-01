@@ -88,6 +88,9 @@ def serve(
 ) -> None:
     """The app: its documents, its rows, its loop, and the railroad it runs.
 
+    The loop takes a message when it arrives: it waits on the bus, and
+    `period_s` is the longest it waits with nothing arriving.
+
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
     happens to be — in the loop, or in either wait above it — and `main`
