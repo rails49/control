@@ -397,9 +397,10 @@ Most of it it cannot see, and none of this is guarded:
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
   read it. It is given its speed back, and nothing stops it unless the far sensor
   returns.
-- A sensor that reads `clear` between two cars of a passing train, which ends
-  the move early. Whatever reports on a sensor is required to read `occupied`
-  without a break from a train's head to its tail.
+- A sensor that reads `clear` between two cars of a passing train for the
+  clear hold, which ends the move early. From the moment a train's head
+  reaches the point a sensor watches until its tail has left it, no `clear`
+  lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
 
 Asking for power off with a train in hand is a user error it does not guard
