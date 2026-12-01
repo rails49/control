@@ -1209,12 +1209,12 @@ to request: those were the bridge's, and it is gone
 ([ADR-0059](../adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)).
 
 A run paces itself on a wall clock: the simulator's transit delays are
-the railroad's tempo, and the period only sets how often the loop
-takes what the broker's network thread left waiting
+the railroad's tempo, and the period only sets how long a loop waits with no
+message arriving, each being taken as it arrives
 ([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-On the physical binding the tempo is the trains, and the period also bounds
-how soon a detector level that has stood for the confirm time or the clear
-hold is acted on. The knob is each app's own
+On the physical binding the tempo is the trains, and `layout`'s loop also
+wakes when a confirm time or a clear hold ends, so a detector level is acted
+on as it has stood. The knob is each app's own
 `--period`, set where the app is started, so it is not the panel's to turn.
 
 **A panel may join a run already going.** The broker answers a subscription
