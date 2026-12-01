@@ -55,25 +55,47 @@ script reports get no sensor in the archive.
 
 ## Which detectors fit
 
-BUS.md asks that a sensor read `occupied` without a break from the moment a
-train's head reaches it until its tail has left it.
+BUS.md asks three things of a script. It reports each change as soon as it
+sees it, with no filter in time: it holds no level and waits out no flicker.
+From the moment a train's head reaches the point a sensor watches until its
+tail has left it, no `clear` lasts as long as the clear hold. It sends
+`unknown` when it cannot say. How late a report is, and how much that varies,
+are figures of the hardware, which the owner reads off its spec sheet; the
+contract sets no number.
+
+`control` does the filtering, each by what a reading would cause, with two
+durations:
+
+- The **confirm time**: an `occupied` or `unknown` must stand this long before
+  `control` ends a move, disputes a block or lists the sensor. An `occupied`
+  shorter than it only slows or stops a train.
+- The **clear hold**: a `clear` must stand this long before `control` acts on
+  it, releasing track or giving a stopped train its speed back.
+
+Slowing or stopping a train waits for neither. Both are set in the Sensors
+section of the Settings dialog ([EDITOR.md](ui/EDITOR.md)), 0.3 s and 1 s
+unless changed. A `clear` that lasts the clear hold under a train is taken for
+its tail ([layout/README.md](layout/README.md#sensors),
+[rails49/.github#88](https://github.com/rails49/.github/issues/88)).
+
+How common detectors meet these rules:
 
 - Current detection fits when every car has resistor wheelsets. A car without
-  them is not seen, and the gap it leaves reads `clear`.
-- Reed switches and IR beam-breaks fire briefly as a magnet or a car passes,
-  or drop out between cars. The script has to hold the level itself, and this
-  page gives no recipe for that.
-
-`layout`'s settling time filters a flicker shorter than it, and nothing
-longer: a `clear` that lasts is taken for the train's tail
-([layout/README.md](layout/README.md#sensors),
-[#1167](https://github.com/rails49/control/issues/1167)).
+  them is not seen: it reads `clear` while it passes, and is taken for the
+  train's tail once that lasts the clear hold.
+- A reed switch fires only while its magnet passes, and reads `clear` for the
+  rest of the train. It does not fit.
+- An IR beam-break drops out in the gap between two cars. That `clear` is
+  `control`'s to ignore while it is shorter than the clear hold, and the script
+  reports it as it sees it. A detector whose `clear` between cars can outlast
+  the clear hold, on a slow train for example, does not fit, or its owner
+  raises the clear hold.
 
 ## `unknown`
 
 Send `unknown` when the script cannot say what a sensor reads: the hardware
 does not answer, or the script has not read it yet. Once `unknown` has stood
-for the settling time, the sensor is listed on `state/unknown_sensors` and the
+for the confirm time, the sensor is listed on `state/unknown_sensors` and the
 dispatcher grants nothing into, out of or through its block.
 
 `reason` goes with `unknown` only. It is free text for a person: the page shows
@@ -83,7 +105,7 @@ it and nothing acts on what it says. Say what is wrong, such as
 A script that stops sending has its sensors listed once the sensor silence
 runs out, with the reason `no report for <n> s`. The silence is set in the
 Settings dialog ([EDITOR.md](ui/EDITOR.md)). Sending `unknown` for every
-sensor before a clean stop lists them after the settling time instead, with
+sensor before a clean stop lists them after the confirm time instead, with
 the script's `reason`.
 
 ## The other direction
