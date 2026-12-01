@@ -92,6 +92,16 @@ describe("Live", () => {
     ).toBe("device/point");
   });
 
+  /** A speed curve is a row one level under its key, the address being the
+   *  last level, and is named by the key's leaf as `tc49.lib.trace` names it
+   *  (#1469). */
+  it("names a locomotive's speed curve without its address", () => {
+    const live = new Live();
+    expect(
+      live.read("tc49/curves/state/curve/11", JSON.stringify({ addr: "11", top: 434 }))!.event,
+    ).toBe("curve");
+  });
+
   /** Only the device vocabulary is named that way. Everything else under the
    *  layout interface is one level and reads as its leaf. */
   it("reads the layout's own state rows as leaves", () => {
@@ -359,6 +369,19 @@ describe("Ordering", () => {
     expect(ordering.accepts({ event: "sensor", at: 1, addr: "a.A" })).toBe(true);
   });
 
+  it("ignores an older speed curve for the same address", () => {
+    const ordering = new Ordering();
+    expect(ordering.accepts({ event: "curve", at: 20, addr: "11", top: 400 })).toBe(true);
+    expect(ordering.accepts({ event: "curve", at: 10, addr: "11", top: 300 })).toBe(false);
+  });
+
+  /** Two addresses are two topics, as two points are. */
+  it("holds a speed curve's stamp per address", () => {
+    const ordering = new Ordering();
+    expect(ordering.accepts({ event: "curve", at: 20, addr: "11", top: 400 })).toBe(true);
+    expect(ordering.accepts({ event: "curve", at: 10, addr: "12", top: 300 })).toBe(true);
+  });
+
   it("forgets its stamps when a page starts over", () => {
     const ordering = new Ordering();
     expect(ordering.accepts(power(20, "off"))).toBe(true);
@@ -378,6 +401,7 @@ describe("Ordering", () => {
       "aspects",
       "broken",
       "clock",
+      "curve",
       "device/point",
       "device/track",
       "disputed",
