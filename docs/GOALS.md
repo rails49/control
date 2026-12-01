@@ -16,9 +16,9 @@ block is oriented with ends `A` and `B`. Each end has a **sensor**, which
 watches a point near that end and reports whether something is at it. A sensor
 does not report on the block: with a train standing between them, a block's
 two sensors both read `clear`. A block's length is the distance between its two
-sensors, and each sensor sits at least a stopping distance in from the end of
-its block, so a train stopped as its head reaches one comes to rest inside the
-block. Each end a train can leave through carries a
+sensors, and each sensor sits at least its end's stopping distance, plus a
+margin, in from where its block ends, so a train braked to rest past one is
+still inside the block. Each end a train can leave through carries a
 **signal**, which is how a driver is told whether to go and how fast; an end
 nothing ever leaves carries none.
 
@@ -273,13 +273,17 @@ that block is named for a person while the others run
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
 with the whole block for a next grant to arrive in. A train `layout` drives or a
-throttle holds is stopped on the far sensor's first `occupied` report, and the
+throttle holds is braked to rest from the far sensor's first `occupied` report,
+over the stopping distance its end gives, and stopped at once where the end
+gives none. Each end of a block gives its own, and a train may enter by
+either: it brakes over the distance of the end it leaves by, the far end. The
 arrival is when that reading has stood for the confirm time. A train `layout`
-drives that was stopped by a reading that did not stand gets its speed back once
+drives that was braked for a reading that did not stand gets its speed back once
 the sensor has read `clear` for the clear hold. A train a throttle holds gets
 nothing back: one that was running stands until its throttle sends `0`, and the
 person then drives on
-([rails49/.github#88](https://github.com/rails49/.github/issues/88)). With the
+([rails49/.github#88](https://github.com/rails49/.github/issues/88),
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)). With the
 far sensor `unknown`
 it is stopped when the sensor it entered by has read `occupied` and then `clear`,
 or, with that already so, when the far sensor goes `unknown`. Each of these is an
@@ -298,7 +302,7 @@ the person's speed until the far sensor stops it.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been
-stopped, then acts on it with no wait: nothing reports that a train has stopped.
+braked to its `0.0`, then acts on it with no wait: nothing reports that a train has stopped.
 A train a throttle holds is not held, the person reversing it with the lever.
 
 A person driving looks out of the window. An automated driver has to be told
@@ -307,14 +311,15 @@ report occupancy without identity; the dispatcher, which knows which train is
 where, says so as part of granting the move
 ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
 
-`caution` promises the train can stop before the next signal, and something
-has to make that true. The working answer is a per-locomotive calibration of
-what "slow" means, together with a constraint on the railroad rather than on
-the software: each sensor sits at least a stopping distance in from the end of
-its block.
-**This is an open subject** — speed signalling, which puts a limit in the
-aspect itself, is among the alternatives — and which solution is implemented
-will be decided once there is running experience to decide it with.
+`caution` promises the train can stop before the next signal, and two things
+make that true
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)). Each
+locomotive has a **speed curve**, measured as it runs, so `caution` is the
+same scale km/h on every one of them. And each block end has a **stopping
+distance**, over which a train is braked to rest from its far sensor's first
+`occupied` report. It is a constraint on the railroad: each sensor sits at
+least its end's stopping distance, plus a margin, in from where its block
+ends.
 
 ## Approach
 
