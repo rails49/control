@@ -1608,6 +1608,64 @@ def test_a_speed_written_ends_the_standing_from_the_start() -> None:
     ]
 
 
+# -- momentum: a speed changing in steps (rails49/.github#90, #1471) ----------
+
+STRAIGHT: tuple[str, Payload] = (
+    MOVE,
+    {
+        "train": "single",
+        "connection": "crossover",
+        "transit": "straight",
+        "into": "up_e",
+        "speed": 0.3,
+    },
+)
+"""A further `move` for `single`, over `crossover.straight`, with no `align`
+naming that transit."""
+
+OVER_A_START: list[Breaches] = [
+    adr_0031_no_traction_before_align,
+    adr_0097_no_departure_before_the_report,
+    adr_0047_traction_from_the_near_end,
+    adr_0052_sign_composed,
+    adr_0052_no_traction_without_facing,
+]
+"""The rules read off the moves a speed starts."""
+
+
+@pytest.mark.parametrize(
+    "breaches", OVER_A_START, ids=[each.__name__ for each in OVER_A_START]
+)
+def test_a_start_from_rest_in_steps_breaches_no_rule_over_a_start(
+    breaches: Breaches,
+) -> None:
+    """Under momentum `layout` brings a train up to its move's speed in steps.
+    The first leaves rest and is the start; the others start nothing."""
+    stepped: Messages = [
+        TO_DN,
+        ALIGNED,
+        moved(),
+        wrote("3", 0.1),
+        wrote("3", 0.2),
+        wrote("3", 0.3),
+    ]
+    assert breaches_over(breaches, BENCH, STANDING, stepped) == []
+
+
+def test_a_step_of_a_running_train_starts_no_move() -> None:
+    """A `move` heard while the train runs is not started by the train's next
+    step: `layout` has not acted on it. With the car at rest, the same speed
+    is that move's start, and owes its `align`."""
+    running: Messages = [*STARTED, STRAIGHT, wrote("3", 0.2)]
+    assert (
+        breaches_over(adr_0031_no_traction_before_align, BENCH, STANDING, running) == []
+    )
+    at_rest: Messages = [*STARTED, wrote("3", 0.0), STRAIGHT, wrote("3", 0.2)]
+    assert breaches_over(
+        adr_0031_no_traction_before_align, BENCH, STANDING, at_rest
+    ) == ["single driven over crossover.straight before an align named it"]
+
+
 IN_DN: Messages = [
     TO_DN,
     ALIGNED,
@@ -2035,7 +2093,8 @@ BACK: tuple[str, Payload] = (
 
 def test_a_move_held_for_reversing_is_not_started_by_a_caution_drop() -> None:
     """A speed written with it held is the drop, on the move under way: only
-    the arrival lets the held move start (#1169)."""
+    the arrival lets the held move start, from the train's `0` there
+    (#1169)."""
     record = _heard(*STARTED, sensor("dn_e.A"), BACK)
 
     assert record.starts("3") == []
@@ -2043,6 +2102,7 @@ def test_a_move_held_for_reversing_is_not_started_by_a_caution_drop() -> None:
     assert "single" in record.commanded
 
     record.observe(*sensor("dn_e.B"))
+    record.observe(*wrote("3", 0.0))
     assert [train for train, _commanded in record.starts("3")] == ["single"]
 
 
@@ -2057,7 +2117,8 @@ def test_a_move_out_through_the_far_end_is_not_held() -> None:
             "speed": 0.3,
         },
     )
-    assert [train for train, _ in _heard(*STARTED, onward).starts("3")] == ["single"]
+    at_rest = _heard(*STARTED, wrote("3", 0.0), onward)
+    assert [train for train, _ in at_rest.starts("3")] == ["single"]
 
 
 def test_reported_points_are_checked_until_the_tail_is_in() -> None:
