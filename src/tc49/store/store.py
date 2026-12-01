@@ -47,10 +47,10 @@ railroad the document gives against the path. The blocks and trains it names
 are not checked against the railroad.
 
 The **installation's settings** belong to no railroad: the throttle silence,
-the sensor silence, the arrival allowance, the confirm time and the clear
-hold, `installation.yaml` at the store root, written by the layout binding
-when a person sets one and read once as it starts (#1132, #1149, #1188,
-rails49/.github#88). Their shape is
+the sensor silence, the arrival allowance, the confirm time, the clear hold
+and the scale, `installation.yaml` at the store root, written by the layout
+binding when a person sets one and read once as it starts (#1132, #1149,
+#1188, rails49/.github#88, rails49/.github#90). Their shape is
 `tc49.lib.settings`'s too.
 
 The **catalogue** is the installation's and belongs to no railroad, a model

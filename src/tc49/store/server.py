@@ -188,10 +188,11 @@ page.
 `/installation` is the installation's settings, `installation.yaml` at the
 store root, built as `/loaded` is: `{"throttle_silence": <seconds>,
 "sensor_silence": <seconds>, "arrival_allowance": <seconds>, "confirm_time":
-<seconds>, "clear_hold": <seconds>}`, any of them optional but not all, a 404
-where there is none, and its one caller `layout`, reading it as it starts and
-writing it when a person sets it, so it is on no proxy either (#1132, #1188,
-rails49/.github#88).
+<seconds>, "clear_hold": <seconds>, "scale": <one of Z, N, TT, H0, S, 0, 1,
+G>}`, the scale a string, any of them optional but not all, a 404 where there
+is none, and its one caller `layout`, reading it as it starts and writing it
+when a person sets it, so it is on no proxy either (#1132, #1188,
+rails49/.github#88, rails49/.github#90).
 
 `/decoders` is the installation's decoders, `decoders/<addr>.yaml` at the
 store root, one per address (#1476). `GET /decoders` answers `{"decoders":
@@ -842,9 +843,11 @@ def _delete_timetable(
 
 def _put_installation(store: AssetStore, backup: Backup, body: Any) -> Response:
     """The installation's settings, created or replaced: any of
-    `throttle_silence`, `sensor_silence` and `arrival_allowance`, at least
-    one, in seconds, and nothing else (#1132, #1149, #1188). The layout
-    binding is the one writer, when a person sets them."""
+    `throttle_silence`, `sensor_silence`, `arrival_allowance`,
+    `confirm_time` and `clear_hold`, in seconds, and `scale`, at least one,
+    and nothing else (#1132, #1149, #1188, rails49/.github#88,
+    rails49/.github#90). The layout binding is the one writer, when a person
+    sets them."""
     if not isinstance(body, dict):
         return 400, {"error": "an installation settings document is required"}
     try:

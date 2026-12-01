@@ -15,6 +15,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
     KeptInstallation,
@@ -51,6 +52,7 @@ def test_a_railroad_that_keeps_no_settings_says_the_defaults() -> None:
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
 
 
@@ -67,6 +69,7 @@ def test_a_railroad_that_keeps_its_speeds_says_them() -> None:
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
 
 
@@ -84,6 +87,7 @@ class Built:
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
         confirm_time_s: float = CONFIRM_TIME_S,
         clear_hold_s: float = CLEAR_HOLD_S,
+        scale: str = SCALE,
     ) -> None:
         layout, _roster, _scenario = load("crossover-yard/meet")
         clock = Clock()
@@ -99,6 +103,7 @@ class Built:
             arrival_allowance_s=arrival_allowance_s,
             confirm_time_s=confirm_time_s,
             clear_hold_s=clear_hold_s,
+            scale=scale,
         )
         self.bus.drain()
 
@@ -128,6 +133,7 @@ def test_a_speed_a_person_sets_is_said_at_once_and_kept_with_the_railroad() -> N
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
     assert built.kept == [KeptSettings(0.5, {"clear": 0.5, "caution": 0.3})]
 
@@ -151,6 +157,7 @@ def test_short_blocks_a_person_sets_is_said_at_once_and_kept_with_the_railroad()
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
     assert built.kept[-1] == KeptSettings(0.5, {"clear": 0.5, "caution": 0.3}, True)
     built.wanted({"short_blocks": 1})
@@ -181,6 +188,7 @@ def test_without_sensors_a_person_sets_is_said_at_once_and_kept_with_the_railroa
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
     assert built.kept[-1] == KeptSettings(
         0.5, {"clear": 0.5, "caution": 0.3}, True, True
@@ -263,6 +271,26 @@ def test_a_simulator_says_the_confirm_time_and_clear_hold_it_is_built_with() -> 
     assert (said["confirm_time"], said["clear_hold"]) == (2.0, 0.0)
 
 
+def test_a_scale_a_person_sets_is_said_and_kept_with_the_installation() -> None:
+    """Beside the other installation settings as they stand, the railroad's
+    left as they stand: this binding keeps and says the scale and runs on
+    nothing by it (rails49/.github#90)."""
+    built = Built()
+    built.wanted({"throttle_silence": 8, "clear_hold": 0})
+    built.wanted({"scale": "H0"})
+    assert built.said["scale"] == "H0"
+    assert built.kept[-1] == KeptInstallation(8.0, clear_hold=0.0, scale="H0")
+    assert not any(isinstance(doc, KeptSettings) for doc in built.kept)
+
+
+def test_a_simulator_says_the_scale_it_is_built_with() -> None:
+    assert Built(scale="0").said["scale"] == "0"
+
+
+def test_a_simulator_built_with_no_scale_says_n() -> None:
+    assert Built().said["scale"] == "N"
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -275,6 +303,8 @@ def test_a_simulator_says_the_confirm_time_and_clear_hold_it_is_built_with() -> 
         {"arrival_allowance": 601},
         {"confirm_time": 5.1},
         {"clear_hold": -0.1},
+        {"scale": 0},
+        {"scale": "HO"},
         {},
         "clear",
     ],

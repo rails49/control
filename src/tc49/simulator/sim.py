@@ -118,6 +118,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    SCALE,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
     KeptInstallation,
@@ -190,6 +191,7 @@ class Simulator:
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
         confirm_time_s: float = CONFIRM_TIME_S,
         clear_hold_s: float = CLEAR_HOLD_S,
+        scale: str = SCALE,
     ) -> None:
         """`layout`: the track this binding stands in for; what resolves a
         move's transit to the block its train must be standing in.
@@ -226,9 +228,10 @@ class Simulator:
         is the defaults, `lib.settings`'. This binding sends no point command
         and holds no throttle, so the point gap and the throttle silence are
         said and nothing here runs on them, nor on the sensor silence, the
-        arrival allowance, the confirm time or the clear hold. `short_blocks` is said the same, routing on it
-        being the dispatcher's (#1286), and so is `without_sensors`, acting
-        on it being the dispatcher's too (#1316).
+        arrival allowance, the confirm time, the clear hold or the scale.
+        `short_blocks` is said the same, routing on it being the dispatcher's
+        (#1286), and so is `without_sensors`, acting on it being the
+        dispatcher's too (#1316).
 
         `throttle_silence_s`: the installation's throttle silence, said
         beside the railroad's settings and run on by nothing here.
@@ -241,6 +244,8 @@ class Simulator:
 
         `confirm_time_s` and `clear_hold_s`: the installation's confirm time
         and clear hold, the same (rails49/.github#88).
+
+        `scale`: the installation's scale, the same (rails49/.github#90).
 
         `keep`: where a setting a person changes on
         `tc49/layout/settings_wanted` goes to be kept, the railroad's
@@ -256,6 +261,7 @@ class Simulator:
             arrival_allowance_s,
             confirm_time_s,
             clear_hold_s,
+            scale,
         )
         self._keep = keep
         self._clock = clock
