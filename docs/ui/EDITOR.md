@@ -123,11 +123,12 @@ Railroad, in this order:
   ([#1137](https://github.com/rails49/control/issues/1137)).
 - **Automatic driving** sets the driver's speeds
   ([#1134](https://github.com/rails49/control/issues/1134)): two fields,
-  *Speed at clear* and *Speed at caution*, each in percent of the
-  locomotive's top speed from `1` to `100` in steps of `1`. Each shows
-  `speeds` from `tc49/layout/state/settings` times 100, and a commit publishes
-  `settings_wanted` with that one speed, the percent over 100, as
-  `speeds: {clear}` or `speeds: {caution}`.
+  *Speed at clear* and *Speed at caution*, each in scale km/h from `1` to
+  `500` in steps of `1`
+  ([#1479](https://github.com/rails49/control/issues/1479)). Each shows
+  `speeds` from `tc49/layout/state/settings` as it is, and a commit publishes
+  `settings_wanted` with that one speed as typed, as `speeds: {clear}` or
+  `speeds: {caution}`.
   The section ends with a checkbox, *Send trains into blocks shorter than
   themselves* ([#1288](https://github.com/rails49/control/issues/1288)). It
   shows `short_blocks` from `tc49/layout/state/settings`, is dead with the
@@ -157,6 +158,13 @@ Installation, in this order:
   arrived after*, in seconds from `5` to `600` in steps of `1`. A commit
   publishes `settings_wanted` with `sensor_silence`, `confirm_time`,
   `clear_hold` or `arrival_allowance` alone.
+- **Scale** sets the scale of the installation's trains
+  ([#1479](https://github.com/rails49/control/issues/1479)): one select,
+  *Scale of the trains*, offering the eight scales in the order `Z`, `N`,
+  `TT`, `H0`, `S`, `0`, `1`, `G`. It shows `scale` from
+  `tc49/layout/state/settings`, is dead with the section's hint until the
+  row says it, and a choice publishes `settings_wanted` with `scale` alone.
+  Its hint says that speeds in km/h are scale speeds at this scale.
 - **Shutdown** turns the box off (#745). It is there only where the
   installation says this box can be turned off, asked each time the dialog
   opens. Its press asks once more, saying that every app on the box stops and
@@ -165,9 +173,10 @@ Installation, in this order:
   has not said whether the track has power; with power on, *Turn off* drains
   the track first, as a load does (below).
 
-Driving, Throttles and Sensors read as Points does: dead with the same hint
-until the row is heard, nothing sent for the value the row already says, and a
-value out of range or no number not sent, the field keeping it and saying why.
+Driving, Throttles, Sensors and Scale read as Points does: dead with the same
+hint until the row is heard and nothing sent for the value the row already
+says. In Driving, Throttles and Sensors a value out of range or no number is
+not sent, the field keeping it and saying why.
 
 **Backup** is where the store is backed up and restored, drawn in the tab and
 not in a dialog of its own ([Backing the store up](#backing-the-store-up)).

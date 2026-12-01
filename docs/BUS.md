@@ -1077,12 +1077,14 @@ what a drop would cost:
   The page shows the gap in the Settings
   dialog's Points section, the speeds in its Automatic driving section, the throttle
   silence in its Throttles section and the sensor silence, the arrival
-  allowance, the confirm time and the clear hold in its Sensors section
+  allowance, the confirm time and the clear hold in its Sensors section, and
+  the scale in its Scale section
   ([#1134](https://github.com/rails49/control/issues/1134),
   [#1142](https://github.com/rails49/control/issues/1142),
   [#1149](https://github.com/rails49/control/issues/1149),
   [#1192](https://github.com/rails49/control/issues/1192),
-  [rails49/.github#88](https://github.com/rails49/.github/issues/88)); no app
+  [rails49/.github#88](https://github.com/rails49/.github/issues/88),
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90)); no app
   reads it yet, `layout` holding the gap and
   the silence it says, and the driver reading the speeds being
   [#1133](https://github.com/rails49/control/issues/1133)
@@ -1130,14 +1132,15 @@ what a drop would cost:
   publishes the gap from the Settings dialog's Points section, one speed at a
   time from its Automatic driving section, the throttle silence from its Throttles
   section and the sensor silence, the arrival allowance, the confirm time and
-  the clear hold from its Sensors section, each
-  commit carrying the one field committed
+  the clear hold from its Sensors section, and the scale from its Scale
+  section, each commit carrying the one field committed
   ([#1126](https://github.com/rails49/control/issues/1126),
   [#1131](https://github.com/rails49/control/issues/1131),
   [#1134](https://github.com/rails49/control/issues/1134),
   [#1149](https://github.com/rails49/control/issues/1149),
   [#1192](https://github.com/rails49/control/issues/1192),
-  [rails49/.github#88](https://github.com/rails49/.github/issues/88)).
+  [rails49/.github#88](https://github.com/rails49/.github/issues/88),
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
 #### `schedule`
 
