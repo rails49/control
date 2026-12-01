@@ -1399,7 +1399,7 @@ app but the UI makes
 `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/schedule/state/facing`, `tc49/layout/sensor` and `tc49/layout/state/device/#`. *Publishes*
 `state/railroad`, `state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
-`state/unknown_sensors`, `state/overdue` and the desired half of the device vocabulary
+`state/unknown_sensors`, `state/overdue`, `pass_timed` (`layout` only) and the desired half of the device vocabulary
 ([BUS.md](BUS.md#device-vocabulary)).
 
 That is the **role's** footprint, and its two bindings meet all of it. The
@@ -1409,8 +1409,8 @@ two commands and the two placement facts, publishes the sensors from delays of
 its own
 ([ADR-0030](adr/0030-the-physical-railroad-is-the-normative-binding.md)), and
 answers power commands as `layout` does ([Track power](#track-power)). It
-answers no `withdraw_wanted`, driving every move at once. A run has one of
-them.
+answers no `withdraw_wanted`, driving every move at once, and publishes no
+`pass_timed`, ignoring speeds. A run has one of them.
 
 The layout interface is where the system meets the track: **commands in,
 observations out**, and it owns time. What it publishes is exactly what

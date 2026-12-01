@@ -1536,7 +1536,8 @@ class LayoutInterface:
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
         says a car can be told a speed. A kind counts only for the train's
-        top speed (`_top`).
+        top speed (`_top`) and for whether it has one locomotive
+        (`_one_locomotive`).
 
         **No address, no command**, and it is not a failure: a train whose
         cars carry no address at all — the simulator's trains are like this,
@@ -1642,9 +1643,10 @@ class LayoutInterface:
     def _top(self, train: str) -> float:
         """The train's top speed, in scale km/h: the lowest `top` among the
         speed curves of its cars whose kind is locomotive and that have an
-        address, and `ASSUMED_TOP_KMH` for a train with no such car. The one
-        place a car's kind is read: an addressed car of another kind is
-        written a speed and does not count here (rails49/.github#90)."""
+        address, and `ASSUMED_TOP_KMH` for a train with no such car. One of
+        the two places a car's kind is read, `_one_locomotive` being the
+        other: an addressed car of another kind is written a speed and does
+        not count here (rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
         tops = [
             self._curve(coupled.car.addr).top
