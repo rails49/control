@@ -37,6 +37,7 @@ from tc49.lib.layout import (
     check_keys,
     check_length,
     check_name,
+    check_stopping,
 )
 
 # The symbol library: the kinds whose geometry is fixed, and the transits each
@@ -167,6 +168,9 @@ class Symbol:
     # knows that sensor by. One per end, always, the drawing writing only the
     # ends whose address is not the default (ADR-0063).
     sensors: dict[str, str] = field(default_factory=dict[str, str])
+    # A block's stopping distance in mm, by end, as written: an end absent
+    # where the drawing gives none.
+    stopping: dict[str, int] = field(default_factory=dict[str, int])
 
 
 @dataclass(frozen=True)
@@ -274,6 +278,17 @@ class Drawing:
                             }
                         }
                         if symbol.signals
+                        else {}
+                    ),
+                    **(
+                        {"stopping": braking}
+                        if (
+                            braking := {
+                                end: symbol.stopping[end]
+                                for end in sorted(symbol.stopping)
+                                if symbol.stopping[end] > 0
+                            }
+                        )
                         else {}
                     ),
                 }
@@ -920,11 +935,17 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
     placement = set(_PLACEMENT)
     _check_geometry(spec, where)
     if kind == "block":
-        check_keys(spec, where, {"kind", "length"}, {"signals", "sensors"} | placement)
+        check_keys(
+            spec,
+            where,
+            {"kind", "length"},
+            {"signals", "sensors", "stopping"} | placement,
+        )
         # The signal at an end is fixed wiring like a turnout motor and carries
         # the address it answers to; the sensor watching that end carries the
         # name its own hardware knows it by, which is the block end's string
-        # unless the drawing says otherwise (ADR-0022, ADR-0043, ADR-0063). A
+        # unless the drawing says otherwise (ADR-0022, ADR-0043, ADR-0063); and
+        # each end carries how far a train may run past its sensor. A
         # block has no name but its key, which is what the canvas draws and
         # what prefixes every transit id; `label` belongs to a portal, where it
         # pairs two mouths.
@@ -935,6 +956,7 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
             length=check_length(spec["length"], where),
             signals=_signals(where, spec.get("signals"), PINS[kind]),
             sensors=_sensors(where, name, spec.get("sensors"), PINS[kind]),
+            stopping=check_stopping(spec.get("stopping"), where),
         )
     if kind in ("terminal", "pin"):
         check_keys(spec, where, {"kind"}, placement)
