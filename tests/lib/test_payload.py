@@ -434,6 +434,13 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
     assert wanted_settings({"arrival_allowance": 600}) == SettingsWanted(
         arrival_allowance=600.0
     )
+    assert wanted_settings({"confirm_time": 0}) == SettingsWanted(confirm_time=0.0)
+    assert wanted_settings({"confirm_time": 5}) == SettingsWanted(confirm_time=5.0)
+    assert wanted_settings({"clear_hold": 0}) == SettingsWanted(clear_hold=0.0)
+    assert wanted_settings({"clear_hold": 5}) == SettingsWanted(clear_hold=5.0)
+    assert wanted_settings({"confirm_time": 0.3, "clear_hold": 1}) == SettingsWanted(
+        confirm_time=0.3, clear_hold=1.0
+    )
     assert wanted_settings({"short_blocks": True}) == SettingsWanted(short_blocks=True)
     assert wanted_settings({"short_blocks": False}) == SettingsWanted(
         short_blocks=False
@@ -450,12 +457,12 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
 
 
 def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
-    """None of the seven fields, an unknown field, or any value out of
+    """None of the nine fields, an unknown field, or any value out of
     range, and the whole gesture goes: a good gap beside a bad silence is
     not half taken (#1131)."""
     refused: list[object] = [
         [1],  # not an object at all
-        {},  # none of the seven
+        {},  # none of the nine
         {"gap": 1},  # an unknown field alone
         {"point_gap": 1, "colour": "red"},  # an unknown field beside a good one
         {"point_gap": -0.5},
@@ -491,6 +498,17 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
         {"arrival_allowance": True},
         {"arrival_allowance": None},
         {"sensor_silence": 3, "arrival_allowance": 601},  # one bad field fails all
+        {"confirm_time": -0.1},
+        {"confirm_time": 5.1},
+        {"confirm_time": True},
+        {"confirm_time": "0.3"},
+        {"confirm_time": float("nan")},
+        {"clear_hold": -0.1},
+        {"clear_hold": 5.1},
+        {"clear_hold": True},
+        {"clear_hold": "1"},
+        {"clear_hold": float("nan")},
+        {"point_gap": 1, "clear_hold": 5.1},  # one bad field fails all
         {"short_blocks": 0},  # a number is no bool
         {"short_blocks": 1},
         {"short_blocks": "true"},

@@ -404,6 +404,15 @@ def test_an_installation_is_read_with_both_silences() -> None:
     assert _installation_of(doc) == (KeptInstallation(12.0, 10.0), [])
 
 
+def test_an_installation_is_read_with_the_confirm_time_and_the_clear_hold() -> None:
+    """rails49/.github#88."""
+    doc = {"throttle_silence": 12, "confirm_time": 2, "clear_hold": 0}
+    assert _installation_of(doc) == (
+        KeptInstallation(12.0, confirm_time=2.0, clear_hold=0.0),
+        [],
+    )
+
+
 def test_an_installation_kept_with_the_throttle_silence_alone_reads() -> None:
     """The sensor silence left out is its default (#1149)."""
     assert _installation_of({"throttle_silence": 12}) == (

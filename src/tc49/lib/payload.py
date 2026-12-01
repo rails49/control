@@ -167,6 +167,8 @@ from tc49.lib.rejection import Reason
 from tc49.lib.settings import (
     SPEEDS,
     arrival_allowance,
+    clear_hold,
+    confirm_time,
     on_or_off,
     point_gap,
     sensor_silence,
@@ -636,8 +638,10 @@ class SettingsWanted:
     installation's throttle silence, sensor silence (#1149) and arrival
     allowance (#1188), in seconds, and the railroad's `short_blocks`, whether
     a route may use a block shorter than the train (#1286), and
-    `without_sensors`, whether the railroad runs without sensors (#1316).
-    None, and a speed left out of `speeds`, leaves that setting as it is."""
+    `without_sensors`, whether the railroad runs without sensors (#1316),
+    and the installation's confirm time and clear hold, in seconds
+    (rails49/.github#88). None, and a speed left out of `speeds`, leaves that
+    setting as it is."""
 
     point_gap: float | None = None
     speeds: dict[str, float] | None = None
@@ -646,6 +650,8 @@ class SettingsWanted:
     arrival_allowance: float | None = None
     short_blocks: bool | None = None
     without_sensors: bool | None = None
+    confirm_time: float | None = None
+    clear_hold: float | None = None
 
 
 _SETTINGS_FIELDS = frozenset(
@@ -657,6 +663,8 @@ _SETTINGS_FIELDS = frozenset(
         "arrival_allowance",
         "short_blocks",
         "without_sensors",
+        "confirm_time",
+        "clear_hold",
     }
 )
 
@@ -666,8 +674,8 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
     asks for none.
 
     At least one of `point_gap`, `speeds`, `throttle_silence`,
-    `sensor_silence`, `arrival_allowance`, `short_blocks` and
-    `without_sensors`, nothing else, and each given in range
+    `sensor_silence`, `arrival_allowance`, `short_blocks`,
+    `without_sensors`, `confirm_time` and `clear_hold`, nothing else, and each given in range
     (`lib.settings`), `short_blocks` and `without_sensors` each `true` or
     `false`, or the gesture is dropped whole: a good gap beside a bad silence is not half taken.
     `speeds` names `clear`, `caution` or both and nothing else.
@@ -712,7 +720,19 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
         without = without_sensors(fields["without_sensors"])
         if without is None:
             return None
-    return SettingsWanted(gap, speeds, silence, sensor, allowance, short, without)
+    confirm: float | None = None
+    if "confirm_time" in fields:
+        confirm = confirm_time(fields["confirm_time"])
+        if confirm is None:
+            return None
+    hold: float | None = None
+    if "clear_hold" in fields:
+        hold = clear_hold(fields["clear_hold"])
+        if hold is None:
+            return None
+    return SettingsWanted(
+        gap, speeds, silence, sensor, allowance, short, without, confirm, hold
+    )
 
 
 def _speeds(stated: object) -> dict[str, float] | None:

@@ -70,6 +70,22 @@ SENSOR_SILENCE_MAX_S = 60.0
 """The longest sensor silence, in seconds, the longest a throttle may go
 unheard too."""
 
+CONFIRM_TIME_S = 0.3
+"""How long an `occupied` or `unknown` reading must stand, in seconds, where
+the installation keeps none (`installation.yaml`, rails49/.github#88). The
+least is `0`, no wait."""
+
+CONFIRM_TIME_MAX_S = 5.0
+"""The longest confirm time, in seconds."""
+
+CLEAR_HOLD_S = 1.0
+"""How long a `clear` reading must stand, in seconds, where the installation
+keeps none (`installation.yaml`, rails49/.github#88). The least is `0`, no
+wait."""
+
+CLEAR_HOLD_MAX_S = 5.0
+"""The longest clear hold, in seconds."""
+
 ARRIVAL_ALLOWANCE_S = 60.0
 """How long a move `layout` drives may run without arriving before it stops
 the train, in seconds, where the installation keeps none
@@ -115,6 +131,28 @@ def sensor_silence(value: object) -> float | None:
         return None
     # Written so that `nan`, which compares false with everything, fails.
     if not SENSOR_SILENCE_MIN_S <= value <= SENSOR_SILENCE_MAX_S:
+        return None
+    return float(value)
+
+
+def confirm_time(value: object) -> float | None:
+    """`value` as a confirm time, or None where it is not one: a finite
+    number from `0` to `CONFIRM_TIME_MAX_S`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    # Written so that `nan`, which compares false with everything, fails.
+    if not 0 <= value <= CONFIRM_TIME_MAX_S:
+        return None
+    return float(value)
+
+
+def clear_hold(value: object) -> float | None:
+    """`value` as a clear hold, or None where it is not one: a finite number
+    from `0` to `CLEAR_HOLD_MAX_S`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    # Written so that `nan`, which compares false with everything, fails.
+    if not 0 <= value <= CLEAR_HOLD_MAX_S:
         return None
     return float(value)
 
@@ -250,12 +288,15 @@ def _kept_speeds(stated: object) -> dict[str, float]:
 @dataclass(frozen=True)
 class KeptInstallation:
     """What the installation keeps of its settings, `installation.yaml`: the
-    throttle silence, the sensor silence and the arrival allowance, in
-    seconds (#1132, #1149, #1188)."""
+    throttle silence, the sensor silence, the arrival allowance, the confirm
+    time and the clear hold, in seconds (#1132, #1149, #1188,
+    rails49/.github#88)."""
 
     throttle_silence: float = THROTTLE_SILENCE_S
     sensor_silence: float = SENSOR_SILENCE_S
     arrival_allowance: float = ARRIVAL_ALLOWANCE_S
+    confirm_time: float = CONFIRM_TIME_S
+    clear_hold: float = CLEAR_HOLD_S
 
     def document(self) -> dict[str, float]:
         """The store's document."""
@@ -263,30 +304,40 @@ class KeptInstallation:
             "throttle_silence": self.throttle_silence,
             "sensor_silence": self.sensor_silence,
             "arrival_allowance": self.arrival_allowance,
+            "confirm_time": self.confirm_time,
+            "clear_hold": self.clear_hold,
         }
 
 
 _INSTALLATION_FIELDS = frozenset(
-    {"throttle_silence", "sensor_silence", "arrival_allowance"}
+    {
+        "throttle_silence",
+        "sensor_silence",
+        "arrival_allowance",
+        "confirm_time",
+        "clear_hold",
+    }
 )
 
 
 def kept_installation(doc: object) -> KeptInstallation:
     """The `KeptInstallation` a store document says, or `ValueError` or
     `TypeError` naming what is wrong with it: any of `throttle_silence`,
-    `sensor_silence` and `arrival_allowance`, at least one, each in range, and
-    nothing else. One left out is its default (#1149, #1188)."""
+    `sensor_silence`, `arrival_allowance`, `confirm_time` and `clear_hold`,
+    at least one, each in range, and nothing else. One left out is its
+    default (#1149, #1188, rails49/.github#88)."""
     if not isinstance(doc, dict):
         raise TypeError(
             "the installation's settings are a document of 'throttle_silence',"
-            " 'sensor_silence' and 'arrival_allowance'"
+            " 'sensor_silence', 'arrival_allowance', 'confirm_time' and"
+            " 'clear_hold'"
         )
     fields = cast(dict[str, Any], doc)
     if not fields or not set(fields) <= _INSTALLATION_FIELDS:
         raise ValueError(
             "the installation's settings have 'throttle_silence',"
-            " 'sensor_silence' or 'arrival_allowance',"
-            f" not {sorted(map(str, fields))}"
+            " 'sensor_silence', 'arrival_allowance', 'confirm_time' or"
+            f" 'clear_hold', not {sorted(map(str, fields))}"
         )
     throttle = throttle_silence(fields.get("throttle_silence", THROTTLE_SILENCE_S))
     if throttle is None:
@@ -309,7 +360,19 @@ def kept_installation(doc: object) -> KeptInstallation:
             f" number of seconds from {ARRIVAL_ALLOWANCE_MIN_S:g}"
             f" to {ARRIVAL_ALLOWANCE_MAX_S:g}"
         )
-    return KeptInstallation(throttle, sensor, allowance)
+    confirm = confirm_time(fields.get("confirm_time", CONFIRM_TIME_S))
+    if confirm is None:
+        raise ValueError(
+            f"'confirm_time' is {fields['confirm_time']!r}, not a number"
+            f" of seconds from 0 to {CONFIRM_TIME_MAX_S:g}"
+        )
+    hold = clear_hold(fields.get("clear_hold", CLEAR_HOLD_S))
+    if hold is None:
+        raise ValueError(
+            f"'clear_hold' is {fields['clear_hold']!r}, not a number"
+            f" of seconds from 0 to {CLEAR_HOLD_MAX_S:g}"
+        )
+    return KeptInstallation(throttle, sensor, allowance, confirm, hold)
 
 
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
