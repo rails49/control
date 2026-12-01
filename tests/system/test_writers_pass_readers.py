@@ -336,7 +336,7 @@ def layout_run() -> Recorded:
     bus.publish(ASPECTS, {"aspects": {"up_w.B": "clear", "up_w.A": "stop"}})
     bus.drain()
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
     takes(bus, "lit", "second")
     switches_function(bus, "lit", "headlights", True, "second")
     ours = {

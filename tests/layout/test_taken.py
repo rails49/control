@@ -65,7 +65,7 @@ def held_by(said: list[tuple[str, Payload]]) -> list[dict[str, str]]:
 
 def granted(bus: InProcessBus, train: str) -> None:
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, train, "crossover", "to_dn", "dn_e", 150)
 
 
 def test_a_take_publishes_the_map_with_the_train_and_its_throttle() -> None:
@@ -88,7 +88,7 @@ def test_a_second_take_by_another_throttle_is_dropped() -> None:
     written = commanded(bus)
     granted(bus, "single")
     takes(bus, "single", throttle="t-2")
-    turns(bus, "single", 0.6, throttle="t-2")
+    turns(bus, "single", 150, throttle="t-2")
 
     assert held_by(said) == [{"single": "t-1"}]
     assert speeds(written) == []
@@ -111,7 +111,7 @@ def test_a_take_of_a_second_train_releases_the_first() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     takes(bus, "single")
-    turns(bus, "single", 0.5)
+    turns(bus, "single", 125)
     said: list[object] = []
     bus.subscribe(TAKEN, lambda _t, payload: said.extend(held_by([(_t, payload)])))
     bus.subscribe(
@@ -135,7 +135,7 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     said = heard(bus, TAKEN)
     takes(bus, "lit")
     assert held_by(said) == [{"single": "t-1"}, {}, {"lit": "t-1"}]
@@ -222,7 +222,7 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
     written = commanded(bus)
     granted(bus, "single")
     takes(bus, "single")
-    turns(bus, "single", 0.3)
+    turns(bus, "single", 75)
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
@@ -244,7 +244,7 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     reads(bus, "dn_e.B", "occupied")
     assert speeds(written) == [("3", 0.4), ("3", 0.0)]
 
@@ -269,14 +269,14 @@ def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once()
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     written = commanded(bus)
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     reads(bus, "dn_e.B", "occupied")
     assert speeds(written) == [("3", 0.4)]
 
     granted(bus, "single")
     assert speeds(written) == [("3", 0.4), ("3", 0.0)]
 
-    for speed in (0.4, 0.0, 0.4):
+    for speed in (100, 0, 100):
         turns(bus, "single", speed)
     assert speeds(written)[2:] == [("3", 0.0), ("3", 0.0), ("3", 0.4)]
 
@@ -323,7 +323,7 @@ def test_a_train_released_standing_mid_move_gets_its_grants_speed() -> None:
 def released_running(
     silent: bool = False,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
-    """In `automatic`, `single` taken, granted, driven at 0.4 mid-move and
+    """In `automatic`, `single` taken, granted, driven at 100 km/h mid-move and
     released — by `take_wanted` with `null`, or by its throttle going silent —
     and every traction write from the take on."""
     bus, app, clock = wired(sensor_silence_s=2 * THROTTLE_SILENCE_S)
@@ -333,7 +333,7 @@ def released_running(
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     if silent:
         settle(bus, app, clock, after=THROTTLE_SILENCE_S)
     else:
@@ -398,7 +398,7 @@ def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
     drains(bus)
     gives(bus, "single")
 
@@ -445,7 +445,7 @@ def test_a_release_in_manual_mid_transit_writes_zero() -> None:
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.5)
+    turns(bus, "single", 125)
     gives(bus, "single")
 
     reads(bus, "dn_e.A", "occupied")
@@ -493,7 +493,7 @@ def test_a_throttle_silent_for_five_seconds_is_released() -> None:
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     granted(bus, "single")
-    turns(bus, "single", 0.5)
+    turns(bus, "single", 125)
     said = heard(bus, TAKEN)
     written = commanded(bus)
 
@@ -516,7 +516,7 @@ def test_the_silence_a_throttle_is_allowed_is_the_apps_to_be_told() -> None:
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     granted(bus, "single")
-    turns(bus, "single", 0.5)
+    turns(bus, "single", 125)
     said = heard(bus, TAKEN)
 
     settle(bus, app, clock, after=1.9)
@@ -588,7 +588,7 @@ def test_a_take_of_a_train_made_since_the_build_drives_its_car() -> None:
     faces(bus, railcar="up_w.A-to-B")
     written = commanded(bus)
     takes(bus, "railcar")
-    turns(bus, "railcar", 0.4)
+    turns(bus, "railcar", 100)
 
     assert speeds(written) == [("7", 0.4)]
     assert len(asked) == 1
@@ -611,7 +611,7 @@ def test_a_take_of_a_train_it_has_reads_no_roster() -> None:
     faces(bus, single="up_w.A-to-B")
     written = commanded(bus)
     takes(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
 
     assert speeds(written) == [("3", 0.4)]
     assert asked == []
@@ -635,7 +635,7 @@ def test_a_train_read_again_keeps_the_entry_of_one_it_has() -> None:
     takes(bus, "railcar", throttle="t-2")
     written = commanded(bus)
     takes(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
 
     assert speeds(written) == [("3", 0.4)]
 
@@ -650,7 +650,7 @@ def test_a_store_that_does_not_answer_applies_the_take_as_before() -> None:
     said = heard(bus, TAKEN)
     written = commanded(bus)
     takes(bus, "railcar")
-    turns(bus, "railcar", 0.4)
+    turns(bus, "railcar", 100)
 
     assert held_by(said)[-1] == {"railcar": "t-1"}
     assert speeds(written) == []

@@ -176,7 +176,7 @@ def test_a_held_train_with_its_next_move_granted_runs_through_on_the_lever() -> 
     railroad = Railroad()
     railroad.requests("c.A")
     takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
 
     railroad.read("b.A")
     railroad.read("a.B", "clear")
@@ -199,9 +199,10 @@ def test_a_held_train_with_its_next_move_granted_runs_through_on_the_lever() -> 
 
 # -- the stop on the far sensor's first report (rails49/.github#88) -----------
 
-GRANTED = 0.3
-"""What the dispatcher grants on this line: the train's far signal shows
-`stop`, so its move is at `caution`."""
+GRANTED = 0.12
+"""What the dispatcher grants on this line writes: the train's far signal
+shows `stop`, so its move is at `caution`, 30 km/h by default, over the 250
+km/h assumed at full (rails49/.github#90)."""
 
 
 def passes(railroad: Railroad, seconds: float) -> None:
@@ -328,13 +329,13 @@ def test_the_speed_given_back_is_at_caution_where_the_drop_is_due() -> None:
     it is given."""
     railroad = running_into_b()
     reads(railroad.bus, "b.B", "occupied")
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
     railroad.bus.drain()
 
     reads(railroad.bus, "b.B", "clear")
     railroad.settle()
 
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", 0.2)]
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", 0.08)]
 
 
 def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
@@ -342,7 +343,7 @@ def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
     railroad = Railroad()
     railroad.requests("b.A")
     reads(railroad.bus, "b.B", "occupied")
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
     railroad.bus.drain()
 
     reads(railroad.bus, "b.B", "clear")
@@ -400,13 +401,13 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0
     railroad = Railroad()
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     railroad.read("b.A")
     railroad.read("a.B", "clear")
     assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.2)]
 
     reads(railroad.bus, "b.B", "occupied")
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     assert speeds(railroad.written)[2:] == [("3", 0.0), ("3", 0.0)]
 
     passes(railroad, 0.2)
@@ -417,7 +418,7 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0
     assert railroad.moving() is True
 
     turns(railroad.bus, TRAIN, 0.0)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     reads(railroad.bus, "b.B", "occupied")
     assert speeds(railroad.written)[4:] == [("3", 0.0), ("3", 0.2), ("3", 0.0)]
 
@@ -435,24 +436,24 @@ def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() ->
     railroad = Railroad()
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     railroad.read("b.A")
     railroad.read("a.B", "clear")
 
     reads(railroad.bus, "b.B", "occupied")
     turns(railroad.bus, TRAIN, 0.0)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     assert speeds(railroad.written)[2:] == [("3", 0.0), ("3", 0.0), ("3", 0.2)]
 
     passes(railroad, 0.1)
     reads(railroad.bus, "b.B", "occupied")
-    turns(railroad.bus, TRAIN, 0.25)
+    turns(railroad.bus, TRAIN, 62.5)
     assert speeds(railroad.written)[5:] == [("3", 0.25)]
 
     passes(railroad, 0.2)
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     assert speeds(railroad.written)[5:] == [("3", 0.25), ("3", 0.2)]
     assert railroad.stops() == 2
 
@@ -488,7 +489,7 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_stops()
     railroad = Railroad()
     railroad.requests("c.A")
     takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 0.2)
+    turns(railroad.bus, TRAIN, 50)
     gives(railroad.bus, TRAIN)
     assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.2)]
 

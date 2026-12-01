@@ -420,7 +420,7 @@ def crossing_into_up_e(
             "connection": "crossover",
             "transit": "up_straight",
             "into": "up_e",
-            "speed": 0.6,
+            "speed": 150,
         },
     )
     assert drained(
@@ -869,14 +869,14 @@ def test_without_sensors_a_person_sets_is_kept_and_a_layout_started_after_says_i
 def test_a_railroad_and_installation_keeping_no_settings_say_the_defaults(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
-    """`clear` 0.6, `caution` 0.3 and five seconds, and neither document
-    written until somebody sets one (#1132)."""
+    """`clear` 60 km/h, `caution` 30 km/h and five seconds, and neither
+    document written until somebody sets one (#1132, rails49/.github#90)."""
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
     said = rows(heard, SETTINGS)[0]
-    assert said["speeds"] == {"clear": 0.6, "caution": 0.3}
+    assert said["speeds"] == {"clear": 60.0, "caution": 30.0}
     assert said["throttle_silence"] == THROTTLE_SILENCE_S == 5.0
     assert said["sensor_silence"] == SENSOR_SILENCE_S == 3.0
     assert said["arrival_allowance"] == ARRIVAL_ALLOWANCE_S == 60.0
@@ -891,13 +891,13 @@ def test_a_railroad_is_loaded_at_the_speeds_it_keeps(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
     (root / "layouts" / f"{NAME}.settings.yaml").write_text(
-        "point_gap: 1\nspeeds: {clear: 0.7, caution: 0.25}\n"
+        "point_gap: 1\nspeeds: {clear: 175, caution: 62.5}\n"
     )
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    assert rows(heard, SETTINGS)[0]["speeds"] == {"clear": 0.7, "caution": 0.25}
+    assert rows(heard, SETTINGS)[0]["speeds"] == {"clear": 175.0, "caution": 62.5}
     witness.close()
 
 
@@ -911,16 +911,16 @@ def test_a_speed_a_person_sets_is_kept_beside_what_they_did_not_set(
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    witness.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    witness.publish(SETTINGS_WANTED, {"speeds": {"caution": 50}})
     assert drained(
         witness,
-        lambda: any(row["speeds"]["caution"] == 0.2 for row in rows(heard, SETTINGS)),
+        lambda: any(row["speeds"]["caution"] == 50 for row in rows(heard, SETTINGS)),
     ), "the speed was never said"
     path = root / "layouts" / f"{NAME}.settings.yaml"
-    assert until(lambda: "0.2" in path.read_text()), "the speed was never kept"
+    assert until(lambda: "50" in path.read_text()), "the speed was never kept"
     assert AssetStore(root).settings(NAME) == {
         "point_gap": 2.5,
-        "speeds": {"clear": 0.6, "caution": 0.2},
+        "speeds": {"clear": 60.0, "caution": 50.0},
         "short_blocks": False,
         "without_sensors": False,
     }

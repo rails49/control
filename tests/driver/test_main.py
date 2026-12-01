@@ -48,7 +48,7 @@ COMMANDED: Payload = {
     "connection": "west_ladder",
     "transit": "to_dn",
     "into": "dn_w",
-    "speed": 0.6,
+    "speed": 60.0,
 }
 """What `HONEST` becomes: the transit split, the train and the block entered
 carried across, and `clear` turned into its speed."""

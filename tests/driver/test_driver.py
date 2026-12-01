@@ -39,7 +39,7 @@ COMMANDED: Payload = {
     "connection": "west_ladder",
     "transit": "to_dn",
     "into": "dn_w",
-    "speed": 0.6,
+    "speed": 60.0,
 }
 """What `HONEST` becomes: the transit split, the train and the block entered
 carried across, and `clear` turned into its speed."""
@@ -161,7 +161,7 @@ def test_a_caution_grant_commands_the_slower_speed_a_clear_one_does_not() -> Non
     for aspect in ("clear", "caution"):
         grant(bus, {**HONEST, "aspect": aspect})
 
-    assert seen == [COMMANDED, {**COMMANDED, "speed": 0.3}]
+    assert seen == [COMMANDED, {**COMMANDED, "speed": 30.0}]
 
 
 def test_the_speeds_are_the_ones_state_settings_says() -> None:
@@ -172,12 +172,12 @@ def test_the_speeds_are_the_ones_state_settings_says() -> None:
     bus = InProcessBus(Clock())
     seen = collect(bus, MOVE)
     Driver(bus)
-    settings(bus, {"clear": 0.5, "caution": 0.25})
+    settings(bus, {"clear": 125, "caution": 62.5})
 
     for aspect in ("clear", "caution"):
         grant(bus, {**HONEST, "aspect": aspect})
 
-    assert [command["speed"] for command in seen] == [0.5, 0.25]
+    assert [command["speed"] for command in seen] == [125.0, 62.5]
 
 
 def test_a_grant_before_any_settings_are_heard_commands_nothing() -> None:
@@ -198,18 +198,18 @@ def test_a_grant_before_any_settings_are_heard_commands_nothing() -> None:
 
 
 def test_a_changed_speed_applies_from_the_next_grant() -> None:
-    """A person setting `clear` to 0.4 changes what the next grant at `clear`
+    """A person setting `clear` to 100 km/h changes what the next grant at `clear`
     moves at; the `move` already sent is not sent again (#1133)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, MOVE)
     driving(bus)
     grant(bus, HONEST)
 
-    settings(bus, {"clear": 0.4, "caution": 0.3})
+    settings(bus, {"clear": 100, "caution": 30})
     assert len(seen) == 1, "a changed speed commanded something by itself"
     grant(bus, HONEST)
 
-    assert [command["speed"] for command in seen] == [0.6, 0.4]
+    assert [command["speed"] for command in seen] == [60.0, 100.0]
 
 
 def test_a_row_whose_speeds_do_not_read_leaves_the_speeds_as_they_were() -> None:
@@ -219,13 +219,13 @@ def test_a_row_whose_speeds_do_not_read_leaves_the_speeds_as_they_were() -> None
     bus = InProcessBus(Clock())
     seen = collect(bus, MOVE)
     Driver(bus)
-    settings(bus, {"clear": 0.5, "caution": 0.25})
+    settings(bus, {"clear": 125, "caution": 62.5})
 
     row = said(KeptSettings(), KeptInstallation())
     for bad in (
-        {**row, "speeds": {"clear": 1.5, "caution": 0.25}},
-        {**row, "speeds": {"clear": 0.5, "caution": 0}},
-        {**row, "speeds": {"clear": 0.5}},
+        {**row, "speeds": {"clear": 500.1, "caution": 62.5}},
+        {**row, "speeds": {"clear": 125, "caution": 0}},
+        {**row, "speeds": {"clear": 125}},
         {**row, "speeds": "fast"},
         {key: value for key, value in row.items() if key != "speeds"},
         "not a row",
@@ -235,7 +235,7 @@ def test_a_row_whose_speeds_do_not_read_leaves_the_speeds_as_they_were() -> None
     for aspect in ("clear", "caution"):
         grant(bus, {**HONEST, "aspect": aspect})
 
-    assert [command["speed"] for command in seen] == [0.5, 0.25]
+    assert [command["speed"] for command in seen] == [125.0, 62.5]
 
 
 def test_an_aspect_the_mapping_does_not_carry_commands_nothing() -> None:

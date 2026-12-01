@@ -405,8 +405,8 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
     rails49/.github#90)."""
     binding = build()
     for wanted in [
-        {"speeds": {"clear": 0.5}},
-        {"point_gap": 1.0, "speeds": {"caution": 0.2}},
+        {"speeds": {"clear": 125}},
+        {"point_gap": 1.0, "speeds": {"caution": 50}},
         {"throttle_silence": 10},
         {"sensor_silence": 20},
         {"arrival_allowance": 120},
@@ -429,7 +429,7 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
         binding.bus.drain()
     assert binding.bus.last_values[SETTINGS] == {
         "point_gap": 1.0,
-        "speeds": {"clear": 0.5, "caution": 0.2},
+        "speeds": {"clear": 125.0, "caution": 50.0},
         "short_blocks": True,
         "without_sensors": True,
         "throttle_silence": 10.0,

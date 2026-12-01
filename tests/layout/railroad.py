@@ -203,7 +203,7 @@ def settings_row(
     rails49/.github#88, rails49/.github#90)."""
     return {
         "point_gap": point_gap,
-        "speeds": {"clear": 0.6, "caution": 0.3},
+        "speeds": {"clear": 60.0, "caution": 30.0},
         "short_blocks": short_blocks,
         "without_sensors": without_sensors,
         "throttle_silence": throttle_silence,
@@ -472,7 +472,7 @@ def move(
     connection: str,
     transit: str,
     into: str,
-    speed: float | None = 1.0,
+    speed: float | None = 250.0,
 ) -> None:
     """The command the driver sends: a train across a transit into a block,
     and how fast — a magnitude, the sign being the interface's to compose. A

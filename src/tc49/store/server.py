@@ -162,7 +162,7 @@ either.
 The **settings** routes are the same for one railroad's settings, its point
 gap, the driver's speeds, `short_blocks` and `without_sensors`,
 `layouts/<railroad>.settings.yaml`, answered and taken as `{"point_gap":
-<seconds>, "speeds": {"clear": <fraction>, "caution": <fraction>},
+<seconds>, "speeds": {"clear": <km/h>, "caution": <km/h>},
 "short_blocks": <boolean>, "without_sensors": <boolean>}`, `speeds`,
 `short_blocks` and `without_sensors` optional (#1126, #1132, #1286, #1316).
 A railroad that

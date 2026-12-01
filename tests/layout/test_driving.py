@@ -39,7 +39,7 @@ def modes(said: list[tuple[str, Payload]]) -> list[str]:
 
 def granted(bus: InProcessBus, train: str) -> None:
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", 0.6)
+    move(bus, train, "crossover", "to_dn", "dn_e", 150)
 
 
 def test_a_switch_is_stated_on_the_row() -> None:
@@ -134,7 +134,7 @@ def test_a_throttle_taking_the_standing_train_in_manual_drives_its_move() -> Non
     written = commanded(bus)
     granted(bus, "single")
     takes(bus, "single")
-    turns(bus, "single", 0.4)
+    turns(bus, "single", 100)
 
     assert speeds(written) == [("3", 0.4)]
 
@@ -189,7 +189,7 @@ def test_to_automatic_a_train_a_throttle_holds_is_left_to_the_throttle() -> None
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 0.3)
+    turns(bus, "single", 75)
     switches(bus, AUTOMATIC)
 
     assert speeds(written) == [("3", 0.3)]

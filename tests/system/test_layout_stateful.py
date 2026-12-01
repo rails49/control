@@ -297,7 +297,7 @@ def test_on_switching_to_automatic_after_placing_a_train_granted_in_manual() -> 
 def test_on_placing_a_running_train_in_manual() -> None:
     """A placement of `single` mid-move into dn_e, the block it departs. The
     dispatcher refused it, the train holding dn_e, but ended the move first,
-    and no `train_placed` followed, so `layout` drove on at 0.3 with no
+    and no `train_placed` followed, so `layout` drove on at `caution` with no
     throttle in `manual`. A refused placement now changes nothing (#1062).
     Found by the state machine below.
     """
@@ -528,7 +528,7 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
 
     @rule(
         data=st.data(),
-        speed=st.sampled_from([-1.0, -0.5, 0.0, 0.5, 1.0]),
+        speed=st.sampled_from([-250.0, -125.0, 0.0, 125.0, 250.0]),
     )
     def lever(self, data: st.DataObject, speed: float) -> None:
         self.press(

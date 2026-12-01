@@ -829,7 +829,7 @@ ALIGNED: tuple[str, Payload] = (
 )
 
 
-def moved(speed: float = 0.3) -> tuple[str, Payload]:
+def moved(speed: float = 75) -> tuple[str, Payload]:
     return (
         MOVE,
         {
@@ -914,8 +914,8 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         adr_0025_move_at_the_aspects_speed,
         BENCH,
         STANDING,
-        [TO_DN, moved(0.3), TO_DN, moved(0.3)],
-        [TO_DN, moved(0.3), TO_DN, moved(0.5)],
+        [TO_DN, moved(75), TO_DN, moved(75)],
+        [TO_DN, moved(75), TO_DN, moved(125)],
     ),
     (
         adr_0031_no_traction_before_align,
@@ -1617,7 +1617,7 @@ STRAIGHT: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "straight",
         "into": "up_e",
-        "speed": 0.3,
+        "speed": 75,
     },
 )
 """A further `move` for `single`, over `crossover.straight`, with no `align`
@@ -1830,7 +1830,7 @@ BACK_OUT: Messages = [
             "connection": "crossover",
             "transit": "to_dn",
             "into": "up_w",
-            "speed": 0.3,
+            "speed": 75,
         },
     ),
 ]
@@ -2150,7 +2150,7 @@ def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
                 "connection": "west_throat",
                 "transit": "from_1",
                 "into": "w_main",
-                "speed": 0.3,
+                "speed": 75,
             },
         ),
         wrote("3", 0.3),
@@ -2162,7 +2162,7 @@ def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
                 "connection": "west_switch",
                 "transit": "to_up",
                 "into": "loop_up",
-                "speed": 0.3,
+                "speed": 75,
             },
         ),
         wrote("3", 0.3),
@@ -2220,7 +2220,7 @@ BACK: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "to_dn",
         "into": "up_w",
-        "speed": 0.3,
+        "speed": 75,
     },
 )
 """`single` asked back out by the end it came into dn_e at."""
@@ -2249,7 +2249,7 @@ def test_a_move_out_through_the_far_end_is_not_held() -> None:
             "connection": "crossover",
             "transit": "straight",
             "into": "up_e",
-            "speed": 0.3,
+            "speed": 75,
         },
     )
     at_rest = _heard(*STARTED, wrote("3", 0.0), onward)

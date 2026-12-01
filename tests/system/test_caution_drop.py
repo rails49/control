@@ -17,8 +17,12 @@ import pytest
 from tests.layout.railroad import SETTINGS_WANTED, levels, reads, settle, speeds
 from tests.system.test_far_sensor_stop import Railroad
 
-GRANTED = 0.3
-LOWERED = 0.2
+GRANTED = 0.12
+"""What a grant at the default `caution`, 30 km/h, writes: 30 over the 250
+km/h assumed at full (rails49/.github#90)."""
+LOWERED_KMH = 20
+LOWERED = 0.08
+"""The `caution` a person sets, in scale km/h, and what it writes."""
 
 
 def running_above_caution() -> Railroad:
@@ -26,7 +30,7 @@ def running_above_caution() -> Railroad:
     speed."""
     railroad = Railroad()
     railroad.requests("b.A")
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": LOWERED}})
+    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": LOWERED_KMH}})
     railroad.bus.drain()
     assert speeds(railroad.written) == [("3", GRANTED)]
     return railroad

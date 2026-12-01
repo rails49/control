@@ -755,7 +755,8 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
 
 def _speeds(stated: object) -> dict[str, float] | None:
     """The speeds a `settings_wanted` gesture sets, or None where they are
-    not speeds: some of `SPEEDS`' names, at least one, each a `speed`."""
+    not speeds: some of `SPEEDS`' names, at least one, each a `speed`, in
+    scale km/h."""
     if not isinstance(stated, dict):
         return None
     named = cast(dict[str, object], stated)
@@ -763,10 +764,10 @@ def _speeds(stated: object) -> dict[str, float] | None:
         return None
     speeds: dict[str, float] = {}
     for aspect, value in named.items():
-        fraction = speed(value)
-        if fraction is None:
+        kmh = speed(value)
+        if kmh is None:
             return None
-        speeds[aspect] = fraction
+        speeds[aspect] = kmh
     return speeds
 
 
@@ -802,8 +803,9 @@ def _said_on_or_off(payload: object, field: str) -> bool | None:
 
 def said_speeds(payload: object) -> dict[str, float] | None:
     """The speeds `tc49/layout/state/settings` says, `clear` and `caution`,
-    or None where the row says no such pair: `speeds` missing or not an
-    object, either speed missing, or either not a `speed` (#1133). The row's
+    in scale km/h, or None where the row says no such pair: `speeds` missing
+    or not an object, either speed missing, or either not a `speed` (#1133,
+    rails49/.github#90). The row's
     other fields are not the driver's to read, so nothing about them is
     asked."""
     if not isinstance(payload, dict):
@@ -814,10 +816,10 @@ def said_speeds(payload: object) -> dict[str, float] | None:
     named = cast(dict[str, object], stated)
     speeds: dict[str, float] = {}
     for aspect in SPEEDS:
-        fraction = speed(named.get(aspect))
-        if fraction is None:
+        kmh = speed(named.get(aspect))
+        if kmh is None:
             return None
-        speeds[aspect] = fraction
+        speeds[aspect] = kmh
     return speeds
 
 
@@ -825,11 +827,12 @@ def said_speeds(payload: object) -> dict[str, float] | None:
 class Throttle:
     """The lever a person is holding: which train, and how fast.
 
-    A **signed** fraction of that train's maximum, `-1.0` … `1.0` with `0.0`
-    stop, and signed for the *train* rather than for a locomotive — positive
-    is the way the train points (GLOSSARY.md, **Throttle**). Which decoder that
-    reaches, and which way round it stands, is `layout`'s: no throttle holds a
-    roster and none names an address (#199).
+    A **signed** speed in scale km/h, `0` being stop, and signed for the
+    *train* rather than for a locomotive — positive is the way the train
+    points (GLOSSARY.md, **Throttle**, rails49/.github#90). Which decoder that
+    reaches, which way round it stands and what fraction of its maximum the
+    speed is, is `layout`'s: no throttle holds a roster and none names an
+    address (#199).
     """
 
     train: str
@@ -845,10 +848,9 @@ def wanted_throttle(payload: object) -> Throttle | None:
 
     The speed is not read beside the train the way a `move`'s is read beside
     its four names: a throttle *is* a speed, so a frame that states none turns
-    nothing and there is nothing left to act on. What a fraction past the
-    range is worth is the same question `desired_speed` leaves to the
-    translator — the contract states −1.0 … 1.0 and there is nothing above a
-    train's maximum to ask for.
+    nothing and there is nothing left to act on. The speed is signed scale
+    km/h and no range is checked: `layout` runs a train asked for more than
+    its top speed at its top speed (rails49/.github#90).
     """
     if not isinstance(payload, dict):
         return None
@@ -1172,7 +1174,7 @@ class Command:
 
     The four names are what makes a command readable and the speed is not
     (#283): the simulator takes a fixed delay per transit, so it
-    has nothing to do with a fraction of a locomotive's maximum, and a reader
+    has nothing to do with a speed, and a reader
     demanding one would drop commands that binding can carry out perfectly
     well. So it is read **beside** them and answers None where the frame
     states none, and what a move with no speed is worth is the binding's: the
@@ -1180,10 +1182,11 @@ class Command:
     every locomotive of the train, has nothing to send and drops the command
     rather than choose a speed nobody asked for (#296).
 
-    A **magnitude** in 0.0 … 1.0 and never a signed one: which way a train
+    A **magnitude** in scale km/h and never a signed one: which way a train
     runs along the track is the layout interface's to compose, out of the
     train's facing and the way round each of its cars is coupled, and no
     publisher of a `move` holds either fact (SYSTEM.md, *Layout interface*).
+    `layout` turns it into each addressed car's fraction (rails49/.github#90).
     """
 
     train: str

@@ -40,11 +40,12 @@ def said_on_build(settings: KeptSettings | None) -> Payload:
 
 
 def test_a_railroad_that_keeps_no_settings_says_the_defaults() -> None:
-    """`clear` 0.6 and `caution` 0.3 (ADR-0079), the point gap and the
-    throttle silence beside them, every field present as `layout` says it."""
+    """`clear` 60 km/h and `caution` 30 km/h (ADR-0079, rails49/.github#90),
+    the point gap and the throttle silence beside them, every field present
+    as `layout` says it."""
     assert said_on_build(None) == {
         "point_gap": 0.5,
-        "speeds": {"clear": 0.6, "caution": 0.3},
+        "speeds": {"clear": 60.0, "caution": 30.0},
         "short_blocks": False,
         "without_sensors": False,
         "throttle_silence": THROTTLE_SILENCE_S,
@@ -58,10 +59,10 @@ def test_a_railroad_that_keeps_no_settings_says_the_defaults() -> None:
 
 def test_a_railroad_that_keeps_its_speeds_says_them() -> None:
     """The speeds the railroad keeps are the ones the driver hears."""
-    kept = KeptSettings(1.0, {"clear": 0.5, "caution": 0.25})
+    kept = KeptSettings(1.0, {"clear": 125.0, "caution": 62.5})
     assert said_on_build(kept) == {
         "point_gap": 1.0,
-        "speeds": {"clear": 0.5, "caution": 0.25},
+        "speeds": {"clear": 125.0, "caution": 62.5},
         "short_blocks": False,
         "without_sensors": False,
         "throttle_silence": THROTTLE_SILENCE_S,
@@ -122,10 +123,10 @@ def test_a_speed_a_person_sets_is_said_at_once_and_kept_with_the_railroad() -> N
     """`clear` alone: said with `caution` and the gap as they were, and the
     railroad's settings handed to keep, as `layout` takes it (#1140)."""
     built = Built()
-    built.wanted({"speeds": {"clear": 0.5}})
+    built.wanted({"speeds": {"clear": 125}})
     assert built.said == {
         "point_gap": 0.5,
-        "speeds": {"clear": 0.5, "caution": 0.3},
+        "speeds": {"clear": 125.0, "caution": 30.0},
         "short_blocks": False,
         "without_sensors": False,
         "throttle_silence": THROTTLE_SILENCE_S,
@@ -135,7 +136,7 @@ def test_a_speed_a_person_sets_is_said_at_once_and_kept_with_the_railroad() -> N
         "clear_hold": CLEAR_HOLD_S,
         "scale": SCALE,
     }
-    assert built.kept == [KeptSettings(0.5, {"clear": 0.5, "caution": 0.3})]
+    assert built.kept == [KeptSettings(0.5, {"clear": 125.0, "caution": 30.0})]
 
 
 def test_short_blocks_a_person_sets_is_said_at_once_and_kept_with_the_railroad() -> (
@@ -145,11 +146,11 @@ def test_short_blocks_a_person_sets_is_said_at_once_and_kept_with_the_railroad()
     settings handed to keep, as `layout` takes it: this binding routes
     nothing, so it keeps and says it and runs on nothing (#1286)."""
     built = Built()
-    built.wanted({"speeds": {"clear": 0.5}})
+    built.wanted({"speeds": {"clear": 125}})
     built.wanted({"short_blocks": True})
     assert built.said == {
         "point_gap": 0.5,
-        "speeds": {"clear": 0.5, "caution": 0.3},
+        "speeds": {"clear": 125.0, "caution": 30.0},
         "short_blocks": True,
         "without_sensors": False,
         "throttle_silence": THROTTLE_SILENCE_S,
@@ -159,7 +160,7 @@ def test_short_blocks_a_person_sets_is_said_at_once_and_kept_with_the_railroad()
         "clear_hold": CLEAR_HOLD_S,
         "scale": SCALE,
     }
-    assert built.kept[-1] == KeptSettings(0.5, {"clear": 0.5, "caution": 0.3}, True)
+    assert built.kept[-1] == KeptSettings(0.5, {"clear": 125.0, "caution": 30.0}, True)
     built.wanted({"short_blocks": 1})
     assert built.said["short_blocks"] is True
     assert len(built.kept) == 2
@@ -176,11 +177,11 @@ def test_without_sensors_a_person_sets_is_said_at_once_and_kept_with_the_railroa
     railroad's settings handed to keep, as `layout` takes it: this binding
     keeps and says it and runs on nothing (#1316)."""
     built = Built()
-    built.wanted({"speeds": {"clear": 0.5}, "short_blocks": True})
+    built.wanted({"speeds": {"clear": 125}, "short_blocks": True})
     built.wanted({"without_sensors": True})
     assert built.said == {
         "point_gap": 0.5,
-        "speeds": {"clear": 0.5, "caution": 0.3},
+        "speeds": {"clear": 125.0, "caution": 30.0},
         "short_blocks": True,
         "without_sensors": True,
         "throttle_silence": THROTTLE_SILENCE_S,
@@ -191,7 +192,7 @@ def test_without_sensors_a_person_sets_is_said_at_once_and_kept_with_the_railroa
         "scale": SCALE,
     }
     assert built.kept[-1] == KeptSettings(
-        0.5, {"clear": 0.5, "caution": 0.3}, True, True
+        0.5, {"clear": 125.0, "caution": 30.0}, True, True
     )
     built.wanted({"without_sensors": 1})
     assert built.said["without_sensors"] is True
@@ -295,7 +296,7 @@ def test_a_simulator_built_with_no_scale_says_n() -> None:
     "payload",
     [
         {"speeds": {"clear": 0}},
-        {"speeds": {"clear": 0.5}, "colour": "red"},
+        {"speeds": {"clear": 125}, "colour": "red"},
         {"point_gap": 1.0, "throttle_silence": 1},
         {"sensor_silence": 1},
         {"sensor_silence": 61},
