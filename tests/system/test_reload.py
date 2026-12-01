@@ -788,7 +788,7 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
             settle(writing, 2.0)
             load(writing, WAS)
             assert until(
-                lambda: running.said().count(f"up on '{WAS}'") == 2, UP_S
+                lambda: running.said().count(f"up on '{WAS}'") == 3, UP_S
             ), running.said()
 
         assert asked(tmp_path / "store.log", WAS) > before, "it never asked the store"
