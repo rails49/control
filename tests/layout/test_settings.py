@@ -28,6 +28,7 @@ from tc49.lib.settings import (
 )
 from tc49.store import AssetStore
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     SETTINGS,
     SETTINGS_WANTED,
     TAKEN,
@@ -40,6 +41,7 @@ from tests.layout.railroad import (
     move,
     railroad,
     reads,
+    runs,
     settings_row,
     settle,
     speeds,
@@ -502,22 +504,26 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
     """Nothing runs on the scale yet: a layout in G drives a move as one in N
     does (rails49/.github#90)."""
 
-    def driven(scale: str) -> list[tuple[str, Payload]]:
-        bus, app, clock = wired(scale=scale)
+    def driven(scale: str) -> list[tuple[str, float]]:
+        """The speeds the train reached, each after its steps, and its stop."""
+        bus, app, clock = wired(scale=scale, sensor_silence_s=NEVER_SILENT_S)
         energised(bus)
         stand(bus, "topped", "up_w")
         faces(bus, topped="up_w.A-to-B")
         align(bus, "crossover", "to_dn")
         written = commanded(bus)
         move(bus, "topped", "crossover", "to_dn", "dn_e", 150)
+        runs(bus, app, clock, 15.0)
+        reached = speeds(written)[-2:]
         reads(bus, "dn_e.A", "occupied")
-        settle(bus, app, clock)
+        runs(bus, app, clock, 8.0)
+        reached += speeds(written)[-2:]
         reads(bus, "dn_e.B", "occupied")
         settle(bus, app, clock)
-        return written
+        return reached + speeds(written)[-2:]
 
     in_n = driven("N")
-    assert speeds(in_n) == [
+    assert in_n == [
         ("8", 0.6),
         ("4", -0.6),
         ("8", 0.12),

@@ -26,6 +26,7 @@ from tests.layout.railroad import (
     SETTINGS_WANTED,
     UNKNOWN_SENSORS,
     align,
+    alive,
     commanded,
     drains,
     energised,
@@ -36,6 +37,7 @@ from tests.layout.railroad import (
     lies,
     move,
     reads,
+    runs,
     settle,
     speeds,
     stand,
@@ -52,8 +54,14 @@ CAUTION_KMH = 30
 """The railroad's speeds where it keeps none, in scale km/h."""
 CLEAR = 0.24
 CAUTION = 0.12
-"""What those speeds write: each over the 250 km/h assumed at full
-(rails49/.github#90)."""
+"""What those speeds write once reached: each over the 250 km/h assumed at
+full (rails49/.github#90)."""
+STARTED = 0.002
+"""What the first step of a start writes, in the turn the speed is given: 0.5
+km/h."""
+LOWERING = 0.237
+"""What the first step down from 60 km/h writes, in the turn of the drop:
+59.25 km/h."""
 BLOCKS = ("w", "x", "y", "z")
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
@@ -116,6 +124,26 @@ class Rig:
     def settle(self) -> None:
         settle(self.bus, self.app, self.clock)
 
+    def runs(self, seconds: float) -> None:
+        """Time passing as the loop sees it (`runs`), which is what a speed
+        takes to be reached under momentum: 0.1 s per km/h up and a fifteenth
+        of a second per km/h down (rails49/.github#90). The suite's throttle
+        says it is there before each second, as a page does, so a train it
+        holds is not let go of."""
+        while seconds > 0.0:
+            alive(self.bus)
+            runs(self.bus, self.app, self.clock, min(seconds, 1.0))
+            seconds -= 1.0
+
+    def reaches(self, seconds: float = 6.0) -> list[tuple[str, float]]:
+        """The speed the train has reached once `seconds` have passed, the
+        last write to each of its cars, with the steps to it taken out: 6 s
+        is what 60 km/h takes from rest."""
+        self.runs(seconds)
+        written = self.takes_out()
+        cars = len({addr for addr, _speed in written})
+        return written[-cars:] if cars else []
+
     def shows(self, aspects: dict[str, str]) -> None:
         """The dispatcher's whole picture of the signals."""
         self.bus.publish(ASPECTS, {"aspects": aspects})
@@ -155,9 +183,13 @@ class Rig:
 
 
 def crossing(driving: str = AUTOMATIC, train: str = "single") -> Rig:
-    """A train running into `x`, the speed it was given already taken out."""
+    """A train running into `x` at the speed it was given, 60 km/h, the steps
+    to it already taken out. The clock is back at zero, the suites that build
+    on this reading times from there."""
     rig = Rig(driving, train)
     rig.crosses()
+    rig.runs(6.0)
+    rig.clock.now = 0.0
     rig.takes_out()
     return rig
 
@@ -195,7 +227,7 @@ def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
     assert speeds(every) == [("3", CLEAR), ("3", 0.0)]
 
     settle(rig.bus, rig.app, rig.clock, after=0.05)
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CLEAR)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
 
 
 def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
@@ -268,7 +300,7 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -
     rig = crossing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
-    rig.takes_out()
+    assert rig.reaches(4.0) == given(0.4)
 
     rig.read(ENTRY)
     assert rig.wrote() == []
@@ -276,9 +308,11 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
+    # The `0` finds the train standing and writes nothing.
     turns(rig.bus, "single", 0.0)
     turns(rig.bus, "single", 100)
-    assert rig.wrote() == stopped() + given(0.4)
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches(10.0) == given(0.4)
 
 
 def test_with_the_far_sensor_unknown_the_tail_clearing_stops_the_train() -> None:
@@ -348,7 +382,7 @@ def test_a_train_a_throttle_holds_is_stopped_for_neither(ends: tuple[str, ...]) 
     rig = crossing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
-    rig.takes_out()
+    assert rig.reaches(4.0) == given(0.4)
     rig.unknown(*ends)
     assert rig.wrote() == []
 
@@ -364,7 +398,7 @@ def blind() -> Rig:
 def test_blind_then_the_entry_sensor_occupied_gives_the_speed_until_it_clears() -> None:
     rig = blind()
     rig.read(ENTRY)
-    assert rig.takes_out() == given()
+    assert rig.reaches() == given()
     rig.read(ENTRY, "clear")
     assert rig.wrote() == stopped()
 
@@ -387,7 +421,7 @@ def test_blind_then_the_entry_sensor_clear_with_the_head_in_is_the_arrival() -> 
 def test_blind_then_the_entry_sensor_clear_with_no_head_in_gives_the_speed() -> None:
     rig = blind()
     rig.read(ENTRY, "clear")
-    assert rig.wrote() == given()
+    assert rig.reaches() == given()
 
 
 def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
@@ -401,7 +435,7 @@ def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     rig.takes_out()
 
     rig.read(ENTRY, "clear")
-    assert rig.takes_out() == given()
+    assert rig.reaches() == given()
 
     rig.read(FAR)
     assert rig.wrote() == stopped()
@@ -418,7 +452,7 @@ def test_blind_then_the_far_sensor_occupied_is_the_arrival() -> None:
 def test_blind_then_the_far_sensor_clear_gives_the_speed() -> None:
     rig = blind()
     rig.read(FAR, "clear")
-    assert rig.wrote() == given()
+    assert rig.reaches() == given()
 
 
 @pytest.mark.parametrize("end, level", [(ENTRY, "clear"), (ENTRY, "occupied")])
@@ -455,7 +489,8 @@ def test_a_further_move_runs_through_with_no_stop_and_still_deletes_the_crossing
     rig = crossing()
     rig.read(ENTRY)
     onward(rig)
-    assert rig.takes_out() == given()
+    # The further move asks the speed the train runs at, and writes nothing.
+    assert rig.wrote() == []
 
     rig.read(FAR)
 
@@ -478,7 +513,7 @@ def test_a_further_move_a_throttle_holds_stops_at_no_far_sensor() -> None:
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
     onward(rig)
-    rig.takes_out()
+    assert rig.reaches(4.0) == given(0.4)
 
     rig.read(FAR)
 
@@ -505,7 +540,8 @@ def test_a_later_crossing_reached_by_a_switch_carries_the_earlier_through() -> N
     switches(rig.bus, MANUAL)
     onward(rig)
     switches(rig.bus, AUTOMATIC)
-    assert rig.takes_out() == given()
+    # Given the speed it already runs at, it is written nothing.
+    assert rig.wrote() == []
 
     rig.read(FAR)
 
@@ -540,11 +576,13 @@ def test_a_stale_crossing_keeps_no_earlier_place() -> None:
     rig.backs("x")
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
+    rig.runs(1.0)
     rig.takes_out()
 
     gives(rig.bus, "single")
 
-    assert rig.wrote() == given(-CLEAR)
+    assert rig.wrote() == given(-STARTED)
+    assert rig.reaches() == given(-CLEAR)
 
 
 # -- a move that reverses the train ---------------------------------------------
@@ -559,12 +597,16 @@ def adr_0084_holds(written: Written) -> None:
 
 
 def reversing() -> tuple[Rig, Written]:
-    """A train running into `x` asked straight back out through `x.A`, and
-    every write from its start. The train's facing still names `x` run A to
-    B, so the way back is propelled, the other sign."""
+    """A train running into `x` at its speed, asked straight back out
+    through `x.A`, and every write from that speed on, the steps up to it
+    taken out. The clock is back at zero. The train's facing still names `x`
+    run A to B, so the way back is propelled, the other sign."""
     rig = Rig()
     every = commanded(rig.bus)
     rig.crosses()
+    rig.runs(6.0)
+    rig.clock.now = 0.0
+    del every[:-1]
     faces(rig.bus, single="x.A-to-B")
     rig.backs()
     return rig, every
@@ -581,8 +623,10 @@ def test_a_move_back_through_the_entry_end_waits_for_the_far_sensor() -> None:
     assert rig.app.position["single"] == "x"
 
     rig.read(FAR)
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CLEAR)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
+    rig.runs(6.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
     adr_0084_holds(every)
 
 
@@ -594,7 +638,9 @@ def test_the_same_with_the_far_sensor_unknown_on_the_entry_sensor_clearing() -> 
 
     rig.read(ENTRY, "clear")
 
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CLEAR)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
+    rig.runs(6.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
     adr_0084_holds(every)
 
 
@@ -604,7 +650,9 @@ def test_the_same_with_the_far_sensor_going_unknown_after_the_tail() -> None:
     rig.read(ENTRY)
     rig.read(ENTRY, "clear")
     rig.unknown(FAR)
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CLEAR)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
+    rig.runs(6.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
     adr_0084_holds(every)
 
 
@@ -621,7 +669,8 @@ def test_a_move_out_through_the_far_end_is_not_held() -> None:
     rig = crossing()
     onward(rig)
     assert rig.app.position["single"] == "y"
-    assert rig.wrote() == given()
+    # Acted on, at the speed the train runs at already: nothing is written.
+    assert rig.wrote() == []
 
 
 def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> None:
@@ -630,14 +679,15 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
     train. The next far sensor stops the train and starts nothing."""
     rig, every = reversing()
     onward(rig)
-    assert speeds(every) == [("3", CLEAR), ("3", CLEAR)]
+    # The further move asks the speed the train runs at, and writes nothing.
+    assert speeds(every) == [("3", CLEAR)]
 
     rig.read(FAR)
-    assert speeds(every) == [("3", CLEAR), ("3", CLEAR)]
+    assert speeds(every) == [("3", CLEAR)]
     assert rig.app.position["single"] == "y"
 
     rig.read("y.B")
-    assert speeds(every) == [("3", CLEAR), ("3", CLEAR), ("3", 0.0)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0)]
     assert rig.app.position["single"] == "y"
 
 
@@ -645,7 +695,9 @@ def test_a_second_move_for_the_transit_replaces_the_one_held() -> None:
     rig, every = reversing()
     rig.backs(speed=CAUTION_KMH)
     rig.read(FAR)
-    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CAUTION)]
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
+    rig.runs(3.0)
+    assert speeds(every)[-1] == ("3", -CAUTION)
 
 
 def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
@@ -665,7 +717,8 @@ def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
     energised(rig.bus)
 
     assert rig.app.position["single"] == "w"
-    assert set(rig.wrote()) == {("3", -CLEAR)}
+    assert rig.wrote() == given(-STARTED)
+    assert rig.reaches() == given(-CLEAR)
 
 
 def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> None:
@@ -683,12 +736,14 @@ def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> N
     energised(rig.bus)
 
     assert rig.app.position["single"] == "x"
-    assert set(rig.takes_out()) == {("3", CLEAR)}
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
 
     rig.read(FAR)
 
-    assert rig.wrote() == [("3", 0.0), ("3", -CLEAR)]
+    assert rig.takes_out() == [("3", 0.0), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
+    assert rig.reaches() == given(-CLEAR)
 
 
 def test_a_withdrawal_drops_the_move_held() -> None:
@@ -789,16 +844,18 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
     answered = asks_back(rig)
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
-    rig.takes_out()
+    assert rig.reaches(4.0) == given(0.4)
     assert answered == []
 
     rig.read(FAR)
 
     assert {speed for _addr, speed in rig.takes_out()} == {0.0}
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
+    # The `0` finds the train standing and writes nothing.
     turns(rig.bus, "single", 0.0)
     turns(rig.bus, "single", 100)
-    assert rig.wrote() == stopped() + given(0.4)
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches(10.0) == given(0.4)
 
 
 def test_a_withdrawal_across_a_cut_answers_at_the_far_sensor() -> None:
@@ -809,6 +866,7 @@ def test_a_withdrawal_across_a_cut_answers_at_the_far_sensor() -> None:
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
     energised(rig.bus)
+    rig.runs(6.0)
     assert answered == []
     assert speeds(every)[-1] == ("3", CLEAR)
     every.clear()
@@ -854,6 +912,8 @@ def test_a_placement_leaves_no_withdrawal_for_the_same_move_granted_later() -> N
     rig.read(FAR)
 
     assert answered == []
+    assert speeds(every)[-1] == ("3", -STARTED)
+    rig.runs(6.0)
     assert speeds(every)[-1] == ("3", -CLEAR)
 
 
@@ -864,8 +924,10 @@ def test_a_withdrawal_naming_another_into_is_not_kept() -> None:
     rig.read(FAR)
 
     assert answered == []
-    assert speeds(every)[-2:] == [("3", 0.0), ("3", -CLEAR)]
+    assert speeds(every)[-2:] == [("3", 0.0), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
+    rig.runs(6.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
 
 
 def test_a_second_move_naming_another_into_leaves_the_withdrawal_standing() -> None:
@@ -929,7 +991,9 @@ def test_a_second_ask_answered_standing_leaves_no_withdrawal_behind() -> None:
     rig.backs()
 
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
-    assert speeds(every) == given(-CLEAR)
+    assert speeds(every) == given(-STARTED)
+    rig.runs(6.0)
+    assert speeds(every)[-1] == ("3", -CLEAR)
 
 
 @pytest.mark.parametrize(
@@ -957,9 +1021,13 @@ def test_a_placement_and_a_removal_drop_the_move_held(
 
 
 def cautioned(train: str = "single", speed: float = CLEAR_KMH) -> Rig:
-    """A train running into `x` with no aspect said: its far end reads `stop`."""
+    """A train running into `x` at its speed with no aspect said: its far end
+    reads `stop`. The steps to that speed are taken out, and the clock is back
+    at zero."""
     rig = Rig(train=train, far_clear=False)
     rig.crosses(speed=speed)
+    rig.runs(speed / 10)
+    rig.clock.now = 0.0
     rig.takes_out()
     return rig
 
@@ -972,7 +1040,7 @@ def aspects(rig: Rig, far: str) -> None:
 def test_the_head_in_with_the_far_end_at_stop_drops_each_car_to_caution() -> None:
     rig = cautioned("topped")
     rig.read(ENTRY)
-    assert rig.wrote() == [("8", CAUTION), ("4", -CAUTION)]
+    assert rig.reaches(2.0) == [("8", CAUTION), ("4", -CAUTION)]
 
 
 def test_the_entry_sensors_first_occupied_report_drops_it_in_the_same_turn() -> None:
@@ -980,7 +1048,8 @@ def test_the_entry_sensors_first_occupied_report_drops_it_in_the_same_turn() -> 
     for it (rails49/.github#88)."""
     rig = cautioned("topped")
     reads(rig.bus, ENTRY, "occupied")
-    assert rig.wrote() == [("8", CAUTION), ("4", -CAUTION)]
+    assert rig.wrote() == [("8", LOWERING), ("4", -LOWERING)]
+    assert rig.reaches(2.0) == [("8", CAUTION), ("4", -CAUTION)]
 
 
 def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_drop() -> None:
@@ -992,7 +1061,7 @@ def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_drop() -
     settle(rig.bus, rig.app, rig.clock, after=0.2)
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
     assert settled == []
 
 
@@ -1008,7 +1077,7 @@ def test_a_drop_made_on_a_report_that_did_not_stand_is_what_on_gives() -> None:
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
 
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(3.0) == given(CAUTION)
 
 
 def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
@@ -1016,7 +1085,8 @@ def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
     reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote() == []
     aspects(rig, "stop")
-    assert rig.wrote() == given(CAUTION)
+    assert rig.wrote() == given(LOWERING)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it() -> (
@@ -1027,22 +1097,25 @@ def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it()
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
     aspects(rig, "stop")
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
     """Standing or still counting, the drop waits for a report after the move
-    was acted on."""
+    was acted on. The confirm time is 5 s once the move is asked, so a report
+    still counting has not stood by the time the train is at its 40 km/h."""
     for standing in (True, False):
         rig = Rig(far_clear=False)
         reads(rig.bus, ENTRY, "occupied")
         if standing:
             rig.settle()
-        rig.crosses()
-        assert rig.takes_out() == given(CLEAR)
+        rig.bus.publish(SETTINGS_WANTED, {"confirm_time": 5})
+        rig.bus.drain()
+        rig.crosses(speed=40)
+        assert rig.reaches(4.0) == given(0.16)
 
         reads(rig.bus, ENTRY, "occupied")
-        assert rig.wrote() == given(CAUTION)
+        assert rig.reaches(1.0) == given(CAUTION)
 
 
 def test_the_first_report_writes_nothing_to_a_train_at_caution_or_slower() -> None:
@@ -1077,7 +1150,7 @@ def test_the_far_end_not_at_stop_writes_nothing() -> None:
     rig = Rig(far_clear=False)
     aspects(rig, "caution")
     rig.crosses()
-    rig.takes_out()
+    assert rig.reaches() == given()
     rig.read(ENTRY)
     assert rig.wrote() == []
 
@@ -1094,7 +1167,7 @@ def test_the_far_end_going_to_stop_after_the_head_is_in_writes_it() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     aspects(rig, "stop")
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
@@ -1102,7 +1175,7 @@ def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
     rig.read(ENTRY)
     rig.read(ENTRY, "clear")
     aspects(rig, "stop")
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> None:
@@ -1110,7 +1183,7 @@ def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> Non
     aspects(rig, "stop")
     assert rig.wrote() == []
     rig.read(ENTRY)
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_a_far_end_with_no_signal_counts_as_stop() -> None:
@@ -1118,9 +1191,9 @@ def test_a_far_end_with_no_signal_counts_as_stop() -> None:
     rig = Rig(far_clear=False)
     rig.shows({"y.B": "clear"})
     rig.crosses()
-    rig.takes_out()
+    assert rig.reaches() == given()
     rig.read(ENTRY)
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
 
 
 def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
@@ -1143,7 +1216,7 @@ def test_on_after_a_cut_gives_the_lowered_speed() -> None:
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
 
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(3.0) == given(CAUTION)
 
 
 def test_a_release_running_at_clear_with_the_far_end_at_stop_drops_to_caution() -> None:
@@ -1152,7 +1225,7 @@ def test_a_release_running_at_clear_with_the_far_end_at_stop_drops_to_caution() 
     rig.read(ENTRY)
     assert rig.wrote() == []
     gives(rig.bus, "single")
-    assert rig.takes_out() == given(CAUTION)
+    assert rig.reaches(2.0) == given(CAUTION)
     rig.read(FAR)
     assert rig.wrote() == stopped()
 
@@ -1175,9 +1248,10 @@ def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
     rig = cautioned()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
+    assert rig.reaches(4.0) == stopped()
     turns(rig.bus, "single", -CLEAR_KMH)
+    assert rig.reaches() == given(-CLEAR)
     rig.read(ENTRY)
-    rig.takes_out()
     gives(rig.bus, "single")
     assert rig.wrote() == []
 
@@ -1187,7 +1261,7 @@ def test_a_caution_changed_in_the_settings_holds_from_the_next_check() -> None:
     rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
     rig.bus.drain()
     rig.read(ENTRY)
-    assert rig.wrote() == given(0.08)
+    assert rig.reaches(3.0) == given(0.08)
 
 
 def test_the_drop_is_on_the_crossing_for_whatever_gives_the_speed_next() -> None:
@@ -1197,7 +1271,7 @@ def test_the_drop_is_on_the_crossing_for_whatever_gives_the_speed_next() -> None
     rig.unknown(ENTRY, FAR)
     rig.takes_out()
     rig.read(FAR, "clear")
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(3.0) == given(CAUTION)
 
 
 # -- what keys off `outstanding` -------------------------------------------------
@@ -1236,7 +1310,8 @@ def test_a_withdrawal_before_the_head_is_in_is_answered() -> None:
 def test_a_switch_to_automatic_drives_a_train_standing_between_its_sensors() -> None:
     rig = between_sensors(MANUAL)
     switches(rig.bus, AUTOMATIC)
-    assert rig.takes_out() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
     rig.read(FAR)
     assert rig.wrote() == stopped()
 
@@ -1246,7 +1321,7 @@ def test_a_switch_to_automatic_gives_the_lowered_speed_where_it_is_due() -> None
     rig.crosses()
     rig.read(ENTRY)
     switches(rig.bus, AUTOMATIC)
-    assert rig.wrote() == given(CAUTION)
+    assert rig.reaches(3.0) == given(CAUTION)
 
 
 def test_a_switch_to_manual_lets_a_train_run_on_to_the_arrival() -> None:
@@ -1265,9 +1340,11 @@ def test_a_take_between_the_sensors_writes_nothing_and_the_arrival_writes_0() ->
     assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
+    # The `0` finds the train standing and writes nothing.
     turns(rig.bus, "single", 0.0)
     turns(rig.bus, "single", 100)
-    assert rig.wrote() == stopped() + given(0.4)
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches(10.0) == given(0.4)
 
 
 def test_a_release_in_manual_stops_it_and_the_crossing_stays_outstanding() -> None:
@@ -1280,7 +1357,7 @@ def test_a_release_in_manual_stops_it_and_the_crossing_stays_outstanding() -> No
 
     switches(rig.bus, AUTOMATIC)
 
-    assert rig.wrote() == given()
+    assert rig.reaches() == given()
 
 
 def test_a_release_in_automatic_running_keeps_the_persons_speed() -> None:
@@ -1298,9 +1375,10 @@ def test_a_release_in_automatic_standing_is_given_its_grants_speed() -> None:
     rig = between_sensors()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
-    rig.takes_out()
+    assert rig.reaches(4.0) == stopped()
     gives(rig.bus, "single")
-    assert rig.takes_out() == given()
+    assert rig.wrote() == given(STARTED)
+    assert rig.reaches() == given()
     rig.read(FAR)
     assert rig.wrote() == stopped()
 
@@ -1312,7 +1390,7 @@ def test_on_after_a_cut_gives_a_train_between_its_sensors_its_speed() -> None:
     rig.takes_out()
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
-    assert rig.takes_out() == given()
+    assert rig.reaches() == given()
     rig.read(FAR)
     assert rig.wrote() == stopped()
 

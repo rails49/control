@@ -5,8 +5,14 @@ due, which is when the loop that owns the app has to call `settle()` next
 The confirm time is 0.3 s and the clear hold 1 s unless a test sets them.
 """
 
-from tests.layout.railroad import SETTINGS_WANTED, elapse, reads, settle, wired
-from tests.layout.test_arrival import FAR, crossing, given
+import pytest
+
+from tests.layout.railroad import SETTINGS_WANTED, elapse, reads, runs, settle, wired
+from tests.layout.test_arrival import ENTRY, FAR, Rig, crossing, given
+
+FIRST_STEP = 0.002
+"""What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
+at full."""
 
 END = "up_w.A"
 OTHER = "up_w.B"
@@ -74,7 +80,8 @@ def test_an_unknown_report_is_due_when_the_confirm_time_ends() -> None:
 def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
     """The far sensor's first `occupied` report stopped the train. Its `clear`
     is the level already held, and still counts: the train is given its speed
-    back once it has stood (rails49/control#1459)."""
+    back once it has stood (rails49/control#1459), and the next step of that
+    speed is due a tenth of a second later."""
     rig = crossing()
     reads(rig.bus, FAR, "occupied")
     elapse(rig.clock, 0.1)
@@ -84,5 +91,42 @@ def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
     assert rig.app.due() == 1.1
     rig.takes_out()
     settle(rig.bus, rig.app, rig.clock, after=1.0)
-    assert rig.wrote() == given()
+    assert rig.wrote() == given(FIRST_STEP)
+    assert rig.app.due() == pytest.approx(1.2)
+
+
+# -- a speed changing under momentum (rails49/.github#90) ----------------------
+
+
+def test_a_speed_changing_is_due_its_next_step_a_tenth_after_the_last() -> None:
+    rig = Rig()
+    elapse(rig.clock, 2.0)
+
+    rig.crosses()
+    assert rig.app.due() == 2.1
+
+    settle(rig.bus, rig.app, rig.clock, after=0.25)
+    assert rig.app.due() == 2.35
+
+
+def test_a_count_due_sooner_than_the_next_step_is_what_is_due() -> None:
+    rig = Rig()
+    rig.bus.publish(SETTINGS_WANTED, {"confirm_time": 0.05})
+    rig.bus.drain()
+    elapse(rig.clock, 2.0)
+    rig.crosses()
+
+    reads(rig.bus, ENTRY, "occupied")
+
+    assert rig.app.due() == 2.05
+
+
+def test_a_speed_that_has_been_reached_leaves_nothing_due() -> None:
+    rig = Rig()
+    rig.crosses(speed=2)
+    assert rig.app.due() == 0.1
+
+    runs(rig.bus, rig.app, rig.clock, 0.2)
+
+    assert rig.wrote() == [("3", 0.002), ("3", 0.006), ("3", 0.008)]
     assert rig.app.due() is None

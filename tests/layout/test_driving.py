@@ -22,12 +22,14 @@ from tests.layout.railroad import (
     heard,
     move,
     reads,
+    runs,
     settle,
     speeds,
     stand,
     switches,
     takes,
     turns,
+    unhurried,
     wired,
 )
 
@@ -127,7 +129,7 @@ def test_a_train_nobody_drove_is_told_nothing_on_arrival() -> None:
 def test_a_throttle_taking_the_standing_train_in_manual_drives_its_move() -> None:
     """The grant waits for a person: the throttle that takes the train drives
     the move the dispatcher already granted."""
-    bus, _app = build(driving=MANUAL)
+    bus, app, clock = unhurried(MANUAL)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -135,22 +137,24 @@ def test_a_throttle_taking_the_standing_train_in_manual_drives_its_move() -> Non
     granted(bus, "single")
     takes(bus, "single")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
 
-    assert speeds(written) == [("3", 0.4)]
+    assert speeds(written)[-1] == ("3", 0.4)
 
 
 def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     """Nothing is written on the switch: the train runs on into the block it
     was granted, is stopped there on arrival as it would have been, and its
     next grant writes nothing (ADR-0079, decision 8)."""
-    bus, app, clock = wired()
+    bus, app, clock = unhurried()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     written = commanded(bus)
     granted(bus, "single")
     switches(bus, MANUAL)
-    assert speeds(written) == [("3", 0.6)]
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1] == ("3", 0.6)
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
@@ -158,13 +162,13 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
 
 
 def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> None:
     """The train standing at its signal in `manual` carries on: it is given the
     speed its grant implies, and stopped on arrival."""
-    bus, app, clock = wired(driving=MANUAL)
+    bus, app, clock = unhurried(MANUAL)
     energised(bus)
     stand(bus, "topped", "up_w")
     faces(bus, topped="up_w.A-to-B")
@@ -173,16 +177,17 @@ def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> No
     assert speeds(written) == []
 
     switches(bus, AUTOMATIC)
-    assert speeds(written) == [("8", 0.6), ("4", -0.6)]
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-2:] == [("8", 0.6), ("4", -0.6)]
 
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
-    assert speeds(written)[2:] == [("8", 0.0), ("4", 0.0)]
+    assert speeds(written)[-2:] == [("8", 0.0), ("4", 0.0)]
 
 
 def test_to_automatic_a_train_a_throttle_holds_is_left_to_the_throttle() -> None:
-    bus, _app = build(driving=MANUAL)
+    bus, app, clock = unhurried(MANUAL)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
@@ -191,8 +196,10 @@ def test_to_automatic_a_train_a_throttle_holds_is_left_to_the_throttle() -> None
     granted(bus, "single")
     turns(bus, "single", 75)
     switches(bus, AUTOMATIC)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.3)]
+    assert speeds(written)[-1] == ("3", 0.3)
+    assert len(written) == 76
 
 
 def test_to_automatic_a_train_that_has_arrived_is_told_nothing() -> None:

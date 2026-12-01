@@ -1,0 +1,209 @@
+"""A train's speed changes under momentum: the cases the system tests are too
+coarse for (`tests/system/test_momentum.py`, rails49/.github#90).
+
+Run on the line of `test_arrival.py`, a train standing in `w` with its nose to
+`w.B` and every far end showing `clear`, so a move at 60 km/h runs at 60. No
+curve row is published, so each row is the km/h over the 250 km/h assumed at
+full.
+"""
+
+from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tests.layout.railroad import (
+    SETTINGS_WANTED,
+    gives,
+    reads,
+    removed,
+    runs,
+    settle,
+    takes,
+    turns,
+)
+from tests.layout.test_arrival import ENTRY, FAR, Rig
+
+
+def kmh(rig: Rig) -> list[float]:
+    """Every speed written since the rig was built or last cleared, in scale
+    km/h."""
+    return [round(speed * 250, 6) for _addr, speed in rig.wrote()]
+
+
+def passes(rig: Rig, seconds: float) -> None:
+    runs(rig.bus, rig.app, rig.clock, seconds)
+
+
+def starting(driving: str = AUTOMATIC) -> Rig:
+    """The train a second into its start towards 60 km/h, at 10.5 km/h, what
+    was written so far taken out. In `manual` a throttle holds it, and the
+    lever asks the 60."""
+    rig = Rig(driving)
+    if driving == MANUAL:
+        takes(rig.bus, rig.train)
+        turns(rig.bus, rig.train, 60)
+    else:
+        rig.crosses()
+    passes(rig, 1.0)
+    assert kmh(rig)[-1] == 10.5
+    rig.takes_out()
+    return rig
+
+
+# -- a stop made at once ends a change of speed --------------------------------
+
+
+def test_both_sensors_going_unknown_stops_a_train_at_once_as_its_speed_changes() -> (
+    None
+):
+    rig = starting()
+
+    reads(rig.bus, ENTRY, "unknown", "a test")
+    reads(rig.bus, FAR, "unknown", "a test")
+    settle(rig.bus, rig.app, rig.clock, after=0.3)
+
+    assert kmh(rig)[-1] == 0.0
+    rig.takes_out()
+    passes(rig, 1.0)
+    assert kmh(rig) == []
+
+
+def test_the_overdue_stop_is_at_once_as_the_speed_changes() -> None:
+    rig = Rig()
+    rig.bus.publish(SETTINGS_WANTED, {"arrival_allowance": 5})
+    rig.bus.drain()
+    rig.crosses()
+    passes(rig, 4.9)
+    assert kmh(rig)[-1] == 49.5
+
+    settle(rig.bus, rig.app, rig.clock, after=0.2)
+
+    assert kmh(rig)[-1] == 0.0
+    rig.takes_out()
+    passes(rig, 1.0)
+    assert kmh(rig) == []
+
+
+def test_a_release_in_manual_stops_a_train_at_once_as_its_speed_changes() -> None:
+    rig = starting(MANUAL)
+
+    gives(rig.bus, rig.train)
+
+    assert kmh(rig) == [0.0]
+    passes(rig, 1.0)
+    assert kmh(rig) == [0.0]
+
+
+def test_a_removal_stops_a_train_at_once_as_its_speed_changes() -> None:
+    rig = starting()
+
+    removed(rig.bus, rig.train)
+
+    assert kmh(rig) == [0.0]
+    passes(rig, 1.0)
+    assert kmh(rig) == [0.0]
+
+
+# -- what is asked, and when the next step comes -------------------------------
+
+
+def test_a_further_move_at_the_speed_the_train_runs_at_writes_nothing() -> None:
+    rig = Rig()
+    rig.crosses("x", 20)
+    passes(rig, 2.0)
+    assert kmh(rig)[-1] == 20.0
+    rig.takes_out()
+
+    rig.crosses("y", 20)
+    passes(rig, 1.0)
+
+    assert kmh(rig) == []
+
+
+def test_a_train_released_while_slowing_the_other_way_goes_through_0() -> None:
+    """A person backs the train at 30 km/h inside its move into `x`, returns
+    the lever to `0` and lets go half a second later, the train still slowing.
+    It is taken up as a standing train is: given its grant's 60 km/h from the
+    speed it has, down to `0.0` and then up the grant's way."""
+    rig = Rig()
+    takes(rig.bus, rig.train)
+    rig.crosses()
+    turns(rig.bus, rig.train, -30)
+    passes(rig, 3.0)
+    assert kmh(rig)[-1] == -30.0
+    turns(rig.bus, rig.train, 0)
+    passes(rig, 0.5)
+    assert kmh(rig)[-6:] == [-29.25, -27.75, -26.25, -24.75, -23.25, -21.75]
+    rig.takes_out()
+
+    gives(rig.bus, rig.train)
+    assert kmh(rig) == []
+
+    passes(rig, 1.5)
+    slowing = [-(20.25 - 1.5 * step) for step in range(14)]
+    assert kmh(rig) == [*slowing, 0.0]
+    passes(rig, 6.0)
+    assert kmh(rig) == [*slowing, 0.0, *(float(step) for step in range(1, 61))]
+    passes(rig, 1.0)
+    assert len(kmh(rig)) == 75
+
+
+def test_a_lower_speed_asked_on_the_way_up_is_stepped_to_when_the_step_was_due() -> (
+    None
+):
+    """Going up to 30 km/h, the train is at 5.5 when the lever asks 2: nothing
+    is written in that turn, and the next step, a tenth of a second after the
+    last, goes down at 15 km/h per second."""
+    rig = Rig(MANUAL)
+    takes(rig.bus, rig.train)
+    turns(rig.bus, rig.train, 30)
+    passes(rig, 0.5)
+    assert kmh(rig)[-1] == 5.5
+    rig.takes_out()
+
+    settle(rig.bus, rig.app, rig.clock, after=0.05)
+    turns(rig.bus, rig.train, 2)
+    assert kmh(rig) == []
+    settle(rig.bus, rig.app, rig.clock, after=0.04)
+    assert kmh(rig) == []
+
+    settle(rig.bus, rig.app, rig.clock, after=0.02)
+    assert kmh(rig) == [4.0]
+    passes(rig, 1.0)
+    assert kmh(rig) == [4.0, 2.5, 2.0]
+
+
+def test_a_higher_speed_asked_on_the_way_down_is_stepped_to_at_the_rate_up() -> None:
+    rig = Rig(MANUAL)
+    takes(rig.bus, rig.train)
+    turns(rig.bus, rig.train, 20)
+    passes(rig, 2.0)
+    turns(rig.bus, rig.train, 0)
+    passes(rig, 0.2)
+    assert kmh(rig)[-3:] == [19.25, 17.75, 16.25]
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 18.5)
+    assert kmh(rig) == []
+
+    passes(rig, 1.0)
+    assert kmh(rig) == [17.25, 18.25, 18.5]
+
+
+def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0() -> (
+    None
+):
+    """The far sensor stops it at once. Its lever is at `0` already, so the
+    next frame drives it (#1421)."""
+    rig = Rig(MANUAL)
+    takes(rig.bus, rig.train)
+    rig.crosses()
+    turns(rig.bus, rig.train, 20)
+    passes(rig, 2.0)
+    turns(rig.bus, rig.train, 0)
+    passes(rig, 0.2)
+    assert kmh(rig)[-1] == 16.25
+    rig.takes_out()
+
+    reads(rig.bus, FAR, "occupied")
+    assert kmh(rig) == [0.0]
+
+    turns(rig.bus, rig.train, 10)
+    assert kmh(rig) == [0.0, 0.5]

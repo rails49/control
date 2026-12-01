@@ -20,13 +20,18 @@ far sensor writes `0.0`, and a train running there stands until its throttle
 sends `0` (#1421, rails49/.github#88). A lever
 reversing a running train stops it instead, until the throttle has sent `0` or
 this app has stopped the train (ADR-0084, ADR-0088).
+
+A lever's speed is reached under momentum (rails49/.github#90), so a test
+reads it after its steps (`runs`): 0.1 s for each km/h up and a fifteenth of a
+second for each down. No sensor and no throttle here goes silent in that time.
 """
 
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
-from tc49.lib.inventory import MANUAL
+from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     POWER_WANTED,
     THROTTLE_WANTED,
     align,
@@ -40,6 +45,7 @@ from tests.layout.railroad import (
     move,
     reads,
     removed,
+    runs,
     settle,
     speeds,
     stand,
@@ -47,6 +53,25 @@ from tests.layout.railroad import (
     turns,
     wired,
 )
+
+FIRST_STEP = 0.002
+"""What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
+at full."""
+
+Rig = tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]
+
+
+def live(
+    driving: str | None = None, allocated: dict[str, str] | None = None
+) -> tuple[InProcessBus, LayoutInterface, Clock]:
+    """The app with no sensor and no throttle going silent, however long a
+    speed takes to reach."""
+    return wired(
+        driving=AUTOMATIC if driving is None else driving,
+        allocated=allocated,
+        sensor_silence_s=NEVER_SILENT_S,
+        throttle_silence_s=NEVER_SILENT_S,
+    )
 
 
 def granted(bus: InProcessBus, train: str) -> None:
@@ -56,13 +81,11 @@ def granted(bus: InProcessBus, train: str) -> None:
     move(bus, train, "crossover", "to_dn", "dn_e", 150)
 
 
-def underway(
-    train: str, facing: str, driving: str | None = None
-) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
+def underway(train: str, facing: str, driving: str | None = None) -> Rig:
     """A live railroad with `train` standing in `up_w` facing as stated, a
     throttle holding it and a move granted, and every traction write from
     there on."""
-    bus, app, clock = wired() if driving is None else wired(driving=driving)
+    bus, app, clock = live(driving)
     energised(bus)
     stand(bus, train, "up_w")
     faces(bus, **{train: facing})
@@ -81,165 +104,183 @@ def test_a_lever_pushed_forward_runs_the_locomotive_forward() -> None:
     """Nose-first is what positive means, and the locomotive is coupled
     `forward`, so the fraction goes out with the lever's sign: 150 km/h of
     the 250 assumed at full (rails49/.github#90)."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.6)]
 
 
 def test_a_lever_pulled_back_runs_it_backwards() -> None:
     """The same train the other way: a person backs it up, and the sign of the
     lever is the sign of the movement."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", -150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", -0.6)]
+    assert speeds(written)[-1:] == [("3", -0.6)]
 
 
 def test_a_lever_past_the_top_speed_runs_the_train_at_its_top_speed() -> None:
     """A locomotive with no measurements is assumed to run 250 km/h at full,
     and a train asked for more runs at that (rails49/.github#90)."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", -400)
+    runs(bus, app, clock, 25.0)
 
-    assert speeds(written) == [("3", -1.0)]
+    assert speeds(written)[-1:] == [("3", -1.0)]
+    runs(bus, app, clock, 1.0)
+    assert len(written) == 251
 
 
 def test_one_lever_drives_a_top_and_tail_set_opposite() -> None:
     """The whole reason orientation is a car's place in its train (ADR-0045):
     one number, two locomotives, opposite signs — and the person pushing it
     knows nothing of either address."""
-    bus, written = held("topped", "up_w.A-to-B")
+    bus, app, clock, written = underway("topped", "up_w.A-to-B")
     turns(bus, "topped", 125)
+    runs(bus, app, clock, 12.5)
 
-    assert speeds(written) == [("8", 0.5), ("4", -0.5)]
+    assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.5)]
 
 
 def test_the_lever_says_which_way_and_the_facing_does_not() -> None:
     """Positive is nose-first whichever end of its block the train's nose
     points at: a person drives the train they can see, and where the block's
     ends are is not something they hold a lever about."""
-    bus, written = held("topped", "up_w.B-to-A")
+    bus, app, clock, written = underway("topped", "up_w.B-to-A")
     turns(bus, "topped", 125)
+    runs(bus, app, clock, 12.5)
 
-    assert speeds(written) == [("8", 0.5), ("4", -0.5)]
+    assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.5)]
 
 
 def test_centring_the_lever_stops_every_car() -> None:
     """The control a person reaches for when something is wrong, and it reaches
-    the same addresses the driving did."""
-    bus, written = held("topped", "up_w.A-to-B")
+    the same addresses the driving did, at 15 km/h per second."""
+    bus, app, clock, written = underway("topped", "up_w.A-to-B")
     turns(bus, "topped", 125)
+    runs(bus, app, clock, 12.5)
     turns(bus, "topped", 0.0)
+    runs(bus, app, clock, 8.2)
+    assert all(speed != 0.0 for _addr, speed in speeds(written))
 
-    assert speeds(written)[2:] == [("8", 0.0), ("4", 0.0)]
+    runs(bus, app, clock, 0.1)
+    assert speeds(written)[-2:] == [("8", 0.0), ("4", 0.0)]
 
 
 def test_a_car_with_no_address_is_not_commanded() -> None:
     """Nothing reads `kind`: the address is what says a car can be told a
     speed, so the van with no decoder is passed over."""
-    bus, written = held("van", "up_w.A-to-B")
+    bus, app, clock, written = underway("van", "up_w.A-to-B")
     turns(bus, "van", 125)
+    runs(bus, app, clock, 12.5)
 
-    assert speeds(written) == [("9", 0.5)]
+    assert speeds(written)[-1:] == [("9", 0.5)]
+    assert {addr for addr, _speed in speeds(written)} == {"9"}
 
 
 def test_a_throttle_drives_in_manual_as_in_automatic() -> None:
     """The driving mode decides who drives a train no throttle holds; a train
     a throttle holds is that throttle's either way (ADR-0079)."""
-    bus, _app, _clock, written = underway("single", "up_w.A-to-B", MANUAL)
+    bus, app, clock, written = underway("single", "up_w.A-to-B", MANUAL)
     turns(bus, "single", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.6)]
 
 
-def stood(
-    driving: str | None = None,
-) -> tuple[InProcessBus, list[tuple[str, Payload]]]:
+def stood(driving: str | None = None) -> Rig:
     """A live railroad with `single` standing in `up_w`, a throttle holding it
     and no move granted, and every traction write from there on."""
-    bus, _app, _clock = wired() if driving is None else wired(driving=driving)
+    bus, app, clock = live(driving)
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
-    return bus, commanded(bus)
+    return bus, app, clock, commanded(bus)
 
 
 def test_a_lever_with_no_move_outstanding_writes_its_speed_in_automatic() -> None:
     """A throttle drives the train it holds at any time, granted move or not:
     a person at a platform backs a train up a few centimetres (ADR-0081,
     decision 1)."""
-    bus, written = stood()
+    bus, app, clock, written = stood()
     turns(bus, "single", -75)
+    runs(bus, app, clock, 7.5)
 
-    assert speeds(written) == [("3", -0.3)]
+    assert speeds(written)[-1:] == [("3", -0.3)]
 
 
 def test_a_lever_with_no_move_outstanding_writes_its_speed_in_manual() -> None:
-    bus, written = stood(MANUAL)
+    bus, app, clock, written = stood(MANUAL)
     turns(bus, "single", 75)
+    runs(bus, app, clock, 7.5)
 
-    assert speeds(written) == [("3", 0.3)]
+    assert speeds(written)[-1:] == [("3", 0.3)]
 
 
-def arrived() -> tuple[InProcessBus, list[tuple[str, Payload]]]:
+def arrived() -> Rig:
     """`single` held and run at 100 km/h to its far sensor, where this app stops
-    it, the move over, and every traction write from the grant on."""
+    it, the move over, and every traction write from that stop on."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
-    return bus, written
+    assert speeds(written) == [("3", 0.0)]
+    return bus, app, clock, written
 
 
 def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
     """The far sensor writes `0.0` for the throttle's train as for one this
     app drives. The train then stands until its throttle sends `0`, the move
-    ending meanwhile changing nothing: a nonzero frame writes `0.0`, and the
-    frame after the `0` drives with no new grant (#1421)."""
-    bus, written = arrived()
-    for speed in (100, 0, 100):
-        turns(bus, "single", speed)
+    ending meanwhile changing nothing: a nonzero frame writes `0.0`, the `0`
+    to the standing train writes nothing, and the frame after it drives with
+    no new grant (#1421)."""
+    bus, app, clock, written = arrived()
+    turns(bus, "single", 100)
+    assert speeds(written) == [("3", 0.0), ("3", 0.0)]
 
-    assert speeds(written) == [
-        ("3", 0.4),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", 0.4),
-    ]
+    turns(bus, "single", 0)
+    assert speeds(written) == [("3", 0.0), ("3", 0.0)]
+
+    turns(bus, "single", 100)
+    assert speeds(written)[2:] == [("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_the_far_sensors_first_occupied_report_stops_a_held_train_in_that_turn() -> (
     None
 ):
     """The stop does not wait for the confirm time (rails49/.github#88)."""
-    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
 
     reads(bus, "dn_e.B", "occupied")
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
 
 
 def test_a_train_stopped_on_the_first_report_stands_until_the_lever_sends_zero() -> (
     None
 ):
     """The wait for a `0` starts with the stop, before the confirm time."""
-    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
     reads(bus, "dn_e.B", "occupied")
     for speed in (100, 0, 100):
         turns(bus, "single", speed)
 
-    assert speeds(written) == [
-        ("3", 0.4),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", 0.4),
-    ]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> None:
@@ -250,18 +291,23 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     settled = levels(bus)
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock, after=0.2)
     reads(bus, "dn_e.B", "clear")
     settle(bus, app, clock, after=1.0)
-    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
     assert settled == []
+    written.clear()
 
     turns(bus, "single", 0.0)
     turns(bus, "single", 75)
-    reads(bus, "dn_e.B", "occupied")
+    runs(bus, app, clock, 7.5)
+    assert speeds(written)[-1:] == [("3", 0.3)]
+    assert all(speed != 0.0 for _addr, speed in speeds(written))
 
-    assert speeds(written)[2:] == [("3", 0.0), ("3", 0.3), ("3", 0.0)]
+    reads(bus, "dn_e.B", "occupied")
+    assert speeds(written)[-1:] == [("3", 0.0)]
 
 
 def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -> None:
@@ -270,72 +316,88 @@ def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     settled = levels(bus)
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock, after=0.25)
     assert settled == []
 
     settle(bus, app, clock, after=0.05)
     assert settled == [("dn_e.B", "occupied")]
-    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
+    written.clear()
 
     turns(bus, "single", 0.0)
     turns(bus, "single", 75)
+    runs(bus, app, clock, 7.5)
     reads(bus, "dn_e.B", "clear")
     settle(bus, app, clock)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
-    assert speeds(written)[2:] == [("3", 0.0), ("3", 0.3)]
+    assert speeds(written)[-1:] == [("3", 0.3)]
+    assert all(speed != 0.0 for _addr, speed in speeds(written))
 
 
 def test_a_held_train_standing_at_zero_on_the_first_report_waits_for_no_zero() -> None:
     """It was not running, so the report writes the `0.0` it already had, and
     the next frame drives."""
-    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
     turns(bus, "single", 0.0)
+    runs(bus, app, clock, 6.7)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+    written.clear()
 
     reads(bus, "dn_e.B", "occupied")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_release_and_take_after_the_far_sensor_stop_drives_at_once() -> None:
     """A take starts the page's slider at 0 with no `0` sent, so the next
     frame drives (#1421)."""
-    bus, written = arrived()
+    bus, app, clock, written = arrived()
     gives(bus, "single")
     takes(bus, "single")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_placement_after_the_far_sensor_stop_drives_at_once() -> None:
     """`train_placed` puts the page's slider at 0 with no `0` sent (#1421)."""
-    bus, written = arrived()
+    bus, app, clock, written = arrived()
     stand(bus, "single", "dn_e")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_removal_after_the_far_sensor_stop_drives_at_once() -> None:
     """`train_removed` puts the page's slider at 0 with no `0` sent. The train
     is driven again once it is placed (#1421)."""
-    bus, written = arrived()
+    bus, app, clock, written = arrived()
     removed(bus, "single")
     stand(bus, "single", "dn_e")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_power_off_after_the_far_sensor_stop_drives_at_once() -> None:
     """`state/power` reading `off` puts the page's slider at 0 with no `0`
     sent, so the first frame once the rails are live again drives (#1421)."""
-    bus, written = arrived()
+    bus, app, clock, written = arrived()
     bus.publish(POWER_WANTED, {"power": "off"})
     bus.drain()
     bus.publish(POWER_WANTED, {"power": "on"})
@@ -343,6 +405,8 @@ def test_power_off_after_the_far_sensor_stop_drives_at_once() -> None:
     energised(bus)
     turns(bus, "single", 100)
 
+    assert speeds(written)[-1] == ("3", FIRST_STEP)
+    runs(bus, app, clock, 10.0)
     assert speeds(written)[-1] == ("3", 0.4)
 
 
@@ -352,30 +416,38 @@ def test_a_train_coasting_on_a_zero_drives_on_after_its_far_sensor() -> None:
     drives (#1421)."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
     turns(bus, "single", 0.0)
+    runs(bus, app, clock, 6.7)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+    written.clear()
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_lever_while_draining_writes_its_speed() -> None:
     """A drain keeps the supply on, so the rails are live and a person's hand
     is heard: pulling back to stop is what a drain wants."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     drains(bus)
     turns(bus, "single", 50)
+    runs(bus, app, clock, 5.0)
 
-    assert speeds(written) == [("3", 0.2)]
+    assert speeds(written)[-1:] == [("3", 0.2)]
 
 
 def test_a_lever_for_a_train_taken_off_the_layout_writes_nothing() -> None:
     """A train this app holds no position for stands nowhere, and a lever for
     it would drive a decoder in a hand."""
-    bus, written = stood()
+    bus, app, clock, written = stood()
     removed(bus, "single")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 1.0)
 
     assert speeds(written) == [("3", 0.0)]
 
@@ -384,31 +456,34 @@ def test_a_lever_after_a_restart_drives_a_train_the_allocation_names() -> None:
     """`train_placed` is an event, so a restarted app takes where the train
     stands from the dispatcher's retained allocation, and the lever is not
     dead until the train is dispatched or dragged (#579, #960)."""
-    bus, _app, _clock = wired(driving=MANUAL, allocated={"single": "up_w"})
+    bus, app, clock = live(MANUAL, allocated={"single": "up_w"})
     energised(bus)
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     written = commanded(bus)
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
 
-    assert speeds(written) == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_flip_at_speed_writes_zero_until_the_lever_is_at_zero() -> None:
     """A reverser moves only with the lever at 0 (ADR-0084): a frame of the
-    other sign stops the train instead, and so does every later one of that
-    sign until the throttle sends `0`. From there the other way is free."""
-    bus, written = held("single", "up_w.A-to-B")
-    for speed in (100, -100, -100, 0, -100):
+    other sign stops the train instead, at once, and so does every later one
+    of that sign until the throttle sends `0`. From there the other way is
+    free."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
+
+    for speed in (-100, -100, 0, -100):
         turns(bus, "single", speed)
 
-    assert speeds(written) == [
-        ("3", 0.4),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", 0.0),
-        ("3", -0.4),
-    ]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", -FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", -0.4)]
 
 
 def test_an_arrival_lets_the_lever_drive_the_other_way() -> None:
@@ -418,18 +493,24 @@ def test_an_arrival_lets_the_lever_drive_the_other_way() -> None:
     far sensor does not hold it for a `0` (#1421)."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
     turns(bus, "single", -100)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", -100)
 
-    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", -0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", -FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", -0.4)]
 
 
 def test_a_cut_lets_the_lever_drive_the_other_way() -> None:
     """A cut writes `0.0` over every row and stops every train (#962)."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
     bus.publish(POWER_WANTED, {"power": "off"})
     bus.drain()
     bus.publish(POWER_WANTED, {"power": "on"})
@@ -437,44 +518,56 @@ def test_a_cut_lets_the_lever_drive_the_other_way() -> None:
     energised(bus)
     turns(bus, "single", -100)
 
+    assert speeds(written)[-3:] == [("3", 0.4), ("3", 0.0), ("3", -FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
     assert speeds(written)[-1] == ("3", -0.4)
 
 
 def test_a_release_in_manual_lets_the_next_take_drive_the_other_way() -> None:
     """A release in `manual` writes `0.0`, and the next take opens at
     Forward with the slider at 0: its first frame drives (#962)."""
-    bus, _app, _clock, written = underway("single", "up_w.A-to-B", MANUAL)
+    bus, app, clock, written = underway("single", "up_w.A-to-B", MANUAL)
     turns(bus, "single", -100)
+    runs(bus, app, clock, 10.0)
     gives(bus, "single")
     takes(bus, "single")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", -0.4), ("3", 0.0), ("3", 0.4)]
+    assert speeds(written)[-3:] == [("3", -0.4), ("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_flip_against_the_grants_speed_writes_zero() -> None:
     """The last speed written for the train is the grant's as much as the
     lever's: a train taken running nose-first and pulled back stops first."""
-    bus, _app = build()
+    bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     written = commanded(bus)
     granted(bus, "single")
+    runs(bus, app, clock, 15.0)
     takes(bus, "single")
     turns(bus, "single", -100)
 
-    assert speeds(written) == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
 
 
 def test_a_flip_on_a_top_and_tail_set_stops_both_locomotives() -> None:
     """The sign compared is the train's, before it is composed onto the cars,
     so the two locomotives running opposite are one direction here."""
-    bus, written = held("topped", "up_w.A-to-B")
+    bus, app, clock, written = underway("topped", "up_w.A-to-B")
     turns(bus, "topped", 125)
+    runs(bus, app, clock, 12.5)
     turns(bus, "topped", -125)
 
-    assert speeds(written) == [("8", 0.5), ("4", -0.5), ("8", 0.0), ("4", 0.0)]
+    assert speeds(written)[-4:] == [
+        ("8", 0.5),
+        ("4", -0.5),
+        ("8", 0.0),
+        ("4", 0.0),
+    ]
 
 
 def test_the_next_grant_brings_the_lever_back() -> None:
@@ -487,7 +580,9 @@ def test_the_next_grant_brings_the_lever_back() -> None:
     granted(bus, "single")
     turns(bus, "single", 100)
 
-    assert speeds(written) == [("3", 0.0), ("3", 0.4)]
+    assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
 
 
 def test_a_lever_naming_no_throttle_writes_nothing() -> None:
@@ -511,27 +606,37 @@ def test_a_lever_on_a_throttle_that_does_not_hold_the_train_writes_nothing() -> 
 def test_a_throttle_for_a_train_no_throttle_holds_writes_nothing() -> None:
     """The grant is what moves a train in `automatic`, and a lever nobody is
     holding does not get to overtake it."""
-    bus, _app = build()
+    bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 225)
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1:] == [("3", 0.6)]
+    written.clear()
 
-    assert speeds(written) == [("3", 0.6)]
+    turns(bus, "single", 225)
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == []
 
 
 def test_a_throttle_for_a_train_given_back_writes_nothing() -> None:
     """The gesture is refused from the moment the throttle lets go: released
     running in `automatic`, the train keeps the speed the person left, and
     that is all that is on the row (ADR-0081, decision 6)."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
+
     gives(bus, "single")
     turns(bus, "single", 225)
+    runs(bus, app, clock, 1.0)
 
-    assert speeds(written) == [("3", 0.4)]
+    assert speeds(written) == []
 
 
 def test_nothing_is_written_while_the_rails_are_dead() -> None:
@@ -574,10 +679,11 @@ def test_a_facing_that_has_not_caught_up_with_the_train_still_drives_it() -> Non
     train it is about — another app publishes it, on another topic — and a
     lever that went dead for as long as the lag lasted would be a person
     pulling back to stop and not being heard."""
-    bus, written = held("single", "up_e.A-to-B")
+    bus, app, clock, written = underway("single", "up_e.A-to-B")
     turns(bus, "single", 150)
+    runs(bus, app, clock, 15.0)
 
-    assert speeds(written) == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.6)]
 
 
 def test_an_unreadable_gesture_writes_nothing() -> None:
@@ -601,7 +707,8 @@ def test_a_person_drives_their_train_across_a_transit_the_grant_set() -> None:
     """The whole point of the two halves meeting: the dispatcher granted the
     move, the points threw and the transit is armed, and the train crosses on
     a person's lever with nothing this app wrote of its own."""
-    bus, written = held("single", "up_w.A-to-B")
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
 
-    assert speeds(written) == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.4)]
