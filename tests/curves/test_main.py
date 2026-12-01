@@ -1,0 +1,192 @@
+"""The `curves` app as its own process (#1478).
+
+Against a real broker and a real store on real sockets, as
+`tests/dispatcher/test_main.py` runs the dispatcher. The loop runs on a thread
+here and is ended with the event `serve` takes; in the deployment it is the
+main thread and a signal ends it.
+
+The root's roster is one car, an `arnold-ce68` locomotive at address 11.
+"""
+
+import json
+import shutil
+import threading
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from rails49_testing.broker import Broker, until
+
+from tc49.curves.__main__ import serve
+from tc49.lib.bus import Payload
+from tc49.lib.documents import Documents
+from tc49.lib.loading import NO_RAILROAD, RAILROAD
+from tc49.lib.mqtt import MqttBus
+from tc49.lib.speed_curve import speed_curve
+from tests.brokers import drained
+from tests.dispatcher.test_main import Store, quiet, rows, watching
+from tests.harness import ASSETS, catalogued
+
+NAME = "crossover-yard"
+ROW = "tc49/curves/state/curve/11"
+PASS_TIMED = "tc49/layout/pass_timed"
+UP_S = 10.0
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """An installation with one railroad, whose roster is one locomotive at
+    address 11."""
+    catalogued(tmp_path)
+    (tmp_path / "layouts").mkdir()
+    shutil.copy(
+        ASSETS / "layouts" / f"{NAME}.drawing.yaml",
+        tmp_path / "layouts" / f"{NAME}.drawing.yaml",
+    )
+    (tmp_path / "layouts" / f"{NAME}.roster.yaml").write_text(
+        f"roster: {NAME}\n"
+        "cars:\n"
+        '  ce68_car: { model: arnold-ce68, addr: "11" }\n'
+        "trains: {}\n"
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def store(root: Path) -> Iterator[Store]:
+    serving = Store(root)
+    try:
+        yield serving
+    finally:
+        serving.stop()
+
+
+class App:
+    """`python -m tc49.curves` on a thread, started on no railroad as a
+    compose service starts it."""
+
+    def __init__(self, broker: Broker, store: Store) -> None:
+        self.bus = MqttBus(port=broker.port)
+        self.said: list[str] = []
+        self._stop = threading.Event()
+        documents = Documents(
+            store.url, log=quiet, first_backoff_s=0.01, max_backoff_s=0.05
+        )
+        self._thread = threading.Thread(
+            target=serve,
+            args=(self.bus, documents, NO_RAILROAD, self._stop, 0.01, 0.2),
+            kwargs={"log": self.said.append},
+            daemon=True,
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    @property
+    def running(self) -> bool:
+        return self._thread.is_alive()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.ident is not None:
+            self._thread.join(timeout=10)
+        self.bus.close()
+
+
+@pytest.fixture
+def app(broker: Broker, store: Store) -> Iterator[App]:
+    running = App(broker, store)
+    try:
+        yield running
+    finally:
+        running.stop()
+
+
+def name(broker: Broker) -> None:
+    """The row naming the railroad, as the binding of the layout interface
+    publishes it: retained, with a new stamp each time."""
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected(), "the hand never reached the broker"
+    hand.publish(RAILROAD, {"name": NAME, "built": True})
+    hand.close()
+
+
+def up(app: App, times: int = 1) -> None:
+    assert until(lambda: app.said.count(f"up on '{NAME}'") == times, UP_S), app.said
+
+
+def test_standing_it_publishes_nothing_and_named_it_publishes_the_row(
+    broker: Broker, store: Store, app: App
+) -> None:
+    witness, heard = watching(broker)
+    app.start()
+    assert until(lambda: any("standing" in line for line in app.said), UP_S)
+    assert rows(heard, ROW) == []
+
+    store.start()
+    name(broker)
+    up(app)
+    assert drained(witness, lambda: rows(heard, ROW) != [], UP_S), heard
+    witness.close()
+
+    late, held = watching(broker)
+    assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"
+    curve = speed_curve(rows(held, ROW)[-1])
+    assert curve is not None
+    assert curve.measurements == 0
+    late.close()
+    assert app.running, "the app stopped on its own"
+
+
+def test_a_pass_reaches_the_store_and_a_new_row_is_retained(
+    broker: Broker, store: Store, app: App
+) -> None:
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+    witness, heard = watching(broker)
+    passed: Payload = {
+        "train": "t",
+        "block": "b",
+        "entry": "b.A",
+        "seconds": 4.0,
+        "length": 1000,
+        "cars": 1,
+        "addr": "11",
+        "fraction": 0.5,
+    }
+    witness.publish(PASS_TIMED, passed)
+
+    def measured() -> bool:
+        said = [speed_curve(row) for row in rows(heard, ROW)]
+        return any(curve is not None and curve.measurements == 1 for curve in said)
+
+    assert drained(witness, measured, UP_S), heard
+    with urllib.request.urlopen(f"{store.url}/decoders/11") as answer:
+        record = json.load(answer)
+    assert [(m["fraction"], m["speed"]) for m in record["measurements"]] == [
+        (0.5, 250.0)
+    ]
+    witness.close()
+
+
+def test_the_railroad_built_again_clears_the_row_and_publishes_it_again(
+    broker: Broker, store: Store, app: App
+) -> None:
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+
+    name(broker)
+    up(app, 2)
+
+    assert any(
+        f"loading '{NAME}': 1 rows of '{NAME}' cleared" == line for line in app.said
+    ), app.said
+    late, held = watching(broker)
+    assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"
+    late.close()
+    assert app.running, "the app stopped on its own"
