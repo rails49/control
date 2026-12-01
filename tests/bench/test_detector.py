@@ -5,7 +5,7 @@ Nothing publishes `tc49/layout/sensor` on a physical railroad, so a `move` on
 the steel has nothing to complete it. A line a person types is published as the
 report a detector would write — and what these assert is that it is *that*
 report, indistinguishable downstream: `layout` settles a typed level and passes
-it on exactly as it does a camera's, debounce and all.
+it on exactly as it does a camera's, the confirm time and the clear hold included.
 
 The reader itself is a client of the broker, `tc49 readings`, and what it does
 against a real one is `test_readings.py`'s. What is read here is the reading

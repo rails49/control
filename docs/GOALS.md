@@ -330,7 +330,8 @@ physical railroad transits take as long as they take
 ([ADR-0047](adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
 
 The layout interface passes on what each sensor reads once the reading has
-settled, drives trains and stops them. It keeps no record of which block is
+stood, `occupied` for the confirm time and `clear` for the clear hold, drives
+trains and stops them. It keeps no record of which block is
 occupied: that is the lock table's. The simulator reports sensor readings at
 block ends, as the physical railroad does, and nothing else.
 

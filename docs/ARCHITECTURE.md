@@ -526,8 +526,8 @@ gestures above, the point drawn from the railroad's `12` and `13`; a take, a
 lever, a throttle's heartbeat or a change of driving mode; a detector's level
 at any end; the next reading of a train `layout` holds as crossing (its head
 in, fully in, or its tail out of the block behind); a point, the supply or a
-link reporting either value whatever was asked; or time passing and the
-settling time with it. ADR-0062's drain invariant is left out there, for a
+link reporting either value whatever was asked; or time passing, the
+confirm time and the clear hold with it. ADR-0062's drain invariant is left out there, for a
 strict xfail beside it: `on` ending a drain over a link that went `down`
 reads as a drain ending early. So are ADR-0079's rule that a train no
 throttle holds stands in `manual` and ADR-0081's rule of a release in
