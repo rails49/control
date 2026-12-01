@@ -62,7 +62,7 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(railroad.bus, "b.B", "occupied")
         settle(railroad.bus, railroad.app, railroad.clock, after=0.25)
-        assert railroad.stops() == 0
+        assert railroad.completed == []
         settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
 
     assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]

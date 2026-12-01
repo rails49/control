@@ -290,6 +290,52 @@ def test_the_caution_drop_does_not_restart_the_clock() -> None:
     assert rig.listed() == overdue_row()
 
 
+# -- standing for the far sensor (rails49/.github#88) ---------------------------
+
+
+def test_the_allowance_runs_on_while_a_train_stands_for_its_far_sensor() -> None:
+    rig = Rig(allowance=2.5)
+    rig.crosses()
+    rig.to(2.0)
+    reads(rig.bus, FAR, "occupied")
+    assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
+    # The sensor says `clear` again, which has not stood by the deadline.
+    rig.to(2.4)
+    assert rig.listed() == []
+    rig.to(2.5)
+    assert rig.listed() == overdue_row(allowance=2.5)
+    # The `clear` that then stands gives a listed train nothing.
+    rig.to(5.0)
+    assert all(speed == 0.0 for _addr, speed in rig.wrote()[1:])
+
+
+def test_a_switch_while_it_stands_neither_stops_nor_restarts_the_allowance() -> None:
+    rig = Rig(allowance=2.5)
+    rig.crosses()
+    rig.to(2.0)
+    reads(rig.bus, FAR, "occupied")
+    switches(rig.bus, MANUAL)
+    switches(rig.bus, AUTOMATIC)
+    rig.to(2.4)
+    assert rig.listed() == []
+    rig.to(2.5)
+    assert rig.listed() == overdue_row(allowance=2.5)
+
+
+def test_a_speed_given_back_starts_the_allowance_again_in_full() -> None:
+    rig = Rig(allowance=2.5)
+    rig.crosses()
+    rig.to(1.0)
+    reads(rig.bus, FAR, "occupied")
+    rig.to(1.4)
+    rig.to(1.9)
+    assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+    rig.to(4.39)
+    assert rig.listed() == []
+    rig.to(4.4)
+    assert rig.listed() == overdue_row(allowance=2.5)
+
+
 # -- the power ---------------------------------------------------------------
 
 

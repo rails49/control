@@ -144,14 +144,20 @@ A train a throttle holds is the person's and is never stopped for this
 
 **The arrival is at the far sensor** (#1169). A train with no further grant runs
 on through its block and stops at its far sensor, so it stands at its signal with
-its tail off the turnout behind. One whose far signal shows `stop` drops to the
+its tail off the turnout behind. A train this app drives is told `0.0` on that
+sensor's first `occupied` report, and the arrival is when the reading has stood
+for the confirm time. Where it does not stand, the train is given its speed back
+once the sensor has read `clear` for the clear hold, and until one or the other
+nothing gives it a speed (`_stand`, rails49/.github#88). One whose far signal
+shows `stop` drops to the
 railroad's `caution` speed at its entry sensor's first `occupied` report since
 the move was acted on, having only a stopping distance left after the far sensor
 (`_lower`). An action that lowers a speed does not wait for the confirm time,
 and the drop is not given back, whatever the entry sensor reads next
 (rails49/.github#88). A further `move` carries it through with no
 stop (`_passed`), and one going back out by the end it came in at waits for the
-arrival, so it does not flip with its tail on the turnout (`_reverses`).
+arrival, so it does not flip with its tail on the turnout (`_reverses`). One
+received while the train stands for its far sensor is acted on at once.
 
 **A train that does not arrive stops** (ADR-0040, #1190). A move this app
 drives is timed from the speed it last gave it, and one that has not arrived
@@ -160,7 +166,8 @@ then told `0.0` where it stands. Its route and locks stay held and its arrival
 still ends it; nothing retries, and nothing gives a listed train a speed until
 it arrives, a throttle takes it, or it is placed or removed. Time with the
 supply off does not count, a train standing for both sensors unknown is not
-timed, and a train a throttle holds is never stopped for this.
+timed, one standing for its far sensor is, and a train a throttle holds is never
+stopped for this.
 
 **Time.** The confirm time is what an `occupied` and an `unknown` wait and
 the clear hold is what a `clear` waits, and the layout
@@ -172,7 +179,7 @@ clock directly.
 
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
-block it enters are unknown, and `0.0` for each of them again on arrival. **How fast** is the move's own speed, a magnitude.
+block it enters are unknown, and `0.0` for each of them again at its far sensor. **How fast** is the move's own speed, a magnitude.
 **Which way** is two facts composed: whether the move leaves the end the train
 faces — read off `tc49/schedule/state/facing`, there being nowhere else facing
 lives (ADR-0045) — and which way round each car is coupled. A move whose
@@ -190,8 +197,10 @@ gets its points thrown and its near end checked whoever drives. What they
 decide is who writes the wheels: the throttle holding a train, in either mode
 and at any time, granted move or not (ADR-0081); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
-throttle holds in `manual`, which stands at its signal. The move ending at its
-far sensor writes `0.0` whoever drives. A held train that was running there
+throttle holds in `manual`, which stands at its signal. The far sensor writes
+`0.0` whoever drives: on its first `occupied` report to a train this app
+drives, and when the move ends to one a throttle holds. A held train that was
+running there
 stands until its throttle sends `0`: until then every nonzero frame from that
 throttle writes `0.0`, and a take, a release, a placement, a removal and
 `state/power` reading `off` end the wait without a `0` (#1421). A lever
@@ -398,8 +407,19 @@ class _Crossing(Seen):
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
     holds, and moved by a take, a release in `automatic` and a change of
-    driving mode. The `0.0` at the arrival goes out where it is true or a
-    throttle holds the train, since a car nothing was sent for is a car nothing may be sent for.
+    driving mode. The `0.0` at the far sensor goes out where it is true, on
+    the sensor's first `occupied` report, or a throttle holds the train, at
+    the arrival, since a car nothing was sent for is a car nothing may be sent
+    for.
+
+    `standing` is whether the train stands for its far sensor: this app stopped
+    it on that sensor's first `occupied` report, or gave it no speed with that
+    sensor's `occupied` count running. While it holds, `_give` writes no speed,
+    whoever calls it. It ends at the arrival, the `occupied` having stood for
+    the confirm time, and when the sensor has read `clear` for the clear hold,
+    which gives the train its speed (`_stood_clear`). A further `move` ends
+    it too, and so does a nonzero speed its throttle writes it: the person
+    has driven it on (rails49/.github#88).
 
     `reported` is each reported point of the transit's `align`, address and
     the position asked for: one reporting another stops the train
@@ -413,7 +433,8 @@ class _Crossing(Seen):
     allowance at each `_give` that writes a speed and at a release that leaves
     the train running in `automatic` (`_let_go`), and from `state/power`
     reading `on`. It stops at `off`, at both sensors unknown, and at the
-    overdue stop; a `_give` that writes nothing leaves the crossing untimed.
+    overdue stop; a `_give` that writes nothing leaves the crossing untimed,
+    bar one to a train standing for its far sensor, which leaves it as it is.
     """
 
     origin: str
@@ -427,6 +448,7 @@ class _Crossing(Seen):
     reported: tuple[tuple[str, str], ...] = ()
     tail_in: bool = False
     entry_said: bool = False
+    standing: bool = False
     timed: float | None = None
 
     @property
@@ -827,7 +849,9 @@ class LayoutInterface:
         the sensors that now read unknown. Both durations are the
         installation's as they stand at this call, so one a person changed
         holds from here, and a duration of `0` applies a level at the first
-        call after its report.
+        call after its report. A `clear` that has stood gives a train standing
+        for that far sensor its speed back (`_stood_clear`); where the level
+        held was `clear` already it did not change, and no row is published.
 
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
@@ -869,7 +893,10 @@ class LayoutInterface:
         due.sort(key=lambda settled: settled[0])
         for _at, end, level in due:
             del self._counts[end]
-            self._settled(end, level)
+            if level != self._level.get(end) or end in self._unknown:
+                self._settled(end, level)
+            if level != OCCUPIED:
+                self._stood_clear(end)
         self._list_unknown()
         if self._unknown != listed:
             self._publish_unknown()
@@ -1211,13 +1238,16 @@ class LayoutInterface:
         that follows: nothing reports that a train has stopped, ADR-0084 rejects
         a fixed wait as a guess at CV4, and it measured a decoder ramping
         through 0 with no jolt. A train a throttle holds is not held, no speed
-        being written for it: the person reverses with the lever (ADR-0084)."""
+        being written for it: the person reverses with the lever (ADR-0084).
+        Nor is a train standing for its far sensor: it has stopped, and the
+        move is acted on as after an arrival (rails49/.github#88)."""
         departed = self._crossing.get(block_of(near))
         return (
             departed is not None
             and departed.train == train
             and departed.outstanding
             and departed.driving
+            and not departed.standing
             and departed.entry == near
         )
 
@@ -1230,7 +1260,7 @@ class LayoutInterface:
                 return
             if crossing.train == train and crossing.outstanding:
                 self._crossing[entered] = replace(
-                    crossing, outstanding=False, implied=()
+                    crossing, outstanding=False, implied=(), standing=False
                 )
 
     def _publish_set(self) -> None:
@@ -1433,9 +1463,24 @@ class LayoutInterface:
         (`_settled`, #1151). Not to a train on `state/overdue`: a speed for
         it would be a retry, which ADR-0040 rejects (#1190).
 
+        Not to a train standing for its far sensor, and not with that sensor's
+        `occupied` count running, which is such a train from here: one that
+        runs is told `0.0`, and it is given the speed when the sensor has read
+        `clear` for the clear hold (`_stood_clear`, rails49/.github#88).
+
         A speed other than `0.0` starts the arrival allowance again, in full,
-        and a `_give` that writes none leaves the crossing untimed (#1190)."""
+        and a `_give` that writes none leaves the crossing untimed (#1190),
+        bar one to a train standing for its far sensor, whose allowance runs
+        on as it was."""
         crossing = self._lowered(replace(crossing, driving=True))
+        count = self._counts.get(crossing.far)
+        reached = count is not None and count.level == OCCUPIED
+        if reached or crossing.standing:
+            self._crossing[block] = replace(crossing, standing=True)
+            self._passed(crossing.train, block)
+            if self._running(crossing.train):
+                self._stop(crossing.train)
+            return
         timed = self._clock.now if self._gives(crossing) else None
         crossing = replace(crossing, timed=timed)
         self._crossing[block] = crossing
@@ -1463,8 +1508,9 @@ class LayoutInterface:
         )
 
     def _gives(self, crossing: _Crossing) -> bool:
-        """Whether `_give` writes a speed other than `0.0` for this crossing:
-        one it implies, both sensors not unknown, and the train not overdue."""
+        """Whether `_give` writes a speed other than `0.0` for this crossing,
+        its standing for its far sensor aside: one it implies, both sensors not
+        unknown, and the train not overdue."""
         return (
             any(speed != 0.0 for _addr, speed in crossing.implied)
             and not self._blind(crossing)
@@ -1764,7 +1810,8 @@ class LayoutInterface:
         (ADR-0083, `_take_up`). And bar one in a block with both sensors
         reading unknown, which `_take_up` stops (#1151). A train left running
         has the arrival allowance from the release, and one given its grant's
-        speed from that speed (#1190).
+        speed from that speed (#1190). One standing for its far sensor is
+        given no speed (`_give`).
 
         **In `automatic` otherwise**, with no move outstanding or over dead
         rails, `_take_up` writes `0.0`.
@@ -1908,6 +1955,9 @@ class LayoutInterface:
         the wait without a `0`: the page shows the slider at 0 after each and
         sends nothing. A train the far sensor found coasting on a `0` is not
         held.
+
+        A nonzero speed written here ends the train's standing for its far
+        sensor (`_Crossing.standing`): the person has driven it on.
         """
         turned = wanted_throttle(payload)
         if turned is None or turned.throttle is None:
@@ -1936,6 +1986,9 @@ class LayoutInterface:
         self._headed(train, turned.speed)
         if turned.speed != 0.0 and addressed:
             self._driven.add(train)
+            flight = self._outstanding(train)
+            if flight is not None and flight[1].standing:
+                self._crossing[flight[0]] = replace(flight[1], standing=False)
         for addr, speed in _composed(addressed, turned.speed >= 0.0, abs(turned.speed)):
             self._traction_write(addr, speed)
 
@@ -2386,7 +2439,10 @@ class LayoutInterface:
         never seen upstream. A further report of the level counting changes
         nothing. Bar a sensor on the list: a level equal to the one held
         counts like a new one, since standing is what takes it off the list
-        (#1151).
+        (#1151). And bar the far sensor a train stands for: its `clear` starts
+        the clear count though `clear` is the level held, a further `occupied`
+        starts the confirm time again, and the `clear` that stands gives the
+        train its speed back (`_stood_clear`).
 
         `unknown` is **no information** about that end's level. It is not a
         level, it neither restarts a count nor ends one, and it
@@ -2402,7 +2458,8 @@ class LayoutInterface:
 
         An `occupied` report for the entry sensor of a crossing is kept on it
         at once, whatever the count does afterwards, and is a check of the
-        `caution` drop (`_entered`).
+        `caution` drop (`_entered`). One whose count runs, for the far sensor
+        of a crossing this app drives, stops the train in this turn (`_stand`).
 
         The address is the block end the detector watches, the report's
         `addr`, and a reading for an end no block here has is never listed: it
@@ -2430,13 +2487,55 @@ class LayoutInterface:
         self._going_unknown.pop(end, None)
         if level == OCCUPIED:
             self._entered(end)
-        if level == self._level.get(end) and end not in self._unknown:
+        if (
+            level == self._level.get(end)
+            and end not in self._unknown
+            and not self._stands_at(end)
+        ):
             self._counts.pop(end, None)
             return
         count = self._counts.get(end)
-        if count is not None and count.level == level:
+        if count is None or count.level != level:
+            self._counts[end] = _Count(level, now)
+        if level == OCCUPIED:
+            self._stand(end)
+
+    def _stand(self, end: str) -> None:
+        """An `occupied` report from `end` whose count runs, where it is the
+        far sensor of an outstanding crossing this app drives: the train is
+        told `0.0` in this turn and stands (`_Crossing.standing`). A train a
+        throttle holds, and one nobody drives, is written nothing."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if (
+            crossing is None
+            or end != crossing.far
+            or crossing.standing
+            or not crossing.outstanding
+            or not crossing.driving
+            or crossing.train in self._taken
+        ):
             return
-        self._counts[end] = _Count(level, now)
+        self._stop(crossing.train)
+        self._crossing[block] = replace(crossing, standing=True)
+
+    def _stands_at(self, end: str) -> bool:
+        """Whether `end` is the far sensor of a crossing whose train stands
+        for it."""
+        crossing = self._crossing.get(block_of(end))
+        return crossing is not None and crossing.standing and crossing.far == end
+
+    def _stood_clear(self, end: str) -> None:
+        """A `clear` from `end` that has stood for the clear hold, where a
+        train stands for it: the `occupied` that stopped it did not stand, so
+        it stands no longer and is given its speed as a train taken up mid-move
+        is (`_carry_on`). The move stays outstanding."""
+        if not self._stands_at(end):
+            return
+        block = block_of(end)
+        crossing = replace(self._crossing[block], standing=False)
+        self._crossing[block] = crossing
+        self._carry_on(block, crossing)
 
     def _entered(self, end: str) -> None:
         """An `occupied` report from `end`, kept where it is the entry sensor
@@ -2591,7 +2690,9 @@ class LayoutInterface:
         being whether it was so until this reading (#1169).
 
         The **arrival** is at the first of three readings: the far sensor
-        occupied, which also ends the crossing; the entry sensor clear with
+        occupied, which also ends the crossing, a train this app drives having
+        stood since that sensor's first report (`_stand`); the entry sensor
+        clear with
         `head_in` and the far sensor unknown, the crossing staying as it does
         for any train that never reads its far sensor; and the far sensor going
         unknown with `tail_in` (`_call_unknown`). What a reading says of the
@@ -2647,7 +2748,9 @@ class LayoutInterface:
 
     def _arrival(self, block: str, crossing: _Crossing) -> _Crossing:
         """The move over: the train told to stand whoever was driving it, this
-        app or a throttle. A held train that was running here stands until
+        app or a throttle. One standing for its far sensor was told so on that
+        sensor's first `occupied` report, and is written no second `0.0`
+        (`_stand`). A held train that was running here stands until
         its throttle sends `0`: every nonzero frame from it writes `0.0`, and
         the frame after the `0` drives the train either way
         (`_on_throttle_wanted`, #1421). A take, a release, a placement, a
@@ -2660,8 +2763,9 @@ class LayoutInterface:
         if crossing.driving or crossing.train in self._taken:
             if crossing.train in self._taken and self._running(crossing.train):
                 self._wait_for_zero.add(crossing.train)
-            self._stop(crossing.train)
-        crossing = replace(crossing, implied=(), outstanding=False)
+            if not crossing.standing or self._running(crossing.train):
+                self._stop(crossing.train)
+        crossing = replace(crossing, implied=(), outstanding=False, standing=False)
         self._crossing[block] = crossing
         self._overdue.pop(crossing.train, None)
         return crossing
@@ -2685,7 +2789,8 @@ class LayoutInterface:
                     self._cross(commanded)
 
     def _carry_on(self, block: str, crossing: _Crossing) -> None:
-        """A sensor back after both were gone, so the train that stopped for it
+        """A sensor back after both were gone, or a far sensor's `clear` that
+        has stood (`_stood_clear`), so the train that stopped for it
         is given its speed with no press, in `automatic` over live rails, a
         drain being live (#1151). In `manual` a throttle takes it or a switch
         to `automatic` does (`_take_up`), and under `off` the `on` does

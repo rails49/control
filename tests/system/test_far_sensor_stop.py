@@ -7,6 +7,10 @@ what the steel would make them read. What this measures is the case that was
 stranded when the first sensor stopped the train: with its tail still on the
 last exit sensor as its head reached the next block's entry, the train stopped
 and its move never ended.
+
+The stop is on the far sensor's first `occupied` report, the arrival when that
+reading has stood for the confirm time, and a `clear` that stands for the clear
+hold gives the train its speed back (rails49/.github#88).
 """
 
 from tc49.bench.runner import DEFAULT_K, NONCE
@@ -23,14 +27,19 @@ from tests.invariants import checked
 from tests.layout.railroad import (
     MOVING,
     POWER_WANTED,
+    SETTINGS_WANTED,
     commanded,
     energised,
+    gives,
     heard,
+    levels,
     loco,
     reads,
     settle,
     speeds,
     switches,
+    takes,
+    turns,
 )
 
 BLOCKS = ("a", "b", "c", "d")
@@ -159,3 +168,271 @@ def test_a_train_with_its_next_move_granted_before_the_far_sensor_runs_through()
     assert railroad.stops() == 1
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
+
+
+# -- the stop on the far sensor's first report (rails49/.github#88) -----------
+
+GRANTED = 0.3
+"""What the dispatcher grants on this line: the train's far signal shows
+`stop`, so its move is at `caution`."""
+
+
+def passes(railroad: Railroad, seconds: float) -> None:
+    settle(railroad.bus, railroad.app, railroad.clock, after=seconds)
+
+
+def running_into_b() -> Railroad:
+    """The train granted into `b` and running, its head in the block and its
+    tail still on the entry sensor, so only the far sensor ends its move."""
+    railroad = Railroad()
+    railroad.requests("b.A")
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    assert speeds(railroad.written) == [("3", GRANTED)]
+    assert railroad.moving() is True
+    return railroad
+
+
+def test_the_far_sensors_first_occupied_report_stops_the_train_in_that_turn() -> None:
+    railroad = running_into_b()
+
+    reads(railroad.bus, "b.B", "occupied")
+
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+    assert railroad.completed == []
+    assert railroad.moving() is True
+
+
+def test_the_move_ends_at_the_confirm_time_with_no_second_stop() -> None:
+    railroad = running_into_b()
+    settled = levels(railroad.bus)
+
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.25)
+    assert railroad.completed == []
+    assert railroad.moving() is True
+    assert settled == []
+
+    passes(railroad, 0.05)
+    assert settled == [("b.B", "occupied")]
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
+    railroad = running_into_b()
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.2)
+
+    # The first `clear` report gives nothing, and neither does most of the
+    # clear hold.
+    reads(railroad.bus, "b.B", "clear")
+    assert railroad.stops() == 1
+    passes(railroad, 0.95)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+    passes(railroad, 0.05)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+
+
+def test_an_occupied_report_inside_the_clear_hold_starts_both_counts_again() -> None:
+    railroad = running_into_b()
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.2)
+    reads(railroad.bus, "b.B", "clear")
+    passes(railroad, 0.9)
+
+    # The clear hold starts again: 0.9 s of the first `clear` count for nothing.
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.2)
+    reads(railroad.bus, "b.B", "clear")
+    passes(railroad, 0.95)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+    assert railroad.completed == []
+
+    # And so does the confirm time: 0.2 s of the first `occupied` count and
+    # 0.25 s of the third do not add up to an arrival.
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.25)
+    assert railroad.completed == []
+    passes(railroad, 0.05)
+    assert len(railroad.completed) == 1
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_unknown_after_the_first_report_changes_neither_the_stop_nor_the_count() -> (
+    None
+):
+    railroad = running_into_b()
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.1)
+
+    reads(railroad.bus, "b.B", "unknown", "a test")
+    passes(railroad, 0.15)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+    assert railroad.completed == []
+
+    # The count ran on from the first report: 0.3 s after it, not after the
+    # `unknown`.
+    passes(railroad, 0.05)
+    assert len(railroad.completed) == 1
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
+    railroad = running_into_b()
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.1)
+    reads(railroad.bus, "b.B", "clear")
+    passes(railroad, 0.5)
+
+    reads(railroad.bus, "b.B", "unknown", "a test")
+    passes(railroad, 0.45)
+    assert railroad.stops() == 1
+
+    passes(railroad, 0.05)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+
+
+def test_the_speed_given_back_is_at_caution_where_the_drop_is_due() -> None:
+    """The entry sensor has reported, so the head is in and the far signal
+    shows `stop`: a `caution` a person lowers while the train stands is what
+    it is given."""
+    railroad = running_into_b()
+    reads(railroad.bus, "b.B", "occupied")
+    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    railroad.bus.drain()
+
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", 0.2)]
+
+
+def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
+    """No report from the entry sensor, so the head does not count as in."""
+    railroad = Railroad()
+    railroad.requests("b.A")
+    reads(railroad.bus, "b.B", "occupied")
+    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 0.2}})
+    railroad.bus.drain()
+
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+
+
+def test_an_occupied_that_did_not_stand_publishes_no_row_and_ends_no_move() -> None:
+    railroad = running_into_b()
+    settled = levels(railroad.bus)
+
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.25)
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+
+    assert settled == []
+    assert railroad.completed == []
+    assert railroad.moving() is True
+
+    # The move is still outstanding: the far sensor ends it later.
+    railroad.read("b.B")
+    assert settled == [("b.B", "occupied")]
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+    assert speeds(railroad.written)[-2:] == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_a_train_standing_from_the_start_stands_through_a_take_and_a_release() -> None:
+    """The far sensor's `occupied` count runs as the move is acted on, so the
+    train is given no speed. Released by a throttle, it is this app's again
+    and still stands."""
+    railroad = Railroad()
+    reads(railroad.bus, "b.B", "occupied")
+    railroad.requests("b.A")
+    assert speeds(railroad.written) == []
+
+    takes(railroad.bus, TRAIN)
+    gives(railroad.bus, TRAIN)
+    assert speeds(railroad.written) == []
+
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+    assert speeds(railroad.written) == [("3", GRANTED)]
+
+
+def test_a_move_back_out_granted_while_the_train_stands_is_acted_on_at_once() -> None:
+    railroad = Railroad()
+    railroad.requests("b.A")
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    railroad.read("b.A", "clear")
+    assert len(railroad.completed) == 1
+    reads(railroad.bus, "b.B", "occupied")
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+    railroad.bus.publish("tc49/schedule/reversal_wanted", {"train": TRAIN})
+    railroad.bus.drain()
+    railroad.requests("a.B")
+
+    # The scheduler turned its facing, so the way back is nose-first.
+    assert railroad.app.position[TRAIN] == "a"
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+    # The far sensor it stood for stops nothing more.
+    passes(railroad, 0.3)
+    assert railroad.stops() == 1
+
+
+def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_stops() -> (
+    None
+):
+    """A person drove the train into `b` and let it go running, so it keeps
+    their speed. Its next move is acted on while `c.B`, the far sensor of that
+    move, has an `occupied` count running: it is stopped at once and stands."""
+    railroad = Railroad()
+    railroad.requests("c.A")
+    takes(railroad.bus, TRAIN)
+    turns(railroad.bus, TRAIN, 0.2)
+    gives(railroad.bus, TRAIN)
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.2)]
+
+    # Its head in `b` is what grants the move into `c`.
+    reads(railroad.bus, "b.A", "occupied")
+    passes(railroad, 0.2)
+    reads(railroad.bus, "c.B", "occupied")
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b"]
+    passes(railroad, 0.1)
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
+    assert speeds(railroad.written)[2:] == [("3", 0.0)]
+
+    reads(railroad.bus, "c.B", "clear")
+    railroad.settle()
+    assert speeds(railroad.written)[3:] == [("3", GRANTED)]
+
+
+def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> None:
+    """It was received while the train ran, so it is held for the arrival. The
+    far sensor's `occupied` does not stand, the train is given its speed back
+    and runs on, and the held move goes at the arrival."""
+    railroad = Railroad()
+    railroad.requests("b.A")
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    railroad.read("b.A", "clear")
+    railroad.bus.publish("tc49/schedule/reversal_wanted", {"train": TRAIN})
+    railroad.bus.drain()
+    railroad.requests("a.B")
+    assert railroad.app.position[TRAIN] == "b"
+
+    reads(railroad.bus, "b.B", "occupied")
+    passes(railroad, 0.2)
+    reads(railroad.bus, "b.B", "clear")
+    railroad.settle()
+    assert railroad.app.position[TRAIN] == "b"
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+
+    railroad.read("b.B")
+    assert railroad.app.position[TRAIN] == "a"
+    assert speeds(railroad.written)[3:] == [("3", 0.0), ("3", GRANTED)]
