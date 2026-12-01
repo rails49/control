@@ -207,7 +207,9 @@ src/tc49/
                               railroad's layout and roster off the store,
                               the broker, the traction rows the last process
                               left, then a loop that advances the clock,
-                              settles and drains until a signal (ADR-0059)
+                              settles, drains and waits for a message or
+                              the next count coming due, until a signal
+                              (ADR-0059)
 
   camera/       stream.py     Cameras — one connection per camera car's
                               camera, its MJPEG read a part at a time and the

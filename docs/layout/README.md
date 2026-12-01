@@ -131,19 +131,24 @@ The clock is required rather than defaulted for the bus's reason: an app given
 none would wait against a clock that never moves.
 
 **Whoever owns the loop calls `settle()`**, which is what acts on a level that
-has stood long enough. In the deployment that is this app's own process: it
-advances the clock to wall time, calls `settle()` and drains the bus, once per
-period. The harness stood this app and the `dccex` translator in one process
+has stood long enough. In the deployment that is this app's own process: each
+turn it advances the clock to wall time, calls `settle()`, drains the bus and
+waits on it. The harness stood this app and the `dccex` translator in one process
 where the simulator would be
 ([#314](https://github.com/rails49/control/issues/314)) until #587; the
 translator is [`rails49/dccex`](https://github.com/rails49/dccex) now, so a
 run on steel is this process and that one on a broker, and the loop is the
-same three steps either way. The period bounds the resolution and nothing
-else: a level is acted on within one period, 0.1 s, of having stood for the
-confirm time or the clear hold.
-Nothing schedules the call — a detector publishes a level *change* and nothing
-else, so an owner that never made it would sit on a quiet railroad holding an
-arrival nobody was told about. The suite drives the clock rather than sleeping
+same three steps either way. The wait ends when a message arrives, so a report
+is taken as it comes, and when the next count comes due: `due()` gives the
+clock reading at which the next confirm time or clear hold ends, so a level is
+acted on as it has stood, and a train standing for its far sensor is given its
+speed back as the clear hold ends.
+A detector publishes a level *change* and nothing
+else, so an owner that called `settle()` on a message alone would sit on a
+quiet railroad holding an arrival nobody was told about. With neither, the
+wait lasts one period, 0.1 s, which is the resolution of what else `settle()`
+does by the clock: the sensor silence, the arrival allowance, the point gap
+and the throttle silence. The suite drives the clock rather than sleeping
 on it and calls `settle()` itself.
 
 **The same loop says the app is up.** Once a second by the monotonic clock,
