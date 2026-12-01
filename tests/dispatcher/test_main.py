@@ -9,6 +9,7 @@ main thread and a signal ends it.
 
 import shutil
 import threading
+import time
 from collections.abc import Iterator
 from http.server import HTTPServer
 from pathlib import Path
@@ -98,6 +99,7 @@ class App:
         store: Store,
         retained_s: float = RETAINED_S,
         railroad: str = RAILROAD,
+        period_s: float = 0.01,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -110,7 +112,14 @@ class App:
         is how a test knows how far up it has got."""
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, self._documents, railroad, self._stop, 0.01, retained_s),
+            args=(
+                self.bus,
+                self._documents,
+                railroad,
+                self._stop,
+                period_s,
+                retained_s,
+            ),
             kwargs={"log": self.said.append},
             daemon=True,
         )
@@ -263,6 +272,46 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     ), "the picture never carried the placement"
     hand.close()
     witness.close()
+
+
+def test_it_takes_a_gesture_as_it_arrives_not_at_the_end_of_the_period(
+    broker: Broker, store: Store
+) -> None:
+    """The loop waits on the bus, so a message is taken when it arrives and
+    not up to a period later: with a period of 2 s the answer is on the bus
+    well inside it."""
+    store.start()
+    slow = App(broker, store, period_s=2.0)
+    witness, heard = watching(broker)
+    try:
+        slow.start()
+        assert drained(witness, lambda: rows(heard, DISPUTED) != []), "no start"
+        hand = MqttBus(port=broker.port)
+        assert hand.wait_connected()
+        hand.publish(PLACEMENT_WANTED, {"train": "freight_1", "block": "yard_e"})
+        assert drained(
+            witness, lambda: rows(heard, PLACED) != [], timeout=0.5
+        ), "the drag waited for the period"
+        hand.close()
+    finally:
+        slow.stop()
+        witness.close()
+
+
+def test_a_stop_set_mid_period_ends_the_app_within_one_period(
+    broker: Broker, store: Store
+) -> None:
+    store.start()
+    slow = App(broker, store, period_s=1.0)
+    witness, heard = watching(broker)
+    slow.start()
+    assert drained(witness, lambda: rows(heard, DISPUTED) != []), "no start"
+    began = time.monotonic()
+    slow.stop()
+    took = time.monotonic() - began
+    witness.close()
+    assert not slow.running
+    assert took < 1.5, f"stopped after {took:.2f} s"
 
 
 def test_a_train_made_after_it_came_up_is_placed(

@@ -10,10 +10,10 @@ Two flags, the ones a compose service passes: where the broker is, and where
 the store serves the documents of the railroad it comes up on. Which railroad
 is not one of them: the store records which is loaded, the binding of the
 layout interface starts on that and this app follows the row it publishes
-(ADR-0072, decision 5). Neither the drain period nor the route budget is one either —
-nothing outside this process has an opinion about how often it takes what the
-broker's network thread left waiting, or about how many candidates a launch
-tries, and `bench` is where a budget is a number somebody varies.
+(ADR-0072, decision 5). Neither the wait period nor the route budget is one
+either — nothing outside this process has an opinion about how long it waits
+with nothing arriving, or about how many candidates a launch tries, and
+`bench` is where a budget is a number somebody varies.
 
 The startup order is `lib/startup.py`'s, and this app runs all three of its
 steps. **Two documents**, the layout and the roster: the roster is the whole
@@ -30,7 +30,8 @@ routes nothing until `state/power` reads `on` (ADR-0078), so there is no
 window in which it could commit a move over rails it has not yet heard
 about.
 
-Then the loop, which is a drain and a sleep. `Dispatcher` is handed a `Bus`
+Then the loop, which takes a message when it arrives: it waits on the bus, and
+the period is the longest it waits with nothing arriving. `Dispatcher` is handed a `Bus`
 and nothing else changes in the package: what a run an operator drives has is
 a railroad and its roster, no placement and no requests from a scenario — the
 trains arrive by gesture and a train nothing places comes up off the layout
@@ -122,7 +123,13 @@ def serve(
     if not connected(bus, stop, log):
         return
     read = standing(
-        bus, loaded, stop, log, lambda name: _documents(documents, name), period_s
+        bus,
+        loaded,
+        stop,
+        log,
+        lambda name: _documents(documents, name),
+        period_s,
+        wait=bus.wait,
     )
     if read is None:
         return
@@ -155,11 +162,11 @@ def serve(
         # and that instant is not one to lengthen (ADR-0059, decision 5).
         loaded.follow(bus)
         built = loaded.name
-        log(f"up on {named(built)}, draining every {period_s}s")
+        log(f"up on {named(built)}")
         while not stop.is_set() and not loaded.moved:
             alive.say()
             bus.drain()
-            stop.wait(period_s)
+            bus.wait(period_s)
         if not loaded.moved:
             return
         layout, roster = taken(
