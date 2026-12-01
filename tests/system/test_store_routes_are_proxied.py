@@ -53,6 +53,7 @@ def store_prefixes() -> set[str]:
     [
         "ui/vite.config.ts",
         "deploy/compose.yaml",
+        "deploy/compose.https.yaml",
         "docs/DEPLOY.md",
     ],
 )
