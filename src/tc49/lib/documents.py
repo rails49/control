@@ -33,6 +33,7 @@ person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
 `delete_timetable`, #1345). The `curves` app reads every decoder and adds
 a measurement at each timed pass (`decoders`, `add_measurement`, #1476).
+The stop test reads a drawing (`drawing`, rails49/.github#90).
 """
 
 import json
@@ -101,6 +102,12 @@ class Documents:
         store validates it there — one binding of the document, read by
         whoever holds it."""
         return Layout.from_document(self._get("layouts", name))
+
+    def drawing(self, name: str) -> dict[str, Any]:
+        """Railroad `name`'s drawing, as the store serves it: the document a
+        person edits, which the layout derives away. The stop test reads the
+        name each sensor goes by off it (rails49/.github#90)."""
+        return self._get("drawings", name)
 
     def roster(self, name: str, *, once: bool = False) -> Roster:
         """The stock `name` owns, merged onto the installation's catalogue.
