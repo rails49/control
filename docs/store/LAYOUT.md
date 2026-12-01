@@ -25,6 +25,7 @@ describe are in [GOALS.md](../GOALS.md) and
 ```
 catalogue/<model>.yaml                          # what a product is
 catalogue/<model>.jpg                           # its photo, where one was taken
+decoders/<addr>.yaml                            # what one decoder has measured, and a person's assumed top speed
 layouts/<layout>.drawing.yaml                   # the railroad, drawn
 layouts/<layout>.roster.yaml                    # the cars it owns, and its trains
 layouts/<layout>.script.py                      # the script its translator loads
@@ -263,6 +264,51 @@ functions:                # function number -> what it does on this product
   than silently coerced.
 - **An installation with no `catalogue/` knows no models**, which is not a
   fault: a railroad whose cars name no model needs none.
+
+## Decoder schema
+
+```yaml
+addr: "11"
+top_speed: 120            # optional, km/h, a person's: used only while no measurement exists
+measurements:             # newest last
+  - {at: "2026-12-02T20:14:05Z", fraction: 0.3, direction: forward, speed: 70.8, block: up_w, cars: 4}
+```
+
+- **One file per decoder address, and the decoders are the installation's**,
+  like the catalogue: every railroad whose roster has a car at that address
+  shares the file (GLOSSARY.md, **Decoder**). Two railroads that give one
+  address to two different locomotives share one file.
+- **`addr` is the file's own name**, as text. A document whose `addr` is not
+  its file's name is refused.
+- **`top_speed` is a person's assumed top speed**, a number above 0 and at
+  most 500, in scale km/h. It is optional, and absent is none.
+- **`measurements` are timed passes, newest last**, possibly none. Each has
+  exactly these fields:
+  - `at`: UTC, as text, `YYYY-MM-DDTHH:MM:SSZ`;
+  - `fraction`: the magnitude of the fraction written, above 0 and at most 1;
+  - `direction`: `forward` where a positive fraction was written, `reverse`
+    where a negative one was;
+  - `speed`: above 0, in mm/s on the track;
+  - `block`: the block the pass was timed in, not empty;
+  - `cars`: the train's cars, a whole number from 1.
+- **At most 200 measurements per direction.** A new one drops the oldest of
+  its direction beyond that.
+- **The `curves` app fits each locomotive's speed curve from it**
+  (GLOSSARY.md, **Speed curve**), and uses the top speed only while the
+  decoder has no measurement.
+
+| Route | Answer |
+| --- | --- |
+| `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/` |
+| `GET /decoders/<addr>` | the document; 404 where there is none |
+| `PUT /decoders/<addr>` | body `{"top_speed": <number> \| null}` and nothing else: sets the top speed, or removes it, and keeps the measurements; answers `{"saved": "<addr>"}` |
+| `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps 200 of its direction, and answers the document written |
+
+`PUT` and `POST` make the file where there is none. A body that does not read
+is a 400 and writes nothing, and so is an address that is empty or starts
+with `.`. The `curves` app reads every decoder at each build and posts a
+measurement at each timed pass; the stock view reads one decoder and puts its
+top speed.
 
 ## Roster schema
 
