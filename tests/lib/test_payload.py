@@ -454,15 +454,17 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
     assert wanted_settings({"without_sensors": False}) == SettingsWanted(
         without_sensors=False
     )
+    assert wanted_settings({"scale": "H0"}) == SettingsWanted(scale="H0")
+    assert wanted_settings({"scale": "0"}) == SettingsWanted(scale="0")
 
 
 def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
-    """None of the nine fields, an unknown field, or any value out of
+    """None of the ten fields, an unknown field, or any value out of
     range, and the whole gesture goes: a good gap beside a bad silence is
     not half taken (#1131)."""
     refused: list[object] = [
         [1],  # not an object at all
-        {},  # none of the nine
+        {},  # none of the ten
         {"gap": 1},  # an unknown field alone
         {"point_gap": 1, "colour": "red"},  # an unknown field beside a good one
         {"point_gap": -0.5},
@@ -519,6 +521,12 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
         {"without_sensors": "true"},
         {"without_sensors": None},
         {"point_gap": 1, "without_sensors": 1},  # one bad field fails all
+        {"scale": 0},  # a number is no scale
+        {"scale": 1},
+        {"scale": "HO"},
+        {"scale": None},
+        {"scale": True},
+        {"point_gap": 1, "scale": "HO"},  # one bad field fails all
     ]
     for payload in refused:
         assert wanted_settings(payload) is None, payload

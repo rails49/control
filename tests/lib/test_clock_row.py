@@ -413,6 +413,12 @@ def test_an_installation_is_read_with_the_confirm_time_and_the_clear_hold() -> N
     )
 
 
+def test_an_installation_is_read_with_the_scale() -> None:
+    """rails49/.github#90."""
+    doc = {"throttle_silence": 12, "scale": "H0"}
+    assert _installation_of(doc) == (KeptInstallation(12.0, scale="H0"), [])
+
+
 def test_an_installation_kept_with_the_throttle_silence_alone_reads() -> None:
     """The sensor silence left out is its default (#1149)."""
     assert _installation_of({"throttle_silence": 12}) == (

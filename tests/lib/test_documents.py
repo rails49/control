@@ -25,6 +25,7 @@ from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
     CLEAR_HOLD_S,
     CONFIRM_TIME_S,
+    SCALE,
     SENSOR_SILENCE_S,
     KeptInstallation,
     KeptSettings,
@@ -280,6 +281,7 @@ def test_the_installations_sensor_silence_is_kept_beside_the_throttle_silence(
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
         "confirm_time": CONFIRM_TIME_S,
         "clear_hold": CLEAR_HOLD_S,
+        "scale": SCALE,
     }
 
 
@@ -341,6 +343,7 @@ def test_the_installations_confirm_time_and_clear_hold_are_kept_beside_the_silen
         "arrival_allowance": 120.0,
         "confirm_time": 2.0,
         "clear_hold": 0.0,
+        "scale": SCALE,
     }
 
 
@@ -362,6 +365,37 @@ def test_a_confirm_time_or_clear_hold_the_store_cannot_read_is_raised(
 ) -> None:
     (root / "installation.yaml").write_text(f"{field}: {value}\n")
     with pytest.raises(ValueError, match=field):
+        client(url).installation()
+
+
+def test_the_installations_scale_is_kept_beside_the_silences(
+    url: str, root: Path
+) -> None:
+    """Each document says the scale too, a string even where it is `0`
+    (rails49/.github#90)."""
+    documents = client(url)
+    documents.put_installation(KeptInstallation(10.0, 20.0, scale="0"))
+    assert documents.installation() == KeptInstallation(10.0, 20.0, scale="0")
+    assert yaml.safe_load((root / "installation.yaml").read_text())["scale"] == "0"
+
+
+def test_an_installation_without_a_scale_reads_at_n(url: str, root: Path) -> None:
+    """rails49/.github#90."""
+    (root / "installation.yaml").write_text("throttle_silence: 10\n")
+    kept = client(url).installation()
+    assert kept is not None
+    assert kept.scale == "N"
+
+
+@pytest.mark.parametrize(
+    ("value", "said"), [("HO", "not one of Z, N, TT"), ("0", "not a string")]
+)
+def test_a_scale_the_store_cannot_read_is_raised(
+    url: str, root: Path, value: str, said: str
+) -> None:
+    """`scale: 0` unquoted is a number, not the scale `0`."""
+    (root / "installation.yaml").write_text(f"scale: {value}\n")
+    with pytest.raises(ValueError, match=said):
         client(url).installation()
 
 
