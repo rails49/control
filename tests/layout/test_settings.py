@@ -330,25 +330,31 @@ def test_an_arrival_allowance_out_of_range_changes_nothing(allowance: int) -> No
     assert app.point_gap == POINT_GAP_S
 
 
-@pytest.mark.parametrize(("field", "value"), [("confirm_time", 2), ("clear_hold", 0)])
+@pytest.mark.parametrize(
+    ("wanted", "confirm", "hold"),
+    [({"confirm_time": 2}, 2.0, 1.0), ({"clear_hold": 0}, 0.3, 0.0)],
+)
 def test_a_confirm_time_or_clear_hold_set_is_said_at_once_and_kept_with_the_installation(
-    field: str, value: float
+    wanted: Payload, confirm: float, hold: float
 ) -> None:
     """Beside the other installation settings as they stand, which are the
     same document, and not with the railroad (rails49/.github#88)."""
     bus, _app, kept = kept_by_app()
     said = heard(bus, SETTINGS)
     sets(bus, {"throttle_silence": 8, "arrival_allowance": 120})
-    sets(bus, {field: value})
+    sets(bus, wanted)
     assert kept[-1] == KeptInstallation(
-        8.0, arrival_allowance=120.0, **{field: float(value)}
+        8.0, arrival_allowance=120.0, confirm_time=confirm, clear_hold=hold
     )
     assert said[-1] == (
         SETTINGS,
         {
             "at": 0.0,
             **settings_row(
-                throttle_silence=8, arrival_allowance=120, **{field: value}
+                throttle_silence=8,
+                arrival_allowance=120,
+                confirm_time=confirm,
+                clear_hold=hold,
             ),
         },
     )
