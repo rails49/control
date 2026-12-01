@@ -7,16 +7,18 @@ the far one.
 """
 
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import SENSOR_SILENCE_S, SETTLING_S
+from tc49.layout.interface import SENSOR_SILENCE_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tests.layout.railroad import (
     POWER,
     POWER_WANTED,
     SETTINGS_WANTED,
     UNKNOWN_SENSORS,
     align,
+    alive,
     commanded,
     drains,
     elapse,
@@ -89,7 +91,7 @@ def crossing(
 def goes_unknown(
     bus: InProcessBus, app: LayoutInterface, clock: Clock, end: str
 ) -> None:
-    """A report of `unknown` that stands for the settling time."""
+    """A report of `unknown` that stands for the confirm time."""
     reads(bus, end, "unknown", "no model")
     settle(bus, app, clock)
 
@@ -103,7 +105,7 @@ def blinded(bus: InProcessBus, app: LayoutInterface, clock: Clock) -> None:
 def comes_back(
     bus: InProcessBus, app: LayoutInterface, clock: Clock, end: str, level: str
 ) -> None:
-    """A report of a level that stands for the settling time."""
+    """A report of a level that stands for its time."""
     reads(bus, end, level)
     settle(bus, app, clock)
 
@@ -182,11 +184,13 @@ def test_a_limit_a_person_sets_holds_from_the_next_check() -> None:
 # -- a reported unknown -------------------------------------------------------
 
 
-def test_a_reported_unknown_shorter_than_the_settling_time_lists_nothing() -> None:
-    bus, app, clock = wired()
+def test_a_reported_unknown_is_listed_at_the_confirm_time_and_not_before() -> None:
+    bus, app, clock = wired(confirm_time_s=0.5)
     reads(bus, ENTRY, "unknown", "no model")
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, 0.4375)
     assert listed(bus) == {}
+    settle(bus, app, clock, 0.0625)
+    assert listed(bus) == {ENTRY: ("no model", True)}
 
 
 def test_a_reported_unknown_that_stands_is_listed_with_its_reason() -> None:
@@ -202,22 +206,22 @@ def test_a_reported_unknown_with_no_reason_says_so() -> None:
     assert listed(bus) == {ENTRY: ("no reason given", True)}
 
 
-def test_a_level_within_the_settling_time_cancels_a_reported_unknown() -> None:
+def test_a_level_within_the_confirm_time_cancels_a_reported_unknown() -> None:
     bus, app, clock = wired()
     reads(bus, ENTRY, "unknown", "no model")
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, CONFIRM_TIME_S / 2)
     reads(bus, ENTRY, "clear")
     settle(bus, app, clock)
     assert listed(bus) == {}
 
 
-def test_a_reported_unknown_does_not_cancel_a_level_that_is_settling() -> None:
+def test_a_reported_unknown_does_not_cancel_a_level_that_is_waiting() -> None:
     bus, app, clock = wired()
     seen = levels(bus)
     reads(bus, ENTRY, "occupied")
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, CONFIRM_TIME_S / 2)
     reads(bus, ENTRY, "unknown", "no model")
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, CONFIRM_TIME_S / 2)
     assert seen == [(ENTRY, "occupied")]
     assert listed(bus) == {}
 
@@ -248,9 +252,9 @@ def test_a_level_equal_to_the_one_held_takes_a_sensor_off_once_it_stands() -> No
     bus, app, clock = wired()
     went_silent(bus, app, clock, ENTRY)
     reads(bus, ENTRY, "clear")
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, CLEAR_HOLD_S / 2)
     assert ENTRY in listed(bus)
-    settle(bus, app, clock, SETTLING_S / 2)
+    settle(bus, app, clock, CLEAR_HOLD_S / 2)
     assert listed(bus) == {}
 
 
@@ -515,6 +519,7 @@ def test_a_train_a_throttle_holds_keeps_its_speed_through_all_of_it() -> None:
     turns(bus, "single", 0.2)
     written.clear()
     went_silent(bus, app, clock, ENTRY)
+    alive(bus)
     blinded(bus, app, clock)
     goes_unknown(bus, app, clock, FAR)
     comes_back(bus, app, clock, ENTRY, "clear")

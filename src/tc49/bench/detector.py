@@ -16,8 +16,8 @@ A sensor is reported at least once a second, changed or not, so the last level
 typed for each sensor is said again every second until another is typed. A
 sensor nobody has typed is not reported.
 
-`layout` settles and passes on each end exactly as it does a camera's
-([#288](https://github.com/rails49/control/issues/288)), and the settling time sees a typed level as it would see a detector's. That is
+`layout` passes on each end exactly as it does a camera's
+([#288](https://github.com/rails49/control/issues/288)): a typed `occupied` waits the confirm time and a typed `clear` the clear hold, as a detector's do. That is
 the whole of the point: nothing downstream knows a person typed it.
 
 **Not a bus contract change.** The topic and the payload are BUS.md's
@@ -158,8 +158,8 @@ class HandFed:
         """Every line typed since the last turn, published or reported.
 
         Called on the loop's turn, so a level typed between two of them is
-        seen where a camera's would have been: published now, and settled by
-        `layout` on a turn of its own later.
+        seen where a camera's would have been: published now, and acted on by
+        `layout` once it has stood for the confirm time or the clear hold.
         """
         trouble, self._unreadable = self._unreadable, None
         if trouble is not None:

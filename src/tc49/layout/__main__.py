@@ -8,11 +8,9 @@ compose carries no `depends_on`.
 
 Two flags, the ones a compose service passes: where the broker is, and where
 the store serves the documents the railroad is built from. Which railroad is
-not one of them, the store recording that (ADR-0072, decision 5). Neither the drain period nor the
-settling time is one of them — nothing outside this process has an opinion
-about how often it takes what the broker's network thread left waiting, and
-what a settling time is worth is a fact about the detectors a railroad has,
-which is `LayoutInterface`'s argument and the suite's to drive (ADR-0030).
+not one of them, the store recording that (ADR-0072, decision 5). The drain period is not
+one of them either — nothing outside this process has an opinion
+about how often it takes what the broker's network thread left waiting.
 How long a throttle may go silent before its trains are let go of is not a
 flag either: it is the installation's, whatever railroad is loaded, kept in
 `installation.yaml` at the store root and read once as the app starts, before
@@ -40,9 +38,8 @@ here out of `bench/runner.py`, whose physical branch paced this app in one
 process. Nothing schedules `settle()` — a detector publishes a level *change*
 and nothing else, so a process that never called it would sit on a quiet
 railroad holding an arrival nobody was told about — and the period bounds the
-resolution and nothing else: 0.1 s against 300 ms of settling has a settled
-level acted on between 0.3 s and 0.4 s after it stood, which is the right
-order for a detector.
+resolution and nothing else: a level is acted on within one period, 0.1 s, of
+having stood for the confirm time or the clear hold.
 
 The loop is also where `layout` says it is up: `alive_confirmed`, once a
 second by the monotonic clock whatever the period, so that something off the

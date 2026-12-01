@@ -10,8 +10,8 @@ test plays the hardware: no translator runs, and the device rows are the ones
 it publishes — a detector's reading, a point's position, the supply and a
 link — whatever was asked for, including readings no train caused.
 
-Each step is one publish and a drain, or time passing and the settling it
-drives. After every message the invariants over what the bus shows hold
+Each step is one publish and a drain, or time passing and what it brings
+due. After every message the invariants over what the bus shows hold
 (`tests/invariants.py`, ADR-0096), and no handler raises.
 """
 
@@ -27,11 +27,12 @@ from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.driver import Driver
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import SETTLING_S, THROTTLE_SILENCE_S
+from tc49.layout.interface import THROTTLE_SILENCE_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
+from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tc49.scheduler import Scheduler
 from tests.invariants import checked
 from tests.layout.railroad import (
@@ -594,13 +595,18 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
 
     @rule(
         seconds=st.sampled_from(
-            [SETTLING_S / 2, SETTLING_S, THROTTLE_SILENCE_S, 2 * THROTTLE_SILENCE_S]
+            [
+                CONFIRM_TIME_S / 2,
+                CONFIRM_TIME_S,
+                CLEAR_HOLD_S,
+                THROTTLE_SILENCE_S,
+                2 * THROTTLE_SILENCE_S,
+            ]
         )
     )
     def time_passes(self, seconds: float) -> None:
-        note(f"{seconds} s pass, and the settling time")
-        elapse(self.clock, seconds)
-        settle(self.bus, self.app, self.clock)
+        note(f"{seconds} s pass")
+        settle(self.bus, self.app, self.clock, seconds)
 
 
 # Hypothesis builds the class at run time, so it is untyped to pyright.

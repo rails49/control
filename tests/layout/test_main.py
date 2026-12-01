@@ -344,7 +344,7 @@ def test_a_level_settles_on_seconds_passing(
 ) -> None:
     """The other half of the loop, and the half no other app's has: the clock
     is advanced to wall time and `settle()` called once a turn, so a level
-    that stands for the settling time becomes the sensor's row.
+    that stands for the confirm time becomes the sensor's row.
 
     Nothing schedules that call — a detector publishes a level *change* and
     nothing else — so a process that never made it would sit on a quiet

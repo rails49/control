@@ -117,8 +117,9 @@ no resting value to write.
 **Levels in, levels out.** A detector reports presence at one block end, and
 presence is a level that can be asked for at any time; the bus carries the
 changes because it is an event bus (#243). So this app holds each sensor's
-level, settles it, and passes it on as
-`state/settled/sensor/<block>.<end>` (#1168). A repeated level is a no-op that
+level and passes it on as `state/settled/sensor/<block>.<end>` once it has
+stood: `occupied` for the installation's confirm time and `clear` for its
+clear hold (#1168, rails49/.github#88). A repeated level is a no-op that
 re-asserts what is already held, which is what at-least-once delivery needs and
 the whole of it: no counter and no dedup. `unknown` is no information about an
 end — the level held stands, no row comes of it, and the `reason` is logged once
@@ -131,7 +132,7 @@ comes to is the dispatcher's judgement too (ADR-0048).
 
 **A sensor not reporting reads unknown** (#1151). Every sensor of the drawing
 starts on `state/unknown_sensors`, nobody having heard it, and goes back on once
-it reports `unknown` for the settling time or nothing at all for
+it reports `unknown` for the confirm time or nothing at all for
 `sensor_silence_s`; a level that stands takes it off. The list writes no row of
 its own, and what it holds back in the lock table is the dispatcher's. The train
 this app is driving into a block with both sensors listed stops, because nothing
@@ -158,7 +159,8 @@ it arrives, a throttle takes it, or it is placed or removed. Time with the
 supply off does not count, a train standing for both sensors unknown is not
 timed, and a train a throttle holds is never stopped for this.
 
-**Time.** The settling time is what a level waits, and the layout
+**Time.** The confirm time is what an `occupied` and an `unknown` wait and
+the clear hold is what a `clear` waits, and the layout
 interface is where a clock is allowed to be read (ADR-0009) — the simulator
 advances one and this app reads one, which is the same rule from the two
 bindings. `settle()` is what applies a level that has stood long enough,
@@ -327,17 +329,6 @@ DEVICE_TRACK = "tc49/layout/state/device/track"
 DEVICE_LINK = "tc49/layout/state/device/link"
 DEVICE_POINT = "tc49/layout/state/device/point"
 
-SETTLING_S = 0.3
-"""How long a new level has to stand before it is acted on, in seconds of the
-run clock, and the default of the constructor argument that carries it.
-
-A camera-based detector runs at 2-8 Hz with no debounce of its own and is
-biased towards reporting occupied (the `research/occupancy` notes), so a level
-that flips back inside this window is never seen upstream. The number is this
-app's own and is on no topic: what it is worth is a property of the detectors
-a railroad has, which is why it is injected and not a constant anyone reads
-(ADR-0030)."""
-
 THROTTLE_SILENCE_S = settings.THROTTLE_SILENCE_S
 """How long a throttle holding a train may go unheard before this app lets go
 of its trains, in seconds of the run clock, by default: an installation keeps
@@ -436,13 +427,14 @@ class _Crossing(Seen):
 
 
 @dataclass(frozen=True)
-class _Settling:
+class _Count:
     """A level that has been seen and not yet acted on: what it says, and the
-    reading of the run clock at which it will have stood long enough. `reason`
-    is what a report of `unknown` gave for it, and nothing for any other."""
+    reading of the run clock at the first report of it. How long it has to
+    stand is read off the installation at each check. `reason` is what a
+    report of `unknown` gave for it, and nothing for any other."""
 
     level: str
-    at: float
+    since: float
     reason: str = ""
 
 
@@ -473,7 +465,6 @@ class LayoutInterface:
         layout: Layout,
         roster: Roster,
         clock: Clock,
-        settling_s: float = SETTLING_S,
         throttle_silence_s: float = THROTTLE_SILENCE_S,
         position: dict[str, str] | None = None,
         built: bool = True,
@@ -500,15 +491,10 @@ class LayoutInterface:
         traction write carries (ADR-0045).
 
         `clock`: the run clock, read and never advanced here — the one thing
-        the settling time is measured against. Required rather than defaulted
-        for `lib.bus`'s reason: an app given none would debounce against a
-        clock that never moves, and the window the argument is for would
-        quietly stop working.
-
-        `settling_s`: how long a new level stands before it is acted on,
-        `SETTLING_S` by default. Injected because what it is worth is a fact
-        about the detectors a railroad has (ADR-0030), and so that a test can
-        drive it rather than sleep through it.
+        the confirm time and the clear hold are measured against. Required
+        rather than defaulted for `lib.bus`'s reason: an app given none would
+        wait against a clock that never moves, and no level would ever have
+        stood.
 
         `throttle_silence_s`: how long a throttle holding a train may go
         unheard before this app lets go of its trains, `THROTTLE_SILENCE_S`
@@ -532,11 +518,12 @@ class LayoutInterface:
         allowance read at each check (#1190).
 
         `confirm_time_s` and `clear_hold_s`: how long an `occupied` or
-        `unknown` reading, and a `clear` one, must stand, `CONFIRM_TIME_S` and
-        `CLEAR_HOLD_S` by default, the installation's as the silences are.
-        `__main__` reads them off `installation.yaml` and a person changes
-        them on `settings_wanted`. This app keeps and says them and acts on
-        neither (rails49/.github#88).
+        `unknown` reading, and a `clear` one, must stand before it is acted
+        on, `CONFIRM_TIME_S` and `CLEAR_HOLD_S` by default, the installation's
+        as the silences are. `__main__` reads them off `installation.yaml` and
+        a person changes them on `settings_wanted`. Each is read at every
+        check of what has stood, so a change holds from the next `settle()`,
+        and `0` is no wait (rails49/.github#88).
 
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
@@ -593,7 +580,6 @@ class LayoutInterface:
         self._roster = roster
         self._reread = reread
         self._clock = clock
-        self._settling_s = settling_s
         self._installation = KeptInstallation(
             throttle_silence_s,
             sensor_silence_s,
@@ -679,23 +665,24 @@ class LayoutInterface:
         self._withdrawing: dict[str, tuple[str, str]] = {}
         # The sensors: the settled level at each block end, the level each end
         # has most recently said (which is what makes the log of an `unknown`
-        # once per transition into it), the levels waiting out the settling
-        # time, and the moves whose readings are still to come.
+        # once per transition into it), the levels that have not yet stood,
+        # each with when it was first reported, and the moves whose readings
+        # are still to come.
         self._level: dict[str, str] = {}
         self._said: dict[str, str] = {}
-        self._settling: dict[str, _Settling] = {}
+        self._counts: dict[str, _Count] = {}
         self._crossing: dict[str, _Crossing] = {}
         # The sensors the drawing has, in its order; those reading unknown,
         # each with the reason for a person, which is `state/unknown_sensors`;
-        # the reports of `unknown` waiting out the settling time; and when each
-        # sensor was last heard, on the run clock (#1151).
+        # the reports of `unknown` that have not yet stood for the confirm
+        # time; and when each sensor was last heard, on the run clock (#1151).
         self._sensors = tuple(
             f"{block}.{letter}" for block in layout.blocks for letter in ("A", "B")
         )
         self._unknown: dict[str, str] = dict.fromkeys(
             self._sensors, NO_REPORT_SINCE_START
         )
-        self._going_unknown: dict[str, _Settling] = {}
+        self._going_unknown: dict[str, _Count] = {}
         self._last_report: dict[str, float] = {}
         # The trains a far sensor going unknown has just stopped, whose held
         # moves wait for the list that says why (`_call_unknown`, #1169).
@@ -823,23 +810,27 @@ class LayoutInterface:
         it is what the near-end check is made of."""
         return dict(self._position)
 
-    # -- the settling time --------------------------------------------------
+    # -- the confirm time and the clear hold ----------------------------------
 
     def settle(self) -> None:
-        """Act on every level that has now stood for the settling time, oldest
-        deadline first, then on the sensors that now read unknown.
+        """Act on every level that has now stood, an `occupied` for the confirm
+        time and a `clear` for the clear hold, oldest deadline first, then on
+        the sensors that now read unknown. Both durations are the
+        installation's as they stand at this call, so one a person changed
+        holds from here, and a duration of `0` applies a level at the first
+        call after its report.
 
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
         own process (`__main__`), which advances the clock to wall time and
         calls this once a turn, or the suite, driving the clock rather than
         sleeping on it. Levels are applied in the order they
-        came due so that two ends settling in one call publish in the order the
-        steel produced them.
+        came due, so two ends of one level due in one call publish in the
+        order the steel produced them.
 
         Nothing schedules the call: a detector publishes a level change and
         nothing else, so a level that goes occupied and stays occupied has no
-        second frame to be noticed on, and an app that only settled when the
+        second frame to be noticed on, and an app that only did this when the
         next reading arrived would sit on a quiet railroad holding an arrival
         nobody was told about.
 
@@ -851,23 +842,24 @@ class LayoutInterface:
         goes out once a call, only where the list ended it changed. A move this
         app drives that has run for the arrival allowance without arriving is
         stopped and listed on `state/overdue`, after the levels, so a far sensor
-        settling in the same call is the arrival (`_stop_overdue`, #1190). And
+        whose `occupied` has stood by the same call is the arrival
+        (`_stop_overdue`, #1190). And
         it writes the next point a gap has come round for (#1127), and lists
         on `state/set` the transits whose points have had their gap (#1425),
         which nothing else would wake.
         """
         listed = dict(self._unknown)
         due = [
-            (settling.at, end, settling.level)
-            for end, settling in self._settling.items()
-            if settling.at <= self._clock.now
+            (at, end, count.level)
+            for end, count in self._counts.items()
+            if (at := count.since + self._stands_for(count.level)) <= self._clock.now
         ]
         # By deadline, and by arrival among equals: the sort is stable and the
         # comprehension runs in the order the readings landed, so two levels
         # coming due together keep the order the detectors reported them in.
         due.sort(key=lambda settled: settled[0])
         for _at, end, level in due:
-            del self._settling[end]
+            del self._counts[end]
             self._settled(end, level)
         self._list_unknown()
         if self._unknown != listed:
@@ -1605,7 +1597,8 @@ class LayoutInterface:
         two silences and the arrival allowance with the installation (#1188).
         A field left out, and a speed
         left out of `speeds`, keeps its value. The gap is used from the next
-        `align` and each silence from the next check of who has gone silent;
+        `align`, each silence from the next check of who has gone silent, and
+        the confirm time and the clear hold from the next `settle()`;
         the speeds are the driver's, and this app keeps and says them and reads
         `caution` from the next check of the drop (`_lower`). Nothing is
         rebuilt. A gesture the contract does not read, an unknown
@@ -2369,18 +2362,20 @@ class LayoutInterface:
         and never an edge. A reading that re-asserts the level already held is
         an at-least-once repeat and a no-op, which is the whole of what
         delivery needs — no counter and no dedup (#243). A reading that
-        differs starts the settling time, and one that goes back inside that
-        window cancels it: the flip is never seen upstream, which is what a
-        detector running at 2-8 Hz with no debounce of its own needs from the
-        consumer. Bar a sensor on the list: a level equal to the one held
-        settles like a new one, since standing is what takes it off the list
+        differs starts a count from this report: an `occupied` is acted on
+        once it has stood for the confirm time and a `clear` once it has stood
+        for the clear hold (`settle`). A report of the other level starts the
+        count again, and one of the level already held cancels it: the flip is
+        never seen upstream. A further report of the level counting changes
+        nothing. Bar a sensor on the list: a level equal to the one held
+        counts like a new one, since standing is what takes it off the list
         (#1151).
 
         `unknown` is **no information** about that end's level. It is not a
-        level to settle, it does not cancel a level that is settling, and it
+        level, it neither restarts a count nor ends one, and it
         does not discard the level held: the end goes on reading whatever it
         last actually said. What it does is list the sensor once it has stood
-        for the settling time, a level within that time cancelling it (#1151).
+        for the confirm time, a level within that time cancelling it (#1151).
         The `reason` is logged once per transition into `unknown`, for a person
         — the detector knows why it cannot say, and nothing in the system
         branches on it (BUS.md, *what the hardware reports back*).
@@ -2401,10 +2396,8 @@ class LayoutInterface:
             self._last_report[end] = now
         if level == UNKNOWN:
             if on_drawing and end not in self._going_unknown:
-                self._going_unknown[end] = _Settling(
-                    UNKNOWN,
-                    now + self._settling_s,
-                    reported_reason(payload) or NO_REASON_GIVEN,
+                self._going_unknown[end] = _Count(
+                    UNKNOWN, now, reported_reason(payload) or NO_REASON_GIVEN
                 )
             if said != UNKNOWN:
                 _log.info(
@@ -2415,21 +2408,28 @@ class LayoutInterface:
             return
         self._going_unknown.pop(end, None)
         if level == self._level.get(end) and end not in self._unknown:
-            self._settling.pop(end, None)
+            self._counts.pop(end, None)
             return
-        settling = self._settling.get(end)
-        if settling is not None and settling.level == level:
+        count = self._counts.get(end)
+        if count is not None and count.level == level:
             return
-        self._settling[end] = _Settling(level, now + self._settling_s)
+        self._counts[end] = _Count(level, now)
+
+    def _stands_for(self, level: str) -> float:
+        """How long a level has to stand, as the installation now has it: the
+        confirm time for `occupied` and the clear hold for `clear`."""
+        if level == OCCUPIED:
+            return self._installation.confirm_time
+        return self._installation.clear_hold
 
     def _list_unknown(self) -> None:
         """Every sensor that now reads unknown, listed: a report of `unknown`
-        that has stood for the settling time, and a sensor with no report of
+        that has stood for the confirm time, and a sensor with no report of
         any kind for `sensor_silence_s`. One already listed keeps its place
         and takes the reason a report now gives (#1151)."""
         now = self._clock.now
         for end, going in list(self._going_unknown.items()):
-            if going.at <= now:
+            if going.since + self._installation.confirm_time <= now:
                 del self._going_unknown[end]
                 self._call_unknown(end, going.reason)
         silence = self._installation.sensor_silence
@@ -2531,7 +2531,8 @@ class LayoutInterface:
             )
 
     def _settled(self, end: str, level: str) -> None:
-        """A level that has stood for the settling time, passed on.
+        """A level that has stood, `occupied` for the confirm time or `clear`
+        for the clear hold, passed on.
 
         It is the sensor's own row, each time, the level taking a sensor off
         the list being a repeat where it equals the last (#1168). It takes the

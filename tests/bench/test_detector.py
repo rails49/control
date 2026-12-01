@@ -24,11 +24,11 @@ import pytest
 
 from tc49.bench.detector import ENDS, LEVELS, SENSOR, SHAPE, HandFed
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import SETTLING_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import TOPICS, is_state_topic
 from tc49.lib.layout import Layout, block_of, opposite_end
+from tc49.lib.settings import CONFIRM_TIME_S
 from tests.harness import a_railroad
 
 ALIGN = "tc49/layout/align"
@@ -345,7 +345,7 @@ def test_a_typed_pair_completes_a_move_the_way_a_detectors_would() -> None:
 
     On the app the physical binding is built from and nothing else, with the
     clock driven rather than slept on: what is being asked is whether a typed
-    level is a detector's, and a suite that waited out the settling time
+    level is a detector's, and a suite that waited out the confirm time
     would be asking it more slowly and no better.
     """
     layout, roster = a_railroad()
@@ -389,7 +389,7 @@ def test_a_typed_pair_completes_a_move_the_way_a_detectors_would() -> None:
     for typed in (f"{crossing.head} occupied", f"{crossing.tail} occupied"):
         assert detector.reads(typed) is None
         bus.drain()
-        clock.advance(clock.now + SETTLING_S)
+        clock.advance(clock.now + CONFIRM_TIME_S)
         app.settle()
         bus.drain()
 
