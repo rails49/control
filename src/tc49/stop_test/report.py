@@ -63,8 +63,10 @@ def summary(runs: list[Run], plan: "Plan") -> str:
         f"- Blocks: {plan.blocks[0]}, {plan.blocks[1]}",
         f"- Date: {datetime.now(UTC):%Y-%m-%d} (UTC)",
         "",
-        "| End | km/h asked | Stopping (mm) | Runs | None | Mean (mm)"
-        " | 5th (mm) | 95th (mm) | Longest (mm) | Measured km/h |",
+        (
+            "| End | km/h asked | Stopping (mm) | Runs | None | Mean (mm)"
+            " | 5th (mm) | 95th (mm) | Longest (mm) | Measured km/h |"
+        ),
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for (end, speed), group in groups.items():
