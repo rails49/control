@@ -849,7 +849,8 @@ what a drop would cost:
   Which locomotive the speed reaches, and which way round it stands, is
   `layout`'s, which reads the roster. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
-  one. When a granted move ends at its far sensor `layout` writes `0.0`. A
+  one. On the first `occupied` report from the far sensor of a granted move
+  `layout` writes `0.0`. A
   train that was running there stands until the throttle sends `0`: until then
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
   either way. A take, a release, `train_placed` or `train_removed` for the
@@ -1765,8 +1766,9 @@ read. A consumer takes no level from it: `layout` holds the level last said and
 writes no row, lists the sensor on `state/unknown_sensors` once `unknown` has
 stood for the confirm time, and stops the train it is driving towards a block
 with both sensors listed
-([#1151](https://github.com/rails49/control/issues/1151)). The train `layout`
-is driving towards a far sensor is stopped on that sensor's first `occupied`
+([#1151](https://github.com/rails49/control/issues/1151)). A train `layout`
+drives or a throttle holds, with a move outstanding towards a far sensor, is
+stopped on that sensor's first `occupied`
 report, and `unknown` after it changes neither the stop nor the time the
 `occupied` has to stand
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88)).

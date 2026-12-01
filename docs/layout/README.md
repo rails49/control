@@ -268,7 +268,7 @@ It is the last thing between the device vocabulary and a wheel turning, and it
 is the one write here that composes two facts rather than passing one on.
 
 That is a train this app is **driving**: in `automatic`, with no throttle
-holding it. A train a throttle holds gets the arrival's `0.0` and not the
+holding it. A train a throttle holds gets the far sensor's `0.0` and not the
 grant's speed, the same rows being where its lever lands, and a train nobody
 drives in `manual` gets neither write (*Who drives* below).
 
@@ -405,18 +405,19 @@ its signal, with the whole block for a next grant to arrive in.
 **The stop comes before the arrival**
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The far
 sensor's first `occupied` report writes `0.0`, in that turn, to the train of a
-crossing that is outstanding and `driving` and that no throttle holds. The
-crossing is then **standing** for its far sensor, and nothing gives the train a
-speed: not `on`, a switch to `automatic`, a release or a sensor coming back. A
-train nobody drives is written nothing, and a train a throttle holds is stopped
-at the arrival. Standing ends in one of two ways:
+crossing that is outstanding and is `driving` or whose train a throttle holds.
+The crossing is then **standing** for its far sensor, and this app gives the
+train no speed: not at `on`, a switch to `automatic`, a release or a sensor
+coming back. A train nobody drives is written nothing. A held train that was
+running also stands until its throttle sends `0` (*Who drives* below). Standing
+ends in one of two ways:
 
 - The `occupied` stands for the confirm time. That is the arrival of the table
   above, with no second `0.0`.
 - The sensor reads `clear` for the clear hold. The train is given the speed a
   train taken up mid-move is given: the grant's, at `caution` where the drop
-  applies, and nothing in `manual`, with the power `off` or to a train on
-  `state/overdue`. The move stays outstanding. Where the level held was `clear`
+  applies, and nothing in `manual`, with the power `off`, to a train a throttle
+  holds or to a train on `state/overdue`. The move stays outstanding. Where the level held was `clear`
   already, no `state/settled/sensor` row is published: the level that has stood
   did not change.
 
@@ -425,7 +426,8 @@ even though `clear` is the level held, and a further `occupied` report starts
 both counts again. `unknown` changes neither the stop nor a count. A move acted
 on, or a train taken up, while the far sensor's `occupied` count already runs
 is given no speed and stands from the start, and a train running then is told
-`0.0`. A further `move` received while the train stands is acted on as after an
+`0.0`. A held train whose move is acted on then is stopped as on a first report.
+A further `move` received while the train stands is acted on as after an
 arrival: the train is given that move's speed. A nonzero speed its throttle
 writes a train that stands ends the standing too, the person having driven it
 on.
@@ -574,11 +576,14 @@ power to come back. A train no throttle held writes nothing.
 up a few centimetres at a platform with no request made. A move this app is not
 driving still throws its points, meets the near-end check and is recorded as
 crossing, and nothing goes out on the grant. The facing refusal has nothing to
-refuse there, since no sign is composed. When the move ends at its far sensor this
-app writes `0.0` whether it or a throttle was driving, and a train nobody drove
-is told nothing. A held train that was running there stands until its throttle
-sends `0`: until then each nonzero lever frame writes `0.0`, and the frame after
-the `0` drives the train either way. A take, a release, `train_placed` or
+refuse there, since no sign is composed. On the first `occupied` report from the
+move's far sensor this app writes `0.0` whether it or a throttle was driving, and
+a train nobody drove is told nothing. A held train that was running there stands
+until its throttle sends `0`: until then each nonzero lever frame writes `0.0`,
+and the frame after the `0` drives the train either way. This app gives a held
+train nothing back. Where the reading does not stand, the move stays outstanding
+and the person drives on. Where it stands, the move ends at the confirm time and
+the wait for a `0` carries on. A take, a release, `train_placed` or
 `train_removed` for the train, and `state/power` reading `off`, end the wait
 without a `0`, since the throttle page puts its slider at 0 after each of them
 and sends nothing. A train whose last speed written was `0.0` when it reached
