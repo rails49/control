@@ -20,10 +20,10 @@ one is driving. It is the one app that is **up with no railroad** rather than
 standing on none: the scheduler, the dispatcher, `layout` and `simulator`
 read documents and stand until one is named, and this one has nothing to
 stand for (#564, `lib/loading.py`).
-The drain period is not a flag either — nothing outside this process has an
-opinion about how often it takes what the broker's network thread left
-waiting, and it is short enough that a grant is commanded in the same tenth
-of a second whoever started the container.
+The wait period is not a flag either — nothing outside this process has an
+opinion about how long the loop waits for a message before it looks at its
+stop and its clock again. A message ends the wait, so a grant is commanded
+as it arrives, whoever started the container.
 
 The startup order is `lib/startup.py`'s, shortened at both ends. **No
 documents**, so nothing to wait for from the store: an app that reads nothing
@@ -42,7 +42,7 @@ is gone rather than delivered late — which is the same thing that happens to a
 grant made while this container is being restarted, and why the dispatcher
 re-grants rather than the driver remembering.
 
-Then the loop, which is a drain and a sleep, and `alive_confirmed` once a
+Then the loop, which is a wait on the bus and a drain, and `alive_confirmed` once a
 second by the monotonic clock while a railroad is loaded (#1113): the one thing
 this app says that is not a `move`. `Driver` is handed a `Bus` and
 nothing else in the package changes: which binding it got is this file's
@@ -88,7 +88,8 @@ def serve(
     period_s: float = PERIOD_S,
     log: Callable[[str], None] = to_stderr,
 ) -> None:
-    """The app and its loop: a broker, the translator on it, and a drain.
+    """The app and its loop: a broker, the translator on it, and a wait on the
+    bus with a drain after it.
 
     `stop` is how a caller that is not a signal ends the loop, which is the
     suite. The deployment sets it never: a signal raises where the process
@@ -121,13 +122,13 @@ def serve(
         # instant is not one to lengthen (ADR-0059, decision 5).
         loaded.follow(bus)
         built = loaded.name
-        log(f"up on {named(built)}, draining every {period_s}s")
+        log(f"up on {named(built)}")
         while not stop.is_set() and not loaded.moved:
             # Standing, it is built on nothing and says nothing (#1113).
             if loaded.name != NO_RAILROAD:
                 alive.say()
             bus.drain()
-            stop.wait(period_s)
+            bus.wait(period_s)
         if not loaded.moved:
             return
         bus.forget()
