@@ -1595,7 +1595,8 @@ throttle holds is that throttle's to drive in either mode and at any time,
 granted move or not
 ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
 a lever is applied from the throttle holding the train while `state/power`
-reads `on` or `draining`, and the move ending at its far sensor writes `0.0`. A
+reads `on` or `draining`, and the first `occupied` report from the move's far
+sensor writes `0.0`. A
 train that was running there stands until the throttle sends `0`: until then
 each nonzero lever frame writes `0.0`. A take, a release, a placement or a
 removal of the train, and `state/power` reading `off`, end the wait without a

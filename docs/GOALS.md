@@ -272,10 +272,13 @@ that block is named for a person while the others run
 
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
-with the whole block for a next grant to arrive in. A train `layout` drives is
-stopped on the far sensor's first `occupied` report, and the arrival is when that
-reading has stood for the confirm time. A train stopped by a reading that did not
-stand gets its speed back once the sensor has read `clear` for the clear hold
+with the whole block for a next grant to arrive in. A train `layout` drives or a
+throttle holds is stopped on the far sensor's first `occupied` report, and the
+arrival is when that reading has stood for the confirm time. A train `layout`
+drives that was stopped by a reading that did not stand gets its speed back once
+the sensor has read `clear` for the clear hold. A train a throttle holds gets
+nothing back: one that was running stands until its throttle sends `0`, and the
+person then drives on
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88)). With the
 far sensor `unknown`
 it is stopped when the sensor it entered by has read `occupied` and then `clear`,
@@ -291,7 +294,7 @@ the entry sensor's first `occupied` report since the move was acted on. An actio
 that lowers a speed does not wait for the confirm time. The drop is not given
 back, whatever the entry sensor reads next: a short train whose tail clears it
 before the confirm time keeps the lowered speed. A train a throttle holds keeps
-the person's speed.
+the person's speed until the far sensor stops it.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been
