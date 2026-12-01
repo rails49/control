@@ -267,6 +267,72 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
     assert drained(reader, lambda: POWER in again)
 
 
+def test_a_wait_ends_when_a_message_arrives(buses: Callable[[], MqttBus]) -> None:
+    """What a loop waits on so that it takes a message when it arrives,
+    rather than at the end of its period (rails49/.github#88)."""
+    writer, reader = buses(), buses()
+    reader.subscribe(SENSOR, lambda topic, payload: None)
+    threading.Timer(0.2, writer.publish, (SENSOR, {"addr": "a.A"})).start()
+
+    began = time.monotonic()
+    assert reader.wait(10.0) is True
+    assert time.monotonic() - began < 5.0
+
+
+def test_a_wait_with_nothing_arriving_lasts_its_timeout(
+    buses: Callable[[], MqttBus],
+) -> None:
+    reader = buses()
+    reader.subscribe(SENSOR, lambda topic, payload: None)
+
+    began = time.monotonic()
+    assert reader.wait(0.3) is False
+    assert time.monotonic() - began >= 0.3
+
+
+def test_a_wait_on_a_message_already_queued_ends_at_once(
+    buses: Callable[[], MqttBus],
+) -> None:
+    writer, reader = buses(), buses()
+    reader.subscribe(SENSOR, lambda topic, payload: None)
+    writer.publish(SENSOR, {"addr": "a.A"})
+    assert reader.wait(5.0)
+
+    began = time.monotonic()
+    assert reader.wait(10.0) is True
+    assert time.monotonic() - began < 0.1
+
+
+def test_after_a_drain_a_wait_blocks_again(buses: Callable[[], MqttBus]) -> None:
+    writer, reader = buses(), buses()
+    heard: list[str] = []
+    reader.subscribe(SENSOR, lambda topic, payload: heard.append(payload["addr"]))
+    writer.publish(SENSOR, {"addr": "a.A"})
+    assert drained(reader, lambda: heard == ["a.A"])
+
+    began = time.monotonic()
+    assert reader.wait(0.3) is False
+    assert time.monotonic() - began >= 0.3
+
+    writer.publish(SENSOR, {"addr": "b.A"})
+    assert reader.wait(5.0) is True
+
+
+def test_after_a_forget_a_message_queued_before_it_does_not_end_a_wait(
+    buses: Callable[[], MqttBus],
+) -> None:
+    writer, reader = buses(), buses()
+    reader.subscribe(SENSOR, lambda topic, payload: None)
+    writer.publish(SENSOR, {"addr": "a.A"})
+    assert reader.wait(5.0)
+
+    reader.forget()
+
+    began = time.monotonic()
+    assert reader.wait(0.3) is False
+    assert time.monotonic() - began >= 0.3
+
+
 def test_the_payload_on_the_wire_is_json(
     buses: Callable[[], MqttBus], raw: paho.Client
 ) -> None:
