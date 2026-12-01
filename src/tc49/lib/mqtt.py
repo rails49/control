@@ -24,7 +24,9 @@ caller supplied is still replaced.
 
 **Threading.** The client's network thread does one thing with what arrives:
 it appends to a queue. ``drain()``, on the caller's own thread, takes what is
-waiting and delivers it to the handlers. So every app keeps its single thread,
+waiting and delivers it to the handlers. ``wait(timeout_s)`` blocks until
+something is waiting, so a loop can drain when a message arrives rather than
+at the end of its period. So every app keeps its single thread,
 a handler still runs to completion before the next one starts, and no app code
 learns that a second thread exists. `last_values` is the one member both
 threads touch, and it is held under a lock for exactly as long as the copy
@@ -143,6 +145,7 @@ class MqttBus:
         self._lock = threading.Lock()
         self._subscriptions: list[_Subscription] = []
         self._queue: deque[tuple[str, Payload]] = deque()
+        self._waiting = threading.Event()
         self._last_values: dict[str, Payload] = {}
         self._acknowledged: set[int] = set()
         self._acknowledgements = threading.Condition()
@@ -267,6 +270,7 @@ class MqttBus:
             filters = list(dict.fromkeys(one for one, _ in self._subscriptions))
             self._subscriptions.clear()
             self._queue.clear()
+            self._waiting.clear()
         for topic_filter in filters:
             self._client.unsubscribe(topic_filter)
 
@@ -288,11 +292,22 @@ class MqttBus:
         with self._lock:
             waiting = list(self._queue)
             self._queue.clear()
+            self._waiting.clear()
             subscriptions = list(self._subscriptions)
         for topic, payload in waiting:
             for topic_filter, handler in subscriptions:
                 if matches(topic_filter, topic):
                     handler(topic, payload)
+
+    def wait(self, timeout_s: float) -> bool:
+        """Whether a message is waiting for a `drain`, blocking until one
+        is or `timeout_s` has passed. It delivers nothing: the caller drains.
+
+        The flag is set where the network thread queues a message and cleared
+        where the queue is emptied, both under the queue's lock, so a message
+        that arrives while a drain takes the queue is still waited for.
+        """
+        return self._waiting.wait(timeout_s)
 
     def close(self) -> None:
         self._client.disconnect()
@@ -385,6 +400,7 @@ class MqttBus:
             if is_state_topic(topic):
                 self._last_values[topic] = payload
             self._queue.append((topic, payload))
+            self._waiting.set()
 
     def _say(self, what: str) -> None:
         print(f"mqtt: {what}", file=sys.stderr, flush=True)
