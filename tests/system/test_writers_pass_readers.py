@@ -68,6 +68,7 @@ from tc49.lib.payload import (
     settled_reading,
     shown_aspects,
     taken,
+    timed_pass,
     unknown_sensors,
     wanted_clock,
 )
@@ -86,10 +87,12 @@ from tests.layout.railroad import (
     SENSOR,
     TAKE_WANTED,
     align,
+    elapse,
     energised,
     faces,
     move,
     railroad,
+    reads,
     report,
     settle,
     stand,
@@ -98,6 +101,7 @@ from tests.layout.railroad import (
     switches_function,
     takes,
 )
+from tests.layout.railroad import runs as passing
 from tests.scheduler import test_loading, test_recording
 
 Frame = dict[str, Any]
@@ -229,6 +233,11 @@ TABLE: tuple[Rule, ...] = (
         lambda f: set_transits(f) is not None,
     ),
     Rule(
+        "tc49/layout/pass_timed",
+        "timed_pass",
+        lambda f: timed_pass(f) is not None,
+    ),
+    Rule(
         "tc49/layout/state/settled/sensor/+",
         "settled_reading",
         lambda f: settled_reading(f) is not None,
@@ -316,10 +325,12 @@ def replayed_run(scenario_id: str) -> Recorded:
 def layout_run() -> Recorded:
     """`layout` on the bench railroad: switched to `automatic`, `topped` in a
     throttle, the rails live, `single` standing in `up_w` facing the
-    crossover, an aspect at the signalled end it departs through, the way set
-    and the train moved over it, and `lit`'s headlights switched on from a
-    second throttle. Every topic the test writes is left out, so what is left
-    is `layout`'s."""
+    crossover, an aspect at the signalled end it departs through and `clear`
+    at the far end of `dn_e`, the way set and the train moved over it, a pass
+    through `dn_e` timed once the start's speed has stopped changing, and
+    `lit`'s headlights switched on from a second throttle. The detectors
+    report every second of the start, so no sensor goes silent in it. Every
+    topic the test writes is left out, so what is left is `layout`'s."""
     clock = Clock()
     bus = InProcessBus(clock)
     seen = recording(bus)
@@ -333,10 +344,20 @@ def layout_run() -> Recorded:
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    bus.publish(ASPECTS, {"aspects": {"up_w.B": "clear", "up_w.A": "stop"}})
+    bus.publish(
+        ASPECTS,
+        {"aspects": {"up_w.B": "clear", "up_w.A": "stop", "dn_e.B": "clear"}},
+    )
     bus.drain()
     align(bus, "crossover", "to_dn")
     move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    # 150 km/h takes 15 s to reach under momentum (#1472).
+    for _second in range(16):
+        report(bus)
+        passing(bus, app, clock, 1.0)
+    reads(bus, "dn_e.A", "occupied")
+    elapse(clock, 1.0)
+    reads(bus, "dn_e.B", "occupied")
     takes(bus, "lit", "second")
     switches_function(bus, "lit", "headlights", True, "second")
     ours = {
