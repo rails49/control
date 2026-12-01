@@ -13,6 +13,8 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
+    CLEAR_HOLD_S,
+    CONFIRM_TIME_S,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
     KeptInstallation,
@@ -47,6 +49,8 @@ def test_a_railroad_that_keeps_no_settings_says_the_defaults() -> None:
         "throttle_silence": THROTTLE_SILENCE_S,
         "sensor_silence": SENSOR_SILENCE_S,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
 
 
@@ -61,6 +65,8 @@ def test_a_railroad_that_keeps_its_speeds_says_them() -> None:
         "throttle_silence": THROTTLE_SILENCE_S,
         "sensor_silence": SENSOR_SILENCE_S,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
 
 
@@ -76,6 +82,8 @@ class Built:
         throttle_silence_s: float = THROTTLE_SILENCE_S,
         sensor_silence_s: float = SENSOR_SILENCE_S,
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
+        confirm_time_s: float = CONFIRM_TIME_S,
+        clear_hold_s: float = CLEAR_HOLD_S,
     ) -> None:
         layout, _roster, _scenario = load("crossover-yard/meet")
         clock = Clock()
@@ -89,6 +97,8 @@ class Built:
             keep=self.kept.append,
             sensor_silence_s=sensor_silence_s,
             arrival_allowance_s=arrival_allowance_s,
+            confirm_time_s=confirm_time_s,
+            clear_hold_s=clear_hold_s,
         )
         self.bus.drain()
 
@@ -116,6 +126,8 @@ def test_a_speed_a_person_sets_is_said_at_once_and_kept_with_the_railroad() -> N
         "throttle_silence": THROTTLE_SILENCE_S,
         "sensor_silence": SENSOR_SILENCE_S,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
     assert built.kept == [KeptSettings(0.5, {"clear": 0.5, "caution": 0.3})]
 
@@ -137,6 +149,8 @@ def test_short_blocks_a_person_sets_is_said_at_once_and_kept_with_the_railroad()
         "throttle_silence": THROTTLE_SILENCE_S,
         "sensor_silence": SENSOR_SILENCE_S,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
     assert built.kept[-1] == KeptSettings(0.5, {"clear": 0.5, "caution": 0.3}, True)
     built.wanted({"short_blocks": 1})
@@ -165,6 +179,8 @@ def test_without_sensors_a_person_sets_is_said_at_once_and_kept_with_the_railroa
         "throttle_silence": THROTTLE_SILENCE_S,
         "sensor_silence": SENSOR_SILENCE_S,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
     assert built.kept[-1] == KeptSettings(
         0.5, {"clear": 0.5, "caution": 0.3}, True, True
@@ -225,6 +241,28 @@ def test_a_simulator_says_the_arrival_allowance_it_is_built_with() -> None:
     assert Built(arrival_allowance_s=120.0).said["arrival_allowance"] == 120.0
 
 
+def test_a_confirm_time_and_clear_hold_a_person_sets_are_said_and_kept_with_the_installation() -> (
+    None
+):
+    """Beside the other installation settings as they stand: this binding
+    reads no sensor report, so it keeps and says the two and runs on neither
+    (rails49/.github#88)."""
+    built = Built()
+    built.wanted({"throttle_silence": 8, "arrival_allowance": 120})
+    built.wanted({"confirm_time": 2})
+    built.wanted({"clear_hold": 0})
+    assert built.said["confirm_time"] == 2.0
+    assert built.said["clear_hold"] == 0.0
+    assert built.kept[-1] == KeptInstallation(
+        8.0, arrival_allowance=120.0, confirm_time=2.0, clear_hold=0.0
+    )
+
+
+def test_a_simulator_says_the_confirm_time_and_clear_hold_it_is_built_with() -> None:
+    said = Built(confirm_time_s=2.0, clear_hold_s=0.0).said
+    assert (said["confirm_time"], said["clear_hold"]) == (2.0, 0.0)
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -235,6 +273,8 @@ def test_a_simulator_says_the_arrival_allowance_it_is_built_with() -> None:
         {"sensor_silence": 61},
         {"arrival_allowance": 4},
         {"arrival_allowance": 601},
+        {"confirm_time": 5.1},
+        {"clear_hold": -0.1},
         {},
         "clear",
     ],

@@ -116,6 +116,8 @@ from tc49.lib.payload import (
 from tc49.lib.power import TrackPower
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
+    CLEAR_HOLD_S,
+    CONFIRM_TIME_S,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
     KeptInstallation,
@@ -186,6 +188,8 @@ class Simulator:
         keep: Callable[[KeptSettings | KeptInstallation], None] | None = None,
         sensor_silence_s: float = SENSOR_SILENCE_S,
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
+        confirm_time_s: float = CONFIRM_TIME_S,
+        clear_hold_s: float = CLEAR_HOLD_S,
     ) -> None:
         """`layout`: the track this binding stands in for; what resolves a
         move's transit to the block its train must be standing in.
@@ -221,8 +225,8 @@ class Simulator:
         that the driver hears the speeds it prices a grant at (#1133). None
         is the defaults, `lib.settings`'. This binding sends no point command
         and holds no throttle, so the point gap and the throttle silence are
-        said and nothing here runs on them, nor on the sensor silence or the
-        arrival allowance. `short_blocks` is said the same, routing on it
+        said and nothing here runs on them, nor on the sensor silence, the
+        arrival allowance, the confirm time or the clear hold. `short_blocks` is said the same, routing on it
         being the dispatcher's (#1286), and so is `without_sensors`, acting
         on it being the dispatcher's too (#1316).
 
@@ -235,6 +239,9 @@ class Simulator:
         `arrival_allowance_s`: the installation's arrival allowance, the same
         (#1188).
 
+        `confirm_time_s` and `clear_hold_s`: the installation's confirm time
+        and clear hold, the same (rails49/.github#88).
+
         `keep`: where a setting a person changes on
         `tc49/layout/settings_wanted` goes to be kept, the railroad's
         settings or the installation's, as `layout` hands them on (#1140).
@@ -244,7 +251,11 @@ class Simulator:
         self._layout = layout
         self._settings = settings or KeptSettings()
         self._installation = KeptInstallation(
-            throttle_silence_s, sensor_silence_s, arrival_allowance_s
+            throttle_silence_s,
+            sensor_silence_s,
+            arrival_allowance_s,
+            confirm_time_s,
+            clear_hold_s,
         )
         self._keep = keep
         self._clock = clock

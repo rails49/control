@@ -1516,6 +1516,26 @@ def test_the_installations_arrival_allowance_is_written_and_read_back(
         assert handle(store, backup, "GET", "/installation", None) == (200, doc)
 
 
+def test_the_installations_confirm_time_and_clear_hold_are_written_and_read_back(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """Beside the silences or alone, `0` included (rails49/.github#88)."""
+    store = AssetStore(tmp_path)
+    for doc in (
+        {
+            "throttle_silence": 10.0,
+            "sensor_silence": 20.0,
+            "arrival_allowance": 120.0,
+            "confirm_time": 2.0,
+            "clear_hold": 0.0,
+        },
+        {"confirm_time": 5.0},
+        {"clear_hold": 0.0},
+    ):
+        assert handle(store, backup, "PUT", "/installation", doc)[0] == 200
+        assert handle(store, backup, "GET", "/installation", None) == (200, doc)
+
+
 def test_an_installation_with_no_settings_is_not_found(
     tmp_path: Path, backup: Backup
 ) -> None:
@@ -1546,6 +1566,13 @@ def test_installation_settings_that_are_not_settings_are_refused(
         {"arrival_allowance": 601},
         {"arrival_allowance": "60"},
         {"throttle_silence": 10, "arrival_allowance": 601},
+        {"confirm_time": -0.1},
+        {"confirm_time": 5.1},
+        {"confirm_time": "0.3"},
+        {"clear_hold": -0.1},
+        {"clear_hold": 5.1},
+        {"clear_hold": True},
+        {"throttle_silence": 10, "clear_hold": 5.1},
     ):
         assert handle(store, backup, "PUT", "/installation", body)[0] == 400, body
     assert not (tmp_path / "installation.yaml").exists()
