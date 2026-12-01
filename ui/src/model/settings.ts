@@ -22,6 +22,7 @@
  * are (EDITOR.md#tests): the dialog draws what these say and decides nothing.
  */
 
+import { SCALES } from "./stock.js";
 import type { Backup } from "./store.js";
 import type { Power } from "./trace.js";
 
@@ -249,6 +250,13 @@ export const CLEAR_HOLD_MAX_S = 5;
 export const ARRIVAL_ALLOWANCE_MIN_S = 5;
 export const ARRIVAL_ALLOWANCE_MAX_S = 600;
 
+/** The highest speed a person may set, in scale km/h, as `layout` takes it
+ *  (`SPEED_MAX_KMH`, `tc49.lib.settings`). */
+export const SPEED_MAX_KMH = 500;
+
+/** A scale a railroad's trains may be in, one of `SCALES`. */
+export type Scale = (typeof SCALES)[number];
+
 /** What a settings tab says while `tc49/layout/state/settings` is unheard, or
  *  its field there unreadable: there is no value to show, and nothing to
  *  change it from. */
@@ -267,10 +275,12 @@ export interface SettingsChange {
   clear_hold?: number;
   short_blocks?: boolean;
   without_sensors?: boolean;
+  scale?: Scale;
 }
 
-/** The driver's speeds, each a fraction of the locomotive's top speed above
- *  `0` and at most `1`, as `tc49/layout/state/settings` says them (#1130). */
+/** The driver's speeds, each in scale km/h above `0` and at most
+ *  `SPEED_MAX_KMH`, as `tc49/layout/state/settings` says them (#1130,
+ *  #1468). */
 export interface Speeds {
   clear: number;
   caution: number;
@@ -280,9 +290,10 @@ export interface Speeds {
  * `tc49/layout/state/settings` as the Settings dialog reads it (#1185): the
  * point gap, the two silences, the arrival allowance, the confirm time and
  * the clear hold in seconds, the
- * speeds as fractions, and whether the dispatcher may send a train into a
- * block shorter than itself (`short_blocks`, #1288), and whether the railroad
- * runs without sensors (`without_sensors`, #1322). BUS.md
+ * speeds in scale km/h, whether the dispatcher may send a train into a
+ * block shorter than itself (`short_blocks`, #1288), whether the railroad
+ * runs without sensors (`without_sensors`, #1322), and the scale of its
+ * trains (`scale`, #1467). BUS.md
  * says every field is present; one that does not read as `layout` could have
  * meant it is `null` on its own, and disables only its own input.
  */
@@ -296,6 +307,7 @@ export interface LayoutSettings {
   clearHold: number | null;
   shortBlocks: boolean | null;
   withoutSensors: boolean | null;
+  scale: Scale | null;
 }
 
 /**
@@ -303,8 +315,9 @@ export interface LayoutSettings {
  * gap a number from `0` to `POINT_GAP_MAX_S`, each silence, the arrival
  * allowance, the confirm time and the clear hold a number within its bounds,
  * the speeds `clear` and `caution` both, each above `0` and at
- * most `1` — a `speeds` that does not read so leaves both `null` — and
- * `short_blocks` and `without_sensors` each a boolean.
+ * most `SPEED_MAX_KMH` — a `speeds` that does not read so leaves both
+ * `null` — `short_blocks` and `without_sensors` each a boolean, and `scale`
+ * one of `SCALES`.
  */
 export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
   const speeds = speedsOf(payload["speeds"]);
@@ -327,6 +340,7 @@ export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
     shortBlocks: typeof payload["short_blocks"] === "boolean" ? payload["short_blocks"] : null,
     withoutSensors:
       typeof payload["without_sensors"] === "boolean" ? payload["without_sensors"] : null,
+    scale: isScale(payload["scale"]) ? payload["scale"] : null,
   };
 }
 
@@ -343,14 +357,11 @@ function speedsOf(speeds: unknown): Speeds | null {
 }
 
 function isSpeed(value: unknown): value is number {
-  return typeof value === "number" && value > 0 && value <= 1;
+  return typeof value === "number" && value > 0 && value <= SPEED_MAX_KMH;
 }
 
-/** A speed as the Driving section shows it: percent of the locomotive's top
- *  speed. Rounded off at the fourth decimal so `0.07` shows `7` and not the
- *  float `7.000000000000001`. */
-export function percentOf(fraction: number): number {
-  return Math.round(fraction * 1e6) / 1e4;
+function isScale(value: unknown): value is Scale {
+  return (SCALES as readonly unknown[]).includes(value);
 }
 
 /** The inputs of the Settings dialog's setting tabs, one per value the row
@@ -377,8 +388,8 @@ export interface SettingSpec {
   readonly min: number;
   readonly max: number;
   readonly step: number;
-  /** What the value is counted in; the input's suffix is `s` or `%`. */
-  readonly unit: "seconds" | "percent";
+  /** What the value is counted in; the input's suffix is `s` or `km/h`. */
+  readonly unit: "seconds" | "km/h";
   /** The phrase the field's refusals start with. */
   readonly what: string;
   /** The value as the field shows it, `null` where the row has none. */
@@ -404,23 +415,23 @@ export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
     label: "Speed at clear",
     class: "clear",
     min: 1,
-    max: 100,
+    max: SPEED_MAX_KMH,
     step: 1,
-    unit: "percent",
+    unit: "km/h",
     what: "the speed at clear",
-    of: (settings) => percentIn(settings.speeds.clear),
-    wanted: (value) => ({ speeds: { clear: value / 100 } }),
+    of: (settings) => settings.speeds.clear,
+    wanted: (value) => ({ speeds: { clear: value } }),
   },
   caution: {
     label: "Speed at caution",
     class: "caution",
     min: 1,
-    max: 100,
+    max: SPEED_MAX_KMH,
     step: 1,
-    unit: "percent",
+    unit: "km/h",
     what: "the speed at caution",
-    of: (settings) => percentIn(settings.speeds.caution),
-    wanted: (value) => ({ speeds: { caution: value / 100 } }),
+    of: (settings) => settings.speeds.caution,
+    wanted: (value) => ({ speeds: { caution: value } }),
   },
   silence: {
     label: "Let go of a silent throttle's trains after",
@@ -479,10 +490,6 @@ export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
   },
 };
 
-function percentIn(fraction: number | null): number | null {
-  return fraction === null ? null : percentOf(fraction);
-}
-
 /** The value `field` has in `settings`, `null` while the row is unheard or
  *  its field unreadable. */
 function valueOf(field: SettingField, settings: LayoutSettings | null): number | null {
@@ -494,7 +501,7 @@ function valueOf(field: SettingField, settings: LayoutSettings | null): number |
  * `settings_wanted` payload carrying that one field; `{ refused }`, why
  * nothing goes; or `null`, where nothing changed and nothing is owed.
  *
- * `typed` is the field as committed, a speed in percent, and `settings` the
+ * `typed` is the field as committed, a speed in km/h, and `settings` the
  * row, `null` while unheard. The first that holds is the answer:
  *
  * - the row is unheard, or its value for `field` unreadable: there is nothing
@@ -521,7 +528,7 @@ export function settingChange(
       refused:
         spec.unit === "seconds"
           ? `${spec.what} is a number of seconds`
-          : `${spec.what} is a number, in percent`,
+          : `${spec.what} is a number, in km/h`,
     };
   }
   if (value < spec.min || value > spec.max) {
@@ -529,6 +536,19 @@ export function settingChange(
   }
   if (value === heard) return null;
   return { sent: spec.wanted(value) };
+}
+
+/** What a choice in the Installation tab's Scale section asks `layout` for
+ *  (#1479): `{ scale: chosen }` where the row says a scale and `chosen` is
+ *  another of `SCALES`; `null` where the row is unheard, its scale
+ *  unreadable, `chosen` not a scale, or the scale the row already says. */
+export function scaleChange(
+  chosen: string,
+  settings: LayoutSettings | null,
+): SettingsChange | null {
+  const heard = settings?.scale ?? null;
+  if (heard === null || !isScale(chosen) || chosen === heard) return null;
+  return { scale: chosen };
 }
 
 /** A commit a field's rule refused (#1137): the text typed, which the field

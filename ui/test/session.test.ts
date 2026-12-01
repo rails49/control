@@ -677,7 +677,7 @@ describe("the layout's settings", () => {
   const ROW = {
     at: 1,
     point_gap: 0.5,
-    speeds: { clear: 0.6, caution: 0.3 },
+    speeds: { clear: 60, caution: 30 },
     throttle_silence: 5,
     sensor_silence: 3,
     arrival_allowance: 60,
@@ -685,10 +685,11 @@ describe("the layout's settings", () => {
     clear_hold: 1,
     short_blocks: false,
     without_sensors: false,
+    scale: "N",
   };
   const READ = {
     pointGap: 0.5,
-    speeds: { clear: 0.6, caution: 0.3 },
+    speeds: { clear: 60, caution: 30 },
     throttleSilence: 5,
     sensorSilence: 3,
     arrivalAllowance: 60,
@@ -696,6 +697,7 @@ describe("the layout's settings", () => {
     clearHold: 1,
     shortBlocks: false,
     withoutSensors: false,
+    scale: "N",
   };
 
   it("reads the row off state/settings", () => {
@@ -723,6 +725,16 @@ describe("the layout's settings", () => {
     stood.broker.says(STATE_SETTINGS, { ...ROW, confirm_time: 0.5, clear_hold: 2 });
     expect(stood.session.status).not.toBe(confirmed);
     expect(stood.session.status.settings).toEqual({ ...READ, confirmTime: 0.5, clearHold: 2 });
+  });
+
+  it("takes a row that differs only in the scale as a change (#1479)", () => {
+    const stood = joined();
+    stood.broker.says(STATE_SETTINGS, ROW);
+    const heard = stood.session.status;
+
+    stood.broker.says(STATE_SETTINGS, { ...ROW, scale: "H0" });
+    expect(stood.session.status).not.toBe(heard);
+    expect(stood.session.status.settings).toEqual({ ...READ, scale: "H0" });
   });
 
   it("has none again after a reconnect, until the row comes again", () => {
