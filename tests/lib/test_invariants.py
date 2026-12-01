@@ -1540,19 +1540,53 @@ def test_a_far_report_before_the_trains_first_speed_counts_too() -> None:
     [
         [reported("dn_e.B"), reported("dn_e.B", False)],
         [reported("dn_e.B"), sensor("dn_e.B"), sensor("dn_e.B", False)],
+        [reported("dn_e.B"), sensor("dn_e.B")],
+        [reported("dn_e.B"), sensor("dn_e.B"), reported("dn_e.B")],
     ],
-    ids=["clear again", "stood"],
+    ids=["clear again", "stood and cleared", "stood", "stood, then a repeat"],
 )
 def test_a_far_report_no_longer_counting_when_the_move_is_heard_does_not_count(
     before: Messages,
 ) -> None:
     """The far sensor said `clear` after its `occupied`, or its level has
-    stood: `layout` gives that train its speed, so one released standing is
-    left standing."""
+    stood, which a repeat `occupied` report does not undo: `layout` gives that
+    train its speed, so one released standing is left standing."""
     left: Messages = [*before, TO_DN, ALIGNED, moved(), TAKES, LET_GO]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, left) == [
         "single released mid-move and left standing"
     ]
+
+
+def test_a_repeat_of_a_level_that_has_stood_puts_no_train_at_its_far_sensor() -> None:
+    """The far sensor's `occupied` stood before the `move` was heard, and the
+    sensor goes on repeating it about once a second. No count runs for it, so
+    `layout` gives the train its speed, and one released standing is left
+    standing. Bar a sensor `state/unknown_sensors` lists, whose equal level
+    counts like a new one."""
+    stood: Messages = [reported("dn_e.B"), sensor("dn_e.B")]
+    left: Messages = [
+        *stood,
+        TO_DN,
+        ALIGNED,
+        moved(),
+        reported("dn_e.B"),
+        TAKES,
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, left) == [
+        "single released mid-move and left standing"
+    ]
+    listed: Messages = [
+        *stood,
+        listing("dn_e.B"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        reported("dn_e.B"),
+        TAKES,
+        LET_GO,
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, STANDING, listed) == []
 
 
 def test_a_speed_written_ends_the_standing_from_the_start() -> None:
