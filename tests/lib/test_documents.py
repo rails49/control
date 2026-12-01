@@ -84,6 +84,12 @@ def test_the_layout_is_the_one_the_store_derives(url: str, root: Path) -> None:
     assert client(url).layout(RAILROAD) == AssetStore(root).get(RAILROAD)
 
 
+def test_the_drawing_is_the_one_the_store_serves(url: str, root: Path) -> None:
+    """The document as written, for a reader that wants what the layout
+    derives away: the name each sensor goes by (rails49/.github#90)."""
+    assert client(url).drawing(RAILROAD) == AssetStore(root).drawing(RAILROAD)
+
+
 def test_the_roster_is_merged_against_the_installations_catalogue(
     url: str, root: Path
 ) -> None:
