@@ -18,7 +18,9 @@
  */
 
 import type { Aspect } from "../render/artwork.js";
+import { topKmh } from "./curve.js";
 import { blockOf, endOf, type Ahead, type EndRef, type Placed } from "./panel.js";
+import type { Scale } from "./settings.js";
 import type { Fn, TrainDoc } from "./store.js";
 import type { Power } from "./trace.js";
 
@@ -80,11 +82,14 @@ export interface Cab {
    *  `state/functions` has it. Empty where its cars declare none, which is
    *  most of the stock a railroad owns. */
   functions: readonly CabFunction[];
+  /** Its top speed in whole scale km/h, which the lever runs to: the lowest
+   *  of its addresses' curve rows (`topKmh`, #1480). */
+  top: number;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
  *  `layout` says holds each train, the scheduler's facing, the dispatcher's
- *  aspects and the railroad's roster. Several sources because they are
+ *  aspects, the railroad's roster, the speed curves and the scale. Several sources because they are
  *  several apps' answers, and one list, because a person picking a train to
  *  drive is not choosing between them. */
 export interface Driving {
@@ -98,6 +103,11 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
+  /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
+  tops: ReadonlyMap<string, number>;
+  /** The installation's scale (`state/settings`), `null` where it has not
+   *  been said. */
+  scale: Scale | null;
 }
 
 /**
@@ -122,6 +132,8 @@ export function cabs(driving: Driving): Cab[] {
     aspects,
     ahead,
     stock,
+    tops,
+    scale,
   } = driving;
   return [...placed]
     .sort((one, other) => one.train.localeCompare(other.train))
@@ -139,6 +151,7 @@ export function cabs(driving: Driving): Cab[] {
         locomotive: stock[train]?.locomotive ?? null,
         addresses: stock[train]?.addresses ?? [],
         camera: stock[train]?.camera === true,
+        top: topKmh(stock[train]?.addresses ?? [], tops, scale),
       };
     });
 }

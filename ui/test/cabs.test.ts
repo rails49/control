@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Wire } from "../src/model/drawing.js";
 import { Panel } from "../src/model/panel.js";
+import { settingsOf, type Scale } from "../src/model/settings.js";
 import type { Explained, Layout, TrainDoc } from "../src/model/store.js";
 import { cabs, driveRefusal } from "../src/model/throttle.js";
 import type { TraceEvent } from "../src/model/trace.js";
@@ -67,7 +68,11 @@ const HERE = "th-here";
 const ELSEWHERE = "th-elsewhere";
 
 /** What the model answers, put together the way the session does. */
-function drive(model: Panel, stock: Record<string, TrainDoc> = {}) {
+function drive(
+  model: Panel,
+  stock: Record<string, TrainDoc> = {},
+  scale: Scale | null = null,
+) {
   const placed = model.placed();
   return cabs({
     placed,
@@ -77,6 +82,8 @@ function drive(model: Panel, stock: Record<string, TrainDoc> = {}) {
     aspects: model.aspects(),
     ahead: model.ahead(),
     stock,
+    tops: model.tops(),
+    scale,
   });
 }
 
@@ -408,6 +415,52 @@ describe("the train's addresses", () => {
     standing(model);
     expect(drive(model, { t1: trainDoc(400) })[0]!.addresses).toEqual([]);
     expect(drive(model)[0]!.addresses).toEqual([]);
+  });
+});
+
+/** How far the lever runs: the lowest top speed of the curve rows for the
+ *  train's addresses, in whole km/h at the scale `state/settings` says
+ *  (#1480). */
+describe("the train's top speed", () => {
+  // 120 km/h in N, as `tc49.lib.settings.mm_per_s` gives it.
+  const TOP_120 = 208.33333333333334;
+  const N = settingsOf({ scale: "N" }).scale;
+  const stock = { t1: trainDoc(400, { addresses: ["12", "47"] }) };
+
+  it("is the assumed 250 km/h before any curve row", () => {
+    const model = panel();
+    standing(model);
+    expect(drive(model, stock, N)[0]!.top).toBe(250);
+  });
+
+  it("is a curve row's top for one of its addresses", () => {
+    const model = panel();
+    standing(model);
+    feed(model, { event: "curve", addr: "47", top: TOP_120 });
+    expect(drive(model, stock, N)[0]!.top).toBe(120);
+  });
+
+  it("is left by a row for another address", () => {
+    const model = panel();
+    standing(model);
+    feed(model, { event: "curve", addr: "48", top: TOP_120 });
+    expect(drive(model, stock, N)[0]!.top).toBe(250);
+  });
+
+  it("is a row that cannot be read dropped, the one held standing", () => {
+    const model = panel();
+    standing(model);
+    feed(model, { event: "curve", addr: "47", top: TOP_120 }, { event: "curve", addr: "47" });
+    expect(drive(model, stock, N)[0]!.top).toBe(120);
+  });
+
+  it("is 250 again once the panel is reset", () => {
+    const model = panel();
+    standing(model);
+    feed(model, { event: "curve", addr: "47", top: TOP_120 });
+    model.reset();
+    standing(model);
+    expect(drive(model, stock, N)[0]!.top).toBe(250);
   });
 });
 

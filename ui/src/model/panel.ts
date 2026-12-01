@@ -23,6 +23,7 @@ import type { TrainColour } from "../colour.generated.js";
 import type { PlacementRefusal, Reason } from "../rejection.generated.js";
 import type { Aspect, Reading } from "../render/artwork.js";
 import type { Position } from "../symbols.generated.js";
+import { curveTop } from "./curve.js";
 import type { Wire } from "./drawing.js";
 import { WHOLE, wiresOn } from "./inspect.js";
 import { requestRows, type Refused, type RequestRow } from "./requests.js";
@@ -598,6 +599,9 @@ export class Panel {
    *  `state/functions` ([#849](https://github.com/rails49/control/issues/849)).
    *  A name the map does not give for a train is off. */
   private switched = new Map<string, ReadonlyMap<string, boolean>>();
+  /** address → its locomotive's top speed in mm/s, as `curves` last said on
+   *  `tc49/curves/state/curve/<addr>` (#1469, #1480). */
+  private curveTops = new Map<string, number>();
   private requests = new Map<string, Request>();
   /** train → its last refused placement in words, as `placement_refused`
    *  said, until `train_placed` or `train_removed` answers for it or its row
@@ -703,6 +707,7 @@ export class Panel {
     this.faultWord = null;
     this.holders.clear();
     this.switched.clear();
+    this.curveTops.clear();
     this.requests.clear();
     this.refusals.clear();
     this.started = false;
@@ -951,6 +956,13 @@ export class Panel {
           }
         }
         this.switched = read;
+        return;
+      }
+      case "curve": {
+        // One locomotive's speed curve, of which the page reads the top
+        // speed alone (#1480). A row that does not read leaves the one held.
+        const read = curveTop(event);
+        if (read !== null) this.curveTops.set(read.addr, read.top);
         return;
       }
       case "disputed": {
@@ -1550,6 +1562,16 @@ export class Panel {
    */
   functions(): ReadonlyMap<string, ReadonlyMap<string, boolean>> {
     return this.switched;
+  }
+
+  /**
+   * Each locomotive's top speed in mm/s on the track, by address, as `curves`
+   * last said on `tc49/curves/state/curve/<addr>`: address → mm/s. An
+   * address the map does not give has no curve row, and none has before a
+   * row is heard (#1480).
+   */
+  tops(): ReadonlyMap<string, number> {
+    return this.curveTops;
   }
 
   /**

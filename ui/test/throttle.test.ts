@@ -989,6 +989,7 @@ describe("the blocks", () => {
       camera: false,
       ahead: [],
       functions: [],
+      top: 250,
       ...cab,
     };
     controls.throttle = "here";
