@@ -1000,8 +1000,11 @@ midpoint and pan by moving together, as in the editor
 abandons the drag or the throw the first began, as a cancel, so nothing is
 submitted. The browser does not zoom the page here: a pinch anywhere and a
 double tap on the view zoom nothing, so the band and the rail stay on the
-screen. The editor and the stock view keep the browser's zoom
-([#1443](https://github.com/rails49/control/issues/1443)).
+screen. The second tap of a double tap (within 300 ms and 40 px of the first)
+does nothing. A page zoomed anyway, by a double tap on the band or the rail,
+is zoomed back out by a pinch. The editor and the stock view keep the
+browser's zoom ([#1443](https://github.com/rails49/control/issues/1443),
+[#1486](https://github.com/rails49/control/issues/1486)).
 
 **A click on a point throws it**
 ([ADR-0068](../adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)),
