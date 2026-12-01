@@ -76,6 +76,43 @@ def test_a_device_line_is_named_by_its_row_and_not_by_its_address() -> None:
     )
 
 
+def test_a_curve_line_is_named_by_its_row_and_not_by_its_address() -> None:
+    """A speed curve's topic ends in a decoder address, so its leaf is the
+    address and names nothing. The line carries the leaf of the topic above
+    it, `curve`, and the fields in inventory order (rails49/.github#90)."""
+    clock = Clock()
+    bus = InProcessBus(clock)
+    out = io.StringIO()
+    TraceTap(bus, out, clock)
+
+    bus.publish(
+        "tc49/curves/state/curve/11",
+        {
+            "top": 240.0,
+            "measurements": 7,
+            "reverse": [[0.5, 120.0]],
+            "forward": [[0.3, 70.8], [0.6, 152.1]],
+            "addr": "11",
+        },
+    )
+    bus.drain()
+
+    assert out.getvalue() == (
+        '{"time":0.0,"event":"curve","at":0.0,"addr":"11",'
+        '"forward":[[0.3,70.8],[0.6,152.1]],"reverse":[[0.5,120.0]],'
+        '"measurements":7,"top":240.0}\n'
+    )
+
+
+def test_a_field_outside_the_curve_row_fails_loudly() -> None:
+    bus = InProcessBus(Clock())
+    TraceTap(bus, io.StringIO(), Clock())
+    bus.publish("tc49/curves/state/curve/11", {"adrr": "11"})
+
+    with pytest.raises(ValueError):
+        bus.drain()
+
+
 def test_a_settled_sensor_is_named_past_the_prefix_and_not_by_its_address() -> None:
     """Not `sensor`, which is the name of the event `tc49/layout/sensor`
     (#1168)."""

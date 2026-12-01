@@ -25,8 +25,9 @@ together in BUS.md beside rule 4.
 a **device row**, where it is the key past ``tc49/layout/state/``: the
 address is trailing levels a railroad's wiring decides, so a leaf there
 would be an accessory number and the row it belongs to would be lost
-(ADR-0043). ``_row`` is that one rule, and the two namespaces are one, so a
-name still names one row.
+(ADR-0043). On an addressed row the topic ends in a decoder address, and
+``event`` is the leaf of the topic above it: `curve`. ``_row`` is that one
+rule, and the namespaces are one, so a name still names one row.
 
 That is a promise about what the *apps* write. The browser-writable topics
 carry whatever a browser published, and an unreadable frame's only record is
@@ -41,11 +42,13 @@ from typing import TextIO, cast
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import (
+    ADDRESSED_TOPICS,
     DEVICE_PREFIX,
     DEVICE_TOPICS,
     INBOUND,
     LEAF_FIELDS,
     leaf,
+    split_addressed,
     split_device,
 )
 
@@ -76,7 +79,12 @@ def _row(topic: str) -> tuple[str, tuple[str, ...]]:
     nothing, while the key past `tc49/layout/state/` is `wanted/point` and
     says which half of the vocabulary the line records. The two namespaces are
     one, so a name still tells one row from every other (`lib.inventory`).
+    An addressed row is named by the leaf above its address.
     """
+    addressed = split_addressed(topic)
+    if addressed is not None:
+        key, _address = addressed
+        return leaf(key), ADDRESSED_TOPICS[key].fields
     device = split_device(topic)
     if device is None:
         name = leaf(topic)
