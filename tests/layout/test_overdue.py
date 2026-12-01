@@ -123,7 +123,7 @@ class Rig:
 
     def to(self, at: float) -> None:
         """The clock run to `at`, a second at a time, every sensor heard and
-        the app settling at each step."""
+        `settle()` called at each step."""
         while self.clock.now < at:
             self.clock.advance(min(self.clock.now + 1.0, at))
             self.report()

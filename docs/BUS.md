@@ -319,7 +319,7 @@ control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-
 | `tc49/layout/state/unknown_sensors` | state | layout, simulator | the sensors that are not reporting ([#1148](https://github.com/rails49/control/issues/1148)) |
 | `tc49/layout/state/overdue` | state | layout, simulator | the trains `layout` stopped because a move did not arrive within the arrival allowance ([#1189](https://github.com/rails49/control/issues/1189)) |
 | `tc49/layout/state/set` | state | layout, simulator | the transits whose points are set ([#1425](https://github.com/rails49/control/issues/1425)) |
-| `tc49/layout/state/settled/sensor/<block>.<end>` | state | layout, simulator | what one sensor has read for the settling time ([#1168](https://github.com/rails49/control/issues/1168), [#1170](https://github.com/rails49/control/issues/1170)) |
+| `tc49/layout/state/settled/sensor/<block>.<end>` | state | layout, simulator | the level one sensor has read for long enough, `occupied` for the confirm time and `clear` for the clear hold ([#1168](https://github.com/rails49/control/issues/1168), [#1170](https://github.com/rails49/control/issues/1170), [rails49/.github#88](https://github.com/rails49/.github/issues/88)) |
 | `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([ADR-0051](adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([ADR-0041](adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/align` | command | any | throw these points, and authorise the transit it names, if any |
@@ -625,10 +625,13 @@ what a drop would cost:
   no sensor as unknown, and a payload that cannot be read is dropped and the last
   value stands ([#1148](https://github.com/rails49/control/issues/1148)).
   `layout` lists every sensor of the drawing as it starts, a sensor reporting
-  `unknown` for the settling time and one with no report of any kind for
-  `sensor_silence`, and takes off one whose `occupied` or `clear` has stood for
-  the settling time; a sensor not on the drawing is never listed
-  ([#1151](https://github.com/rails49/control/issues/1151)). A row that lists
+  `unknown` for the confirm time, a level within that time cancelling the
+  listing, and one with no report of any kind for
+  `sensor_silence`, and takes off one whose `occupied` has stood for the
+  confirm time or whose `clear` has stood for the clear hold; a sensor not on
+  the drawing is never listed
+  ([#1151](https://github.com/rails49/control/issues/1151),
+  [rails49/.github#88](https://github.com/rails49/.github/issues/88)). A row that lists
   nothing new sweeps nothing, and a change sweeps
   ([#1152](https://github.com/rails49/control/issues/1152)). The page shows it
   ([#1153](https://github.com/rails49/control/issues/1153)).
@@ -675,14 +678,20 @@ what a drop would cost:
   set, and a payload that cannot be read is dropped and the last value stands.
 - `tc49/layout/state/settled/sensor/<block>.<end>` — `addr`: the sensor,
   `<block>.<end>`, as on the topic. `occupancy`: `occupied` or `clear`. `layout`
-  publishes it each time a level has stood for the settling time, a new one or
-  one that takes the sensor off `state/unknown_sensors`, which may equal the last
-  and which a consumer treats as a repeat. A flip that goes back inside the
-  settling time publishes nothing. `unknown` is not a value of this row: while a
+  publishes it each time a level has stood, `occupied` for the confirm time and
+  `clear` for the clear hold, the installation's two durations on
+  `state/settings`
+  ([rails49/.github#88](https://github.com/rails49/.github/issues/88)): a new
+  level, or one that takes the sensor off `state/unknown_sensors`, which may
+  equal the last and which a consumer treats as a repeat. A level has stood
+  when every report of the sensor since the first report of that level said
+  that level and the time has passed on `layout`'s clock; `unknown` neither
+  restarts the count nor counts toward it. A flip that goes back inside its
+  time publishes nothing. `unknown` is not a value of this row: while a
   sensor is listed its row stands at the last settled level, and a sensor that has
   settled no level since `layout` started has no row. A sensor not on the drawing
   gets a row like any other, judging it being the reader's, bar a name holding `+`
-  or `#`, which no topic can carry. Two sensors settling together publish in the
+  or `#`, which no topic can carry. Two sensors due together publish in the
   order they came due, and nothing may depend on that order: the bus promises none
   between two topics. A cold start clears the rows, on the way up and on each load
   of a railroad, including a rebuild under the same name, so no reading from the
@@ -1754,7 +1763,7 @@ topics above give and for the same reason: a feature nothing needs is overhead.
 — no model, not calibrated, drift — and `reason` carries that for a person to
 read. A consumer takes no level from it: `layout` holds the level last said and
 writes no row, lists the sensor on `state/unknown_sensors` once `unknown` has
-stood for the settling time, and stops the train it is driving towards a block
+stood for the confirm time, and stops the train it is driving towards a block
 with both sensors listed
 ([#1151](https://github.com/rails49/control/issues/1151)).
 
@@ -1799,7 +1808,7 @@ It is for a UI, for a person to read, and nothing branches on it.
 
 Two of the observed rows are published today, both by a translator:
 `device/track` and `device/link`, the two `state/power` is folded from. What
-`layout` settles readings from is `tc49/layout/sensor`, whose publisher is a
+`layout` takes readings from is `tc49/layout/sensor`, whose publisher is a
 detector and lives outside this repository — until one does, a person supplies the readings a
 physical run has no other source of, typing them a line at a time at a client
 of the broker like the camera that will replace it, which repeats each typed
@@ -1808,10 +1817,11 @@ level once a second
 [#379](https://github.com/rails49/control/issues/379),
 [bench/detector.py](../src/tc49/bench/detector.py)); `device/point` and
 `device/refused` are declared and written by nobody, the second being each
-translator's own implementation issue. The
-**settling time** a new level is held for before it is acted on is `layout`'s own work — a number
-private to that app, on no topic, so nothing above the layout interface is
-told there is a debounce at all
+translator's own implementation issue. How long
+a new level is held before it is acted on is `layout`'s own work: an
+`occupied` for the installation's confirm time and a `clear` for its clear
+hold, both on `state/settings`. What a reader above the layout interface gets
+is the settled row
 ([layout/README.md](layout/README.md)).
 
 Every row of both halves is state rather than command because that is what

@@ -1495,7 +1495,7 @@ behind an earlier one's points. A transit is listed on `state/set` only once
 a gap has passed since the last write that moved one of its points, and a
 reported point says the position asked. `layout` does not hold the `move` for
 any of this: the dispatcher sends it only once the transit is listed
-([#1432](https://github.com/rails49/control/issues/1432)). Signals are not spaced. Time is the injected clock's, as the settling time's is.
+([#1432](https://github.com/rails49/control/issues/1432)). Signals are not spaced. Time is the injected clock's, as the confirm time's and the clear hold's are.
 
 `layout` says the railroad's settings on `state/settings` as each railroad is
 loaded: the point gap, the driver's speeds, `short_blocks` and

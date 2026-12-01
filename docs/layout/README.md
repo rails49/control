@@ -95,7 +95,10 @@ read is said in the log and treated as none. A person sets it on
 and the arrival allowance are read and written the same way, beside it in the
 same document: none is 3 s and 60 s, the allowance set from 5 to 600 seconds
 ([#1149](https://github.com/rails49/control/issues/1149),
-[#1188](https://github.com/rails49/control/issues/1188)).
+[#1188](https://github.com/rails49/control/issues/1188)). So are the confirm
+time and the clear hold, how long a reading must stand before it is acted on:
+none is 0.3 s and 1 s, each set from 0 to 5 seconds
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)).
 
 The broker before the documents, because a railroad the store has not got is
 one this app **stands** on: up, naming no railroad (`""`) on
@@ -114,24 +117,18 @@ speed it was left at back verbatim, and the row's one writer is this app
 The in-process bus had those values synchronously; a broker sends them moments
 after the subscription lands.
 
-The settling time is not a flag. What it is worth is a fact about the
-detectors a railroad has
-([ADR-0030](../adr/0030-the-physical-railroad-is-the-normative-binding.md)), so
-it is the constructor's argument and the suite's to drive, not a number a
-person restarts a container to change.
-
 The app is constructed on the bus like the rest of them, with the two
 documents the railroad is — the layout it answers for and the roster of stock
-that runs on it — the run clock, and the settling time the debounce below
-uses:
+that runs on it — and the run clock. The installation's settings are
+arguments with defaults, the confirm time and the clear hold among them:
 
 ```python
-LayoutInterface(bus, layout, roster, clock)          # 300 ms of settling
-LayoutInterface(bus, layout, roster, clock, 0.05)    # detectors that need less
+LayoutInterface(bus, layout, roster, clock)    # 0.3 s and 1 s
+LayoutInterface(bus, layout, roster, clock, confirm_time_s=0.1, clear_hold_s=0.5)
 ```
 
 The clock is required rather than defaulted for the bus's reason: an app given
-none would debounce against a clock that never moves.
+none would wait against a clock that never moves.
 
 **Whoever owns the loop calls `settle()`**, which is what acts on a level that
 has stood long enough. In the deployment that is this app's own process: it
@@ -142,8 +139,8 @@ where the simulator would be
 translator is [`rails49/dccex`](https://github.com/rails49/dccex) now, so a
 run on steel is this process and that one on a broker, and the loop is the
 same three steps either way. The period bounds the resolution and nothing
-else: 0.1 s against 300 ms of settling has a settled level acted on between
-0.3 s and 0.4 s after it stood, which is the right order for a detector.
+else: a level is acted on within one period, 0.1 s, of having stood for the
+confirm time or the clear hold.
 Nothing schedules the call — a detector publishes a level *change* and nothing
 else, so an owner that never made it would sit on a quiet railroad holding an
 arrival nobody was told about. The suite drives the clock rather than sleeping
@@ -164,10 +161,9 @@ again each second, by `tc49 readings` — that keyboard as a client of the broke
 rather than in one process with it
 ([#315](https://github.com/rails49/control/issues/315),
 [#379](https://github.com/rails49/control/issues/379)). This app is told
-nothing about it: a typed level settles, goes out on its row and completes a
-crossing exactly as a camera's does, which is the whole of what standing in for
-hardware means — and it is the reason settling is tested against typed levels
-as readily as against a detector's.
+nothing about it: a typed level waits the confirm time or the clear hold, goes
+out on its row and completes a crossing exactly as a camera's does, which is
+the whole of what standing in for hardware means.
 
 A box runs `python -m tc49.simulator` where it does not run
 `python -m tc49.layout`, which is what makes it a simulation rather than steel
@@ -277,8 +273,8 @@ give and its far sensor's end at `stop`, is lowered: where its speed exceeds the
 railroad's `caution` speed, it is replaced by the same sign at `caution`, kept on
 the crossing and written. It never raises a speed. `state/aspects` is kept for
 this, and an end it does not name reads `stop`, which covers an end with no signal
-and the time before the first value. It is checked at the entry sensor settling
-occupied, at each `state/aspects`, at a release that makes the crossing this app's
+and the time before the first value. It is checked when the entry sensor's `occupied`
+has stood, at each `state/aspects`, at a release that makes the crossing this app's
 and at each giving of the speed, so a resume or a train taken up is given the
 lowered one. A train a throttle holds keeps the person's speed. A release in
 `automatic` drops the train to `caution` if it runs faster the way the move takes
@@ -671,23 +667,27 @@ transit, read off the layout from the `move` that was carried out. The block's
 reaches last — and the two are opposite ends of the one block
 ([#279](https://github.com/rails49/control/issues/279)).
 
-**The debounce.** A camera-based detector runs at 2–8 Hz with no debounce of
-its own and is biased towards reporting occupied, so a new level is held for a
-**settling time** before it is acted on, and a level that flips back inside
-that window is never seen upstream. The settling time is **configuration**: a
-constructor argument, 300 ms by default, because what it is worth is a fact
-about the detectors a railroad has and not something this app can know
-(ADR-0030). It is on no topic, and nothing above the interface is told there is
-a debounce at all. The settling time filters a flicker. It does not make up for
-a detector that reads `clear` between cars: a gap that outlasts it is a `clear`
-like any other, and is taken for the train's tail. Reading `occupied` without a
-break under a train is asked of whatever reports
+**A level is acted on once it has stood.** A publisher reports each change as
+soon as it sees it, so a new level is held before it is acted on: an
+`occupied` for the **confirm time** and a `clear` for the **clear hold**
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)). A level
+has stood when every report of that sensor since the first report of that
+level said that level, and that time has passed on this app's clock. A report
+of the other level starts the count again, and a report of the level already
+held ends it: a flip that goes back inside its time is never seen upstream.
+Both durations are the installation's, 0.3 s and 1 s where it keeps none, said
+on `state/settings` and set on `settings_wanted`. `settle()` reads them at
+each call, so a changed duration holds from the next call, counts already
+running included, and `0` is no wait: the level is applied at the next call.
+A `clear` that outlasts the clear hold is a `clear` like any other, and is
+taken for the train's tail. Reading no `clear` that long under a train is
+asked of whatever reports
 ([BUS.md](../BUS.md#event-inventory),
 [#1167](https://github.com/rails49/control/issues/1167)).
 
 **`unknown` gives no level for that end.** No row comes of it, it does not
-discard the level the end last actually had, and it does not cancel a level that
-is settling. The `reason` beside it is logged once per transition into
+discard the level the end last actually had, and it neither restarts a count
+nor ends one. The `reason` beside it is logged once per transition into
 `unknown`, for a person: the detector knows why it cannot say — no model, not
 calibrated, drift — and nothing in the system branches on it.
 
@@ -696,12 +696,13 @@ calibrated, drift — and nothing in the system branches on it.
 drawing, `<block>.A` and `<block>.B`, starts there with `reported: false` and the
 reason `no report since start`. `settle()` lists one with no report of any kind
 for `sensor_silence_s`, reason `no report for <n> s`, timed on this app's clock
-at receipt, and one whose report of `unknown` has stood for the settling time,
+at receipt, and one whose report of `unknown` has stood for the confirm time,
 with its `reason` or `no reason given`. A level within that time cancels it. An
-`occupied` or `clear` that has stood for the settling time takes the sensor off
+`occupied` that has stood for the confirm time or a `clear` that has stood for
+the clear hold takes the sensor off
 and makes `reported` true, even a level equal to the one held. The row goes out
 once a call to `settle()`, only where the list changed. A report naming a sensor
-not on the drawing settles as any other and is never listed.
+not on the drawing is held and passed on as any other and is never listed.
 
 **What a sensor has settled on is kept**, one row per sensor, on
 `state/settled/sensor/<block>.<end>`

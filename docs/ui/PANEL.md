@@ -1100,8 +1100,8 @@ comes back on that one
 level on a physical railroad yet, so for the first train a person supplies the
 readings: a line typed at `tc49 readings` — `<block>.<end> <level>`, the levels
 being `occupied`, `clear` and `unknown` — is published as the report a detector
-would write, said again each second, and `layout` settles it exactly as it
-settles a camera's
+would write, said again each second, and `layout` holds it for the confirm
+time or the clear hold exactly as it does a camera's
 ([#315](https://github.com/rails49/control/issues/315)). The panel is told
 nothing about who typed it: what it is served is the sensor report, an event like
 any other, and the picture that follows. **It is not a panel gesture** — the
@@ -1213,7 +1213,8 @@ the railroad's tempo, and the period only sets how often the loop
 takes what the broker's network thread left waiting
 ([ADR-0047](../adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
 On the physical binding the tempo is the trains, and the period also bounds
-how soon a settled detector level is acted on. The knob is each app's own
+how soon a detector level that has stood for the confirm time or the clear
+hold is acted on. The knob is each app's own
 `--period`, set where the app is started, so it is not the panel's to turn.
 
 **A panel may join a run already going.** The broker answers a subscription
