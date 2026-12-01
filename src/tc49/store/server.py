@@ -181,10 +181,11 @@ page.
 
 `/installation` is the installation's settings, `installation.yaml` at the
 store root, built as `/loaded` is: `{"throttle_silence": <seconds>,
-"sensor_silence": <seconds>, "arrival_allowance": <seconds>}`, any of them
-optional but not all, a 404 where there is none, and its one caller `layout`,
-reading it as it starts and writing it when a person sets it, so it is on no
-proxy either (#1132, #1188).
+"sensor_silence": <seconds>, "arrival_allowance": <seconds>, "confirm_time":
+<seconds>, "clear_hold": <seconds>}`, any of them optional but not all, a 404
+where there is none, and its one caller `layout`, reading it as it starts and
+writing it when a person sets it, so it is on no proxy either (#1132, #1188,
+rails49/.github#88).
 
 `review` takes a *document* rather than a name because the interesting drawing is
 the one being edited, which has not been saved and may not derive. Work in

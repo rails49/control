@@ -401,7 +401,7 @@ def test_a_press_that_cannot_be_read_changes_nothing(
 def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
     """A gesture taken, a field left out keeping its value, and one the
     contract does not read dropped whole: both bindings say the same row
-    after each (#1140, #1188, #1286, #1316)."""
+    after each (#1140, #1188, #1286, #1316, rails49/.github#88)."""
     binding = build()
     for wanted in [
         {"speeds": {"clear": 0.5}},
@@ -409,10 +409,14 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
         {"throttle_silence": 10},
         {"sensor_silence": 20},
         {"arrival_allowance": 120},
+        {"confirm_time": 2},
+        {"clear_hold": 0},
         {"speeds": {"clear": 0}},
         {"point_gap": 2.0, "colour": "red"},
         {"sensor_silence": 1},
         {"arrival_allowance": 601},
+        {"confirm_time": 5.1},
+        {"clear_hold": True},
         {"short_blocks": True},
         {"short_blocks": 1},
         {"without_sensors": True},
@@ -428,4 +432,6 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
         "throttle_silence": 10.0,
         "sensor_silence": 20.0,
         "arrival_allowance": 120.0,
+        "confirm_time": 2.0,
+        "clear_hold": 0.0,
     }

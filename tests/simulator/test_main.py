@@ -34,6 +34,8 @@ from tc49.lib.documents import Documents
 from tc49.lib.mqtt import MqttBus
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
+    CLEAR_HOLD_S,
+    CONFIRM_TIME_S,
     POINT_GAP_S,
     SENSOR_SILENCE_S,
     THROTTLE_SILENCE_S,
@@ -721,6 +723,8 @@ def test_a_throttle_silence_a_person_sets_is_kept_and_said_by_the_next_simulator
             "throttle_silence": 10.0,
             "sensor_silence": SENSOR_SILENCE_S,
             "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+            "confirm_time": CONFIRM_TIME_S,
+            "clear_hold": CLEAR_HOLD_S,
         }
         assert not (root / "layouts" / f"{RAILROAD_NAME}.settings.yaml").exists()
     finally:
@@ -762,6 +766,8 @@ def test_a_sensor_silence_a_person_sets_is_kept_and_said_by_the_next_simulator(
             "throttle_silence": THROTTLE_SILENCE_S,
             "sensor_silence": 10.0,
             "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+            "confirm_time": CONFIRM_TIME_S,
+            "clear_hold": CLEAR_HOLD_S,
         }
     finally:
         first.stop()
@@ -802,6 +808,8 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_said_by_the_next_simulat
             "throttle_silence": THROTTLE_SILENCE_S,
             "sensor_silence": SENSOR_SILENCE_S,
             "arrival_allowance": 120.0,
+            "confirm_time": CONFIRM_TIME_S,
+            "clear_hold": CLEAR_HOLD_S,
         }
     finally:
         first.stop()
@@ -820,6 +828,49 @@ def test_an_arrival_allowance_a_person_sets_is_kept_and_said_by_the_next_simulat
                 row.get("arrival_allowance") == 120 for row in rows(heard, SETTINGS)
             ),
         ), "the next simulator never said the kept allowance"
+    finally:
+        second.stop()
+        witness.close()
+
+
+def test_a_confirm_time_and_clear_hold_a_person_sets_are_kept_and_said_by_the_next_simulator(
+    broker: Broker, store: Store, root: Path
+) -> None:
+    """Written to `installation.yaml`, and the ones a simulator started
+    afterwards reads and says, as `layout` does (rails49/.github#88)."""
+    store.start()
+    first = App(broker, store)
+    witness, heard = watching(broker)
+    try:
+        first.start()
+        assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings"
+        witness.publish(SETTINGS_WANTED, {"confirm_time": 2, "clear_hold": 0})
+        assert until((root / "installation.yaml").exists), "never kept"
+        assert AssetStore(root).installation() == {
+            "throttle_silence": THROTTLE_SILENCE_S,
+            "sensor_silence": SENSOR_SILENCE_S,
+            "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+            "confirm_time": 2.0,
+            "clear_hold": 0.0,
+        }
+    finally:
+        first.stop()
+        # The row the first one left would say 2 whatever the next one read.
+        witness.clear(SETTINGS)
+        settle(witness)
+        witness.close()
+
+    witness, heard = watching(broker)
+    second = App(broker, store)
+    try:
+        second.start()
+        assert drained(
+            witness,
+            lambda: any(
+                row.get("confirm_time") == 2 and row.get("clear_hold") == 0
+                for row in rows(heard, SETTINGS)
+            ),
+        ), "the next simulator never said the kept confirm time and clear hold"
     finally:
         second.stop()
         witness.close()

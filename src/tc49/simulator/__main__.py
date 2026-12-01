@@ -25,13 +25,14 @@ stands in for. The clock is the railroad's start time and speed-up,
 (`lib/clock_row.py`), and the fast clock it starts is said off the run clock
 (ADR-0090). The settings are read as `layout` reads them, the railroad's
 from `layouts/<layout>.settings.yaml` at each build and the installation's
-throttle silence, sensor silence and arrival allowance from `installation.yaml`
-once as the app starts; it takes
+throttle silence, sensor silence, arrival allowance, confirm time and clear
+hold from `installation.yaml` once as the app starts; it takes
 `tc49/layout/settings_wanted` by `layout`'s rule and keeps each change where
 `layout` keeps it, so the Settings dialog works on a simulated railroad as on
 steel. It keeps and says the point gap and every one of the installation's
 settings and runs on none of them, sending no point command, holding no
-throttle, reading no sensor report and timing no move (#1140, #1149, #1188).
+throttle, reading no sensor report and timing no move (#1140, #1149, #1188,
+rails49/.github#88).
 The drain period is not a flag: nothing outside this process has an opinion
 about how often it takes what the broker's network thread left waiting. The
 two delays a train is carried on are flags, `--transit` and `--clear`. Compose
@@ -314,6 +315,8 @@ class _Binding:
             keep=keep_settings,
             sensor_silence_s=self._installation.sensor_silence,
             arrival_allowance_s=self._installation.arrival_allowance,
+            confirm_time_s=self._installation.confirm_time,
+            clear_hold_s=self._installation.clear_hold,
         )
         return _Running(simulator, rows[0], self._alive, self._stop, self._period_s)
 
