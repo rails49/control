@@ -1254,6 +1254,58 @@ def withdrawal(payload: object) -> Withdrawal | None:
 
 
 @dataclass(frozen=True)
+class TimedPass:
+    """A pass `layout` timed (`tc49/layout/pass_timed`, rails49/.github#90):
+    `train` ran through `block` at one steady speed, in at `entry`,
+    `<block>.<A|B>`. `seconds` is the time from the entry sensor's first
+    `occupied` report to the far sensor's first, `length` the block's length
+    in mm, `cars` how many cars the train has, and `fraction` the speed last
+    written to its one locomotive, at `addr`, signed as written."""
+
+    train: str
+    block: str
+    entry: str
+    seconds: float
+    length: int
+    cars: int
+    addr: str
+    fraction: float
+
+
+def timed_pass(payload: object) -> TimedPass | None:
+    """The pass the payload states, or None where it states none.
+
+    `train`, `block` and `addr` are non-empty strings, and `entry` is an end
+    of `block`. `seconds` is a finite number above 0, `length` a whole number
+    above 0, `cars` a whole number from 1, and `fraction` a finite number
+    from −1 to 1 and not 0. A bool is never a number, and a whole number
+    written `2.0` is not one."""
+    if not isinstance(payload, dict):
+        return None
+    fields = cast(dict[str, object], payload)
+    train, block, addr = (_name(fields.get(key)) for key in ("train", "block", "addr"))
+    if train is None or block is None or addr is None:
+        return None
+    entry = fields.get("entry")
+    if entry not in (f"{block}.A", f"{block}.B"):
+        return None
+    seconds = _fraction(fields, "seconds")
+    fraction = _fraction(fields, "fraction")
+    if seconds is None or not math.isfinite(seconds) or not seconds > 0:
+        return None
+    if fraction is None or not -1 <= fraction <= 1 or fraction == 0:
+        return None
+    length, cars = fields.get("length"), fields.get("cars")
+    if isinstance(length, bool) or not isinstance(length, int) or length < 1:
+        return None
+    if isinstance(cars, bool) or not isinstance(cars, int) or cars < 1:
+        return None
+    return TimedPass(
+        train, block, cast(str, entry), seconds, length, cars, addr, fraction
+    )
+
+
+@dataclass(frozen=True)
 class Alignment:
     """The route an `align` sets: the connection and the transit it names,
     and the points that transit's way needs thrown (ADR-0031).

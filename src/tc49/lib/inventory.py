@@ -122,6 +122,16 @@ TOPICS: dict[str, Topic] = {
     # the move enters, as `move` names it (#1080).
     "tc49/layout/withdraw_wanted": Topic(("train", "transit", "into")),
     "tc49/layout/move_withdrawn": Topic(("train", "transit", "into")),
+    # A pass `layout` timed: a train with one locomotive ran through `block`
+    # at one steady speed, from the first `occupied` report of the sensor at
+    # `entry`, `<block>.<A|B>`, to the first of the block's far sensor.
+    # `seconds` is the time between the two reports, `length` the block's
+    # length in mm, `cars` how many cars the train has, and `fraction` the
+    # speed last written to the locomotive at `addr`, signed as written. Said
+    # once per move acted on, and only by `layout` (rails49/.github#90).
+    "tc49/layout/pass_timed": Topic(
+        ("train", "block", "entry", "seconds", "length", "cars", "addr", "fraction")
+    ),
     "tc49/layout/throttle_wanted": Topic(("train", "speed", "throttle"), browser=True),
     # At most one throttle holds a train (ADR-0079). A throttle is named by
     # the id its page mints when it opens; `null` releases a train whoever
