@@ -743,6 +743,86 @@ def test_signalling_an_end_moves_nothing_else_in_the_layout() -> None:
     assert signals["blocks"]["east"] == plain["blocks"]["east"]
 
 
+# --- a block end carries its stopping distance -----------------------------
+
+
+def braking(**stopping: Any) -> dict[str, Any]:
+    """`spanned`, with the stopping distances the test puts on `west`."""
+    doc = spanned()
+    doc["symbols"]["west"] = {**block(), "stopping": stopping}
+    return doc
+
+
+def test_a_drawing_that_gives_no_stopping_distance_derives_the_same_blocks() -> None:
+    assert derive(spanned())["blocks"] == {
+        "east": {"length": 1000},
+        "west": {"length": 1000},
+    }
+
+
+@pytest.mark.parametrize("name", RAILROADS)
+def test_a_committed_drawing_gives_no_stopping_distance(name: str) -> None:
+    assert not any(
+        "stopping" in spec
+        for spec in derive(read(f"{name}.drawing.yaml"))["blocks"].values()
+    )
+
+
+def test_a_block_braking_at_one_end_derives_the_one_distance() -> None:
+    assert derive(braking(B=40))["blocks"]["west"] == {
+        "length": 1000,
+        "stopping": {"B": 40},
+    }
+
+
+def test_a_block_braking_at_both_ends_derives_both_in_end_order() -> None:
+    derived = derive(braking(B=40, A=25))["blocks"]["west"]
+    assert derived == {"length": 1000, "stopping": {"A": 25, "B": 40}}
+    assert list(derived["stopping"]) == ["A", "B"]
+
+
+def test_the_stopping_distance_follows_the_signals() -> None:
+    doc = braking(B=40)
+    doc["symbols"]["west"]["signals"] = {"B": "41"}
+    assert list(derive(doc)["blocks"]["west"]) == ["length", "signals", "stopping"]
+
+
+def test_a_stopping_distance_of_zero_is_not_derived() -> None:
+    assert derive(braking(A=0, B=40))["blocks"]["west"]["stopping"] == {"B": 40}
+    assert derive(braking(A=0))["blocks"]["west"] == {"length": 1000}
+
+
+@pytest.mark.parametrize("mm", [0, 1000])
+def test_a_stopping_distance_at_either_bound_loads(mm: int) -> None:
+    assert Drawing.from_document(braking(B=mm)).symbols["west"].stopping == {"B": mm}
+
+
+@pytest.mark.parametrize("value", [-1, 1001, 12.5, True, "40", None])
+def test_a_stopping_distance_that_is_no_whole_mm_in_range_is_refused(
+    value: Any,
+) -> None:
+    with pytest.raises(ValueError, match="symbol 'west': stopping at 'B' must be"):
+        Drawing.from_document(braking(B=value))
+
+
+@pytest.mark.parametrize("end", ["C", "a"])
+def test_a_stopping_distance_at_an_end_no_block_has_is_refused(end: str) -> None:
+    with pytest.raises(ValueError, match=f"symbol 'west': stopping names '{end}'"):
+        Drawing.from_document(braking(**{end: 40}))
+
+
+def test_the_derived_stopping_distances_reach_the_layout_the_apps_read() -> None:
+    layout = Layout.from_document(derive(braking(B=40)))
+    assert layout.stopping_at == {"west.B": 40}
+
+
+def test_giving_a_stopping_distance_moves_nothing_else_in_the_layout() -> None:
+    stopping = derive(braking(A=25, B=40))
+    plain = derive(spanned())
+    assert stopping["connections"] == plain["connections"]
+    assert stopping["blocks"]["east"] == plain["blocks"]["east"]
+
+
 # --- a block end carries the name its sensor's hardware knows it by --------
 
 
