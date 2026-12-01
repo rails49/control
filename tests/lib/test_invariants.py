@@ -770,6 +770,14 @@ def sensor(end: str, occupied: bool = True) -> tuple[str, Payload]:
     )
 
 
+def reported(end: str, occupied: bool = True) -> tuple[str, Payload]:
+    """A sensor's report, before its level has stood."""
+    return (
+        "tc49/layout/sensor",
+        {"addr": end, "occupancy": "occupied" if occupied else "clear"},
+    )
+
+
 def read(block: str, occupied: bool = True) -> tuple[str, Payload]:
     """The level of the sensor at the block's `A` end, for a rule about the
     block and not about which end."""
@@ -1252,6 +1260,41 @@ def test_a_released_train_stopped_by_the_cut_that_ends_a_drain_is_not_reported(
         wrote("3", 0.0),
     ]
     assert breaches_over(adr_0081_release_in_automatic, BENCH, held, cut) == breached
+
+
+def test_a_train_stopped_on_its_far_sensors_first_report_owes_no_0() -> None:
+    """`layout` may write the `0.0` when the far sensor first reports
+    `occupied`, before the level has stood: nothing is owed once it has. A
+    speed after that `0.0` with no settled row is a reading that did not
+    stand, and breaches nothing."""
+    early: Messages = [
+        *STARTED,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        sensor("dn_e.B"),
+    ]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, early) == []
+    back: Messages = [*STARTED, reported("dn_e.B"), wrote("3", 0.0), wrote("3", 0.3)]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, back) == []
+
+
+def test_a_train_running_once_its_far_sensors_level_has_stood_is_owed_a_0() -> None:
+    """A car at a nonzero speed when the far sensor's settled row arrives is
+    owed a `0`, whatever was written before the row: another speed breaches,
+    and so does the car left running."""
+    arrived: Messages = [
+        *STARTED,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        wrote("3", 0.3),
+        sensor("dn_e.B"),
+    ]
+    assert breaches_over(
+        adr_0081_arrival_stops_the_train, BENCH, STANDING, [*arrived, wrote("3", 0.2)]
+    ) == ["single's car 3 written 0.2 at its far sensor"]
+    assert breaches_over(
+        adr_0081_arrival_stops_the_train, BENCH, STANDING, arrived
+    ) == ["single reached its far sensor and ['3'] were never written 0"]
 
 
 FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}}}

@@ -2454,10 +2454,14 @@ def adr_0080_placed_into_a_free_block(
 def adr_0081_arrival_stops_the_train(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """When a move `layout` drove reaches its far sensor, `layout` writes 0
-    for the train whoever drives it
-    ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
-    before any other speed on its cars."""
+    """By the time the far sensor of a move `layout` drove has read
+    `occupied` for the confirm time, the train's cars are at 0, whoever drives
+    it
+    ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+    The 0 is written then, before any other speed on its cars, or was written
+    since the sensor's first `occupied` report: a car already at 0 when the
+    settled row arrives is owed nothing, and a speed after such a 0 with no
+    settled row breaches nothing."""
     written = _written(topic, payload)
     if written is not None and written[1] != 0.0 and written[0] in record.arrived:
         train = record.arrived[written[0]]
@@ -2821,8 +2825,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0081",
-        "When a move `layout` drove reaches its far sensor, `layout` writes 0"
-        " for the train whoever drives it.",
+        "By the time the far sensor of a move `layout` drove has read `occupied`"
+        " for the confirm time, the train's cars are at 0, written then or since"
+        " the sensor's first `occupied` report, whoever drives the train.",
         (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED),
         adr_0081_arrival_stops_the_train,
     ),
