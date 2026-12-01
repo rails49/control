@@ -251,9 +251,10 @@ arrives from the bus
 ## Event inventory
 
 A topic is named `tc49/<component>/<leaf>`: `layout`, `schedule`,
-`dispatch`, `drive` or `ui`. `drive` holds one topic, the driver saying it is
+`dispatch`, `drive`, `curves` or `ui`. `drive` holds one topic, the driver saying it is
 up: every other topic the driver publishes is a command, which sits under the
-component that answers it. The component comes first because it is the component that
+component that answers it. `curves` holds one row per decoder address, a
+locomotive's speed curve. The component comes first because it is the component that
 **declares** the topic — the events it emits, and the requests it responds
 to. Naming topics this way means rule 1 can be checked by reading the name,
 `tc49/layout/*` keeps its meaning when hardware replaces the simulator, and a
@@ -306,6 +307,10 @@ A row ending in `<name>` is a **pattern**: one topic per widget on the loaded
 drawing, the widget's name as the last level. `ui` declares these rows. A
 page writes the toggle and button rows when a person presses one; nothing in
 control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)).
+
+A row ending in `<addr>` is one topic per decoder address, the address as the
+last level and repeated in the payload as `addr`, as on the device rows below.
+`curves` declares the one such row.
 
 | Topic | Kind | Writer | Meaning |
 | --- | --- | --- | --- |
@@ -373,6 +378,7 @@ control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-
 | `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor reading occupied and no train explaining the reading ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
+| `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, each way, and its top speed ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/button/<name>` | event | any (browser) | a button was pressed ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
@@ -407,7 +413,8 @@ Two things the inventory has to keep true:
 
 - **A leaf name is unique across all topics.** The trace records the leaf
   alone in its `event` field, so two topics sharing a leaf could not be told
-  apart there.
+  apart there. A row ending in `<addr>` is recorded by the leaf of the topic
+  above the address, `curve`, which is unique the same way.
 - **A consumer subscribes by prefix filter, not by list** (rule 3), and
   ignores what a filter brings that it does not answer. A component's own
   filter now matches its own announcements: the dispatcher's `tc49/layout/#`
@@ -1519,6 +1526,29 @@ payload is read defensively, and one that fails the read is dropped.
   again where its block still exists and still holds it, and the run comes up
   held. Cleared when another railroad is loaded
   ([ADR-0071](adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+
+#### `curves`
+
+- `tc49/curves/state/curve/<addr>` — the speed curve of the locomotive at one
+  decoder address (GLOSSARY.md, **Speed curve**). Retained. `addr`: the
+  address, as the topic's last level gives it. `forward` and `reverse`: the
+  curve each way, each a list of at least one `[fraction, speed]` point,
+  `fraction` above 0 and at most 1, `speed` in mm/s above 0, both rising from
+  each point to the next. `forward` is the way a positive `wanted/traction`
+  speed runs the decoder, `reverse` the way a negative one does. Fraction 0 is
+  speed 0; between two points, and between the origin and the first point, the
+  speed is on the straight line joining them, and above the last point on the
+  line from the origin through it. `measurements`: a whole number from 0, how
+  many measurements the curve was fitted from, both ways together. `top`: mm/s
+  at fraction 1, the lower of the two ways. An address with no row reads as
+  the assumed curve: one point each way at fraction 1 and 250 km/h at the
+  installation's scale, and `measurements` 0. A row that cannot be read is
+  dropped, and the row read last for that address stands. `layout` turns a
+  speed in km/h into each car's fraction through the curve for its address,
+  and the throttle runs its lever to the train's top speed, the lowest `top`
+  of its locomotives
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+  `tc49.lib.speed_curve` reads it.
 
 #### `ui`
 
