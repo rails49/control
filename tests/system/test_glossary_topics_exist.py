@@ -17,16 +17,27 @@ is about words and not about every row.
 import re
 from pathlib import Path
 
-from tc49.lib.inventory import DEVICE_TOPICS, TOPICS, WIDGET_TOPICS
+from tc49.lib.inventory import (
+    ADDRESSED_TOPICS,
+    DEVICE_TOPICS,
+    TOPICS,
+    WIDGET_TOPICS,
+)
 
 GLOSSARY = Path(__file__).resolve().parents[2] / "GLOSSARY.md"
 
-INVENTORIED = frozenset(TOPICS) | frozenset(DEVICE_TOPICS) | frozenset(WIDGET_TOPICS)
-"""The three mappings, because a topic is named three ways: `TOPICS` holds a
+INVENTORIED = (
+    frozenset(TOPICS)
+    | frozenset(DEVICE_TOPICS)
+    | frozenset(WIDGET_TOPICS)
+    | frozenset(ADDRESSED_TOPICS)
+)
+"""The four mappings, because a topic is named four ways: `TOPICS` holds a
 whole topic per row, `DEVICE_TOPICS` holds the fixed part of a device row, the
-address under it being a railroad's wiring (ADR-0043), and `WIDGET_TOPICS`
-holds the fixed part of a widget row, the widget's name under it being the
-drawing's (ADR-0087)."""
+address under it being a railroad's wiring (ADR-0043), `WIDGET_TOPICS` holds
+the fixed part of a widget row, the widget's name under it being the drawing's
+(ADR-0087), and `ADDRESSED_TOPICS` holds the topic above a decoder address
+(rails49/.github#90)."""
 
 NAMED = re.compile(r"(?<![\w/.])tc49/(?:[a-z0-9_]+/?)*")
 """What a topic looks like in the prose, from the first level on. The
