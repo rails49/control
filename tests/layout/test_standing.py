@@ -1,0 +1,320 @@
+"""A train this app drives is stopped on its far sensor's first `occupied`
+report and stands until that reading has stood for the confirm time, which is
+the arrival, or the sensor has read `clear` for the clear hold, which gives it
+its speed back (rails49/.github#88).
+
+Run on the line of `test_arrival.py`: a train crossing into `x` comes in at
+`x.A`, the entry sensor, and stops at `x.B`, the far sensor. The confirm time
+is 0.3 s and the clear hold 1 s.
+"""
+
+from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tests.layout.railroad import (
+    POWER_WANTED,
+    UNKNOWN_SENSORS,
+    faces,
+    gives,
+    heard,
+    levels,
+    reads,
+    settle,
+    switches,
+    takes,
+    turns,
+)
+from tests.layout.test_arrival import (
+    CLEAR,
+    ENTRY,
+    FAR,
+    Rig,
+    crossing,
+    given,
+    onward,
+    stopped,
+)
+
+
+def passes(rig: Rig, seconds: float) -> None:
+    settle(rig.bus, rig.app, rig.clock, after=seconds)
+
+
+def standing() -> Rig:
+    """A train stopped in `x` by its far sensor's first `occupied` report, the
+    stop taken out."""
+    rig = crossing()
+    reads(rig.bus, FAR, "occupied")
+    assert rig.takes_out() == stopped()
+    return rig
+
+
+def powers(rig: Rig, word: str) -> None:
+    rig.bus.publish(POWER_WANTED, {"power": word})
+    rig.bus.drain()
+
+
+# -- nothing gives a standing train a speed -------------------------------------
+
+
+def test_on_after_a_cut_gives_a_standing_train_no_speed() -> None:
+    rig = standing()
+    powers(rig, "off")
+    rig.takes_out()
+
+    powers(rig, "on")
+
+    assert rig.wrote() == []
+
+
+def test_a_switch_to_automatic_gives_a_standing_train_no_speed() -> None:
+    rig = standing()
+    switches(rig.bus, MANUAL)
+
+    switches(rig.bus, AUTOMATIC)
+
+    assert rig.wrote() == []
+
+
+def test_a_sensor_coming_back_gives_a_standing_train_no_speed() -> None:
+    """Both sensors listed, so the train is stopped for that. The entry sensor
+    then reads occupied, which gives such a train its speed, but its far
+    sensor has reported `occupied` since: it stands until the arrival."""
+    rig = crossing()
+    rig.unknown(ENTRY, FAR)
+    assert rig.takes_out() == stopped()
+
+    reads(rig.bus, ENTRY, "occupied")
+    passes(rig, 0.1)
+    reads(rig.bus, FAR, "occupied")
+    passes(rig, 0.2)
+
+    assert rig.app.position["single"] == "x"
+    assert all(speed == 0.0 for _addr, speed in rig.wrote())
+
+
+# -- the clear that stands -----------------------------------------------------
+
+
+def test_in_manual_a_clear_that_stands_gives_nothing() -> None:
+    rig = standing()
+    switches(rig.bus, MANUAL)
+
+    rig.read(FAR, "clear")
+    assert rig.wrote() == []
+
+    # It stands for its far sensor no longer, so a switch drives it on.
+    switches(rig.bus, AUTOMATIC)
+    assert rig.wrote() == given()
+
+
+def test_with_the_power_off_a_clear_that_stands_gives_nothing() -> None:
+    rig = standing()
+    powers(rig, "off")
+    rig.takes_out()
+
+    rig.read(FAR, "clear")
+    assert rig.wrote() == []
+
+    powers(rig, "on")
+    assert rig.wrote() == given()
+
+
+def test_a_far_sensor_listed_unknown_comes_off_the_list_by_the_clear_that_stands() -> (
+    None
+):
+    """So a train is never given its speed back into a block with both sensors
+    unknown: the `clear` that ends its standing is a sensor reporting."""
+    rig = standing()
+    listed = heard(rig.bus, UNKNOWN_SENSORS)
+    reads(rig.bus, FAR, "clear")
+    for end in (ENTRY, FAR):
+        reads(rig.bus, end, "unknown", "a test")
+    passes(rig, 0.3)
+    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [ENTRY, FAR]
+    assert rig.takes_out() == stopped()
+
+    passes(rig, 0.7)
+
+    assert [row["sensor"] for row in listed[-1][1]["sensors"]] == [ENTRY]
+    assert rig.wrote() == given()
+
+
+# -- who drives ---------------------------------------------------------------
+
+
+def test_a_train_nobody_drives_is_written_nothing_on_the_first_report() -> None:
+    rig = Rig(driving=MANUAL)
+    rig.crosses()
+
+    reads(rig.bus, FAR, "occupied")
+
+    assert rig.wrote() == []
+
+
+def test_a_train_a_throttle_holds_is_stopped_at_the_arrival() -> None:
+    rig = crossing()
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 0.4)
+    rig.takes_out()
+
+    reads(rig.bus, FAR, "occupied")
+    passes(rig, 0.25)
+    assert rig.wrote() == []
+
+    passes(rig, 0.05)
+    assert rig.wrote() == stopped()
+
+
+# -- a count already running ------------------------------------------------------
+
+
+def test_a_move_acted_on_while_the_far_count_runs_gives_no_speed() -> None:
+    rig = Rig()
+    reads(rig.bus, FAR, "occupied")
+
+    rig.crosses()
+
+    assert rig.wrote() == []
+    assert rig.app.position["single"] == "x"
+
+
+def test_that_train_starts_when_the_clear_has_stood() -> None:
+    rig = Rig()
+    reads(rig.bus, FAR, "occupied")
+    rig.crosses()
+
+    reads(rig.bus, FAR, "clear")
+    passes(rig, 0.95)
+    assert rig.wrote() == []
+
+    passes(rig, 0.05)
+    assert rig.wrote() == given()
+
+
+def test_that_move_ends_when_the_occupied_has_stood() -> None:
+    rig = Rig()
+    settled = levels(rig.bus)
+    reads(rig.bus, FAR, "occupied")
+    rig.crosses()
+
+    passes(rig, 0.3)
+    assert settled == [(FAR, "occupied")]
+
+    # The move is over: nothing is given back, and nothing takes the train up.
+    rig.read(FAR, "clear")
+    switches(rig.bus, MANUAL)
+    switches(rig.bus, AUTOMATIC)
+    assert rig.wrote() == []
+
+
+def test_a_train_taken_up_while_the_far_count_runs_is_given_no_speed() -> None:
+    """In `manual` the first report wrote nothing, nobody driving the train.
+    The switch makes it this app's with the count running, so it stands."""
+    rig = Rig(driving=MANUAL)
+    rig.crosses()
+    reads(rig.bus, FAR, "occupied")
+
+    switches(rig.bus, AUTOMATIC)
+    assert rig.wrote() == []
+
+    reads(rig.bus, FAR, "clear")
+    passes(rig, 1.0)
+    assert rig.wrote() == given()
+
+
+def test_a_running_train_sent_on_while_the_next_far_count_runs_is_stopped() -> None:
+    rig = crossing()
+    reads(rig.bus, "y.B", "occupied")
+
+    onward(rig)
+
+    assert rig.wrote() == stopped()
+    assert rig.app.position["single"] == "y"
+
+
+# -- a further move while it stands ---------------------------------------------
+
+
+def test_a_further_move_onward_while_it_stands_is_acted_on_at_once() -> None:
+    rig = standing()
+
+    onward(rig)
+    assert rig.takes_out() == given()
+
+    # The far sensor it stood for ends nothing more, whichever way it goes.
+    passes(rig, 0.3)
+    rig.read(FAR, "clear")
+    assert rig.wrote() == []
+
+
+def test_a_move_back_out_while_it_stands_is_acted_on_at_once() -> None:
+    """After an arrival a move back through the entry end is not held, the
+    train having stopped. Standing for its far sensor it has stopped too."""
+    rig = standing()
+    faces(rig.bus, single="x.A-to-B")
+
+    rig.backs()
+    assert rig.takes_out() == given(-CLEAR)
+    assert rig.app.position["single"] == "w"
+
+    passes(rig, 0.3)
+    rig.read(FAR, "clear")
+    assert rig.wrote() == []
+
+
+# -- a throttle taking a standing train -------------------------------------------
+
+
+def test_a_standing_train_released_standing_is_given_no_speed() -> None:
+    rig = standing()
+    takes(rig.bus, "single")
+
+    gives(rig.bus, "single")
+    assert rig.wrote() == []
+
+    rig.read(FAR, "clear")
+    assert rig.wrote() == given()
+
+
+def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> None:
+    """It runs, so it stands for its far sensor no longer: the `clear` that
+    then stands gives it nothing, and the person's speed is kept (ADR-0081)."""
+    rig = standing()
+    reads(rig.bus, FAR, "clear")
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 0.4)
+    gives(rig.bus, "single")
+    assert rig.takes_out() == given(0.4)
+
+    passes(rig, 1.0)
+
+    assert rig.wrote() == []
+
+
+def test_one_a_person_drove_on_and_stopped_is_given_its_speed_on_release() -> None:
+    """The person's speed ended its standing for the far sensor, which has
+    said `clear` since: released at `0` it is a train standing mid-move, and
+    is given its grant's speed (ADR-0083)."""
+    rig = standing()
+    reads(rig.bus, FAR, "clear")
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 0.0)
+    rig.takes_out()
+
+    gives(rig.bus, "single")
+
+    assert rig.wrote() == given()
+
+
+def test_the_same_with_the_far_count_still_running_stands_again() -> None:
+    rig = standing()
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 0.4)
+    turns(rig.bus, "single", 0.0)
+    rig.takes_out()
+
+    gives(rig.bus, "single")
+    assert rig.wrote() == []
+
+    rig.read(FAR, "clear")
+    assert rig.wrote() == given()

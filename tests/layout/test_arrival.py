@@ -181,14 +181,16 @@ def test_the_far_sensor_stops_a_train_with_no_further_grant() -> None:
 
 
 def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
-    rig = crossing()
+    """The stop is at the first report (`test_standing.py`). The arrival is
+    what lets a move held for it go."""
+    rig, every = reversing()
 
     reads(rig.bus, FAR, "occupied")
     settle(rig.bus, rig.app, rig.clock, after=0.25)
-    assert rig.wrote() == []
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0)]
 
     settle(rig.bus, rig.app, rig.clock, after=0.05)
-    assert rig.wrote() == stopped()
+    assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -CLEAR)]
 
 
 def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
