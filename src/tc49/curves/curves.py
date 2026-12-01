@@ -1,0 +1,126 @@
+"""The `curves` app on a bus: each locomotive's speed curve, published as a
+row, and fitted again from each timed pass (rails49/.github#90, #1478).
+
+At its build it publishes the row `tc49/curves/state/curve/<addr>` for each
+of the railroad's locomotives, fitted from the decoder's record read at the
+build. On each `tc49/layout/pass_timed` it adds a measurement to that
+decoder's record in the store, and fits and publishes the row again from the
+record the store answers. On a `tc49/layout/state/settings` saying another
+scale it publishes its rows again at that scale, since a curve with no
+measurements is a speed in km/h at the scale.
+"""
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from typing import Protocol, cast
+
+from tc49.curves.fit import fitted
+from tc49.lib.bus import Bus, Payload
+from tc49.lib.decoders import Decoder, Measurement
+from tc49.lib.payload import timed_pass
+from tc49.lib.roster import LOCOMOTIVE, Roster
+from tc49.lib.settings import SCALE, scale
+from tc49.lib.speed_curve import curve_topic, said_curve
+
+SETTINGS = "tc49/layout/state/settings"
+PASS_TIMED = "tc49/layout/pass_timed"
+
+
+class Measurements(Protocol):
+    """Where a decoder's measurements are kept: `Documents`."""
+
+    def add_measurement(self, addr: str, one: Measurement) -> Decoder: ...
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def locomotives(roster: Roster) -> list[str]:
+    """The address of each locomotive on the roster, its cars and its
+    trains' cars, each once and sorted."""
+    cars = [
+        *roster.cars.values(),
+        *(coupled.car for train in roster.trains.values() for coupled in train.cars),
+    ]
+    return sorted(
+        {car.addr for car in cars if car.kind == LOCOMOTIVE and car.addr is not None}
+    )
+
+
+class Curves:
+    def __init__(
+        self,
+        bus: Bus,
+        roster: Roster,
+        decoders: Mapping[str, Decoder],
+        store: Measurements,
+        log: Callable[[str], None],
+        now: Callable[[], datetime] = _utc_now,
+    ) -> None:
+        """`decoders` are the records read at the build, by address."""
+        self._bus = bus
+        self._decoders = dict(decoders)
+        self._store = store
+        self._log = log
+        self._now = now
+        self._scale = SCALE
+        # The addresses this build has published a row for.
+        self._published: set[str] = set()
+        bus.subscribe(SETTINGS, self._on_settings)
+        bus.subscribe(PASS_TIMED, self._on_pass)
+        for addr in locomotives(roster):
+            self._publish(addr)
+
+    def _publish(self, addr: str) -> None:
+        """The row for `addr`, fitted from the record held for it."""
+        record = self._decoders.get(addr)
+        measurements = () if record is None else record.measurements
+        curve = fitted(
+            addr,
+            [(m.fraction, m.speed) for m in measurements if m.direction == "forward"],
+            [(m.fraction, m.speed) for m in measurements if m.direction == "reverse"],
+            None if record is None else record.top_speed,
+            self._scale,
+        )
+        self._bus.publish(curve_topic(addr), said_curve(curve))
+        self._published.add(addr)
+
+    def _on_settings(self, topic: str, payload: Payload) -> None:
+        """A scale other than the one held publishes every row again at it. A
+        row with no readable scale changes nothing."""
+        given = cast(object, payload)
+        if not isinstance(given, dict):
+            return
+        said = scale(cast(dict[str, object], given).get("scale"))
+        if said is None or said == self._scale:
+            return
+        self._scale = said
+        for addr in sorted(self._published):
+            self._publish(addr)
+
+    def _on_pass(self, topic: str, payload: Payload) -> None:
+        """One pass as a measurement, added in the store, and the row for its
+        address fitted from the record the store answers. A frame that does
+        not read is dropped, and a write the store refuses is said on the log
+        and publishes nothing.
+
+        The write is made on this thread and waited for, so a store that does
+        not answer holds the loop and the passes after it wait on the bus."""
+        passed = timed_pass(payload)
+        if passed is None:
+            return
+        one = Measurement(
+            at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            fraction=abs(passed.fraction),
+            direction="forward" if passed.fraction > 0 else "reverse",
+            speed=round(passed.length / passed.seconds, 1),
+            block=passed.block,
+            cars=passed.cars,
+        )
+        try:
+            self._decoders[passed.addr] = self._store.add_measurement(passed.addr, one)
+        except (OSError, ValueError, TypeError) as refused:
+            self._log(f"measurement for '{passed.addr}' refused: {refused}")
+            return
+        self._publish(passed.addr)
