@@ -400,6 +400,36 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0
     assert railroad.stops() == 4
 
 
+def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() -> None:
+    """The person returns the lever to `0` and drives on inside the confirm
+    time. A repeat `occupied` report in the same count stops nothing, and
+    neither does the arrival: the one stop was on the first report, and the
+    train waits for no further `0`."""
+    railroad = Railroad()
+    railroad.requests("b.A")
+    takes(railroad.bus, TRAIN)
+    turns(railroad.bus, TRAIN, 0.2)
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+
+    reads(railroad.bus, "b.B", "occupied")
+    turns(railroad.bus, TRAIN, 0.0)
+    turns(railroad.bus, TRAIN, 0.2)
+    assert speeds(railroad.written)[2:] == [("3", 0.0), ("3", 0.0), ("3", 0.2)]
+
+    passes(railroad, 0.1)
+    reads(railroad.bus, "b.B", "occupied")
+    turns(railroad.bus, TRAIN, 0.25)
+    assert speeds(railroad.written)[5:] == [("3", 0.25)]
+
+    passes(railroad, 0.2)
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+    turns(railroad.bus, TRAIN, 0.2)
+    assert speeds(railroad.written)[5:] == [("3", 0.25), ("3", 0.2)]
+    assert railroad.stops() == 2
+
+
 def test_a_move_back_out_granted_while_the_train_stands_is_acted_on_at_once() -> None:
     railroad = Railroad()
     railroad.requests("b.A")
