@@ -187,6 +187,8 @@ src/
     tc-stock.ts    the stock view: a bar saying what is unsaved, the list of
                    trains, cars or models, the editor of the one chosen, and
                    the divider between the two
+    tc-decoder.ts  a locomotive's decoder in the car editor: its top speed,
+                   its measurements, and the assumed top speed it puts
     dismissal.ts   the overlay a menu drops over the page, worn by all three
                    menu systems: the press outside that dismisses, and the
                    right-click that is handed on to what is underneath

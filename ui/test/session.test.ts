@@ -737,6 +737,25 @@ describe("the layout's settings", () => {
     expect(stood.session.status.settings).toEqual({ ...READ, scale: "H0" });
   });
 
+  /** The curve rows' top speeds, compared entry by entry as the settings
+   *  are (#1481). */
+  it("takes tops that differ as a change, and the same entries as none", () => {
+    const CURVE = "tc49/curves/state/curve/460";
+    const stood = joined();
+    expect(stood.session.status.tops).toEqual(new Map());
+
+    stood.broker.says(CURVE, { addr: "460", top: 208.33 });
+    const heard = stood.session.status;
+    expect(heard.tops).toEqual(new Map([["460", 208.33]]));
+
+    stood.broker.says(CURVE, { addr: "460", top: 208.33 });
+    expect(stood.session.status).toBe(heard);
+
+    stood.broker.says(CURVE, { addr: "460", top: 190 });
+    expect(stood.session.status).not.toBe(heard);
+    expect(stood.session.status.tops).toEqual(new Map([["460", 190]]));
+  });
+
   it("has none again after a reconnect, until the row comes again", () => {
     const stood = joined();
     stood.broker.says(STATE_SETTINGS, ROW);

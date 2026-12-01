@@ -25,6 +25,7 @@ import type { Drawing } from "../../src/model/drawing.js";
 import type { Editor } from "../../src/model/editor.js";
 import type {
   BackupDoc,
+  DecoderDoc,
   ModelDoc,
   Review,
   RosterDoc,
@@ -96,6 +97,10 @@ export interface Answers {
    *  installation that has written none answers an empty map — a fresh box,
    *  and not a fault (#392). */
   catalogue: Record<string, ModelDoc>;
+  /** The installation's decoders by address, each the record
+   *  `/decoders/<addr>` answers. An address it does not have is a 404 in the
+   *  store's words (#1481). */
+  decoders: Record<string, DecoderDoc>;
   /** Every write the store has been given, in the order they arrived: what a
    *  suite about a screen that writes reads to see what was written. Each
    *  `PUT`, and the `POST` that copies a railroad (#729), which writes
@@ -196,6 +201,9 @@ const SNAPSHOT = "/camera/snapshot";
 /** The store's routes for one railroad's timetables (#1349). */
 const TIMETABLES = "/timetables/";
 
+/** The store's route for one decoder's record (#1476). */
+const DECODERS = "/decoders/";
+
 /** The camera app's route, a camera car's live picture (ADR-0082). */
 const PICTURE = "/picture/";
 
@@ -213,6 +221,7 @@ export function serving(answers: Partial<Answers> = {}): Answers {
     timetables: () => ({}),
     timetableText: (railroad, name) => JSON.stringify(store.timetables(railroad)[name], null, 2),
     catalogue: {},
+    decoders: {},
     saved: [],
     deleted: [],
     read: (name) => {
@@ -278,7 +287,11 @@ export function serving(answers: Partial<Answers> = {}): Answers {
       } as unknown as Response);
     }
     if (between !== null) return Promise.resolve(interposed(between));
-    const unread = path.startsWith(TIMETABLES) ? unreadable(store, path) : null;
+    const unread = path.startsWith(TIMETABLES)
+      ? unreadable(store, path)
+      : path.startsWith(DECODERS)
+        ? undecoded(store, path)
+        : null;
     if (unread !== null) return Promise.resolve(refused(unread));
     const [railroad, name] = path.startsWith(TIMETABLES) ? timetableAt(path) : [];
     if (name !== undefined && asksForYaml(init)) {
@@ -375,6 +388,13 @@ function unreadable(store: Answers, path: string): { status: number; error: stri
   return { status: 404, error: `no timetable '${railroad}/${name}'` };
 }
 
+/** The 404 the store answers for an address it has no decoder for, or
+ *  `null` for one it has. */
+function undecoded(store: Answers, path: string): { status: number; error: string } | null {
+  const addr = decodeURIComponent(path.slice(DECODERS.length));
+  return addr in store.decoders ? null : { status: 404, error: `no decoder '${addr}'` };
+}
+
 /** The store's side of one call, over the routes the editor asks
  *  (EDITOR.md#implementation). */
 function answered(store: Answers, path: string): Promise<unknown> {
@@ -391,6 +411,9 @@ function answered(store: Answers, path: string): Promise<unknown> {
   }
   if (path === "/drawings") return Promise.resolve({ drawings: [...store.drawings] });
   if (path === "/catalogue") return Promise.resolve({ models: store.catalogue });
+  if (path.startsWith(DECODERS)) {
+    return Promise.resolve(store.decoders[decodeURIComponent(path.slice(DECODERS.length))]);
+  }
   if (path.startsWith("/rosters/")) {
     const rest = path.slice("/rosters/".length);
     // The document and the derived answer are two routes, and the suffix is

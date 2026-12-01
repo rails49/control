@@ -115,6 +115,10 @@ export interface RunStatus {
   /** The trains the run has on the layout, by name. The stock screen marks
    *  their rows "on the layout" (ui/STOCK.md). */
   placed: readonly string[];
+  /** Each address's top speed in mm/s on the track, as the curve rows say
+   *  (`Panel.tops()`, #1469), empty with no panel. The car editor's decoder
+   *  section shows a locomotive's own (#1481). */
+  tops: ReadonlyMap<string, number>;
 }
 
 /** What the session says about itself before it has said anything. */
@@ -130,6 +134,7 @@ export const QUIET: RunStatus = {
   trouble: null,
   faults: [],
   placed: [],
+  tops: new Map(),
 };
 
 /**
@@ -1001,6 +1006,9 @@ export class Session {
       // page that has left a session is being told nothing.
       faults: model?.faults() ?? [],
       placed: this.standing.map(({ train }) => train),
+      // A copy: the panel model keeps its map and sets it in place, and the
+      // status held is compared with the next.
+      tops: new Map(model?.tops() ?? []),
     };
     if (!sameStatus(this.status, now)) this.status = now;
     const clock = joined && this.connected ? this.ticked : null;
@@ -1093,8 +1101,14 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     was.allocated === now.allocated &&
     was.trouble === now.trouble &&
     same(was.faults, now.faults) &&
-    same(was.placed, now.placed)
+    same(was.placed, now.placed) &&
+    sameTops(was.tops, now.tops)
   );
+}
+
+/** Whether two maps of top speeds say the same thing, entry by entry. */
+function sameTops(was: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): boolean {
+  return was.size === now.size && [...was].every(([addr, top]) => now.get(addr) === top);
 }
 
 /** Whether two settings rows say the same thing, field by field. */

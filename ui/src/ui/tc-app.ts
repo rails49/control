@@ -410,6 +410,8 @@ export class TcApp extends LitElement {
         .placed=${this.status.placed}
         .power=${this.status.power}
         .loaded=${this.status.railroad}
+        .tops=${this.status.tops}
+        .scale=${this.status.settings?.scale ?? null}
       ></tc-stock>
 
       <tc-editor

@@ -64,8 +64,10 @@ import {
 } from "../model/stock.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
+import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
+import "./tc-decoder.js";
 import { stockStyles } from "./tc-stock.styles.js";
 import { dot } from "./train-dot.js";
 
@@ -149,6 +151,14 @@ export class TcStock extends LitElement {
    *  it has not been heard — a page that has lost the broker among them. The
    *  edits that wait for power off are held while it lasts (#804). */
   @property({ attribute: false }) loaded: string | null = null;
+
+  /** Each address's top speed in mm/s, as the curve rows say
+   *  (`RunStatus.tops`): a locomotive's decoder section shows its own. */
+  @property({ attribute: false }) tops: ReadonlyMap<string, number> = new Map();
+
+  /** The installation's scale, as the settings row says it, `null` while it
+   *  has not been said: the decoder section shows a top speed in km/h at it. */
+  @property({ attribute: false }) scale: Scale | null = null;
 
   /** The documents this view last drew, so what was about them — what is
    *  chosen, what an edit was refused with — goes when the loaded railroad
@@ -1220,6 +1230,15 @@ export class TcStock extends LitElement {
             </button>
           </div>
           ${this.address(car)}
+          ${
+            car.kind === "locomotive" && car.addr !== null
+              ? html`<tc-decoder
+                  .addr=${car.addr}
+                  .top=${this.tops.get(car.addr) ?? null}
+                  .scale=${this.scale}
+                ></tc-decoder>`
+              : nothing
+          }
           <label class="field wide">
             <span class="label">Camera address</span>
             <input
