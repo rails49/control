@@ -1279,9 +1279,9 @@ class LayoutInterface:
 
         **A move back out by the end the train came in at waits for the
         arrival**, and for the `0.0` that ends a braking (`_reverses`, #1169,
-        rails49/.github#90). It is put back through all of this at each,
-        after the `0.0`. A second `move` for the same transit replaces the
-        one held.
+        rails49/.github#90). It is put back through all of this at the
+        arrival, or at that `0.0` where the train still brakes then. A
+        second `move` for the same transit replaces the one held.
 
         A train already crossing is carried through: the crossing it departs
         stops being outstanding where this app drives the further move or a
@@ -3199,8 +3199,10 @@ class LayoutInterface:
 
         Called at the arrival, at the step that ends a braking with `0.0`
         (`_take_step`), and from `settle` after a stop at once ended a
-        braking. A move put back while the train still brakes is held again
-        (rails49/.github#90)."""
+        braking. While the train still brakes nothing is put back and no ask
+        is answered: both wait for that `0.0` (rails49/.github#90)."""
+        if self._braking(train):
+            return
         for transit, commanded in list(self._reversing.items()):
             if commanded.train == train:
                 del self._reversing[transit]

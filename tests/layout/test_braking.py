@@ -22,6 +22,7 @@ from tests.layout.railroad import (
     drains,
     faces,
     gives,
+    heard,
     reads,
     removed,
     settle,
@@ -30,7 +31,13 @@ from tests.layout.railroad import (
     takes,
     turns,
 )
-from tests.layout.test_arrival import FAR, Rig
+from tests.layout.test_arrival import (
+    FAR,
+    MOVE_WITHDRAWN,
+    THE_MOVE_BACK,
+    WITHDRAW_WANTED,
+    Rig,
+)
 from tests.layout.test_momentum import kmh
 
 KMH = 30
@@ -312,3 +319,25 @@ def test_a_move_held_for_a_braking_that_a_release_ends_is_acted_on() -> None:
     rig.settle()
     assert rig.app.position[rig.train] == "w"
     assert kmh(rig) == [0.0]
+
+
+def test_a_withdrawal_asked_as_a_train_brakes_is_answered_at_the_brakings_0() -> None:
+    """The move back out is held for the `0.0`, and so is the ask for it: the
+    arrival, 0.3 s into the braking, answers nothing and stops nothing."""
+    rig = braking()
+    faces(rig.bus, **{rig.train: "x.B-to-A"})
+    rig.backs("w", KMH)
+    answered = heard(rig.bus, MOVE_WITHDRAWN)
+    rig.bus.publish(WITHDRAW_WANTED, THE_MOVE_BACK)
+    rig.bus.drain()
+
+    rig.runs(3.7)
+    assert answered == []
+    assert len(kmh(rig)) == STEPS - 1
+    assert 0.0 not in kmh(rig)
+
+    rig.runs(0.1)
+    assert kmh(rig)[STEPS - 1] == 0.0
+    assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
+    assert rig.app.position[rig.train] == "x"
+    assert set(kmh(rig)[STEPS:]) <= {0.0}
