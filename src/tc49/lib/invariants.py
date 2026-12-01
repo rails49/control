@@ -1102,9 +1102,14 @@ class Record:
     taken against the moves that expect it, as the dispatcher takes it (#1171).
 
     What `layout` writes is followed as well. A `wanted/traction` row names
-    an address and not a train, so a nonzero speed on a car of a train no
-    throttle holds, with a `move` for that train heard and not yet driven,
-    is that move's start; the roster says which cars a train has.
+    an address and not a train, so a nonzero speed on a car at rest, of a
+    train no throttle holds, with a `move` for that train heard and not yet
+    driven, is that move's start; the roster says which cars a train has. A
+    car is at rest until a nonzero speed is written on it, and again from its
+    next 0: under momentum a speed changes in steps, and a step of a train
+    already running starts no move. A `move` heard for a running train that
+    takes it on through the far end of the move it has begun is begun as it
+    is heard, whoever drives the train, bar one waiting for a reported point.
 
     The raw report, `tc49/layout/sensor`, is followed too: per train with a
     move begun, whether the far sensor of that move has reported `occupied`
@@ -1768,7 +1773,11 @@ class Record:
         """The moves a nonzero speed on `addr` starts: each `move` heard and
         not yet driven, of a train no throttle holds whose cars carry `addr`,
         bar one held for reversing, a `caution` drop not being its start
-        (#1169)."""
+        (#1169). None where the car is not at rest: a nonzero speed has been
+        written on it since its last 0, and a step of a train already running
+        starts no move."""
+        if addr in self.signs:
+            return []
         holders = taken(self.rows.get(TAKEN))
         return [
             (train, commanded)
@@ -1832,6 +1841,23 @@ class Record:
             self._at_0(commanded.train)
         else:
             self.stands.discard(commanded.train)
+        if self._onward(commanded.train, commanded):
+            self._begun(commanded.train, commanded)
+
+    def _onward(self, train: str, commanded: Command) -> bool:
+        """Whether this `move`, as it is heard, carries a running train on
+        through the far end of the move it has begun. `layout` acts on it at
+        once, whoever drives the train, and changes the train's speed from the
+        one it has. Bar a move waiting for a reported point (`waits`)."""
+        started = self.started.get(train)
+        ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
+        return (
+            started is not None
+            and ends is not None
+            and ends[1] == started.far
+            and any(addr in self.signs for addr, _ in _addresses(self.roster, train))
+            and not self.waits(train)
+        )
 
     def _wrote(self, addr: str, speed: float) -> None:
         """A speed `layout` wrote on `addr`: whatever stop it owed is written,
@@ -1860,8 +1886,8 @@ class Record:
                 and not self.at_far(train)
             }
             return
-        self.signs[addr] = speed
         starts = self.starts(addr)
+        self.signs[addr] = speed
         given = carried - taken(self.rows.get(TAKEN)).keys()
         if given or not carried:
             self.zeroed.discard(addr)
@@ -2065,7 +2091,7 @@ def adr_0031_no_traction_before_align(
     """No traction is written for a move before the `align` naming its
     transit
     ([ADR-0031](../../../docs/adr/0031-the-layout-carries-the-points-a-transit-needs.md)).
-    """
+    Read of a train's start from rest (`Record.starts`)."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []
@@ -2083,7 +2109,7 @@ def adr_0097_no_departure_before_the_report(
     reported point of that transit's `align` has not reported the position
     asked for
     ([ADR-0097](../../../docs/adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
-    """
+    Read of a train's start from rest (`Record.starts`)."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []
@@ -2119,7 +2145,7 @@ def adr_0047_traction_from_the_near_end(
     """`layout` writes traction for a move only if the train stands at the
     transit's near end
     ([ADR-0047](../../../docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-    """
+    Read of a train's start from rest (`Record.starts`)."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []
@@ -2206,9 +2232,9 @@ def adr_0052_sign_composed(
     is `forward`, or propelled and `reverse`, and negative otherwise
     ([ADR-0052](../../../docs/adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md)).
 
-    Read of the speeds a move gives a train no throttle holds: its start,
-    and a speed given again before it arrives. A lever's sign is the
-    person's."""
+    Read of the speeds a move gives a train no throttle holds: its start
+    from rest, and each speed written before it arrives. A lever's sign is
+    the person's."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []
@@ -2239,7 +2265,8 @@ def adr_0052_no_traction_without_facing(
     """An addressed train gets no traction from a move until facing names
     the block it departs
     ([ADR-0052](../../../docs/adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md),
-    as amended by ADR-0095)."""
+    as amended by ADR-0095). Read of a train's start from rest
+    (`Record.starts`)."""
     written = _written(topic, payload)
     if written is None or written[1] == 0.0:
         return []

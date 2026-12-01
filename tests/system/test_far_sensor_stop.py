@@ -170,6 +170,33 @@ def test_a_train_with_its_next_move_granted_before_the_far_sensor_runs_through()
     assert railroad.moving() is False
 
 
+def test_a_held_train_with_its_next_move_granted_runs_through_on_the_lever() -> None:
+    """A person drives the train through `b` on the move into `c`. The far
+    sensor of `b` owes no stop, and the far sensor of `c` stops the train."""
+    railroad = Railroad()
+    railroad.requests("c.A")
+    takes(railroad.bus, TRAIN)
+    turns(railroad.bus, TRAIN, 0.2)
+
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
+    railroad.read("b.A", "clear")
+    railroad.read("b.B")
+    assert railroad.stops() == 0
+
+    railroad.read("c.A")
+    railroad.read("b.B", "clear")
+    railroad.read("c.A", "clear")
+    assert railroad.stops() == 0
+
+    railroad.read("c.B")
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+
+
 # -- the stop on the far sensor's first report (rails49/.github#88) -----------
 
 GRANTED = 0.3
