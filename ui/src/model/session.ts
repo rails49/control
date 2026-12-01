@@ -1108,7 +1108,8 @@ function sameSettings(was: LayoutSettings | null, now: LayoutSettings | null): b
     was.confirmTime === now.confirmTime &&
     was.clearHold === now.clearHold &&
     was.shortBlocks === now.shortBlocks &&
-    was.withoutSensors === now.withoutSensors
+    was.withoutSensors === now.withoutSensors &&
+    was.scale === now.scale
   );
 }
 

@@ -14,11 +14,11 @@ import {
   copyRefusal,
   committed,
   Drain,
-  percentOf,
   pickRefusal,
   refusal,
   reheard,
   restoreRefusal,
+  scaleChange,
   SETTING_FIELDS,
   SETTINGS_UNHEARD,
   settingChange,
@@ -289,7 +289,7 @@ describe("a pick that has landed", () => {
 const ROW = {
   at: 1,
   point_gap: 0.5,
-  speeds: { clear: 0.6, caution: 0.07 },
+  speeds: { clear: 60, caution: 7 },
   throttle_silence: 5,
   sensor_silence: 3,
   arrival_allowance: 60,
@@ -297,12 +297,13 @@ const ROW = {
   clear_hold: 1,
   short_blocks: false,
   without_sensors: false,
+  scale: "N",
 };
 
 /** `ROW` as the dialog reads it. */
 const HEARD: LayoutSettings = {
   pointGap: 0.5,
-  speeds: { clear: 0.6, caution: 0.07 },
+  speeds: { clear: 60, caution: 7 },
   throttleSilence: 5,
   sensorSilence: 3,
   arrivalAllowance: 60,
@@ -310,6 +311,7 @@ const HEARD: LayoutSettings = {
   clearHold: 1,
   shortBlocks: false,
   withoutSensors: false,
+  scale: "N",
 };
 
 /** Each field of the setting tabs, as a commit in it is answered (#1128,
@@ -343,22 +345,22 @@ const FIELDS: Record<
   clear: {
     own: "60",
     unreadable: { ...HEARD, speeds: { clear: null, caution: null } },
-    number: "the speed at clear is a number, in percent",
-    range: "the speed at clear is from 1 to 100 percent",
-    outside: ["0", "0.5", "101", "-3"],
+    number: "the speed at clear is a number, in km/h",
+    range: "the speed at clear is from 1 to 500 km/h",
+    outside: ["0", "0.5", "501", "-3"],
     sent: [
-      [" 100 ", { speeds: { clear: 1 } }],
-      ["1", { speeds: { clear: 0.01 } }],
-      ["45.5", { speeds: { clear: 0.455 } }],
+      [" 500 ", { speeds: { clear: 500 } }],
+      ["1", { speeds: { clear: 1 } }],
+      ["45.5", { speeds: { clear: 45.5 } }],
     ],
   },
   caution: {
     own: "7",
     unreadable: { ...HEARD, speeds: { clear: null, caution: null } },
-    number: "the speed at caution is a number, in percent",
-    range: "the speed at caution is from 1 to 100 percent",
-    outside: ["0", "0.5", "101", "-3"],
-    sent: [["45", { speeds: { caution: 0.45 } }]],
+    number: "the speed at caution is a number, in km/h",
+    range: "the speed at caution is from 1 to 500 km/h",
+    outside: ["0", "0.5", "501", "-3"],
+    sent: [["45", { speeds: { caution: 45 } }]],
   },
   silence: {
     own: "5",
@@ -469,14 +471,6 @@ describe.each(Object.keys(SETTING_FIELDS) as SettingField[])(
   },
 );
 
-describe("a speed in percent", () => {
-  it("is the fraction times 100, without the float's tail", () => {
-    expect(percentOf(0.6)).toBe(60);
-    expect(percentOf(0.07)).toBe(7);
-    expect(percentOf(0.455)).toBe(45.5);
-  });
-});
-
 describe("what state/settings says", () => {
   it("reads every field of a full row", () => {
     expect(settingsOf(ROW)).toEqual(HEARD);
@@ -558,13 +552,51 @@ describe("what state/settings says", () => {
       null,
       { clear: 0.6 },
       { clear: 0, caution: 0.3 },
-      { clear: 0.6, caution: 1.2 },
+      { clear: 60, caution: 500.1 },
     ]) {
       expect(settingsOf({ ...ROW, speeds })).toEqual({
         ...HEARD,
         speeds: { clear: null, caution: null },
       });
     }
+  });
+
+  it("reads each of the eight scales as itself (#1467)", () => {
+    for (const scale of ["Z", "N", "TT", "H0", "S", "0", "1", "G"]) {
+      expect(settingsOf({ ...ROW, scale })).toEqual({ ...HEARD, scale });
+    }
+  });
+
+  it("reads a scale that is not one of the eight as null, and only that field", () => {
+    const { scale: _, ...missing } = ROW;
+    for (const row of [
+      { ...ROW, scale: 0 },
+      { ...ROW, scale: "HO" },
+      { ...ROW, scale: "n" },
+      { ...ROW, scale: null },
+      missing,
+    ]) {
+      expect(settingsOf(row)).toEqual({ ...HEARD, scale: null });
+    }
+  });
+});
+
+describe("what a choice of scale does", () => {
+  it("sends the scale chosen alone where it is not the row's", () => {
+    expect(scaleChange("H0", HEARD)).toEqual({ scale: "H0" });
+  });
+
+  it("sends nothing for the scale the row already says", () => {
+    expect(scaleChange("N", HEARD)).toBeNull();
+  });
+
+  it("sends nothing for what is not a scale", () => {
+    expect(scaleChange("HO", HEARD)).toBeNull();
+  });
+
+  it("sends nothing while the row is unheard or its scale unreadable", () => {
+    expect(scaleChange("H0", null)).toBeNull();
+    expect(scaleChange("H0", { ...HEARD, scale: null })).toBeNull();
   });
 });
 
