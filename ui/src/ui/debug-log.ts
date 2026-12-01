@@ -54,3 +54,5 @@ export function debugPointer(where: string, event: PointerEvent, extra = ""): vo
       `(${Math.round(event.clientX)},${Math.round(event.clientY)}) ${extra}`,
   );
 }
+
+if (ON) debugLog("debug on: touch a train");
