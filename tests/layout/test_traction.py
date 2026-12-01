@@ -14,6 +14,8 @@ movement and not an error.
 
 from dataclasses import replace
 
+import pytest
+
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.driver import Driver
@@ -21,7 +23,8 @@ from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC
-from tc49.lib.roster import Colour, Coupled, Train
+from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
+from tc49.lib.speed_curve import curve_topic
 from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
@@ -35,9 +38,12 @@ from tests.layout.railroad import (
     align,
     build,
     commanded,
+    curve,
     energised,
     faces,
+    fitted,
     heard,
+    line,
     loco,
     move,
     railroad,
@@ -49,6 +55,8 @@ from tests.layout.railroad import (
     stand,
     stock,
     switches,
+    takes,
+    turns,
     wired,
 )
 
@@ -660,3 +668,161 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
     # One start per move: a move `layout` dropped wrote none.
     started = [s for a, s in speeds(written) if a == "3" and s != 0.0]
     assert len(started) == len(granted), speeds(written)
+
+
+def test_two_locomotives_in_one_train_run_one_speed_on_their_own_curves() -> None:
+    """Each car's fraction comes off the speed curve for its own address, on
+    the points of the way that car runs: car 4 is coupled `reverse`, so a
+    nose-first move runs it on its `reverse` points (rails49/.github#90)."""
+    bus, _app = ready("topped", "up_w.A-to-B")
+    fitted(bus, "8", line(120))
+    fitted(bus, "4", line(150), line(200))
+    written = commanded(bus)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
+
+    assert speeds(written) == [("8", 0.5), ("4", -0.3)]
+
+
+def test_a_propelled_train_runs_each_locomotive_on_its_other_points() -> None:
+    """The same train pushed out: car 8 on its `reverse` points and car 4 on
+    its `forward`."""
+    bus, _app = ready("topped", "up_w.B-to-A")
+    fitted(bus, "8", line(120))
+    fitted(bus, "4", line(150), line(200))
+    written = commanded(bus)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
+
+    assert speeds(written) == [("8", -0.5), ("4", 0.4)]
+
+
+def test_a_car_with_no_curve_row_runs_on_the_assumed_curve() -> None:
+    """60 km/h of the 250 assumed at full."""
+    bus, _app = ready("single", "up_w.A-to-B")
+    written = commanded(bus)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 60)
+
+    assert speeds(written) == [("3", 0.24)]
+
+
+def test_a_train_asked_above_its_top_speed_runs_at_it() -> None:
+    """The top speed is the lowest of its locomotives' curves, 120 km/h here,
+    and every car is given the fraction for it."""
+    bus, _app = ready("topped", "up_w.A-to-B")
+    fitted(bus, "8", line(120))
+    fitted(bus, "4", line(150), line(200))
+    written = commanded(bus)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 200)
+
+    assert speeds(written) == [("8", 1.0), ("4", -0.6)]
+
+
+def test_an_addressed_car_of_another_kind_runs_on_its_curve_and_sets_no_top() -> None:
+    """A powered coach is written through the curve for its address, and the
+    train's top speed is its locomotive's 120 km/h, not the coach's 40."""
+    powered = Roster(
+        "bench",
+        {
+            "powered": Train(
+                (
+                    Coupled(loco("3")),
+                    Coupled(Car("bench-coach", "passenger", 600, addr="13")),
+                ),
+                colour=Colour.ORANGE,
+            )
+        },
+    )
+    clock = Clock()
+    bus = InProcessBus(clock)
+    app = LayoutInterface(bus, railroad(), powered, clock, point_gap=0.0)
+    bus.drain()
+    report(bus)
+    settle(bus, app, clock)
+    switches(bus, AUTOMATIC)
+    energised(bus)
+    stand(bus, "powered", "up_w")
+    faces(bus, powered="up_w.A-to-B")
+    align(bus, "crossover", "to_dn")
+    fitted(bus, "3", line(120))
+    fitted(bus, "13", line(40))
+    written = commanded(bus)
+    move(bus, "powered", "crossover", "to_dn", "dn_e", 100)
+
+    assert speeds(written) == [("3", pytest.approx(0.8333, abs=1e-4)), ("13", 1.0)]
+
+
+def test_a_curve_row_holds_from_the_trains_next_speed_change() -> None:
+    """A row arriving writes nothing, so a pass being timed keeps its speed,
+    and the next lever frame is written through it."""
+    bus, _app = ready("single", "up_w.A-to-B")
+    takes(bus, "single")
+    written = commanded(bus)
+    turns(bus, "single", 60)
+    assert speeds(written) == [("3", 0.24)]
+
+    fitted(bus, "3", line(120))
+    assert speeds(written) == [("3", 0.24)]
+
+    turns(bus, "single", 60)
+    assert speeds(written) == [("3", 0.24), ("3", 0.5)]
+
+
+def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:
+    """A train standing for its far sensor is given its speed back when the
+    `clear` has stood, through the curve held at that write and not the one
+    held when its move was acted on."""
+    bus, app, clock = wired()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    align(bus, "crossover", "to_dn")
+    written = commanded(bus)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 60)
+    reads(bus, "dn_e.B", "occupied")
+    assert speeds(written) == [("3", 0.24), ("3", 0.0)]
+
+    fitted(bus, "3", line(120))
+    reads(bus, "dn_e.B", "clear")
+    settle(bus, app, clock)
+
+    assert speeds(written) == [("3", 0.24), ("3", 0.0), ("3", 0.5)]
+
+
+def test_a_curve_row_that_cannot_be_read_leaves_the_curve_held_standing() -> None:
+    """Read and never trusted (BUS.md, rule 4): a row with no points, and one
+    whose `addr` is not its topic's address, are dropped, and neither
+    address's curve moves."""
+    bus, _app = ready("topped", "up_w.A-to-B")
+    fitted(bus, "8", line(120))
+    fitted(bus, "4", line(120))
+    bus.publish(
+        curve_topic("8"),
+        {"addr": "8", "forward": [], "reverse": [], "measurements": 0, "top": 1.0},
+    )
+    bus.publish(curve_topic("8"), curve("4", line(240)))
+    bus.drain()
+    written = commanded(bus)
+    move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
+
+    assert speeds(written) == [("8", 0.5), ("4", -0.5)]
+
+
+def test_an_older_curve_row_delivered_late_is_ignored() -> None:
+    """Stamp-guarded like every other state row this app reads (#240)."""
+    clock = Clock()
+    bus = Unstamped(clock)
+    app = LayoutInterface(bus, railroad(), stock(), clock, point_gap=0.0)
+    bus.drain()
+    report(bus)
+    settle(bus, app, clock)
+    switches(bus, AUTOMATIC)
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    align(bus, "crossover", "to_dn")
+    bus.publish(curve_topic("3"), {"at": 2.0, **curve("3", line(120))})
+    bus.publish(curve_topic("3"), {"at": 1.0, **curve("3", line(240))})
+    bus.drain()
+    written = commanded(bus)
+    move(bus, "single", "crossover", "to_dn", "dn_e", 60)
+
+    assert speeds(written) == [("3", 0.5)]

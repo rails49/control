@@ -33,7 +33,20 @@ from tc49.lib.roster import (
     Roster,
     Train,
 )
-from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S, POINT_GAP_S, SCALE
+from tc49.lib.settings import (
+    CLEAR_HOLD_S,
+    CONFIRM_TIME_S,
+    POINT_GAP_S,
+    SCALE,
+    mm_per_s,
+)
+from tc49.lib.speed_curve import (
+    Points,
+    SpeedCurve,
+    curve_topic,
+    said_curve,
+    top_speed,
+)
 
 ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
@@ -252,8 +265,8 @@ def wired(
     `confirm_time_s` and `clear_hold_s`: how long an `occupied` or `unknown`
     reading, and a `clear` one, must stand (rails49/.github#88).
 
-    `scale`: the installation's scale, which this app says and runs on
-    nothing yet (rails49/.github#90).
+    `scale`: the installation's scale, which turns scale km/h into mm/s on
+    the track (rails49/.github#90).
 
     `reporting`: every sensor having reported `clear` and that level having
     stood, so a train this app drives is not stopped for a sensor nobody has
@@ -378,6 +391,28 @@ def faces(bus: InProcessBus, **facing: str) -> None:
     run each would make across its block (ADR-0019). The whole map, since that
     is what the state topic carries."""
     bus.publish(FACING, {"facing": dict(facing)})
+    bus.drain()
+
+
+def line(kmh: float) -> Points:
+    """The points of a straight line to `kmh` scale km/h at fraction 1, in N."""
+    return ((1.0, mm_per_s(kmh, "N")),)
+
+
+def curve(addr: str, forward: Points, reverse: Points | None = None) -> Payload:
+    """The speed curve row of the locomotive at `addr`, less its stamp: the
+    same both ways unless `reverse` is given (rails49/.github#90)."""
+    reverse = forward if reverse is None else reverse
+    return said_curve(
+        SpeedCurve(addr, forward, reverse, 1, top_speed(forward, reverse))
+    )
+
+
+def fitted(
+    bus: InProcessBus, addr: str, forward: Points, reverse: Points | None = None
+) -> None:
+    """`curves` saying the speed curve of the locomotive at `addr`."""
+    bus.publish(curve_topic(addr), curve(addr, forward, reverse))
     bus.drain()
 
 
