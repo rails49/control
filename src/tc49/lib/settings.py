@@ -121,6 +121,12 @@ def mm_per_s(kmh: float, scale: str) -> float:
     return kmh * 1_000_000 / 3600 / SCALE_RATIOS[scale]
 
 
+def kmh(mm_per_s: float, scale: str) -> float:
+    """A speed in mm/s on the track at `scale` as scale km/h, the inverse of
+    `mm_per_s`."""
+    return mm_per_s * 3600 * SCALE_RATIOS[scale] / 1_000_000
+
+
 def speed(value: object) -> float | None:
     """`value` as one of the driver's speeds, or None where it is not one: a
     finite fraction of the locomotive's maximum above `0` and at most `1`
