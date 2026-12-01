@@ -874,6 +874,8 @@ what a drop would cost:
   `tc49.lib.payload.timed_pass` reads it, and a frame it cannot read is dropped
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). The
   `curves` app turns each into a measurement of that locomotive's speed curve.
+  The stop test (`stop-test`) records the speed of the pass into the block it
+  stops in.
 - `tc49/layout/throttle_wanted` — browser-writable — `train`; `speed`: a
   number, scale km/h, `0` being
   stop, signed for which way the train runs along its own length — positive

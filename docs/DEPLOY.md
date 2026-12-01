@@ -454,6 +454,46 @@ The apps keep running. They are the compose services above and are already up;
 which of `layout` and `simulator` a box runs is what makes it steel or a
 simulation, and neither is started by hand.
 
+### The stop test
+
+`stop-test` measures where a train stops past a block's far sensor
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)). It takes
+a train on a throttle of its own, drives it back and forth between two joined
+blocks, and after each stop asks occupancy-service how far past the far sensor
+the train stands. Like the keyboard above, it is a client of the broker and
+runs from a checkout of control, on any computer that reaches the broker, the
+store and occupancy-service.
+
+It needs:
+
+- the railroad in `manual` and the power on,
+- a train with one locomotive that has an address, standing in one of two
+  blocks a transit joins, and no throttle holding it,
+- occupancy-service answering `POST <base>/row`
+  ([LIVE.md](https://github.com/rails49/occupancy-service/blob/main/LIVE.md)),
+- a person watching the layout.
+
+```
+uv run stop-test --broker box:1883 --store http://box:8081 \
+  --occupancy http://box:8084/live --train freight --between west east \
+  --speed 30 --runs 30 --out docs/research
+```
+
+`--store` is where the store's routes are served, the box's door included
+([The UI port](#the-ui-port)), and `--occupancy` is occupancy-service's base.
+`--speed` is in scale km/h, above 0 and at most 500. It says what stops it
+from starting, if anything, then waits for Enter. Each run asks for the other
+block, turns the lever once the move is granted, and lets `layout` stop the
+train at the far sensor. Two seconds after the train stands it puts the lever
+back to `0` and asks for the row past that sensor. A run that has not arrived
+120 s after it started, or a row the service cannot give, ends the test.
+
+`ctrl-c` releases the train, which in `manual` stops it at once, and ends the
+test. So does the end of the last run. Either way it writes
+`stop-test-<UTC start, %Y%m%dT%H%M%SZ>.csv`, a line per run, and a `.md`
+summary of the same name in `--out`, the current directory by default, and
+prints both paths. The summary goes into the research note.
+
 ### The router
 
 Most home routers strip private addresses out of answers from upstream DNS —
