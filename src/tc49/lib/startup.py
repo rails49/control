@@ -72,8 +72,8 @@ for most apps are a drain. The railroad's own pacing is elsewhere entirely. A
 loop that waits on `MqttBus.wait` takes a message when it arrives, and this
 period bounds only how long it waits when none does. An app whose loop has
 something to be early for waits less: the simulator cuts a turn short to the
-next scheduled event, and the layout interface reads a settled level at this
-resolution."""
+next scheduled event, and the layout interface to the end of the next confirm
+time or clear hold."""
 
 BROKER_S = 5.0
 """How long one wait for the broker lasts before it is said again. The wait is

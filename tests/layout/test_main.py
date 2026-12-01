@@ -28,11 +28,16 @@ from rails49_testing.ports import free_port
 
 from tc49.layout.__main__ import OWNED, retained, serve
 from tc49.layout.interface import (
+    ALIGN,
     ALIVE_CONFIRMED,
     ALLOCATION,
     DEVICE_TRACK,
     DRIVING,
+    DRIVING_WANTED,
+    FACING,
+    MOVE,
     OVERDUE,
+    PLACED,
     POWER,
     POWER_WANTED,
     RAILROAD,
@@ -40,6 +45,7 @@ from tc49.layout.interface import (
     SET,
     SETTINGS,
     SETTINGS_WANTED,
+    SETTLED_SENSOR,
     TAKE_WANTED,
     TAKEN,
     WANTED_TRACK,
@@ -69,6 +75,8 @@ END = "up_w.A"
 BLOCK = "up_w"
 TRACTION = f"{WANTED_TRACTION}/3"
 SETTLED = f"tc49/layout/state/settled/sensor/{END}"
+FAR = "up_e.B"
+RAILCAR = f"{WANTED_TRACTION}/21"
 
 
 @pytest.fixture
@@ -138,6 +146,7 @@ class App:
         store: Store,
         railroad: str = NAME,
         log: Callable[[str], None] | None = None,
+        period_s: float = 0.01,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -146,7 +155,7 @@ class App:
         self._stop = threading.Event()
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, self._documents, railroad, self._stop, 0.01),
+            args=(self.bus, self._documents, railroad, self._stop, period_s),
             kwargs={"log": log or quiet},
             daemon=True,
         )
@@ -281,6 +290,18 @@ def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
     bus.close()
 
 
+def with_a_railcar(root: Path) -> None:
+    """The railroad's stock with one addressed car on it, a train of its own:
+    no committed roster addresses a car (ADR-0030)."""
+    roster = root / "layouts" / f"{NAME}.roster.yaml"
+    text = roster.read_text().replace(
+        "cars:\n", "cars:\n  railcar_car: { model: bench-600, addr: '21' }\n", 1
+    )
+    roster.write_text(
+        text + "  railcar: { cars: [{ car: railcar_car }], colour: orange }\n"
+    )
+
+
 def test_it_acts_on_a_command_it_finds_on_the_broker(
     broker: Broker, store: Store, app: App
 ) -> None:
@@ -317,13 +338,7 @@ def test_a_train_made_after_it_came_up_is_driven(
     app.start()
     assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
 
-    roster = root / "layouts" / f"{NAME}.roster.yaml"
-    text = roster.read_text().replace(
-        "cars:\n", "cars:\n  railcar_car: { model: bench-600, addr: '21' }\n", 1
-    )
-    roster.write_text(
-        text + "  railcar: { cars: [{ car: railcar_car }], colour: orange }\n"
-    )
+    with_a_railcar(root)
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
     hand.publish(TAKE_WANTED, {"train": "railcar", "throttle": "t-1"})
@@ -332,9 +347,8 @@ def test_a_train_made_after_it_came_up_is_driven(
     ), "the take was dropped"
     hand.publish(TAKE_WANTED, {"train": "railcar", "throttle": None})
 
-    railcar = f"{WANTED_TRACTION}/21"
-    assert drained(witness, lambda: rows(heard, railcar) != []), "nothing written"
-    assert rows(heard, railcar)[-1]["speed"] == 0.0
+    assert drained(witness, lambda: rows(heard, RAILCAR) != []), "nothing written"
+    assert rows(heard, RAILCAR)[-1]["speed"] == 0.0
     hand.close()
     witness.close()
 
@@ -343,11 +357,11 @@ def test_a_level_settles_on_seconds_passing(
     broker: Broker, store: Store, app: App
 ) -> None:
     """The other half of the loop, and the half no other app's has: the clock
-    is advanced to wall time and `settle()` called once a turn, so a level
+    is advanced to wall time and `settle()` called each turn, so a level
     that stands for the confirm time becomes the sensor's row.
 
-    Nothing schedules that call — a detector publishes a level *change* and
-    nothing else — so a process that never made it would sit on a quiet
+    A detector publishes a level *change* and nothing else, so a process that
+    made that call on a message alone would sit on a quiet
     railroad holding an arrival nobody was told about. Here the seconds really
     pass, where the rest of this suite drives the clock.
     """
@@ -370,6 +384,105 @@ def test_a_level_settles_on_seconds_passing(
     assert app.running, "the app stopped on its own"
     detector.close()
     witness.close()
+
+
+def crossing_into_up_e(
+    broker: Broker, witness: MqttBus, heard: list[tuple[str, Payload]]
+) -> MqttBus:
+    """A train `layout` drives, running from `up_w` into `up_e`, whose far
+    sensor is `up_e.B`: the railroad's stock given an addressed car before the
+    app reads it, every sensor of `up_e` reading `clear`, the power on, the
+    railroad in `automatic` and the move acted on. What comes back is the
+    client that said all of it, for the far sensor's report."""
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected()
+
+    def reported() -> bool:
+        """A report is not retained, so one sent before `layout` subscribes is
+        lost. A sensor reports again, and so does this (#1147)."""
+        for end in ("up_e.A", FAR):
+            hand.publish(SENSOR, {"addr": end, "occupancy": "clear"})
+        return rows(heard, f"{SETTLED_SENSOR}/{FAR}") != []
+
+    assert drained(witness, reported), "the sensors never read clear"
+    hand.publish(DEVICE_TRACK, {"power": "on"})
+    hand.publish(DRIVING_WANTED, {"driving": "automatic"})
+    hand.publish(PLACED, {"train": "railcar", "block": BLOCK})
+    hand.publish(FACING, {"facing": {"railcar": f"{BLOCK}.A-to-B"}})
+    hand.publish(
+        ALIGN, {"connection": "crossover", "transit": "up_straight", "points": []}
+    )
+    hand.publish(
+        MOVE,
+        {
+            "train": "railcar",
+            "connection": "crossover",
+            "transit": "up_straight",
+            "into": "up_e",
+            "speed": 0.6,
+        },
+    )
+    assert drained(
+        witness, lambda: [row["speed"] for row in rows(heard, RAILCAR)][-1:] == [0.6]
+    ), "the move was never driven"
+    return hand
+
+
+def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
+    broker: Broker, store: Store, root: Path
+) -> None:
+    """The loop waits on the bus and on the next count: with a period of 2 s
+    the far sensor's first `occupied` report writes the `0.0` well inside the
+    period, and the level is on `state/settled/sensor` at about the confirm
+    time, 0.3 s, where a loop that waited out its period would say both up to
+    2 s late (rails49/control#1461)."""
+    with_a_railcar(root)
+    (root / "installation.yaml").write_text("sensor_silence: 60\n")
+    store.start()
+    slow = App(broker, store, period_s=2.0)
+    witness, heard = watching(broker)
+    try:
+        slow.start()
+        assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+        hand = crossing_into_up_e(broker, witness, heard)
+        settled = f"{SETTLED_SENSOR}/{FAR}"
+        # Mid-period: nothing has been said for a quarter of one.
+        settle(witness, 0.5)
+
+        began = time.monotonic()
+        hand.publish(SENSOR, {"addr": FAR, "occupancy": "occupied"})
+
+        assert drained(
+            witness, lambda: rows(heard, RAILCAR)[-1]["speed"] == 0.0, timeout=0.5
+        ), "the stop waited for the period"
+        assert drained(
+            witness,
+            lambda: rows(heard, settled)[-1]["occupancy"] == "occupied",
+            timeout=1.0,
+        ), "the level that stood waited for the period"
+        stood = time.monotonic() - began
+        assert stood >= CONFIRM_TIME_S, f"said after {stood:.2f} s, before it stood"
+        hand.close()
+    finally:
+        slow.stop()
+        witness.close()
+
+
+def test_a_stop_set_mid_period_ends_the_app_within_one_period(
+    broker: Broker, store: Store
+) -> None:
+    store.start()
+    slow = App(broker, store, period_s=1.0)
+    witness, heard = watching(broker)
+    slow.start()
+    assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
+    settle(witness, 0.3)
+    began = time.monotonic()
+    slow.stop()
+    took = time.monotonic() - began
+    witness.close()
+    assert not slow.running
+    assert took < 1.5, f"stopped after {took:.2f} s"
 
 
 def listening(witness: MqttBus, seconds: float) -> None:
@@ -1015,8 +1128,10 @@ def test_a_throttle_silence_a_person_sets_is_kept_and_outlives_a_load(
     witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
     assert drained(
         witness,
-        lambda: rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
-        and len(rows(heard, SETTINGS)) >= 3,
+        lambda: (
+            rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+            and len(rows(heard, SETTINGS)) >= 3
+        ),
     ), "the other railroad was never loaded"
     assert rows(heard, SETTINGS)[-1]["throttle_silence"] == 10.0
     witness.close()
@@ -1050,8 +1165,10 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
     witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
     assert drained(
         witness,
-        lambda: rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
-        and len(rows(heard, OVERDUE)) >= 2,
+        lambda: (
+            rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+            and len(rows(heard, OVERDUE)) >= 2
+        ),
     ), "the next build never said the row"
     assert rows(heard, OVERDUE)[-1]["trains"] == []
     witness.close()
@@ -1081,8 +1198,10 @@ def test_a_load_clears_the_set_transits_and_the_next_build_says_none(
     witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
     assert drained(
         witness,
-        lambda: rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
-        and rows(heard, SET)[-1]["transits"] == [],
+        lambda: (
+            rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+            and rows(heard, SET)[-1]["transits"] == []
+        ),
     ), "the next build never said the row"
     witness.close()
 
@@ -1137,9 +1256,11 @@ def test_a_load_clears_the_settled_readings(
 
     assert drained(
         witness,
-        lambda: rows(heard, RAILROAD)[-1]["at"] != built
-        and rows(heard, RAILROAD)[-1].get("name") == railroad
-        and rows(heard, RAILROAD)[-1].get(BUILT) is True,
+        lambda: (
+            rows(heard, RAILROAD)[-1]["at"] != built
+            and rows(heard, RAILROAD)[-1].get("name") == railroad
+            and rows(heard, RAILROAD)[-1].get(BUILT) is True
+        ),
     ), "the railroad was never loaded"
     settle(witness)
     late, _ = watching(broker)
