@@ -20,6 +20,8 @@ from tc49.lib.documents import Documents, reread_roster
 from tc49.lib.fast_clock import DAY_S, KeptClock
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
+    CLEAR_HOLD_S,
+    CONFIRM_TIME_S,
     SENSOR_SILENCE_S,
     KeptInstallation,
     KeptSettings,
@@ -249,6 +251,8 @@ def test_the_installations_sensor_silence_is_kept_beside_the_throttle_silence(
         "throttle_silence": 10.0,
         "sensor_silence": 20.0,
         "arrival_allowance": ARRIVAL_ALLOWANCE_S,
+        "confirm_time": CONFIRM_TIME_S,
+        "clear_hold": CLEAR_HOLD_S,
     }
 
 
@@ -293,6 +297,44 @@ def test_an_arrival_allowance_the_store_cannot_read_is_raised(
 ) -> None:
     (root / "installation.yaml").write_text("arrival_allowance: 4\n")
     with pytest.raises(ValueError, match="arrival_allowance"):
+        client(url).installation()
+
+
+def test_the_installations_confirm_time_and_clear_hold_are_kept_beside_the_silences(
+    url: str, root: Path
+) -> None:
+    """Each document says all five, so setting one leaves the others
+    (rails49/.github#88)."""
+    documents = client(url)
+    documents.put_installation(KeptInstallation(10.0, 20.0, 120.0, 2.0, 0.0))
+    assert documents.installation() == KeptInstallation(10.0, 20.0, 120.0, 2.0, 0.0)
+    assert yaml.safe_load((root / "installation.yaml").read_text()) == {
+        "throttle_silence": 10.0,
+        "sensor_silence": 20.0,
+        "arrival_allowance": 120.0,
+        "confirm_time": 2.0,
+        "clear_hold": 0.0,
+    }
+
+
+def test_an_installation_without_a_confirm_time_or_clear_hold_reads_at_the_defaults(
+    url: str, root: Path
+) -> None:
+    """0.3 s and 1 s where the document says none (rails49/.github#88)."""
+    (root / "installation.yaml").write_text("throttle_silence: 10\n")
+    kept = client(url).installation()
+    assert kept is not None
+    assert (kept.confirm_time, kept.clear_hold) == (0.3, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("confirm_time", "5.1"), ("clear_hold", "-0.1")]
+)
+def test_a_confirm_time_or_clear_hold_the_store_cannot_read_is_raised(
+    url: str, root: Path, field: str, value: str
+) -> None:
+    (root / "installation.yaml").write_text(f"{field}: {value}\n")
+    with pytest.raises(ValueError, match=field):
         client(url).installation()
 
 
