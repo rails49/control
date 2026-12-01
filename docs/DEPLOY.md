@@ -403,7 +403,11 @@ way, beside it in the same document, and is 3 s where the document says none
 ([#1149](https://github.com/rails49/control/issues/1149)). So is the arrival
 allowance, how long a move may run without arriving, from 5 to 600 seconds and
 60 s where the document says none
-([#1188](https://github.com/rails49/control/issues/1188)).
+([#1188](https://github.com/rails49/control/issues/1188)). So are the confirm
+time, how long an `occupied` or `unknown` reading must stand, and the clear
+hold, how long a `clear` reading must stand, each from 0 to 5 seconds, and
+0.3 s and 1 s where the document says none
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)).
 
 ### The camera's login
 
