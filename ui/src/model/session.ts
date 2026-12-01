@@ -1074,6 +1074,8 @@ export class Session {
       aspects: model.aspects(),
       ahead: model.ahead(),
       stock: this.owned,
+      tops: model.tops(),
+      scale: this.settings?.scale ?? null,
     });
   }
 }
