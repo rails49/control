@@ -169,6 +169,23 @@ that ends a braking (`_reverses`). One received while the train stands for its
 far sensor, its braking over, is acted on at once. So is one onward while the
 train brakes, which is given that move's speed from the speed it has.
 
+**A pass is timed** (`_timed`, rails49/.github#90). A train with one
+locomotive that runs through a block at one steady speed is said on
+`tc49/layout/pass_timed`: the train, the block, the end it entered by, the
+seconds from the entry sensor's first `occupied` report to the far sensor's
+first, on this app's run clock, the block's length, how many cars the train
+has, its locomotive's address and the speed last written to it, signed as
+written. It is published once per move acted on, at the far sensor's first
+`occupied` report since then and before anything that report writes, where
+the train is on a move this app drives or whose train a throttle holds, the
+train has exactly one car of kind `locomotive` with an address, the entry
+sensor reported `occupied` first, and the speed written to that locomotive did
+not change between the two reports: no step under momentum, no lever change,
+no caution drop, no braking and no stop. The far sensor is the end the train
+leaves the block by, whichever end it came in at. Both readings come through
+the same detector, so its report delay cancels, and the block's length is the
+distance between its two sensors (GLOSSARY.md, **Block**).
+
 **A train that does not arrive stops** (ADR-0040, #1190). A move this app
 drives is timed from the speed it last gave it, and one that has not arrived
 within the installation's arrival allowance is listed on `state/overdue` and
@@ -351,6 +368,7 @@ ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
+PASS_TIMED = "tc49/layout/pass_timed"
 POWER_WANTED = "tc49/layout/power_wanted"
 DRIVING_WANTED = "tc49/layout/driving_wanted"
 TAKE_WANTED = "tc49/layout/take_wanted"
@@ -466,6 +484,15 @@ class _Crossing(Seen):
     action that lowers a speed reads it and does not wait for the confirm
     time (`_due`), and it is never taken back (rails49/.github#88).
 
+    `entry_at`, `entry_changes` and `far_said` are what timing a pass needs
+    (`_timed`, rails49/.github#90). `entry_at` is the reading of the run
+    clock at the entry sensor's first `occupied` report since the move was
+    acted on, where the train has one locomotive (`_one_locomotive`), and
+    None until then. `entry_changes` is how many times the speed written to
+    that locomotive had changed at that report (`_traction_write`).
+    `far_said` is whether the far sensor has reported `occupied` since the
+    move was acted on: the first such report is the one a pass is timed at.
+
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
     holds, and moved by a take, a release in `automatic` and a change of
@@ -515,6 +542,9 @@ class _Crossing(Seen):
     entry_said: bool = False
     standing: bool = False
     timed: float | None = None
+    entry_at: float | None = None
+    entry_changes: int = 0
+    far_said: bool = False
 
     @property
     def entry(self) -> str:
@@ -587,7 +617,8 @@ class LayoutInterface:
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
         traction write carries (ADR-0045). A car's kind is read for the
-        train's top speed (`_top`) and for nothing else.
+        train's top speed (`_top`) and for whether it has one locomotive,
+        whose pass is timed (`_one_locomotive`), and for nothing else.
 
         `clock`: the run clock, read and never advanced here — the one thing
         the confirm time and the clear hold are measured against. Required
@@ -726,6 +757,10 @@ class LayoutInterface:
         # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
+        # How many times the speed written on each address has changed, which
+        # is what says a pass was run at one steady speed (`_timed`,
+        # rails49/.github#90).
+        self._changes: dict[str, int] = {}
         # Each train's speed under momentum, the one last written and the one
         # asked: a train with no entry stands at 0 and is asked 0, and a train
         # with no addressed car has none (rails49/.github#90).
@@ -1538,13 +1573,29 @@ class LayoutInterface:
         no address, which are the same answer arrived at a step apart: either
         way there are no wheels here to turn. No `kind` is read — a powered
         van is a real thing, and the address is what says a car can be told
-        anything (ADR-0045). The one place a kind is read is `_top`."""
+        anything (ADR-0045). A kind is read in two places, `_top` and
+        `_one_locomotive`."""
         made_up = self._roster.trains.get(train)
         return tuple(
             (coupled.car.addr, coupled.orientation)
             for coupled in (made_up.cars if made_up is not None else ())
             if coupled.car.addr is not None
         )
+
+    def _one_locomotive(self, train: str) -> str | None:
+        """The address of the train's one locomotive: its one car whose kind
+        is locomotive and that has an address. None for a train the roster
+        does not name, and for one with no such car or more than one. A
+        car's own kind is read where it states one, as `Train.locomotive`
+        reads it. Only such a train's pass is timed (`_timed`,
+        rails49/.github#90)."""
+        made_up = self._roster.trains.get(train)
+        addrs = [
+            coupled.car.addr
+            for coupled in (made_up.cars if made_up is not None else ())
+            if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
+        ]
+        return addrs[0] if len(addrs) == 1 else None
 
     def _fractions(
         self, train: str, nose_first: bool, speed: float
@@ -1633,7 +1684,12 @@ class LayoutInterface:
         """One decoder told how fast and which way to run, on the row that
         answers for its address. The address is **bare**, unlike a point's: a
         decoder answers to the number it was programmed with whoever sends the
-        packet (ADR-0043). Held as the last speed written on it."""
+        packet (ADR-0043). Held as the last speed written on it, and counted
+        where it differs from that one (`_changes`): a pass is timed only
+        where no write changed the speed between its two reports (`_timed`).
+        A row never written counts as changed by its first write."""
+        if speed != self._wrote.get(addr):
+            self._changes[addr] = self._changes.get(addr, 0) + 1
         self._wrote[addr] = speed
         self._bus.publish(
             device_topic(WANTED_TRACTION, addr), {"addr": addr, "speed": speed}
@@ -2890,6 +2946,7 @@ class LayoutInterface:
         self._going_unknown.pop(end, None)
         if level == OCCUPIED:
             self._entered(end)
+            self._timed(end)
         if (
             level == self._level.get(end)
             and end not in self._unknown
@@ -2957,13 +3014,86 @@ class LayoutInterface:
         """An `occupied` report from `end`, kept where it is the entry sensor
         of a crossing (`entry_said`), and a check of the `caution` drop
         (`_lower`). It is one report and has not stood: the sensor reading
-        `clear` again before the confirm time takes nothing back."""
+        `clear` again before the confirm time takes nothing back.
+
+        The first such report of a train with one locomotive is where its
+        pass is timed from: the crossing keeps the reading of the run clock
+        and how many times the speed written to that locomotive had changed
+        (`entry_at`, `entry_changes`). They are kept before the drop is
+        checked, so a drop this report causes is a change within the pass
+        (`_timed`, rails49/.github#90)."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if crossing is None or end != crossing.entry:
             return
+        addr = self._one_locomotive(crossing.train)
+        if crossing.entry_at is None and addr is not None:
+            crossing = replace(
+                crossing,
+                entry_at=self._clock.now,
+                entry_changes=self._changes.get(addr, 0),
+            )
         self._crossing[block] = replace(crossing, entry_said=True)
         self._lower(block)
+
+    def _timed(self, end: str) -> None:
+        """An `occupied` report from `end`, where it is the far sensor of a
+        crossing and that sensor's first such report since the move was acted
+        on: the pass through the block is said on `tc49/layout/pass_timed`,
+        where it was run at one steady speed (rails49/.github#90). Called
+        before anything this report writes, so the speed read is the one the
+        train ran the block at, and not the braking's.
+
+        A pass is said where every one of these holds:
+
+        - the entry sensor reported `occupied` first, since the move was
+          acted on, the train having one locomotive then (`entry_at`);
+        - this app drives the crossing or a throttle holds the train;
+        - the train has one locomotive now (`_one_locomotive`), and the
+          speed written to it has not changed since the entry sensor's
+          report (`_changes`): no step under momentum, no lever change, no
+          caution drop, no braking and no stop;
+        - that speed is not `0.0`;
+        - time has passed between the two reports;
+        - the block's length is known.
+
+        The far sensor is the end the train leaves the block by, whichever
+        end it came in at, and a crossing carried through by a further
+        `move` counts like any other (`_passed`). A second report from the
+        far sensor says nothing more, whatever came of the first
+        (`far_said`)."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if crossing is None or end != crossing.far or crossing.far_said:
+            return
+        self._crossing[block] = replace(crossing, far_said=True)
+        train = crossing.train
+        addr = self._one_locomotive(train)
+        if (
+            crossing.entry_at is None
+            or addr is None
+            or not (crossing.driving or train in self._taken)
+            or self._changes.get(addr, 0) != crossing.entry_changes
+            or block not in self._layout.blocks
+        ):
+            return
+        seconds = self._clock.now - crossing.entry_at
+        fraction = self._wrote.get(addr, 0.0)
+        if fraction == 0.0 or not seconds > 0.0:
+            return
+        self._bus.publish(
+            PASS_TIMED,
+            {
+                "train": train,
+                "block": block,
+                "entry": crossing.entry,
+                "seconds": seconds,
+                "length": self._layout.blocks[block],
+                "cars": len(self._roster.trains[train].cars),
+                "addr": addr,
+                "fraction": fraction,
+            },
+        )
 
     def _stands_for(self, level: str) -> float:
         """How long a level has to stand, as the installation now has it: the
