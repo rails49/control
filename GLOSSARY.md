@@ -16,6 +16,12 @@ A section of track without turnouts where a train can park. It has two ends,
 ([LAYOUT.md](docs/store/LAYOUT.md#the-derived-layout)).
 _Avoid_: section, segment, track
 
+**Stopping distance**:
+How far a train may run past the sensor at one end of a block before it
+reaches anything. A train stopping at that sensor brakes to rest over it; 0 is
+a stop at once.
+_Avoid_: overrun, braking distance
+
 **Role**:
 What a block is for: a `station` is called at and left again, a `siding` holds
 a train as long as it likes, and a `through` block is never a destination. It
@@ -221,6 +227,18 @@ one press and off at the next, or **momentary**, on only while the throttle's
 button is held. The stock view calls them *toggle* and *hold*.
 _Avoid_: feature, effect, output
 
+**Decoder**:
+The electronics in a car that answers one address. The installation keeps one
+record per address, shared by every railroad whose roster has a car at that
+address.
+_Avoid_: chip, loco file
+
+**Speed curve**:
+How fast the locomotive at one address runs, in scale km/h, at each fraction
+of its maximum, each way. It is fitted from passes measured as it runs and is
+part of its decoder's record.
+_Avoid_: speed table (a decoder's own CV table), calibration (as a noun)
+
 **Camera car**:
 A car that carries a camera. A throttle holding a train the camera car is in
 shows the camera's live picture. The roster holds the URL of the camera's
@@ -320,6 +338,12 @@ A throttle's forward/reverse switch. Forward drives the train nose-first,
 reverse tail-first. It turns neither the train's facing nor any car's
 orientation. It moves only with the lever at 0 (ADR-0084).
 _Avoid_: direction, direction switch
+
+**Momentum**:
+The gradual change of a train's speed towards what its throttle or its grant
+asks, made by control. A stop control makes on its own is at once or over the
+stopping distance. Decoders run with none of their own.
+_Avoid_: inertia, ramp
 
 ### Dispatch
 
