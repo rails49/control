@@ -49,6 +49,8 @@ CAUTION = 0.3
 BLOCKS = ("w", "x", "y", "z")
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
+NEVER_SILENT_S = 1e9
+"""No sensor here goes silent: each step is a whole clear hold long."""
 Written = list[tuple[str, Payload]]
 
 
@@ -77,7 +79,14 @@ class Rig:
     ) -> None:
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
-        self.app = LayoutInterface(self.bus, line(), stock(), self.clock, point_gap=0.0)
+        self.app = LayoutInterface(
+            self.bus,
+            line(),
+            stock(),
+            self.clock,
+            point_gap=0.0,
+            sensor_silence_s=NEVER_SILENT_S,
+        )
         self.bus.drain()
         for block in BLOCKS:
             reads(self.bus, f"{block}.A", "clear")
@@ -166,6 +175,17 @@ def test_the_far_sensor_stops_a_train_with_no_further_grant() -> None:
 
     rig.read(FAR)
     assert rig.wrote() == [("8", 0.0), ("4", 0.0)]
+
+
+def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
+    rig = crossing()
+
+    reads(rig.bus, FAR, "occupied")
+    settle(rig.bus, rig.app, rig.clock, after=0.25)
+    assert rig.wrote() == []
+
+    settle(rig.bus, rig.app, rig.clock, after=0.05)
+    assert rig.wrote() == stopped()
 
 
 def test_a_move_that_was_not_acted_on_leaves_no_crossing_behind() -> None:

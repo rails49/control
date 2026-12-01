@@ -8,8 +8,8 @@ test about a wrong point report marks reported (ADR-0097).
 
 The clock runs a whole second at a time, every sensor reporting the level it
 holds at each step, so no crossing stops for a silent sensor, and the app
-settles once a step. A reading's half-second settling time lands it on the
-next whole second, and nothing sleeps.
+settles once a step. The confirm time and the clear hold are half a second
+here, so a reading has stood by the next whole second, and nothing sleeps.
 """
 
 from tc49.layout import LayoutInterface
@@ -49,7 +49,8 @@ ENTRY = "x.A"
 FAR = "x.B"
 GRANTED = 0.5
 CAUTION = 0.3
-SETTLING = 0.5
+STANDS = 0.5
+"""The confirm time and the clear hold here."""
 ALLOWANCE = ARRIVAL_ALLOWANCE_S
 NEVER_SILENT_S = 1e9
 """No throttle here goes silent: a release is a test's own gesture."""
@@ -91,15 +92,16 @@ class Rig:
             line(),
             stock(),
             self.clock,
-            SETTLING,
             NEVER_SILENT_S,
             point_gap=0.0,
             arrival_allowance_s=allowance,
+            confirm_time_s=STANDS,
+            clear_hold_s=STANDS,
         )
         self.bus.drain()
         self.levels = {f"{block}.{end}": "clear" for block in BLOCKS for end in "AB"}
         self.report()
-        self.clock.advance(SETTLING)
+        self.clock.advance(STANDS)
         self.app.settle()
         self.bus.drain()
         self.clock.now = 0.0
@@ -263,10 +265,10 @@ def test_the_far_sensor_before_the_allowance_lists_nothing() -> None:
     assert rig.rows == []
 
 
-def test_the_far_sensor_settling_at_the_deadline_is_the_arrival() -> None:
+def test_the_far_sensor_standing_at_the_deadline_is_the_arrival() -> None:
     rig = Rig()
     rig.crosses()
-    rig.to(ALLOWANCE - SETTLING)
+    rig.to(ALLOWANCE - STANDS)
     rig.read(FAR)
     rig.to(ALLOWANCE)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]

@@ -2,19 +2,19 @@
 
 A detector reports presence at one block end, and presence is a level that can
 be asked for at any time. What everything above the layout interface reads is
-that level once it has stood for the settling time, on
-`state/settled/sensor/<block>.<end>`. This app keeps no record of which block is
-occupied (#1173).
+that level once it has stood, `occupied` for the confirm time and `clear` for
+the clear hold, on `state/settled/sensor/<block>.<end>`. This app keeps no
+record of which block is occupied (#1173).
 
-Nothing here sleeps. The settling time is a constructor argument and the run
-clock is driven directly, which is the only way a debounce can be tested at
-all without making the suite wait for it.
+Nothing here sleeps. The two durations are constructor arguments and the run
+clock is driven directly, so the suite waits for neither.
 """
 
 import logging
 
 from tests.layout.railroad import (
     SENSOR,
+    SETTINGS_WANTED,
     align,
     elapse,
     energised,
@@ -39,9 +39,9 @@ class Kept(logging.Handler):
         self.said.append(record.getMessage())
 
 
-def test_a_level_that_stands_past_the_settling_time_publishes_one_row() -> None:
-    """The debounce in one sentence: a new level is held, and the row goes
-    out when it has stood long enough."""
+def test_a_level_that_stands_publishes_one_row() -> None:
+    """A new level is held, and the row goes out when it has stood long
+    enough."""
     bus, app, clock = wired()
     seen = levels(bus)
 
@@ -52,10 +52,9 @@ def test_a_level_that_stands_past_the_settling_time_publishes_one_row() -> None:
     assert seen == [("up_e.A", "occupied")]
 
 
-def test_a_level_that_flips_back_inside_the_window_is_never_seen() -> None:
-    """A camera-based detector runs at 2-8 Hz with no debounce of its own and
-    is biased towards reporting occupied. A flip inside the window is what the
-    settling time exists for, and it reaches nothing upstream."""
+def test_a_level_that_flips_back_inside_its_time_is_never_seen() -> None:
+    """An `occupied` that goes back to `clear` inside the confirm time reaches
+    nothing upstream."""
     bus, app, clock = wired()
     reads(bus, "up_e.A", "clear")
     settle(bus, app, clock)
@@ -83,8 +82,8 @@ def test_the_first_level_a_sensor_settles_is_news_whichever_way_it_falls() -> No
     assert seen == [("up_e.A", "clear"), ("up_e.B", "clear")]
 
 
-def test_the_window_is_measured_from_the_reading_and_not_from_the_call() -> None:
-    """Half the settling time is not the settling time: the level is still
+def test_the_time_is_measured_from_the_reading_and_not_from_the_call() -> None:
+    """Half the confirm time is not the confirm time: the level is still
     waiting, and the next stretch of clock is what publishes it."""
     bus, app, clock = wired()
     seen = levels(bus)
@@ -97,33 +96,74 @@ def test_the_window_is_measured_from_the_reading_and_not_from_the_call() -> None
     assert seen == [("up_e.A", "occupied")]
 
 
-def test_the_settling_time_is_the_one_that_was_injected() -> None:
-    """The number is a fact about the detectors a railroad has, so it is
-    given to the app rather than known by it (ADR-0030)."""
-    bus, app, clock = wired(settling_s=5.0)
+def test_the_two_durations_are_the_ones_that_were_injected() -> None:
+    """Each is the installation's, so it is given to the app rather than
+    known by it (rails49/.github#88)."""
+    bus, app, clock = wired(confirm_time_s=2.0, clear_hold_s=5.0)
     seen = levels(bus)
 
     reads(bus, "up_e.A", "occupied")
     settle(bus, app, clock, after=1.0)
     assert seen == []
-
-    settle(bus, app, clock, after=4.0)
-    assert seen == [("up_e.A", "occupied")]
-
-
-def test_a_confirm_time_and_clear_hold_are_not_yet_waited() -> None:
-    """Kept and said, and nothing runs on them yet: a level still settles
-    after the settling time (rails49/.github#88)."""
-    bus, app, clock = wired(confirm_time_s=2.0, clear_hold_s=5.0)
-    seen = levels(bus)
-
-    reads(bus, "up_e.A", "occupied")
-    settle(bus, app, clock, after=0.3)
+    settle(bus, app, clock, after=1.0)
     assert seen == [("up_e.A", "occupied")]
 
     reads(bus, "up_e.A", "clear")
-    settle(bus, app, clock, after=0.3)
+    settle(bus, app, clock, after=4.0)
+    assert seen == [("up_e.A", "occupied")]
+    settle(bus, app, clock, after=1.0)
     assert seen == [("up_e.A", "occupied"), ("up_e.A", "clear")]
+
+
+def test_a_duration_of_zero_is_no_wait() -> None:
+    """The level is applied at the next `settle()`, the clock unmoved."""
+    bus, app, _clock = wired(confirm_time_s=0.0, clear_hold_s=0.0)
+    seen = levels(bus)
+
+    reads(bus, "up_e.A", "occupied")
+    assert seen == []
+    app.settle()
+    bus.drain()
+    assert seen == [("up_e.A", "occupied")]
+
+    reads(bus, "up_e.A", "clear")
+    app.settle()
+    bus.drain()
+    assert seen == [("up_e.A", "occupied"), ("up_e.A", "clear")]
+
+
+def test_a_duration_set_while_a_count_runs_holds_from_the_next_settle() -> None:
+    """A count keeps when it began: one 0.5 s old is applied at once when
+    its duration drops to 0.4 s."""
+    bus, app, clock = wired()
+    reads(bus, "up_e.A", "occupied")
+    settle(bus, app, clock)
+    seen = levels(bus)
+
+    reads(bus, "up_e.A", "clear")
+    settle(bus, app, clock, after=0.5)
+    assert seen == []
+
+    bus.publish(SETTINGS_WANTED, {"clear_hold": 0.4})
+    bus.drain()
+    assert seen == []
+    app.settle()
+    bus.drain()
+    assert seen == [("up_e.A", "clear")]
+
+
+def test_a_longer_duration_set_while_a_count_runs_holds_too() -> None:
+    bus, app, clock = wired()
+    seen = levels(bus)
+
+    reads(bus, "up_e.A", "occupied")
+    bus.publish(SETTINGS_WANTED, {"confirm_time": 2})
+    bus.drain()
+    settle(bus, app, clock, after=1.0)
+    assert seen == []
+
+    settle(bus, app, clock, after=1.0)
+    assert seen == [("up_e.A", "occupied")]
 
 
 def test_the_same_level_delivered_twice_publishes_one_row() -> None:
@@ -176,17 +216,20 @@ def test_an_unknown_publishes_nothing_and_discards_no_level() -> None:
     assert row["occupancy"] == "occupied"
 
 
-def test_an_unknown_does_not_cancel_a_level_that_is_settling() -> None:
-    """No information is not a contradiction: a level waiting out the window
-    goes on waiting, and it is the level that arrived that publishes."""
-    bus, app, clock = wired()
+def test_an_unknown_neither_restarts_a_count_nor_ends_it() -> None:
+    """No information is not a contradiction: a level that is waiting goes on
+    waiting from its first report, and it is the level that arrived that
+    publishes."""
+    bus, app, clock = wired(confirm_time_s=0.5)
     seen = levels(bus)
 
     reads(bus, "up_e.A", "occupied")
-    elapse(clock, 0.1)
+    elapse(clock, 0.25)
     reads(bus, "up_e.A", "unknown", reason="drift")
-    settle(bus, app, clock)
+    settle(bus, app, clock, after=0.125)
+    assert seen == []
 
+    settle(bus, app, clock, after=0.125)
     assert seen == [("up_e.A", "occupied")]
 
 
@@ -280,7 +323,7 @@ def test_a_report_is_an_event_and_nothing_waits_on_the_broker() -> None:
 
 
 def test_nothing_settles_while_the_clock_stands_still() -> None:
-    """The settling time is time, and this app reads a clock rather than
+    """The confirm time is time, and this app reads a clock rather than
     counting calls: `settle` on an unmoved clock publishes nothing."""
     bus, app, _clock = wired()
     seen = levels(bus)

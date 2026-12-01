@@ -1,13 +1,13 @@
-"""`tc49/layout/state/settled/sensor/<block>.<end>`: what each sensor has read
-for the settling time, kept so that a dispatcher restarted or a page opened
-while a locomotive stands on a sensor knows it at once (#1168).
+"""`tc49/layout/state/settled/sensor/<block>.<end>`: the level each sensor has
+read for long enough, `occupied` for the confirm time and `clear` for the clear
+hold, kept so that a dispatcher restarted or a page opened while a locomotive
+stands on a sensor knows it at once (#1168, rails49/.github#88).
 
 The bench railroad's `up_w` has the sensors `up_w.A` and `up_w.B`.
 """
 
 from typing import cast
 
-from tc49.layout.interface import SETTLING_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.inventory import device_topic
 from tests.layout.railroad import (
@@ -45,17 +45,19 @@ def test_a_level_that_stands_publishes_one_row() -> None:
     assert "at" in rows[0][1]
 
 
-def test_nothing_is_published_before_the_settling_time_has_passed() -> None:
-    bus, app, clock = wired(reporting=False)
+def test_an_occupied_is_published_at_the_confirm_time_and_not_before() -> None:
+    bus, app, clock = wired(reporting=False, confirm_time_s=0.5)
     rows = published(bus)
 
     reads(bus, END, "occupied")
-    settle(bus, app, clock, after=SETTLING_S / 2)
-
+    settle(bus, app, clock, after=0.4375)
     assert rows == []
 
+    settle(bus, app, clock, after=0.0625)
+    assert readings(rows) == [(ROW, END, "occupied")]
 
-def test_a_flip_inside_the_settling_time_publishes_nothing() -> None:
+
+def test_a_clear_inside_the_confirm_time_cancels_an_occupied() -> None:
     bus, app, clock = wired(reporting=False)
     reads(bus, END, "clear")
     settle(bus, app, clock)
@@ -64,8 +66,41 @@ def test_a_flip_inside_the_settling_time_publishes_nothing() -> None:
     rows.clear()
 
     reads(bus, END, "occupied")
-    elapse(clock, SETTLING_S / 2)
+    elapse(clock, 0.25)
     reads(bus, END, "clear")
+    settle(bus, app, clock)
+
+    assert rows == []
+
+
+def test_a_clear_is_published_at_the_clear_hold_and_not_at_the_confirm_time() -> None:
+    bus, app, clock = wired(reporting=False)
+    reads(bus, END, "occupied")
+    settle(bus, app, clock)
+    rows = published(bus)
+    bus.drain()
+    rows.clear()
+
+    reads(bus, END, "clear")
+    settle(bus, app, clock, after=0.5)
+    settle(bus, app, clock, after=0.4375)
+    assert rows == []
+
+    settle(bus, app, clock, after=0.0625)
+    assert readings(rows) == [(ROW, END, "clear")]
+
+
+def test_an_occupied_inside_the_clear_hold_cancels_a_clear() -> None:
+    bus, app, clock = wired(reporting=False)
+    reads(bus, END, "occupied")
+    settle(bus, app, clock)
+    rows = published(bus)
+    bus.drain()
+    rows.clear()
+
+    reads(bus, END, "clear")
+    elapse(clock, 0.75)
+    reads(bus, END, "occupied")
     settle(bus, app, clock)
 
     assert rows == []
@@ -143,7 +178,7 @@ def test_a_sensor_not_on_the_drawing_gets_a_row_like_any_other() -> None:
     ]
 
 
-def test_two_sensors_settling_together_publish_in_the_order_they_came_due() -> None:
+def test_two_sensors_due_together_publish_in_the_order_they_were_reported() -> None:
     bus, app, clock = wired(reporting=False)
     rows = published(bus)
 
@@ -152,6 +187,25 @@ def test_two_sensors_settling_together_publish_in_the_order_they_came_due() -> N
     settle(bus, app, clock)
 
     assert [row["addr"] for _topic, row in rows] == ["up_w.B", END]
+
+
+def test_a_clear_and_an_occupied_publish_in_the_order_they_came_due() -> None:
+    """The `clear` was reported first and waits the longer."""
+    bus, app, clock = wired(reporting=False)
+    reads(bus, "up_w.B", "occupied")
+    settle(bus, app, clock)
+    rows = published(bus)
+    bus.drain()
+    rows.clear()
+
+    reads(bus, "up_w.B", "clear")
+    reads(bus, END, "occupied")
+    settle(bus, app, clock)
+
+    assert [(row["addr"], row["occupancy"]) for _topic, row in rows] == [
+        (END, "occupied"),
+        ("up_w.B", "clear"),
+    ]
 
 
 def test_a_name_no_topic_can_carry_has_no_row() -> None:

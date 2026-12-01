@@ -15,7 +15,6 @@ from tc49.layout import LayoutInterface
 from tc49.layout.interface import (
     ARRIVAL_ALLOWANCE_S,
     SENSOR_SILENCE_S,
-    SETTLING_S,
     THROTTLE_SILENCE_S,
 )
 from tc49.lib.bus import InProcessBus, Payload
@@ -215,7 +214,6 @@ def settings_row(
 
 
 def wired(
-    settling_s: float = SETTLING_S,
     driving: str = AUTOMATIC,
     throttle_silence_s: float = THROTTLE_SILENCE_S,
     allocated: dict[str, str] | None = None,
@@ -261,8 +259,9 @@ def wired(
     holds, and what most of these suites drive is the grant this app turns
     into a speed.
 
-    The clock comes back because the settling time is measured against it and
-    the suite drives it directly — nothing here sleeps (#288)."""
+    The clock comes back because the confirm time and the clear hold are
+    measured against it and the suite drives it directly — nothing here
+    sleeps (#288)."""
     clock = Clock()
     bus = InProcessBus(clock)
     if allocated is not None:
@@ -272,7 +271,6 @@ def wired(
         railroad(),
         stock(),
         clock,
-        settling_s,
         throttle_silence_s,
         reread=reread,
         point_gap=point_gap,
@@ -284,7 +282,7 @@ def wired(
     bus.drain()
     if reporting:
         report(bus)
-        settle(bus, app, clock, settling_s)
+        settle(bus, app, clock, max(confirm_time_s, clear_hold_s))
         # Back to where it started, these suites reading times from zero: the
         # reports stand as heard at zero, and the silence runs from there.
         clock.now = 0.0
@@ -518,15 +516,19 @@ def report(bus: InProcessBus, level: str = "clear", but: tuple[str, ...] = ()) -
 
 def elapse(clock: Clock, seconds: float) -> None:
     """Time passing, driven rather than slept: the run clock takes an instant
-    and a settling time is a span, so the addition is said once here."""
+    and a wait is a span, so the addition is said once here."""
     clock.advance(clock.now + seconds)
 
 
 def settle(
-    bus: InProcessBus, app: LayoutInterface, clock: Clock, after: float = SETTLING_S
+    bus: InProcessBus,
+    app: LayoutInterface,
+    clock: Clock,
+    after: float = max(CONFIRM_TIME_S, CLEAR_HOLD_S),
 ) -> None:
-    """The settling time passing and the loop's owner acting on it, which is
-    the whole of what drives the debounce."""
+    """Time passing and the loop's owner acting on it: the longer of the
+    confirm time and the clear hold as they start, so every level waiting has
+    stood, or `after` where a suite says how long."""
     elapse(clock, after)
     app.settle()
     bus.drain()
