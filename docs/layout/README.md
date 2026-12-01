@@ -429,8 +429,11 @@ is given no speed and stands from the start, and a train running then is told
 `0.0`. A held train whose move is acted on then is stopped as on a first report.
 A further `move` received while the train stands is acted on as after an
 arrival: the train is given that move's speed. A nonzero speed its throttle
-writes a train that stands ends the standing too, the person having driven it
-on.
+writes a train stopped for its far sensor does not end that: a held train is
+stopped once for its far sensor, and a further `occupied` report in the same
+count and the arrival write nothing to one the person has driven on. Released
+running in `automatic`, it is stopped for that sensor no longer, and the
+sensor's next `occupied` report or the arrival stops it.
 
 **A further move carries the train through.** A further `move` for the train, this
 app driving it or a throttle holding it, ends the crossing it departs as a move:

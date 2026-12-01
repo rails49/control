@@ -419,8 +419,9 @@ class _Crossing(Seen):
     the confirm time, and when the sensor has read `clear` for the clear hold,
     which gives the train its speed, bar one a throttle holds (`_stood_clear`).
     A further `move` ends
-    it too, and so does a nonzero speed its throttle writes it: the person
-    has driven it on (rails49/.github#88).
+    it too, and so does a release in `automatic` that leaves the train
+    running. A nonzero speed its throttle writes it does not, so a train the
+    person drives on is stopped once for that sensor (rails49/.github#88).
 
     `reported` is each reported point of the transit's `align`, address and
     the position asked for: one reporting another stops the train
@@ -1840,7 +1841,9 @@ class LayoutInterface:
         reading unknown, which `_take_up` stops (#1151). A train left running
         has the arrival allowance from the release, and one given its grant's
         speed from that speed (#1190). One standing for its far sensor is
-        given no speed (`_give`).
+        given no speed (`_give`), and one the person drove on from there and
+        left running stands for it no longer: the sensor's next `occupied`
+        report stops it.
 
         **In `automatic` otherwise**, with no move outstanding or over dead
         rails, `_take_up` writes `0.0`.
@@ -1865,7 +1868,7 @@ class LayoutInterface:
         ):
             block, crossing = flight
             self._crossing[block] = replace(
-                crossing, driving=True, timed=self._clock.now
+                crossing, driving=True, standing=False, timed=self._clock.now
             )
             self._lower(block)
             return
@@ -1985,8 +1988,9 @@ class LayoutInterface:
         sends nothing. A train the far sensor found coasting on a `0` is not
         held.
 
-        A nonzero speed written here ends the train's standing for its far
-        sensor (`_Crossing.standing`): the person has driven it on.
+        A nonzero speed written here leaves the train standing for its far
+        sensor (`_Crossing.standing`): a further `occupied` report in the same
+        count and the arrival stop it no second time.
         """
         turned = wanted_throttle(payload)
         if turned is None or turned.throttle is None:
@@ -2015,9 +2019,6 @@ class LayoutInterface:
         self._headed(train, turned.speed)
         if turned.speed != 0.0 and addressed:
             self._driven.add(train)
-            flight = self._outstanding(train)
-            if flight is not None and flight[1].standing:
-                self._crossing[flight[0]] = replace(flight[1], standing=False)
         for addr, speed in _composed(addressed, turned.speed >= 0.0, abs(turned.speed)):
             self._traction_write(addr, speed)
 
@@ -2536,7 +2537,8 @@ class LayoutInterface:
         throttle holds: the train is told `0.0` in this turn and stands
         (`_Crossing.standing`). A held train that was running also stands
         until its throttle sends `0` (`_on_throttle_wanted`, #1421). A train
-        nobody drives is written nothing."""
+        nobody drives is written nothing, and neither is one that stands
+        already, which a held train its throttle drove on still does."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if (
@@ -2786,7 +2788,8 @@ class LayoutInterface:
         """The move over: the train told to stand whoever was driving it, this
         app or a throttle. One standing for its far sensor was told so on that
         sensor's first `occupied` report, and is written no second `0.0`
-        (`_stand`). A held train that was running there, or is running here,
+        (`_stand`), nor where its throttle has driven it on since. A held
+        train that was running there, or is running here with no such report,
         stands until its throttle sends `0`: every nonzero frame from it writes
         `0.0`, and the frame after the `0` drives the train either way
         (`_on_throttle_wanted`, #1421). A take, a release, a placement, a
@@ -2797,11 +2800,12 @@ class LayoutInterface:
         What a held move does next is `_put_back`'s, once the crossing is
         settled. The train leaves `state/overdue`, by any of the three readings
         (#1190)."""
-        if crossing.driving or crossing.train in self._taken:
+        if not crossing.standing and (
+            crossing.driving or crossing.train in self._taken
+        ):
             if crossing.train in self._taken and self._running(crossing.train):
                 self._wait_for_zero.add(crossing.train)
-            if not crossing.standing or self._running(crossing.train):
-                self._stop(crossing.train)
+            self._stop(crossing.train)
         crossing = replace(crossing, implied=(), outstanding=False, standing=False)
         self._crossing[block] = crossing
         self._overdue.pop(crossing.train, None)

@@ -276,8 +276,9 @@ def test_a_standing_train_released_standing_is_given_no_speed() -> None:
 
 
 def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> None:
-    """It runs, so it stands for its far sensor no longer: the `clear` that
-    then stands gives it nothing, and the person's speed is kept (ADR-0081)."""
+    """Released running, it stands for its far sensor no longer: the `clear`
+    that then stands gives it nothing, and the person's speed is kept
+    (ADR-0081)."""
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
@@ -290,10 +291,10 @@ def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> 
     assert rig.wrote() == []
 
 
-def test_one_a_person_drove_on_and_stopped_is_given_its_speed_on_release() -> None:
-    """The person's speed ended its standing for the far sensor, which has
-    said `clear` since: released at `0` it is a train standing mid-move, and
-    is given its grant's speed (ADR-0083)."""
+def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
+    """The person's speed did not end its standing for the far sensor, which
+    has said `clear` since: released at `0` it is given its grant's speed when
+    that `clear` has stood for the clear hold."""
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
@@ -302,7 +303,10 @@ def test_one_a_person_drove_on_and_stopped_is_given_its_speed_on_release() -> No
     rig.takes_out()
 
     gives(rig.bus, "single")
+    passes(rig, 0.95)
+    assert rig.wrote() == []
 
+    passes(rig, 0.05)
     assert rig.wrote() == given()
 
 
