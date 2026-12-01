@@ -16,11 +16,12 @@ becomes the addresses that answer for it, no address ever reaching a command
 (#199).
 
 **Everything the bus hands it is read and never trusted** (BUS.md, rule 4).
-Fifteen topics from six publishers — the detectors joining them (#288), the
+Sixteen topics from seven publishers — the detectors joining them (#288), the
 throttle's four gestures, the driving mode and the railroad's
 settings coming from where a person's press already does (#297, ADR-0079,
 #849, #1126), the moving row a
-drain ends on (ADR-0078), and the dispatcher asking for a move back (#1068) —
+drain ends on (ADR-0078), the dispatcher asking for a move back (#1068), and
+`curves` saying each locomotive's speed curve (rails49/.github#90) —
 and the function rows it writes, read back (below). It answers none of them
 but that ask — it reports observations — so a frame that cannot be read is
 **dropped**, silently and to the trace, and a command the layout contradicts
@@ -182,10 +183,11 @@ clock directly.
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
 block it enters are unknown, and `0.0` for each of them again at its far sensor. **How fast** is the move's own speed, a magnitude in scale km/h,
-turned into each car's fraction of its maximum through the speed curve
-assumed for a locomotive with no measurements: a straight line from 0 to
-250 km/h at full. A train asked for more runs at that top speed
-(`_assumed_fraction`, rails49/.github#90).
+turned into each car's fraction of its maximum through the speed curve for
+its address (`tc49/curves/state/curve/<addr>`), and through the assumed curve
+where no row has come: a straight line from 0 to 250 km/h at full. A train
+runs at most at its top speed, the lowest of its locomotives' curves, and one
+asked for more runs at that (`_fractions`, `_top`, rails49/.github#90).
 **Which way** is two facts composed: whether the move leaves the end the train
 faces — read off `tc49/schedule/state/facing`, there being nowhere else facing
 lives (ADR-0045) — and which way round each car is coupled. A move whose
@@ -255,6 +257,7 @@ from tc49.lib.inventory import (
     UNKNOWN,
     Aspect,
     device_topic,
+    split_addressed,
     split_device,
 )
 from tc49.lib.layout import (
@@ -294,14 +297,24 @@ from tc49.lib.payload import (
     withdrawal,
 )
 from tc49.lib.power import TrackPower
-from tc49.lib.roster import FORWARD, MOMENTARY, Roster
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, MOMENTARY, REVERSE, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
     SPEEDS,
     KeptInstallation,
     KeptSettings,
+    kmh,
+    mm_per_s,
     said,
     taken,
+)
+from tc49.lib.speed_curve import (
+    ASSUMED_TOP_KMH,
+    CURVE,
+    SpeedCurve,
+    assumed,
+    fraction_for,
+    speed_curve,
 )
 
 _log = logging.getLogger(__name__)
@@ -389,10 +402,12 @@ class _Crossing(Seen):
     `withdraw_wanted` names the move it asks back (#1068).
 
     `implied` is what this move is worth on each addressed car — the speed the
-    grant implies, as that car's signed fraction, which is what a train is
-    given when this app takes up its
+    grant implies, as that car's signed fraction — and it is what decides
+    whether a train is given a speed when this app takes up its
     driving mid-transit: released standing in `automatic`, the railroad
-    switched to `automatic` under it, or `on` after a cut. `heading` is the
+    switched to `automatic` under it, or `on` after a cut. The fractions in it
+    are those of when it was set: each write computes them again from
+    `heading` and the speed curves then held (`_give`). `heading` is the
     same speed in scale km/h, signed for the train, nose-first positive,
     before it is composed onto the cars: what a lever reversing the train is
     compared against (ADR-0084) and what the `caution` drop reads
@@ -477,40 +492,6 @@ class _Count:
     reason: str = ""
 
 
-_ASSUMED_TOP_KMH = 250.0
-"""What a locomotive with no measurements is assumed to run at full, in
-scale km/h (rails49/.github#90)."""
-
-
-def _assumed_fraction(kmh: float) -> float:
-    """The fraction of its maximum a locomotive is given for `kmh`, a
-    magnitude in scale km/h, through the speed curve of a locomotive with no
-    measurements: a straight line from 0 to `_ASSUMED_TOP_KMH` at fraction 1.
-    A speed above that top speed is the top speed (rails49/.github#90)."""
-    return min(kmh, _ASSUMED_TOP_KMH) / _ASSUMED_TOP_KMH
-
-
-def _composed(
-    addressed: tuple[tuple[str, str], ...], nose_first: bool, kmh: float
-) -> tuple[tuple[str, float], ...]:
-    """The signed fraction each addressed car is given, out of how fast the
-    train is to run, in scale km/h (`_assumed_fraction`), whether it runs
-    nose-first, and which way round each of its cars is coupled.
-
-    The one composition, made twice: a `move` gets `nose_first` from the end it
-    departs through against the train's facing, and a person's throttle gets it
-    from the sign of the lever, a lever being stated nose-first positive
-    (SYSTEM.md, *Layout interface*). Either way a car runs positive when the
-    movement is nose-first and the car is `forward`, or when the movement is
-    propelled and the car is `reverse` — which is what lets one number drive a
-    top-and-tail set, the two locomotives running opposite (ADR-0045)."""
-    fraction = _assumed_fraction(kmh)
-    return tuple(
-        (addr, fraction if (orientation == FORWARD) == nose_first else -fraction)
-        for addr, orientation in addressed
-    )
-
-
 class LayoutInterface:
     def __init__(
         self,
@@ -542,7 +523,8 @@ class LayoutInterface:
         `tc49/layout/move` (#199), so turning the train the command names into
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
-        traction write carries (ADR-0045).
+        traction write carries (ADR-0045). A car's kind is read for the
+        train's top speed (`_top`) and for nothing else.
 
         `clock`: the run clock, read and never advanced here — the one thing
         the confirm time and the clear hold are measured against. Required
@@ -582,8 +564,9 @@ class LayoutInterface:
         `scale`: the installation's scale, `SCALE` by default, one of
         `SCALE_RATIOS`. `__main__` reads it off `installation.yaml` beside the
         silences, it is said on `state/settings` and a person changes it on
-        `settings_wanted`. This app runs on nothing by it yet
-        (rails49/.github#90).
+        `settings_wanted`. It is what turns scale km/h into mm/s on the
+        track, read at each write of a speed, so a change holds from a
+        train's next speed change (`_fractions`, rails49/.github#90).
 
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
@@ -680,6 +663,9 @@ class LayoutInterface:
         # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
+        # The speed curve `curves` last said for each address, read at each
+        # write of a speed other than `0.0` (rails49/.github#90).
+        self._curves: dict[str, SpeedCurve] = {}
         # The held trains stopped running at their far sensor, each standing
         # until its throttle sends `0` (#1421).
         self._wait_for_zero: set[str] = set()
@@ -857,6 +843,7 @@ class LayoutInterface:
         bus.subscribe(DEVICE, self._on_device)
         bus.subscribe(SENSOR, self._on_sensor)
         bus.subscribe(WANTED_FUNCTION + "/#", self._on_function_row)
+        bus.subscribe(CURVE + "/+", self._on_curve)
 
     # -- live state, for the tests ------------------------------------------
 
@@ -1399,8 +1386,8 @@ class LayoutInterface:
         **How fast** is the move's own speed, a magnitude in scale km/h — the
         sign is this app's to give and never the command's, so the magnitude
         is taken and whatever sign a publisher put on it is not (SYSTEM.md,
-        *Layout interface*). Each car's fraction is `_assumed_fraction` of it
-        (rails49/.github#90).
+        *Layout interface*). Each car's fraction is read off the speed curve
+        for its address (`_fractions`, rails49/.github#90).
 
         **Which way** is two facts composed. The first is whether the move
         leaves the end the train faces: `near` is the end of the origin block
@@ -1416,7 +1403,8 @@ class LayoutInterface:
 
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
-        says a car can be told a speed.
+        says a car can be told a speed. A kind counts only for the train's
+        top speed (`_top`).
 
         **No address, no command**, and it is not a failure: a train whose
         cars carry no address at all — the simulator's trains are like this,
@@ -1433,17 +1421,16 @@ class LayoutInterface:
         arrives (ADR-0095). A move that states no **speed** gets None too, and
         is dropped: this app would have to choose a number nobody asked for.
         """
-        addressed = self._addressed(commanded.train)
-        if not addressed:
+        if not self._addressed(commanded.train):
             return 0.0, ()
         facing = self._faces(commanded.train, block_of(near))
         if facing is None or commanded.speed is None:
             return None
         nose_first = facing_ends(facing)[1] == near
-        kmh = abs(commanded.speed)
+        speed = abs(commanded.speed)
         return (
-            kmh if nose_first else -kmh,
-            _composed(addressed, nose_first, kmh),
+            speed if nose_first else -speed,
+            self._fractions(commanded.train, nose_first, speed),
         )
 
     def _addressed(self, train: str) -> tuple[tuple[str, str], ...]:
@@ -1454,13 +1441,71 @@ class LayoutInterface:
         no address, which are the same answer arrived at a step apart: either
         way there are no wheels here to turn. No `kind` is read — a powered
         van is a real thing, and the address is what says a car can be told
-        anything (ADR-0045)."""
+        anything (ADR-0045). The one place a kind is read is `_top`."""
         made_up = self._roster.trains.get(train)
         return tuple(
             (coupled.car.addr, coupled.orientation)
             for coupled in (made_up.cars if made_up is not None else ())
             if coupled.car.addr is not None
         )
+
+    def _fractions(
+        self, train: str, nose_first: bool, speed: float
+    ) -> tuple[tuple[str, float], ...]:
+        """The signed fraction each addressed car of the train is given, out
+        of how fast the train is to run, `speed`, a magnitude in scale km/h,
+        whether it runs nose-first, and which way round each of its cars is
+        coupled.
+
+        The one composition, made twice: a `move` gets `nose_first` from the
+        end it departs through against the train's facing, and a person's
+        throttle gets it from the sign of the lever, a lever being stated
+        nose-first positive (SYSTEM.md, *Layout interface*). Either way a car
+        runs positive when the movement is nose-first and the car is
+        `forward`, or when the movement is propelled and the car is `reverse`
+        — which is what lets one number drive a top-and-tail set, the two
+        locomotives running opposite (ADR-0045).
+
+        Each car's fraction is read off the speed curve for its own address,
+        on the points of the way that car runs, and rounded to six decimal
+        places. A train asked for more than its top speed runs at it (`_top`).
+        The curves and the installation's scale are read at each call, so a
+        new row and a person's change of scale hold from the train's next
+        speed change (rails49/.github#90)."""
+        scale = self._installation.scale
+        on_track = mm_per_s(min(speed, self._top(train)), scale)
+        fractions: list[tuple[str, float]] = []
+        for addr, orientation in self._addressed(train):
+            forward = (orientation == FORWARD) == nose_first
+            fraction = round(
+                fraction_for(
+                    self._curve(addr), on_track, FORWARD if forward else REVERSE
+                ),
+                6,
+            )
+            fractions.append((addr, fraction if forward else -fraction))
+        return tuple(fractions)
+
+    def _curve(self, addr: str) -> SpeedCurve:
+        """The speed curve for the address: the one its row last said, or the
+        assumed curve at the installation's scale where no row has come."""
+        return self._curves.get(addr) or assumed(addr, self._installation.scale)
+
+    def _top(self, train: str) -> float:
+        """The train's top speed, in scale km/h: the lowest `top` among the
+        speed curves of its cars whose kind is locomotive and that have an
+        address, and `ASSUMED_TOP_KMH` for a train with no such car. The one
+        place a car's kind is read: an addressed car of another kind is
+        written a speed and does not count here (rails49/.github#90)."""
+        made_up = self._roster.trains.get(train)
+        tops = [
+            self._curve(coupled.car.addr).top
+            for coupled in (made_up.cars if made_up is not None else ())
+            if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
+        ]
+        if not tops:
+            return ASSUMED_TOP_KMH
+        return kmh(min(tops), self._installation.scale)
 
     def _points(self, train: str) -> str | None:
         """The facing this app holds for the train, or None where it holds
@@ -1530,6 +1575,10 @@ class LayoutInterface:
         runs is told `0.0`, and it is given the speed when the sensor has read
         `clear` for the clear hold (`_stood_clear`, rails49/.github#88).
 
+        Each car's fraction is computed at this write, from the crossing's
+        `heading` and the speed curves held now, so a curve row that came
+        since the move was acted on holds from here (rails49/.github#90).
+
         A speed other than `0.0` starts the arrival allowance again, in full,
         and a `_give` that writes none leaves the crossing untimed (#1190),
         bar one to a train standing for its far sensor, whose allowance runs
@@ -1553,11 +1602,15 @@ class LayoutInterface:
             if self._running(crossing.train):
                 self._stop(crossing.train)
             return
-        if crossing.implied:
-            self._headed(crossing.train, crossing.heading)
-        if any(speed != 0.0 for _addr, speed in crossing.implied):
+        if not crossing.implied:
+            return
+        self._headed(crossing.train, crossing.heading)
+        fractions = self._fractions(
+            crossing.train, crossing.heading > 0.0, abs(crossing.heading)
+        )
+        if any(speed != 0.0 for _addr, speed in fractions):
             self._driven.add(crossing.train)
-        for addr, speed in crossing.implied:
+        for addr, speed in fractions:
             self._traction_write(addr, speed)
 
     def _timeable(self, crossing: _Crossing) -> bool:
@@ -1620,7 +1673,7 @@ class LayoutInterface:
         return replace(
             crossing,
             heading=caution if nose_first else -caution,
-            implied=_composed(self._addressed(crossing.train), nose_first, caution),
+            implied=self._fractions(crossing.train, nose_first, caution),
         )
 
     def _lower(self, block: str) -> None:
@@ -1653,7 +1706,7 @@ class LayoutInterface:
             return
         nose_first = heading > 0.0
         self._headed(train, caution if nose_first else -caution)
-        for addr, speed in _composed(self._addressed(train), nose_first, caution):
+        for addr, speed in self._fractions(train, nose_first, caution):
             self._traction_write(addr, speed)
 
     def _traction_rest(self) -> None:
@@ -1969,7 +2022,7 @@ class LayoutInterface:
 
         The lever is scale km/h signed for the **train** — positive nose-first
         — and a train asked for more than its top speed runs at its top speed
-        (`_assumed_fraction`, rails49/.github#90). So the
+        (`_top`, rails49/.github#90). So the
         sign is the composition's `nose_first` outright, and what the facing is
         for here is not the number but the refusal beside it. A person pushes
         forward and the train moves nose-first, whichever way round the
@@ -2053,7 +2106,9 @@ class LayoutInterface:
         self._headed(train, turned.speed)
         if turned.speed != 0.0 and addressed:
             self._driven.add(train)
-        for addr, speed in _composed(addressed, turned.speed >= 0.0, abs(turned.speed)):
+        for addr, speed in self._fractions(
+            train, turned.speed >= 0.0, abs(turned.speed)
+        ):
             self._traction_write(addr, speed)
 
     # -- a train's functions ------------------------------------------------
@@ -2137,6 +2192,21 @@ class LayoutInterface:
         if not self._ordering.accepts(topic, payload):
             return
         self._function_known(levels[0], levels[1], value)
+
+    def _on_curve(self, topic: str, payload: Payload) -> None:
+        """A locomotive's speed curve, `curves`' row for one address, held for
+        that address until the next one. It writes nothing: the train runs on
+        it from its next speed change (`_fractions`). A row that cannot be
+        read, or whose `addr` is not the topic's address, is dropped and the
+        curve held stands. Stamp-guarded as every state row this app reads is
+        (#240, rails49/.github#90)."""
+        split = split_addressed(topic)
+        curve = speed_curve(payload)
+        if split is None or curve is None or curve.addr != split[1]:
+            return
+        if not self._ordering.accepts(topic, payload):
+            return
+        self._curves[curve.addr] = curve
 
     def _function_known(self, addr: str, number: str, value: bool) -> None:
         """A row's bit held, and `state/functions` said again where it moved."""
