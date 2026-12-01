@@ -171,7 +171,8 @@ src/tc49/
                               …`, the command line a container runs: the
                               railroad's layout and roster off the
                               store, the broker, the picture the last process
-                              left, then a drain loop that ends on a signal
+                              left, then a loop that takes each
+                              message as it arrives, until a signal
                               (ADR-0059)
   driver/       driver.py     Driver — move_granted → move
                 __main__.py   `python -m tc49.driver --broker …`, the
