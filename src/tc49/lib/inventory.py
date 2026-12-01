@@ -4,14 +4,15 @@ Mirrors the inventory table of BUS.md. The trace's canonical key order
 depends on this module; leaf names are globally unique across all topics
 (tested), because the trace's ``event`` field is the leaf alone.
 
-Three mappings, because a topic is named three ways. ``TOPICS`` is the
+Four mappings, because a topic is named four ways. ``TOPICS`` is the
 transit-level contract, one whole topic per row. ``DEVICE_TOPICS`` is the device
 vocabulary under the layout interface (ADR-0043) — the desired half and the
 observed half alike — where the row is fixed and the address is trailing levels
 a railroad's wiring decides, so the row is keyed by what is knowable.
 ``WIDGET_TOPICS`` is the drawing's widgets under `ui` (ADR-0087), where the row
-is fixed and the widget's name is the last level. The namespace is one: a name
-is unique across all three.
+is fixed and the widget's name is the last level. ``ADDRESSED_TOPICS`` is the
+rows outside the device vocabulary whose topic ends in a decoder address, keyed
+by the topic above it. The namespace is one: a name is unique across all four.
 
 A topic names the component that **declares** it: the events that component
 emits, and the requests it responds to. Nothing in a name says who sent a
@@ -443,6 +444,18 @@ carries the mark too: a page publishes it once per press, whatever the track
 power, and nothing keeps it (ADR-0087 decisions 2 and 3)."""
 
 
+ADDRESSED_TOPICS: dict[str, Topic] = {
+    "tc49/curves/state/curve": Topic(
+        (AT, "addr", "forward", "reverse", "measurements", "top"), address="addr"
+    ),
+}
+"""The rows outside the device vocabulary whose topic ends in an address,
+keyed by the topic above the address: `tc49/curves/state/curve/11` is the
+speed curve of the locomotive at address `11` (rails49/.github#90). The
+address repeats in the payload as the row's ``address`` field, and the trace
+names a row by the key's leaf, `curve`, which is unique like any other leaf."""
+
+
 def device_topic(prefix: str, *address: str) -> str:
     """The topic a device sits on: a ``DEVICE_TOPICS`` key and the levels of
     its address. The two `track` rows take none and are their own topics."""
@@ -463,6 +476,15 @@ def split_device(topic: str) -> tuple[str, str] | None:
             return None if addressed else (prefix, "")
         if addressed and topic.startswith(prefix + "/"):
             return prefix, topic[len(prefix) + 1 :]
+    return None
+
+
+def split_addressed(topic: str) -> tuple[str, str] | None:
+    """An addressed row's key and the address one level under it, or ``None``
+    for any other topic, the bare key included."""
+    key, _, address = topic.rpartition("/")
+    if key in ADDRESSED_TOPICS and address:
+        return key, address
     return None
 
 
