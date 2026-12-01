@@ -22,6 +22,12 @@ rather than to an app of its own — a `ui` package could not import
     DELETE /catalogue/<name>    delete it and its photo, if no roster uses it
     GET  /catalogue/<name>/photo that model's photo, as the JPEG it is
     PUT  /catalogue/<name>/photo save it, replacing any before it
+    GET  /decoders              every decoder's measurements and top speed,
+                                by address
+    GET  /decoders/<addr>       one decoder, as the document it is
+    PUT  /decoders/<addr>       set its assumed top speed, or remove it
+    POST /decoders/<addr>/measurements add one measurement, keeping the
+                                newest 200 of its direction
     GET  /scripts/<railroad>    the translator script that railroad carries
     PUT  /scripts/<railroad>    save it, as the text it is
     GET  /clocks/<railroad>     the start time and speed-up that railroad keeps
@@ -186,6 +192,22 @@ store root, built as `/loaded` is: `{"throttle_silence": <seconds>,
 where there is none, and its one caller `layout`, reading it as it starts and
 writing it when a person sets it, so it is on no proxy either (#1132, #1188,
 rails49/.github#88).
+
+`/decoders` is the installation's decoders, `decoders/<addr>.yaml` at the
+store root, one per address (#1476). `GET /decoders` answers `{"decoders":
+{<addr>: <document>}}`, `{}` where there are none, and `GET
+/decoders/<addr>` the one document, a 404 where there is none. `PUT` takes
+`{"top_speed": <km/h> | null}` and nothing else, sets or removes the
+assumed top speed and keeps the measurements, and answers `{"saved":
+<addr>}`. `POST .../measurements` takes one measurement, appends it, drops
+the oldest of its direction beyond 200, and answers the document written.
+Either makes the file where there is none. An address that cannot be a
+file's name is a 400. The `curves` app reads every decoder at each build and
+posts a measurement at each timed pass; the stock view reads one and puts
+its top speed, so `/decoders` is on the proxy in front of a page. A `PUT` is
+a person's save and arms the backup; a `POST` does not, coming at every
+timed pass of a running railroad, and the push timer commits what it moved
+(BACKUP.md, "What moved without a save").
 
 `review` takes a *document* rather than a name because the interesting drawing is
 the one being edited, which has not been saved and may not derive. Work in
@@ -453,6 +475,23 @@ def _route(
             return _put_model(store, backup, model, body)
         if method == "DELETE":
             return _delete_model(store, backup, model)
+
+    if method == "GET" and route == "/decoders":
+        return 200, {"decoders": store.decoders()}
+
+    decoder = route.removeprefix("/decoders/")
+    if decoder != route:
+        addr, _, below = decoder.partition("/")
+        if not below:
+            if method == "GET":
+                try:
+                    return 200, store.decoder(addr)
+                except FileNotFoundError:
+                    return 404, {"error": f"no decoder '{addr}'"}
+            if method == "PUT":
+                return _put_decoder(store, backup, addr, body)
+        if method == "POST" and below == "measurements":
+            return _post_measurement(store, addr, body)
 
     rest = route.removeprefix("/rosters/")
     if rest != route:
@@ -986,6 +1025,26 @@ def _put_photo(store: AssetStore, backup: Backup, name: str, body: Any) -> Respo
     # file of the store that has moved (#626).
     backup.saved()
     return 200, {"saved": name}
+
+
+def _put_decoder(store: AssetStore, backup: Backup, addr: str, body: Any) -> Response:
+    """The assumed top speed of the decoder at `addr`, set or removed: the
+    body is `{"top_speed": <km/h> | null}` and nothing else (#1476)."""
+    if not isinstance(body, dict) or set(cast(dict[str, Any], body)) != {"top_speed"}:
+        return 400, {"error": 'a decoder takes {"top_speed": <km/h> | null}'}
+    store.put_top_speed(addr, cast(dict[str, Any], body)["top_speed"])
+    # A person's save, as a model's is.
+    backup.saved()
+    return 200, {"saved": addr}
+
+
+def _post_measurement(store: AssetStore, addr: str, body: Any) -> Response:
+    """One measurement added to the decoder at `addr`, answered with the
+    document written (#1476). The backup is not armed: the push timer
+    commits what moved."""
+    if not isinstance(body, dict):
+        return 400, {"error": "a measurement is a document"}
+    return 200, store.add_measurement(addr, cast(dict[str, Any], body))
 
 
 def make_server(

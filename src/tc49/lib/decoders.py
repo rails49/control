@@ -92,7 +92,8 @@ def measurement(doc: object) -> Measurement:
     `block` and `cars`, each as the contract has it."""
     if not isinstance(doc, dict):
         raise TypeError(
-            "a measurement is a document of " + ", ".join(map(repr, _MEASUREMENT_FIELDS))
+            "a measurement is a document of "
+            + ", ".join(map(repr, _MEASUREMENT_FIELDS))
         )
     fields = cast(dict[str, Any], doc)
     if set(fields) != set(_MEASUREMENT_FIELDS):
@@ -134,7 +135,7 @@ def measurement(doc: object) -> Measurement:
 def _a_time(at: str) -> bool:
     """Whether `at`, in the shape `_AT` holds, is a time that exists."""
     try:
-        datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ")
+        datetime.fromisoformat(at)
     except ValueError:
         return False
     return True
@@ -163,11 +164,15 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
             f"decoder '{addr}': a document of 'addr', 'top_speed' and 'measurements'"
         )
     fields = cast(dict[str, Any], doc)
-    if not {"addr", "measurements"} <= set(fields) <= {
-        "addr",
-        "top_speed",
-        "measurements",
-    }:
+    if (
+        not {"addr", "measurements"}
+        <= set(fields)
+        <= {
+            "addr",
+            "top_speed",
+            "measurements",
+        }
+    ):
         raise ValueError(
             f"decoder '{addr}' has 'addr', 'measurements' and may have"
             f" 'top_speed', not {sorted(map(str, fields))}"
