@@ -1297,6 +1297,105 @@ def test_a_train_running_once_its_far_sensors_level_has_stood_is_owed_a_0() -> N
     ) == ["single reached its far sensor and ['3'] were never written 0"]
 
 
+HELD: Rows = STANDING | {TAKEN: {"taken": {"single": "t-1"}}}
+LET_GO: tuple[str, Payload] = (TAKEN, {"taken": {}})
+INSIDE: Messages = [TO_DN, ALIGNED, moved(), wrote("3", 0.3), sensor("dn_e.A")]
+"""From `HELD`: a throttle has driven `single` into dn_e, its head past the
+entry sensor and short of the far one, dn_e.B."""
+
+
+def test_a_released_train_stopped_on_its_far_sensors_first_report_is_not_reported() -> (
+    None
+):
+    """A train released mid-move is stopped when its far sensor first reports
+    `occupied`, before the level has stood. That `0.0` is no train stopped
+    mid-move, and the train standing there is not one left standing."""
+    stopped: Messages = [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.0)]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == []
+
+
+def test_a_train_released_standing_at_its_far_sensor_is_not_reported() -> None:
+    """A train a throttle holds is stopped after its far sensor's first
+    `occupied` report and then released. It stands until the level has stood
+    or `layout` gives it a speed, and is not one left standing."""
+    standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), LET_GO]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, standing) == []
+
+
+def test_a_speed_written_after_the_far_sensors_report_ends_the_standing() -> None:
+    """The next nonzero speed written to the train ends its standing at the
+    far sensor: with no further report from that sensor, a `0.0` after it is a
+    train stopped mid-move, and a train released at `0` is left standing."""
+    standing: Messages = [*INSIDE, reported("dn_e.B"), wrote("3", 0.0)]
+    stopped: Messages = [*standing, LET_GO, wrote("3", 0.3), wrote("3", 0.0)]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == [
+        "single released mid-move and stopped"
+    ]
+    left: Messages = [*standing, wrote("3", 0.3), wrote("3", 0.0), LET_GO]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, left) == [
+        "single released mid-move and left standing"
+    ]
+    again: Messages = [
+        *INSIDE,
+        LET_GO,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        wrote("3", 0.3),
+        wrote("3", 0.0),
+    ]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, again) == [
+        "single released mid-move and stopped"
+    ]
+
+
+def test_a_train_that_arrived_standing_is_not_reported_on_its_next_grant() -> None:
+    """A released train standing at its far sensor arrives when the level has
+    stood, with no further `0.0`. Its move is over, so it is not one left
+    standing when it is granted its next move."""
+    back: tuple[str, Payload] = (
+        MOVE_GRANTED,
+        {
+            "id": "r2",
+            "train": "single",
+            "transit": "crossover.to_dn",
+            "into": "up_w",
+            "aspect": "caution",
+        },
+    )
+    for standing in (
+        [*INSIDE, reported("dn_e.B"), wrote("3", 0.0), LET_GO],
+        [*INSIDE, LET_GO, reported("dn_e.B"), wrote("3", 0.0)],
+    ):
+        arrived: Messages = [*standing, sensor("dn_e.B"), back]
+        assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, arrived) == []
+
+
+OTHER_REPORTS: Messages = [
+    reported("dn_e.A"),
+    reported("dn_e.B", False),
+    ("tc49/layout/sensor", {"addr": "dn_e.B", "occupancy": "unknown", "reason": "x"}),
+]
+"""Reports that put no train at dn_e.B: the entry sensor's, and the far
+sensor's `clear` and `unknown`."""
+
+
+@pytest.mark.parametrize("reports", [[], OTHER_REPORTS], ids=["none", "other"])
+def test_a_released_train_with_no_far_report_is_reported_as_before(
+    reports: Messages,
+) -> None:
+    """With no `occupied` report from the far sensor, a train released
+    mid-move and written `0.0` is one stopped, and a train released at `0`
+    with its move outstanding is one left standing."""
+    stopped: Messages = [*INSIDE, LET_GO, *reports, wrote("3", 0.0)]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, stopped) == [
+        "single released mid-move and stopped"
+    ]
+    left: Messages = [*INSIDE, *reports, wrote("3", 0.0), LET_GO]
+    assert breaches_over(adr_0081_release_in_automatic, BENCH, HELD, left) == [
+        "single released mid-move and left standing"
+    ]
+
+
 FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}}}
 TURNED: tuple[str, Payload] = (FACING, {"facing": {"t1": "west_1.B-to-A"}})
 WITH_NO_MOVE = ["t1 turned from west_1.A-to-B to west_1.B-to-A with no move"]
@@ -1884,6 +1983,17 @@ def test_the_release_invariant_reads_state_overdue() -> None:
     }
     release = by_name["adr_0081_release_in_automatic"]
     assert OVERDUE in release.reads
+    assert cross_app(release)
+
+
+def test_the_release_invariant_reads_the_sensor_report() -> None:
+    """It leaves out a train standing since its far sensor's first `occupied`
+    report, so it names `tc49/layout/sensor` among its reads (#1458)."""
+    by_name = {
+        invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
+    }
+    release = by_name["adr_0081_release_in_automatic"]
+    assert "tc49/layout/sensor" in release.reads
     assert cross_app(release)
 
 

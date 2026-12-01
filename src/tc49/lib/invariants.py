@@ -117,6 +117,7 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    reported_sensor,
     said_point_gap,
     said_without_sensors,
     set_transits,
@@ -136,6 +137,7 @@ MOVING = "tc49/dispatch/state/moving"
 UNFIT = "tc49/dispatch/state/unfit"
 FACING = "tc49/schedule/state/facing"
 POWER = "tc49/layout/state/power"
+SENSOR = "tc49/layout/sensor"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
 SET = "tc49/layout/state/set"
@@ -1018,6 +1020,9 @@ class _Started:
     going: _Going
     signs: dict[str, float]  # addr -> +1.0 or -1.0, the sign the move gives it
     reported: tuple[tuple[str, str], ...] = ()  # its align's reported points
+    # its far sensor has reported `occupied`, and no nonzero speed was written
+    # to the train since
+    at_far: bool = False
 
     @property
     def far(self) -> str:
@@ -1100,6 +1105,11 @@ class Record:
     an address and not a train, so a nonzero speed on a car of a train no
     throttle holds, with a `move` for that train heard and not yet driven,
     is that move's start; the roster says which cars a train has.
+
+    The raw report, `tc49/layout/sensor`, is followed too: per train with a
+    move begun, whether the far sensor of that move has reported `occupied`
+    since it began (`at_far`). A nonzero speed written to one of the train's
+    cars clears it, and so does the end of the move.
     """
 
     def __init__(
@@ -1344,6 +1354,8 @@ class Record:
             self.starting.discard(WANTED_TRACK)
         elif topic == TAKEN:
             self._let_go(payload)
+        elif topic == SENSOR:
+            self._report(payload)
         elif topic == UNKNOWN_SENSORS:
             self._over(unknown_sensors(payload) or frozenset())
         elif topic == SETTINGS:
@@ -1472,6 +1484,25 @@ class Record:
                         self.arrived[addr] = train
         self._over(unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset())
 
+    def _report(self, payload: object) -> None:
+        """A sensor's report, before its level has stood: an `occupied` from
+        the far sensor of a move begun puts its train at that sensor."""
+        if detected(payload) != OCCUPIED:
+            return
+        end = reported_sensor(payload)
+        self.started = {
+            train: replace(started, at_far=started.at_far or started.far == end)
+            for train, started in self.started.items()
+        }
+
+    def at_far(self, train: str) -> bool:
+        """Whether the far sensor of the move the train has begun has reported
+        `occupied` since it began, with no nonzero speed written to the
+        train's cars since that report. `layout` may stop the train there
+        before the level has stood."""
+        started = self.started.get(train)
+        return started is not None and started.at_far
+
     def _over(self, listed: frozenset[str]) -> None:
         """Every move that has now arrived forgotten, `listed` being what
         `state/unknown_sensors` says."""
@@ -1507,6 +1538,9 @@ class Record:
         self.granted[granted.train] = (granted.transit, granted_aspect(payload))
         self.crossing[granted.train] = granted.transit
         self.turns[granted.train] += 1
+        if not self.under_way(granted.train):
+            # Its last move ended, at a 0 or standing at its far sensor.
+            self.keeps.discard(granted.train)
         if ends is None:
             self.going.pop(granted.train, None)
         else:
@@ -1723,7 +1757,9 @@ class Record:
 
     def _wrote(self, addr: str, speed: float) -> None:
         """A speed `layout` wrote on `addr`: whatever stop it owed is written,
-        and a nonzero one starts each move it is the start of."""
+        and a nonzero one starts each move it is the start of. A 0 ends a
+        train's being kept running by a release, bar one at its far sensor,
+        which is kept running again from the next nonzero speed."""
         for owed in (self.removed, self.arrived, self.released):
             owed.pop(addr, None)
         self.resting.discard(addr)
@@ -1733,9 +1769,18 @@ class Record:
                 train
                 for train in self.keeps
                 if any(each == addr for each, _ in _addresses(self.roster, train))
+                and not self.at_far(train)
             }
             return
         self.signs[addr] = speed
+        self.started = {
+            train: (
+                replace(started, at_far=False)
+                if any(each == addr for each, _ in _addresses(self.roster, train))
+                else started
+            )
+            for train, started in self.started.items()
+        }
         for train, commanded in self.starts(addr):
             self._begun(train, commanded)
 
@@ -2482,7 +2527,11 @@ def adr_0081_release_in_automatic(
     not arriving within the allowance, and the row goes out before the `0.0`
     (ADR-0040, #1190). The zeros that end a drain count as dead rails: with
     a drain under way or just pressed and nothing moving, `layout` writes them
-    before `state/power: off` (ADR-0078, #1413)."""
+    before `state/power: off` (ADR-0078, #1413).
+
+    Bar a train standing between its far sensor's first `occupied` report and
+    the next speed `layout` writes it: a `0.0` in that time is no stop
+    mid-move, and the train is not one left standing (`Record.at_far`)."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -2497,6 +2546,7 @@ def adr_0081_release_in_automatic(
             for train in sorted(record.keeps - overdue_trains)
             if speed == 0.0
             and record.under_way(train)
+            and not record.at_far(train)
             and any(each == addr for each, _ in _addresses(view.roster, train))
         ]
     if topic != QUIET:
@@ -2506,6 +2556,7 @@ def adr_0081_release_in_automatic(
         f"{train} released mid-move and left standing"
         for train in sorted(record.keeps - overdue_trains)
         if record.under_way(train)
+        and not record.at_far(train)
         and not any(
             speeds.get(addr, 0.0) != 0.0
             for addr, _orientation in _addresses(view.roster, train)
@@ -2835,8 +2886,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0081",
         "A train released in `automatic` gets 0 with no move outstanding or"
         " with dead rails; with a move outstanding and live rails it keeps a"
-        " nonzero speed.",
-        (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING)
+        " nonzero speed, bar a train standing between its far sensor's first"
+        " `occupied` report and the next speed `layout` writes it.",
+        (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
         + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE),
         adr_0081_release_in_automatic,
     ),
