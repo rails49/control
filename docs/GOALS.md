@@ -272,7 +272,12 @@ that block is named for a person while the others run
 
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
-with the whole block for a next grant to arrive in. With the far sensor `unknown`
+with the whole block for a next grant to arrive in. A train `layout` drives is
+stopped on the far sensor's first `occupied` report, and the arrival is when that
+reading has stood for the confirm time. A train stopped by a reading that did not
+stand gets its speed back once the sensor has read `clear` for the clear hold
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)). With the
+far sensor `unknown`
 it is stopped when the sensor it entered by has read `occupied` and then `clear`,
 or, with that already so, when the far sensor goes `unknown`. Each of these is an
 arrival. Whatever the train's tail has not been seen to leave stays occupied by

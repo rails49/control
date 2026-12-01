@@ -1765,7 +1765,11 @@ read. A consumer takes no level from it: `layout` holds the level last said and
 writes no row, lists the sensor on `state/unknown_sensors` once `unknown` has
 stood for the confirm time, and stops the train it is driving towards a block
 with both sensors listed
-([#1151](https://github.com/rails49/control/issues/1151)).
+([#1151](https://github.com/rails49/control/issues/1151)). The train `layout`
+is driving towards a far sensor is stopped on that sensor's first `occupied`
+report, and `unknown` after it changes neither the stop nor the time the
+`occupied` has to stand
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)).
 
 **`link` is where a broken link becomes observable.** A participant that knows
 it cannot reach its hardware says so as observed state like any other, so a UI

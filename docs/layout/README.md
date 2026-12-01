@@ -257,7 +257,8 @@ be standing at.
 On a `move` it acts on, this app publishes
 `tc49/layout/state/wanted/traction/<addr>` for every car of the train that has
 an address, the same sign at `caution` where the drop below applies, and `0.0` to
-those addresses again when the train arrives.
+those addresses again at the far sensor's first `occupied` report (*Arrival*
+below).
 It is the last thing between the device vocabulary and a wheel turning, and it
 is the one write here that composes two facts rather than passing one on.
 
@@ -350,7 +351,11 @@ near end is compared rather than the heading: a train leaving through the end it
 came in by reverses whatever its facing says, and the comparison does not depend
 on a facing that lags the train.
 
-The arrival puts it back through every rule after its `0.0`, with no wait between
+A train standing for its far sensor (*Arrival* below) has stopped, so a move
+back out received while it stands is not held and is acted on at once.
+
+The arrival puts a held move back through every rule after its `0.0`, with no
+wait between
 the `0.0` and the speed: nothing reports that a train has stopped,
 [ADR-0084](../adr/0084-a-reverser-moves-only-with-the-lever-at-0.md) rejected a
 fixed wait as a guess at CV4, and it measured a decoder ramping through 0 with no
@@ -392,6 +397,34 @@ and any move held for the train goes back through the rules. The entry sensor
 reading occupied stops nothing: the train runs on through its block and stands at
 its signal, with the whole block for a next grant to arrive in.
 
+**The stop comes before the arrival**
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The far
+sensor's first `occupied` report writes `0.0`, in that turn, to the train of a
+crossing that is outstanding and `driving` and that no throttle holds. The
+crossing is then **standing** for its far sensor, and nothing gives the train a
+speed: not `on`, a switch to `automatic`, a release or a sensor coming back. A
+train nobody drives is written nothing, and a train a throttle holds is stopped
+at the arrival. Standing ends in one of two ways:
+
+- The `occupied` stands for the confirm time. That is the arrival of the table
+  above, with no second `0.0`.
+- The sensor reads `clear` for the clear hold. The train is given the speed a
+  train taken up mid-move is given: the grant's, at `caution` where the drop
+  applies, and nothing in `manual`, with the power `off` or to a train on
+  `state/overdue`. The move stays outstanding. Where the level held was `clear`
+  already, no `state/settled/sensor` row is published: the level that has stood
+  did not change.
+
+For the far sensor a train stands for, a `clear` report starts the clear hold
+even though `clear` is the level held, and a further `occupied` report starts
+both counts again. `unknown` changes neither the stop nor a count. A move acted
+on, or a train taken up, while the far sensor's `occupied` count already runs
+is given no speed and stands from the start, and a train running then is told
+`0.0`. A further `move` received while the train stands is acted on as after an
+arrival: the train is given that move's speed. A nonzero speed its throttle
+writes a train that stands ends the standing too, the person having driven it
+on.
+
 **A further move carries the train through.** A further `move` for the train, this
 app driving it or a throttle holding it, ends the crossing it departs as a move:
 there is no stop at its far sensor, and `head_in`, `tail_in`, `reported` and the
@@ -421,7 +454,9 @@ restart it.
 
 **The clock stops** when `state/power` reads `off`, whatever turned it off,
 since a train with no supply cannot arrive; and where both sensors of the block
-are unknown, the train standing for that. A take, an arrival and a further move
+are unknown, the train standing for that. It runs on while a train stands for
+its far sensor, and a speed given back starts it again in full. A take, an
+arrival and a further move
 end the timing, the crossing no longer being this app's or outstanding, and a
 removal or a placement drops it with the crossing. A switch to `manual`, a
 drain, one sensor unknown and a wrong point report leave it running: a train
@@ -685,7 +720,8 @@ soon as it sees it, so a new level is held before it is acted on: an
 has stood when every report of that sensor since the first report of that
 level said that level, and that time has passed on this app's clock. A report
 of the other level starts the count again, and a report of the level already
-held ends it: a flip that goes back inside its time is never seen upstream.
+held ends it: a flip that goes back inside its time is never seen upstream,
+bar the far sensor a train stands for (*Arrival* above).
 Both durations are the installation's, 0.3 s and 1 s where it keeps none, said
 on `state/settings` and set on `settings_wanted`. `settle()` reads them at
 each call, so a changed duration holds from the next call, counts already
