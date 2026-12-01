@@ -15,8 +15,9 @@ of the system is not holding the geometry of, and which block that facing
 names is not asked, a facing lagging the train it is about.
 
 A throttle drives only the train it holds, and drives it at any time, granted
-move or not (ADR-0079, ADR-0081): the move ending at its sensor writes `0.0`,
-and a train running there stands until its throttle sends `0` (#1421). A lever
+move or not (ADR-0079, ADR-0081): the first `occupied` report from its move's
+far sensor writes `0.0`, and a train running there stands until its throttle
+sends `0` (#1421, rails49/.github#88). A lever
 reversing a running train stops it instead, until the throttle has sent `0` or
 this app has stopped the train (ADR-0084, ADR-0088).
 """
@@ -35,6 +36,7 @@ from tests.layout.railroad import (
     energised,
     faces,
     gives,
+    levels,
     move,
     reads,
     removed,
@@ -173,7 +175,7 @@ def test_a_lever_with_no_move_outstanding_writes_its_speed_in_manual() -> None:
 
 def arrived() -> tuple[InProcessBus, list[tuple[str, Payload]]]:
     """`single` held and run at 0.4 to its far sensor, where this app stops
-    it, and every traction write from the grant on."""
+    it, the move over, and every traction write from the grant on."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 0.4)
     reads(bus, "dn_e.B", "occupied")
@@ -182,10 +184,10 @@ def arrived() -> tuple[InProcessBus, list[tuple[str, Payload]]]:
 
 
 def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
-    """The move ending at its far sensor writes `0.0` for the throttle's train
-    as for one this app drives. The train then stands until its throttle
-    sends `0`: a nonzero frame writes `0.0`, and the frame after the `0`
-    drives with no new grant (#1421)."""
+    """The far sensor writes `0.0` for the throttle's train as for one this
+    app drives. The train then stands until its throttle sends `0`, the move
+    ending meanwhile changing nothing: a nonzero frame writes `0.0`, and the
+    frame after the `0` drives with no new grant (#1421)."""
     bus, written = arrived()
     for speed in (0.4, 0.0, 0.4):
         turns(bus, "single", speed)
@@ -197,6 +199,96 @@ def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
         ("3", 0.0),
         ("3", 0.4),
     ]
+
+
+def test_the_far_sensors_first_occupied_report_stops_a_held_train_in_that_turn() -> (
+    None
+):
+    """The stop does not wait for the confirm time (rails49/.github#88)."""
+    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 0.4)
+
+    reads(bus, "dn_e.B", "occupied")
+
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+
+
+def test_a_train_stopped_on_the_first_report_stands_until_the_lever_sends_zero() -> (
+    None
+):
+    """The wait for a `0` starts with the stop, before the confirm time."""
+    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    for speed in (0.4, 0.0, 0.4):
+        turns(bus, "single", speed)
+
+    assert speeds(written) == [
+        ("3", 0.4),
+        ("3", 0.0),
+        ("3", 0.0),
+        ("3", 0.0),
+        ("3", 0.4),
+    ]
+
+
+def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> None:
+    """The sensor reads `clear` again inside the confirm time. The `clear`
+    that stands for the clear hold writes nothing: the train is the person's,
+    who drives on after a `0`. The move is still outstanding, so the far
+    sensor stops the train again."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    settled = levels(bus)
+    turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    settle(bus, app, clock, after=0.2)
+    reads(bus, "dn_e.B", "clear")
+    settle(bus, app, clock, after=1.0)
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+    assert settled == []
+
+    turns(bus, "single", 0.0)
+    turns(bus, "single", 0.3)
+    reads(bus, "dn_e.B", "occupied")
+
+    assert speeds(written)[2:] == [("3", 0.0), ("3", 0.3), ("3", 0.0)]
+
+
+def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -> None:
+    """The train is at `0` already and is written no second `0.0`. The move
+    over, the far sensor stops the person no more."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    settled = levels(bus)
+    turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    settle(bus, app, clock, after=0.25)
+    assert settled == []
+
+    settle(bus, app, clock, after=0.05)
+    assert settled == [("dn_e.B", "occupied")]
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+
+    turns(bus, "single", 0.0)
+    turns(bus, "single", 0.3)
+    reads(bus, "dn_e.B", "clear")
+    settle(bus, app, clock)
+    reads(bus, "dn_e.B", "occupied")
+    settle(bus, app, clock)
+
+    assert speeds(written)[2:] == [("3", 0.0), ("3", 0.3)]
+
+
+def test_a_held_train_standing_at_zero_on_the_first_report_waits_for_no_zero() -> None:
+    """It was not running, so the report writes the `0.0` it already had, and
+    the next frame drives."""
+    bus, _app, _clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 0.4)
+    turns(bus, "single", 0.0)
+
+    reads(bus, "dn_e.B", "occupied")
+    turns(bus, "single", 0.4)
+
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.0), ("3", 0.4)]
 
 
 def test_a_release_and_take_after_the_far_sensor_stop_drives_at_once() -> None:

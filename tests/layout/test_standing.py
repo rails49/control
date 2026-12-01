@@ -150,18 +150,18 @@ def test_a_train_nobody_drives_is_written_nothing_on_the_first_report() -> None:
     assert rig.wrote() == []
 
 
-def test_a_train_a_throttle_holds_is_stopped_at_the_arrival() -> None:
+def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_too() -> None:
     rig = crossing()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.4)
     rig.takes_out()
 
     reads(rig.bus, FAR, "occupied")
-    passes(rig, 0.25)
-    assert rig.wrote() == []
+    assert rig.takes_out() == stopped()
 
-    passes(rig, 0.05)
-    assert rig.wrote() == stopped()
+    # The arrival writes no second `0.0`.
+    passes(rig, 0.3)
+    assert rig.wrote() == []
 
 
 # -- a count already running ------------------------------------------------------
