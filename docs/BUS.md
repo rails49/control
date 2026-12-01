@@ -704,7 +704,7 @@ what a drop would cost:
   no row there either
   ([#1170](https://github.com/rails49/control/issues/1170)).
 - `tc49/layout/alive_confirmed` — payload `{}`. `layout` publishes it once a
-  second, by the monotonic clock and not once a turn, from its drain loop
+  second, by the monotonic clock and not once a turn, from its loop
   while it is built on a railroad; a `layout` that is standing, or reloading
   for another railroad, publishes none, and loading needs the power off, so a
   cut then changes nothing. Something off the box watches it and **cuts track
@@ -724,7 +724,7 @@ what a drop would cost:
   `tc49/dispatch/dispatcher_alive_confirmed`,
   `tc49/drive/driver_alive_confirmed` — payload `{}`. Each app publishes its
   own as `layout` publishes `alive_confirmed`: once a second by the monotonic
-  clock from its drain loop, while it is built on a railroad, and none while
+  clock from its loop, while it is built on a railroad, and none while
   it stands. The driver reads no documents, so for it built is a railroad
   loaded. **Not retained**, for the same reason. **Not marked `browser`**:
   every page already reads `tc49/#`, and the mark would let a page say an app

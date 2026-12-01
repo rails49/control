@@ -155,7 +155,7 @@ ALIVE_S = 1.0
 """How often a built `layout` says it is up, in seconds of the monotonic
 clock and not in turns of the loop: something off the box cuts track power
 when `alive_confirmed` stops (#716), and its timeout is set against this
-rate, which the drain period must not move."""
+rate, which the period must not move."""
 
 TRACTION = f"{WANTED_TRACTION}/#"
 """Every traction row, which is what has to be on the broker's way here before

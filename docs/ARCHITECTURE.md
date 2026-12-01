@@ -153,8 +153,9 @@ src/tc49/
                 __main__.py   `python -m tc49.scheduler --broker … --store
                               …`, the command line a container runs: the
                               railroad's documents off the store,
-                              the broker, this app's own rows, then a drain
-                              loop that ends on a signal (ADR-0059)
+                              the broker, this app's own rows, then a loop
+                              that takes each message as it arrives, until
+                              a signal (ADR-0059)
   dispatcher/   dispatch.py   Dispatcher — admission, queue, grant sweep,
                               align; it holds the current lock table and
                               publishes what a transition returns
@@ -177,9 +178,10 @@ src/tc49/
   driver/       driver.py     Driver — move_granted → move
                 __main__.py   `python -m tc49.driver --broker …`, the
                               command line a container runs: the
-                              broker, the translator on it, then a drain
-                              loop that ends on a signal. No store — this
-                              app reads no documents (ADR-0059)
+                              broker, the translator on it, then a loop
+                              that takes each message as it arrives, until
+                              a signal. No store — this app reads no
+                              documents (ADR-0059)
   simulator/    sim.py        Simulator — the second layout interface binding:
                               a discrete-event engine that schedules each
                               accepted move's sensors on fixed delays, owns

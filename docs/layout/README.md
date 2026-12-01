@@ -138,7 +138,7 @@ where the simulator would be
 ([#314](https://github.com/rails49/control/issues/314)) until #587; the
 translator is [`rails49/dccex`](https://github.com/rails49/dccex) now, so a
 run on steel is this process and that one on a broker, and the loop is the
-same three steps either way. The wait ends when a message arrives, so a report
+same either way. The wait ends when a message arrives, so a report
 is taken as it comes, and when the next count comes due: `due()` gives the
 clock reading at which the next confirm time or clear hold ends, so a level is
 acted on as it has stood, and a train standing for its far sensor is given its
