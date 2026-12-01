@@ -148,7 +148,7 @@ none ([ADR-0025](../adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md
 The housing is near-black and its rim follows the theme; the lamps keep their
 colours in either.
 
-**The speed** as a whole percentage of the train's maximum, 36 px, with no
+**The speed** in whole scale km/h, 36 px, with no
 sign, and under it ▶ *Forward* or ◀ *Reverse*, the way the reverser is set.
 
 **The theme** is the page's: every colour comes from the palette and follows
@@ -243,16 +243,29 @@ railroad drives it.
 are live, granted move or not
 ([ADR-0081](../adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
 a person at a platform can back a train up a few centimetres without asking
-for a move. It runs from 0 at the bottom to 1 at the top in steps of 0.01, with
-21 tick marks every 5 % that get longer toward the top, those at or below the
+for a move. It runs from 0 at the bottom to the train's top speed at the top
+in steps of 1 km/h, with
+21 tick marks every 5 % of its travel that get longer toward the top, those at or below the
 value in the accent colour. **Dragging the blue handle moves the value by the
 distance the finger travels** over the track's usable height, so a touch on
 the handle moves nothing. **A press anywhere else on the grey puts the handle
 under the finger** and publishes that value, and a drag from there follows
-the finger (#996); a press above or below the handle's travel is 1 or 0. No
-drag scrolls the page. The arrow keys move it 0.01, PageUp and PageDown 0.1.
-Leaving the block is the person's responsibility; nothing stops a held train
-at its block's ends.
+the finger (#996); a press above or below the handle's travel is the top
+speed or 0. No drag scrolls the page. The arrow keys move it 1 km/h, PageUp
+and PageDown 10 km/h. Leaving the block is the person's responsibility;
+nothing stops a held train at its block's ends.
+
+**The train's top speed** is the lowest top speed of the curve rows
+`tc49/curves/state/curve/<addr>` for the train's addresses, turned into km/h
+at the scale `tc49/layout/state/settings` says and rounded down to a whole
+km/h; the assumed 250 km/h where none of its addresses has a row or the scale
+is not said (#1480). The trains route does not say which addresses are
+locomotives, and `curves` publishes a row for every addressed locomotive car
+and no other, so this is the top speed `layout` holds the train to whatever
+the slider sends. A row that lowers the top below where the slider stands
+moves nothing and sends nothing: the reading keeps the km/h last sent, the
+handle is drawn at the top of its travel, and the next input sends a value
+within the new range.
 
 **The button under the slider** is the stop and the reverser, by where the
 slider stands, since the reverser moves only with the slider at 0
@@ -271,8 +284,9 @@ slider stands, since the reverser moves only with the slider at 0
 
 **The speed is one signed number for the train.** Each slider input publishes
 one `tc49/layout/throttle_wanted` `{train, speed}`: the slider's value, signed
-by the reverser — Forward positive, Reverse negative — as a fraction of that
-train's maximum. `+` is the way the train points, not a locomotive's own
+by the reverser — Forward positive, Reverse negative — in scale km/h for the
+train. `layout` turns it into each locomotive's own fraction through its speed
+curve. `+` is the way the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
 direction the speed states and the way round that car is coupled
 ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)),
@@ -292,7 +306,7 @@ sensor, the slider shows the speed the person left and the button under it is
 the stop; the train stands until the throttle sends `0` (#1421).
 
 What is on screen is what went on the bus: the slider publishes the value it
-is now showing, and the percentage above it is that value.
+is now showing, and the km/h above it is that value.
 
 **The throttle does not turn a train round.** Facing is the scheduler's, set
 where requests are composed, in the run view's menu
@@ -508,8 +522,14 @@ picture from the grant to its sensor and none for a restored crossing with no
 request behind it, the end it points at, the aspect there and at the block's
 other end, the blocks ahead and their claims, the first locomotive's model or
 `null` where the field is absent, a camera only where the route says `true`,
-which trains are offered at all, and a function on where `state/functions` gives it as on for the train and
-off where the row does not name it, has not been heard or cannot be read.
+which trains are offered at all, a function on where `state/functions` gives it as on for the train and
+off where the row does not name it, has not been heard or cannot be read, and
+the train's top speed: 250 km/h before any curve row, 120 km/h with a row for
+one of its addresses at 120 km/h in N, unchanged by a row for another address
+or one that cannot be read, and 250 km/h again after a reset.
+`ui/test/curve.test.ts` checks the km/h of a mm/s at a scale, which curve rows
+are read, and the top speed as the lowest of the train's addresses' rows,
+rounded down, and the assumed 250 km/h.
 `ui/test/session.test.ts` checks the ids — `throttleFor(0)` the same twice and
 not `throttleFor(1)` — the frames the session writes — the take, the speed and
 a function press naming the id they were pressed with, the release `null` —
@@ -532,16 +552,21 @@ panel holding a train writes `null` for that train then the take, that the
 selector closes only when `state/taken` names the panel's id for the train and
 stays open when a third throttle has it, that Release writes one `null` and is
 disabled with no train, that the
-slider drives a held train with no move outstanding and runs from 0, that a
-drag of the handle moves it by the distance dragged in steps of 0.01 and a
+slider drives a held train with no move outstanding and runs from 0 to 250
+km/h with no curve row and to 120 km/h with a row for the train's address at
+120 km/h, that a
+drag of the handle moves it by the distance dragged in whole km/h and a
 touch on it publishes nothing, that a press on the grey publishes the value
-there, a drag from it follows the finger, and above and below the travel is 1
-and 0, that it stops at 0 and 1 and moves 0.01 on the arrows and 0.1 on
+there, a drag from it follows the finger, and above and below the travel is
+the top speed and 0, that it stops at 0 and the top speed and moves 1 km/h on
+the arrows and 10 km/h on
 PageUp and PageDown, that it stays where it was when a granted move ends or
 the head enters the next block, that it goes to rest when power reads off and
 stays put on a frame that ends no move, that 21 marks
-light up to the value, that the speed reads as a percentage and which way the
-reverser is set, that the button under the slider publishes 0 above 0 and
+light up to the value, that the speed reads as whole km/h and which way the
+reverser is set and Reverse sends the negative, that a row lowering the top
+below where it stands sends nothing and the next arrow sends a value within
+the new top, that the button under the slider publishes 0 above 0 and
 leaves the reverser and at 0 flips the reverser, publishes nothing and signs
 the next slider input the other way, and is Forward on every take, that the
 signal has two main lamps, green over red, and four distant lamps, that
