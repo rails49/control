@@ -47,8 +47,9 @@
  * a block shorter than itself, showing `short_blocks` and sending it alone
  * when ticked or unticked (#1288), then one running the railroad without
  * sensors, which does the same for `without_sensors` (#1322). Installation's **Throttles** does the same for the throttle
- * silence (#1142), and **Sensors**, after it, for the sensor silence and the
- * arrival allowance (#1149, #1192). Each field of these sections is drawn
+ * silence (#1142), and **Sensors**, after it, for the sensor silence, the
+ * confirm time, the clear hold and the arrival allowance (#1149, #1455,
+ * #1192). Each field of these sections is drawn
  * from its `SETTING_FIELDS` entry (#1185).
  * **Shutdown**, Installation's last section, turns the box off (#745), and is drawn only
  * where the installation says this box can be: it is asked each time the
@@ -443,10 +444,11 @@ export class TcSettings extends LitElement {
     return this.setting(["silence"], nothing);
   }
 
-  /** The Sensors section (#1149, #1192): how long a sensor may go unheard,
+  /** The Sensors section (#1149, #1455, #1192): how long a sensor may go
+   *  unheard, how long an occupied reading and a clear reading must stand,
    *  and how long a move may take to arrive. */
   private sensors() {
-    return this.setting(["sensorSilence", "arrivalAllowance"], nothing);
+    return this.setting(["sensorSilence", "confirmTime", "clearHold", "arrivalAllowance"], nothing);
   }
 
   /**

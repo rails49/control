@@ -147,12 +147,16 @@ Installation, in this order:
   throttle's trains after*, in seconds from `2` to `60` in steps of `1`. A
   commit publishes `settings_wanted` with `throttle_silence` alone.
 - **Sensors** sets the sensor silence
-  ([#1149](https://github.com/rails49/control/issues/1149)) and the arrival
-  allowance ([#1192](https://github.com/rails49/control/issues/1192)): *Call a
-  sensor unknown once unheard for*, in seconds from `2` to `60` in steps of
-  `1`, then *Stop a train that has not arrived after*, in seconds from `5` to
-  `600` in steps of `1`. A commit publishes
-  `settings_wanted` with `sensor_silence` or `arrival_allowance` alone.
+  ([#1149](https://github.com/rails49/control/issues/1149)), the confirm time
+  and the clear hold ([#1455](https://github.com/rails49/control/issues/1455)),
+  and the arrival allowance
+  ([#1192](https://github.com/rails49/control/issues/1192)): *Call a sensor
+  unknown once unheard for*, in seconds from `2` to `60` in steps of `1`;
+  *Confirm an occupied reading after* and *Act on a clear reading after*, each
+  in seconds from `0` to `5` in steps of `0.1`; then *Stop a train that has not
+  arrived after*, in seconds from `5` to `600` in steps of `1`. A commit
+  publishes `settings_wanted` with `sensor_silence`, `confirm_time`,
+  `clear_hold` or `arrival_allowance` alone.
 - **Shutdown** turns the box off (#745). It is there only where the
   installation says this box can be turned off, asked each time the dialog
   opens. Its press asks once more, saying that every app on the box stops and
