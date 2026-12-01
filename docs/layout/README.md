@@ -406,11 +406,11 @@ its signal, with the whole block for a next grant to arrive in.
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The far
 sensor's first `occupied` report writes `0.0`, in that turn, to the train of a
 crossing that is outstanding and is `driving` or whose train a throttle holds.
-The crossing is then **standing** for its far sensor, and this app gives the
-train no speed: not at `on`, a switch to `automatic`, a release or a sensor
-coming back. A train nobody drives is written nothing. A held train that was
-running also stands until its throttle sends `0` (*Who drives* below). Standing
-ends in one of two ways:
+The train is then stopped for its far sensor, and this app gives it no speed:
+not at `on`, a switch to `automatic`, a release or a sensor coming back. A
+train nobody drives is written nothing. A held train that was running also
+stands until its throttle sends `0` (*Who drives* below). Being stopped for
+the far sensor ends in one of two ways:
 
 - The `occupied` stands for the confirm time. That is the arrival of the table
   above, with no second `0.0`.
