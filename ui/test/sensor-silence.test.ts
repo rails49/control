@@ -80,7 +80,12 @@ describe("the Sensors section", () => {
   it("shows the arrival allowance state/settings says, after the silence", async () => {
     const { dialog } = await heard();
     const inputs = [...dialog.renderRoot.querySelectorAll("div.sensors sl-input")];
-    expect(inputs.map((input) => input.className)).toEqual(["silence", "allowance"]);
+    expect(inputs.map((input) => input.className)).toEqual([
+      "silence",
+      "confirm",
+      "hold",
+      "allowance",
+    ]);
     expect(field(dialog, "allowance").value).toBe("60");
     expect(field(dialog, "allowance").disabled).toBe(false);
   });
