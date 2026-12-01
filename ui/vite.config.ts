@@ -54,6 +54,7 @@ export default defineConfig({
       "/layouts": { target: STORE, changeOrigin: false },
       "/rosters": { target: STORE, changeOrigin: false },
       "/catalogue": { target: STORE, changeOrigin: false },
+      "/decoders": { target: STORE, changeOrigin: false },
       "/railroads": { target: STORE, changeOrigin: false },
       "/timetables": { target: STORE, changeOrigin: false },
       // Not the store, and `changeOrigin: false` all the same: the door in
