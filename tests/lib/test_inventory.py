@@ -348,8 +348,9 @@ def test_a_person_sets_the_fast_clock_from_any_page() -> None:
 def test_the_settings_row_says_the_gap_the_speeds_and_the_silences() -> None:
     """Every field always present: the railroad's point gap, speeds,
     `short_blocks` and `without_sensors`, and the installation's throttle
-    silence, sensor silence, arrival allowance, confirm time and clear hold
-    (#1125, #1130, #1149, #1188, #1286, #1316, rails49/.github#88)."""
+    silence, sensor silence, arrival allowance, confirm time, clear hold and
+    scale (#1125, #1130, #1149, #1188, #1286, #1316, rails49/.github#88,
+    rails49/.github#90)."""
     assert TOPICS[SETTINGS].fields == (
         AT,
         "point_gap",
@@ -361,6 +362,7 @@ def test_the_settings_row_says_the_gap_the_speeds_and_the_silences() -> None:
         "arrival_allowance",
         "confirm_time",
         "clear_hold",
+        "scale",
     )
     assert SETTINGS not in INBOUND
 
@@ -368,8 +370,8 @@ def test_the_settings_row_says_the_gap_the_speeds_and_the_silences() -> None:
 def test_a_person_sets_the_railroads_settings_from_any_page() -> None:
     """The point gap, the speeds, `short_blocks`, `without_sensors`,
     either silence, the arrival allowance, the confirm time, the clear hold,
-    any of them: a gesture, so a page may write it (#1126, #1131, #1149,
-    #1188, #1286, #1316, rails49/.github#88)."""
+    the scale, any of them: a gesture, so a page may write it (#1126, #1131,
+    #1149, #1188, #1286, #1316, rails49/.github#88, rails49/.github#90)."""
     assert TOPICS[SETTINGS_WANTED].fields == (
         "point_gap",
         "speeds",
@@ -380,6 +382,7 @@ def test_a_person_sets_the_railroads_settings_from_any_page() -> None:
         "arrival_allowance",
         "confirm_time",
         "clear_hold",
+        "scale",
     )
     assert SETTINGS_WANTED in INBOUND
 

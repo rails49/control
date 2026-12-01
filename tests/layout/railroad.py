@@ -33,7 +33,7 @@ from tc49.lib.roster import (
     Roster,
     Train,
 )
-from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S, POINT_GAP_S
+from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S, POINT_GAP_S, SCALE
 
 ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
@@ -194,12 +194,13 @@ def settings_row(
     without_sensors: bool = False,
     confirm_time: float = CONFIRM_TIME_S,
     clear_hold: float = CLEAR_HOLD_S,
+    scale: str = SCALE,
 ) -> Payload:
     """What `state/settings` says, less its stamp, for an app with this gap,
     these silences, this arrival allowance, this `short_blocks`, this
-    `without_sensors`, this confirm time and this clear hold, and the speeds
-    nobody has set (#1125, #1130, #1149, #1188, #1286, #1316,
-    rails49/.github#88)."""
+    `without_sensors`, this confirm time, this clear hold and this scale, and
+    the speeds nobody has set (#1125, #1130, #1149, #1188, #1286, #1316,
+    rails49/.github#88, rails49/.github#90)."""
     return {
         "point_gap": point_gap,
         "speeds": {"clear": 0.6, "caution": 0.3},
@@ -210,6 +211,7 @@ def settings_row(
         "arrival_allowance": arrival_allowance,
         "confirm_time": confirm_time,
         "clear_hold": clear_hold,
+        "scale": scale,
     }
 
 
@@ -224,6 +226,7 @@ def wired(
     arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
     confirm_time_s: float = CONFIRM_TIME_S,
     clear_hold_s: float = CLEAR_HOLD_S,
+    scale: str = SCALE,
 ) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """A fresh app on a fresh bus with the clock the two of them share, its
     startup cascade delivered: the railroad is up, dark, and has heard nothing
@@ -248,6 +251,9 @@ def wired(
 
     `confirm_time_s` and `clear_hold_s`: how long an `occupied` or `unknown`
     reading, and a `clear` one, must stand (rails49/.github#88).
+
+    `scale`: the installation's scale, which this app says and runs on
+    nothing yet (rails49/.github#90).
 
     `reporting`: every sensor having reported `clear` and that level having
     stood, so a train this app drives is not stopped for a sensor nobody has
@@ -278,6 +284,7 @@ def wired(
         arrival_allowance_s=arrival_allowance_s,
         confirm_time_s=confirm_time_s,
         clear_hold_s=clear_hold_s,
+        scale=scale,
     )
     bus.drain()
     if reporting:

@@ -31,13 +31,18 @@ from tests.layout.railroad import (
     SETTINGS,
     SETTINGS_WANTED,
     TAKEN,
+    align,
     build,
+    commanded,
     energised,
     faces,
     heard,
+    move,
     railroad,
+    reads,
     settings_row,
     settle,
+    speeds,
     stand,
     stock,
     takes,
@@ -165,6 +170,7 @@ def test_a_gap_beside_good_speeds_and_silence_is_taken_with_them() -> None:
         "arrival_allowance": 60.0,
         "confirm_time": 0.3,
         "clear_hold": 1.0,
+        "scale": "N",
     }
 
 
@@ -208,6 +214,7 @@ def test_a_speed_set_is_kept_with_the_railroad_beside_what_was_not_set() -> None
             "arrival_allowance": 60.0,
             "confirm_time": 0.3,
             "clear_hold": 1.0,
+            "scale": "N",
         },
     )
     assert app.point_gap == 1.5
@@ -419,6 +426,105 @@ def test_a_confirm_time_or_clear_hold_out_of_range_changes_nothing(
     assert said == before
     assert kept == []
     assert app.point_gap == POINT_GAP_S
+
+
+def test_a_scale_set_is_said_at_once_and_kept_with_the_installation() -> None:
+    """Beside the other installation settings as they stand, which are the
+    same document, and the railroad's settings left as they stand
+    (rails49/.github#90)."""
+    bus, app, kept = kept_by_app()
+    said = heard(bus, SETTINGS)
+    sets(bus, {"point_gap": 2})
+    sets(bus, {"throttle_silence": 8, "clear_hold": 0})
+    sets(bus, {"scale": "H0"})
+    assert kept[-1] == KeptInstallation(8.0, clear_hold=0.0, scale="H0")
+    assert [doc for doc in kept if isinstance(doc, KeptSettings)] == [KeptSettings(2.0)]
+    assert app.point_gap == 2.0
+    assert said[-1] == (
+        SETTINGS,
+        {
+            "at": 0.0,
+            **settings_row(2.0, throttle_silence=8, clear_hold=0, scale="H0"),
+        },
+    )
+
+
+def test_a_throttle_silence_set_keeps_the_scale() -> None:
+    """Any installation setting set writes the whole document, so the scale
+    survives (rails49/.github#90)."""
+    bus, _app, kept = kept_by_app()
+    sets(bus, {"scale": "0"})
+    sets(bus, {"throttle_silence": 8})
+    assert kept[-1] == KeptInstallation(8.0, scale="0")
+
+
+def test_a_scale_kept_is_the_one_a_layout_built_afterwards_says(
+    tmp_path: Path,
+) -> None:
+    """Through `installation.yaml` and the store's own check, as `__main__`
+    carries it, `0` still a string (rails49/.github#90)."""
+    bus, _app, kept = kept_by_app()
+    sets(bus, {"scale": "0"})
+    store = AssetStore(tmp_path)
+    store.put_installation(cast(KeptInstallation, kept[-1]).document())
+
+    read = kept_installation(store.installation())
+    clock = Clock()
+    later = InProcessBus(clock)
+    LayoutInterface(later, railroad(), stock(), clock, scale=read.scale)
+    later.drain()
+    assert later.last_values[SETTINGS]["scale"] == "0"
+
+
+def test_a_layout_built_with_no_scale_says_n() -> None:
+    """rails49/.github#90."""
+    bus, _app, _kept = kept_by_app()
+    assert bus.last_values[SETTINGS]["scale"] == "N"
+
+
+@pytest.mark.parametrize("value", [0, 1, "HO", "tt", None, True])
+def test_a_scale_not_one_of_the_eight_changes_nothing(value: object) -> None:
+    """Dropped whole: nothing said and nothing kept, a good field beside it
+    included (rails49/.github#90)."""
+    bus, app, kept = kept_by_app()
+    said = heard(bus, SETTINGS)
+    bus.drain()
+    before = list(said)
+    sets(bus, {"scale": value})
+    sets(bus, {"point_gap": 2, "scale": value})
+    assert said == before
+    assert kept == []
+    assert app.point_gap == POINT_GAP_S
+
+
+def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
+    """Nothing runs on the scale yet: a layout in G drives a move as one in N
+    does (rails49/.github#90)."""
+
+    def driven(scale: str) -> list[tuple[str, Payload]]:
+        bus, app, clock = wired(scale=scale)
+        energised(bus)
+        stand(bus, "topped", "up_w")
+        faces(bus, topped="up_w.A-to-B")
+        align(bus, "crossover", "to_dn")
+        written = commanded(bus)
+        move(bus, "topped", "crossover", "to_dn", "dn_e", 0.6)
+        reads(bus, "dn_e.A", "occupied")
+        settle(bus, app, clock)
+        reads(bus, "dn_e.B", "occupied")
+        settle(bus, app, clock)
+        return written
+
+    in_n = driven("N")
+    assert speeds(in_n) == [
+        ("8", 0.6),
+        ("4", -0.6),
+        ("8", 0.3),
+        ("4", -0.3),
+        ("8", 0.0),
+        ("4", 0.0),
+    ]
+    assert driven("G") == in_n
 
 
 def test_a_throttle_silence_set_is_the_one_trains_are_let_go_of_on() -> None:
