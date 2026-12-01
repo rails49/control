@@ -230,6 +230,57 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
     assert speeds(written) == [("3", 0.6), ("3", 0.3), ("3", 0.0)]
 
 
+def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed() -> (
+    None
+):
+    """Stopped on its far sensor's first `occupied` report while a throttle
+    held it, it is this app's from the release and stands on: it is given its
+    grant's speed when the sensor has read `clear` for the clear hold
+    (rails49/.github#88)."""
+    bus, app, clock = wired()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    takes(bus, "single")
+    written = commanded(bus)
+    granted(bus, "single")
+    turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+
+    gives(bus, "single")
+    reads(bus, "dn_e.B", "clear")
+    settle(bus, app, clock, after=0.95)
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+
+    settle(bus, app, clock, after=0.05)
+    assert speeds(written) == [("3", 0.4), ("3", 0.0), ("3", 0.6)]
+
+
+def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once() -> (
+    None
+):
+    """The far sensor's `occupied` count already runs when the move of a
+    train a person is running is acted on: it is stopped in that turn and
+    stands until its throttle sends `0`, as on a first report."""
+    bus, _app = build()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    takes(bus, "single")
+    written = commanded(bus)
+    turns(bus, "single", 0.4)
+    reads(bus, "dn_e.B", "occupied")
+    assert speeds(written) == [("3", 0.4)]
+
+    granted(bus, "single")
+    assert speeds(written) == [("3", 0.4), ("3", 0.0)]
+
+    for speed in (0.4, 0.0, 0.4):
+        turns(bus, "single", speed)
+    assert speeds(written)[2:] == [("3", 0.0), ("3", 0.0), ("3", 0.4)]
+
+
 def test_a_release_publishes_the_map_without_the_train() -> None:
     bus, _app = build()
     takes(bus, "single")
