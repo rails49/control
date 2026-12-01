@@ -87,10 +87,10 @@ class App:
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 10) -> None:
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=10)
+            self._thread.join(timeout=timeout)
         if self._bus is not None:
             self._bus.close()
 
@@ -189,9 +189,9 @@ def test_it_commands_a_grant_well_inside_its_period(broker: Broker) -> None:
 
         hand.publish(GRANTED, HONEST)
 
-        assert drained(witness, lambda: rows(heard, MOVE) != [], 0.5), (
-            "the grant waited for the period"
-        )
+        assert drained(
+            witness, lambda: rows(heard, MOVE) != [], 0.5
+        ), "the grant waited for the period"
         assert rows(heard, MOVE) == [COMMANDED]
     finally:
         slow.stop()
@@ -206,9 +206,7 @@ def test_a_stop_set_mid_period_ends_it_within_one_period(broker: Broker) -> None
         assert slow.up.wait(10), "it never came up"
         time.sleep(0.3)
         began = time.monotonic()
-        slow._stop.set()
-        assert slow._thread is not None
-        slow._thread.join(timeout=3)
+        slow.stop(timeout=3)
         assert not slow.running, "it did not stop"
         assert time.monotonic() - began < 1.5
     finally:
