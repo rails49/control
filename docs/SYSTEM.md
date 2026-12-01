@@ -1357,8 +1357,8 @@ The grant carries the aspect, and turning it into the speed the command
 states is the whole of the driver's judgement
 ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
 The two speeds, `clear` and `caution`, are the railroad's: `layout` says them
-on `state/settings` as a railroad is loaded, 0.6 and 0.3 of a locomotive's
-maximum where it keeps none, and a person sets them from the Settings dialog
+on `state/settings` as a railroad is loaded, 60 and 30 km/h where it keeps
+none, and a person sets them from the Settings dialog
 ([#1133](https://github.com/rails49/control/issues/1133)). The driver prices
 each grant at the last pair it heard, so a changed speed applies from the next
 grant and a train already moving keeps the speed it was given; a row whose
@@ -1538,7 +1538,7 @@ arrival allowance with the installation in `installation.yaml`, read once as
 holds from the next check of who is overdue
 ([#1190](https://github.com/rails49/control/issues/1190)). A
 railroad that keeps none, or keeps one that does not read, is loaded at 0.5 s,
-the speeds 0.6 and 0.3, `short_blocks` `false` and `without_sensors`
+the speeds 60 and 30 km/h, `short_blocks` `false` and `without_sensors`
 `false`, an installation that keeps none at 5 s, 3 s and 60 s, and
 nothing is written until a person sets it
 ([#1125](https://github.com/rails49/control/issues/1125),

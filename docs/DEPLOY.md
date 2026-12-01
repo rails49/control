@@ -376,10 +376,11 @@ repository one, so no amount of work on the box finds it.
 
 ### The driver's speeds
 
-The driver turns a grant's aspect into a speed, a fraction of each
-locomotive's maximum: `clear` 0.6 and `caution` 0.3 until a person sets
-others
-([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+The driver turns a grant's aspect into a speed in scale km/h: `clear` 60 and
+`caution` 30 until a person sets others
+([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)). `layout`
+turns it into each locomotive's fraction.
 They are the railroad's, set in the Settings dialog's **Automatic driving** section and kept
 with the railroad, not anything on the box: the driver's service takes no
 environment

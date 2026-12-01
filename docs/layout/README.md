@@ -596,7 +596,7 @@ the person's responsibility: nothing stops a held train at its block's ends,
 and one that leaves is a reading no move explains, which is named for a person
 while the others run ([#1154](https://github.com/rails49/control/issues/1154)).
 
-**The lever** is `tc49/layout/throttle_wanted`, a speed in −1.0 … 1.0 signed
+**The lever** is `tc49/layout/throttle_wanted`, a speed in scale km/h signed
 for the train — positive nose-first — and the `throttle` turning it. It reaches
 the same rows a `move` does, one signed speed per addressed car composed the
 same way. The one difference is where nose-first comes from: a move states a

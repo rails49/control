@@ -799,11 +799,14 @@ what a drop would cost:
   ([ADR-0068](adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
   grant's qualified transit split; `into`: the block entered; `speed`: a
-  magnitude, `0.0` … `1.0`, the fraction of that locomotive's maximum to run
-  this move at. Not a decoder step and not a scale speed, and unsigned —
-  which way the train goes along the track is the layout interface's, which
-  holds the geometry and the way round the locomotive stands
+  magnitude in scale km/h to run this move at, unsigned — which way the train
+  goes along the track is the layout interface's, which holds the geometry
+  and the way round each locomotive stands
   ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+  `layout` turns it into each addressed car's fraction through that
+  locomotive's speed curve, and runs a train asked for more than its top
+  speed at its top speed
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
   `layout` holds a `move` that goes back out by the end its train came in at, a
   train it is driving, until that train's arrival has written its `0.0`, and
   then acts on it ([#1169](https://github.com/rails49/control/issues/1169)).
@@ -845,7 +848,7 @@ what a drop would cost:
   ([#1068](https://github.com/rails49/control/issues/1068),
   [#1080](https://github.com/rails49/control/issues/1080)).
 - `tc49/layout/throttle_wanted` — browser-writable — `train`; `speed`: a
-  number in −1.0 … 1.0, the fraction of that train's maximum, `0.0` being
+  number, scale km/h, `0` being
   stop, signed for which way the train runs along its own length — positive
   nose-first; `throttle`: the id of the throttle turning the lever. Applied
   where that throttle holds the train, granted move or not, while
@@ -989,12 +992,13 @@ what a drop would cost:
     move waiting on it; `0` is no wait. The gap the railroad keeps in the
     store, `layouts/<layout>.settings.yaml` ([LAYOUT.md](store/LAYOUT.md)),
     or `0.5` where it keeps none.
-  - `speeds`: object, the railroad's: `clear` and `caution`, each a fraction
-    of the locomotive's maximum, greater than `0` and at most `1`. The
+  - `speeds`: object, the railroad's: `clear` and `caution`, each in scale
+    km/h, greater than `0` and at most `500`. The
     speeds the railroad keeps in `layouts/<layout>.settings.yaml`, or
-    `clear` 0.6 and `caution` 0.3 where it keeps none
+    `clear` 60 and `caution` 30 where it keeps none
     ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-    [#1132](https://github.com/rails49/control/issues/1132)). The driver
+    [#1132](https://github.com/rails49/control/issues/1132),
+    [rails49/.github#90](https://github.com/rails49/.github/issues/90)). The driver
     prices each grant at the last pair it heard, from the next grant on, and
     drops a grant until it has heard one; a row whose `speeds` does not read
     leaves the pair it held
@@ -1088,7 +1092,7 @@ what a drop would cost:
   least one:
   - `point_gap`: number, seconds, `0` to `5`.
   - `speeds`: object with `clear`, `caution` or both, each greater than `0`
-    and at most `1`.
+    and at most `500`, scale km/h.
   - `short_blocks`: boolean, `true` or `false` and nothing like them: `0`,
     `1`, `"true"` and `null` are not
     ([#1286](https://github.com/rails49/control/issues/1286)).
@@ -1688,7 +1692,9 @@ hardware, and how the two meet is `layout`'s.
 **Speed is a fraction, never a decoder step.** The sign is direction along the
 track and the magnitude is the fraction of that locomotive's maximum; `0.0` is
 stop. Steps, speed tables and every wire protocol stay inside a translator
-(ADR-0043).
+(ADR-0043). Above `layout` a speed is scale km/h; `layout` turns it into each
+locomotive's fraction through that locomotive's speed curve
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
 **What the hardware reports back.** The observed half, written by whatever
 drives the thing addressed — a translator for the addresses it drives — and
