@@ -207,6 +207,7 @@ export class TcApp extends LitElement {
     document.addEventListener("visibilitychange", this.hiding);
     document.addEventListener("gesturestart", this.pinching);
     document.addEventListener("gesturechange", this.pinching);
+    document.addEventListener("touchend", this.lifting, { passive: false });
     this.view = viewOf(location.hash);
     this.session = new Session(brokerAt(location), connecting, {
       notify: () => this.told(),
@@ -238,6 +239,7 @@ export class TcApp extends LitElement {
     document.removeEventListener("visibilitychange", this.hiding);
     document.removeEventListener("gesturestart", this.pinching);
     document.removeEventListener("gesturechange", this.pinching);
+    document.removeEventListener("touchend", this.lifting);
     this.session?.end();
     this.session = null;
     this.wake?.end();
@@ -790,10 +792,33 @@ export class TcApp extends LitElement {
   };
 
   /** Safari's pinch, which zooms the page, cancelled where the view is
-   *  `unzoomed` (model/views.ts). The drawing's own two-finger zoom reads
-   *  pointer events and is not affected. */
+   *  `unzoomed` (model/views.ts) and the page is at its normal scale. On a
+   *  page zoomed anyway, the pinch is let through to zoom it back out. The
+   *  drawing's own two-finger zoom reads pointer events and is not affected. */
   private pinching = (event: Event): void => {
-    if (unzoomed(this.view)) event.preventDefault();
+    const scale = window.visualViewport?.scale ?? 1;
+    if (unzoomed(this.view) && scale <= 1) event.preventDefault();
+  };
+
+  /** The last finger lifted: when and where. */
+  private lastLift: { at: number; x: number; y: number } | null = null;
+
+  /** Safari's double tap, which zooms the page, cancelled where the view is
+   *  `unzoomed`: a finger lifted within 300 ms and 40 px of the one before
+   *  is cancelled, and Safari neither zooms nor clicks on it. */
+  private lifting = (event: TouchEvent): void => {
+    const touch = event.changedTouches[0];
+    if (touch === undefined) return;
+    const lift = { at: performance.now(), x: touch.clientX, y: touch.clientY };
+    const last = this.lastLift;
+    this.lastLift = lift;
+    if (
+      unzoomed(this.view) &&
+      last !== null &&
+      lift.at - last.at < 300 &&
+      Math.hypot(lift.x - last.x, lift.y - last.y) < 40
+    )
+      event.preventDefault();
   };
 
   /** Whether the row naming the railroad is heard, which the roster's length

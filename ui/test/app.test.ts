@@ -227,4 +227,55 @@ describe("Safari's page zoom", () => {
     await shows(shell, "edit");
     expect(pinched()).toBe(false);
   });
+
+  it("is left alone when the page is zoomed, so a pinch can zoom it back out (#1486)", async () => {
+    await mounted("run");
+    Object.defineProperty(window, "visualViewport", { value: { scale: 2 }, configurable: true });
+    try {
+      expect(pinched()).toBe(false);
+    } finally {
+      Object.defineProperty(window, "visualViewport", { value: { scale: 1 }, configurable: true });
+    }
+    expect(pinched()).toBe(true);
+  });
+});
+
+describe("Safari's double-tap zoom (#1486)", () => {
+  /** Whether a lifted finger at (x, y) is cancelled, which stops Safari's
+   *  double-tap zoom. */
+  function lifted(x: number, y: number): boolean {
+    const touch = new Touch({ identifier: 0, target: document.body, clientX: x, clientY: y });
+    const event = new TouchEvent("touchend", {
+      bubbles: true,
+      cancelable: true,
+      changedTouches: [touch],
+    });
+    document.body.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it("is cancelled in the Run view and the throttle", async () => {
+    const shell = await mounted("run");
+    expect(lifted(100, 100)).toBe(false);
+    expect(lifted(105, 100)).toBe(true);
+    await shows(shell, "throttle");
+    expect(lifted(300, 300)).toBe(false);
+    expect(lifted(300, 305)).toBe(true);
+  });
+
+  it("leaves two taps far apart alone", async () => {
+    await mounted("run");
+    expect(lifted(100, 100)).toBe(false);
+    expect(lifted(400, 100)).toBe(false);
+  });
+
+  it("is left alone in the stock view and the editor", async () => {
+    const shell = await mounted("run");
+    await shows(shell, "stock");
+    expect(lifted(100, 100)).toBe(false);
+    expect(lifted(100, 100)).toBe(false);
+    await shows(shell, "edit");
+    expect(lifted(200, 200)).toBe(false);
+    expect(lifted(200, 200)).toBe(false);
+  });
 });
