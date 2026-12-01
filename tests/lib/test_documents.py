@@ -5,9 +5,11 @@ faces meeting — the route the store serves and what `lib` makes of the reply
 — and a fake of either would only agree with itself.
 """
 
+import json
 import shutil
 import threading
 import time
+import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,7 @@ import pytest
 import yaml
 from rails49_testing.ports import free_port
 
+from tc49.lib.decoders import Decoder, Measurement
 from tc49.lib.documents import Documents, reread_roster
 from tc49.lib.fast_clock import DAY_S, KeptClock
 from tc49.lib.settings import (
@@ -93,6 +96,30 @@ def test_the_catalogue_is_the_models_the_installation_knows(
     url: str, root: Path
 ) -> None:
     assert client(url).catalogue() == AssetStore(root).catalogue()
+
+
+def test_the_decoders_are_what_a_person_and_the_measurements_wrote(
+    url: str,
+) -> None:
+    """The `curves` app's two calls (#1476): every decoder at a build, and
+    one measurement at each timed pass, answered with the decoder written."""
+    documents = client(url)
+    assert documents.decoders() == {}
+    put = urllib.request.Request(
+        f"{url}/decoders/11",
+        data=json.dumps({"top_speed": 120}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="PUT",
+    )
+    with urllib.request.urlopen(put) as answer:
+        assert json.load(answer) == {"saved": "11"}
+    one = Measurement("2026-12-02T20:14:05Z", 0.3, "forward", 70.8, "up_w", 4)
+
+    written = documents.add_measurement("11", one)
+
+    assert written == Decoder("11", 120.0, (one,))
+    assert documents.decoders() == {"11": written}
+    assert documents.add_measurement("12", one) == Decoder("12", None, (one,))
 
 
 def test_a_railroad_with_no_drawing_is_not_found(url: str) -> None:

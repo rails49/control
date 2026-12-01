@@ -31,7 +31,8 @@ sets it (`put_clock`, ADR-0090 decision 3), the railroad's settings when
 a person sets them (`put_settings`, #1126), and the installation's when a
 person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
-`delete_timetable`, #1345).
+`delete_timetable`, #1345). The `curves` app reads every decoder and adds
+a measurement at each timed pass (`decoders`, `add_measurement`, #1476).
 """
 
 import json
@@ -43,6 +44,7 @@ from collections.abc import Callable
 from typing import Any, cast
 from urllib.parse import quote
 
+from tc49.lib.decoders import Decoder, Measurement, kept_decoder
 from tc49.lib.fast_clock import KeptClock, kept_clock
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Model, Roster
@@ -125,6 +127,25 @@ class Documents:
             name: validate_model(doc, name)
             for name, doc in cast(dict[str, Any], models).items()
         }
+
+    def decoders(self) -> dict[str, Decoder]:
+        """Every decoder the installation keeps, by address: its
+        measurements and assumed top speed (#1476)."""
+        decoders = self._get("decoders").get("decoders")
+        if not isinstance(decoders, dict):
+            raise TypeError(f"{self._base}/decoders: no decoders in the reply")
+        return {
+            addr: kept_decoder(doc, addr)
+            for addr, doc in cast(dict[str, Any], decoders).items()
+        }
+
+    def add_measurement(self, addr: str, one: Measurement) -> Decoder:
+        """Add `one` to the decoder at `addr`, and the decoder the store
+        wrote. Waited for until the store answers, as `put_clock` is."""
+        written = self._asked(
+            ("decoders", addr, "measurements"), "POST", one.document()
+        )
+        return kept_decoder(written, addr)
 
     def clock(self, name: str) -> KeptClock | None:
         """The start time and speed-up railroad `name` keeps, or None where
@@ -228,7 +249,7 @@ class Documents:
     ) -> dict[str, Any]:
         """The store's answer to `method` at `path`, retried while it does
         not answer, and `once` raised as a `ConnectionError` instead. `body`
-        is the document sent with a `PUT`. The route is given
+        is the document sent with a `PUT` or a `POST`. The route is given
         a level at a time and each is escaped: a name is one level, so a
         railroad called `a/b` is a name the store does not have rather than a
         route of its own."""
