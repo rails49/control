@@ -3,7 +3,8 @@
 `short_blocks`, whether a route may use a block shorter than the train
 (#1286), and `without_sensors`, whether the railroad runs **without sensors**
 (#1316), and the installation's, its **throttle silence** (#1132), **sensor silence**
-(#1149) and **arrival allowance** (#1188) — and the shape of
+(#1149), **arrival allowance** (#1188), **confirm time**, **clear hold**
+(rails49/.github#88) and **scale** (rails49/.github#90) — and the shape of
 `tc49/layout/state/settings`, which says them all (#1130).
 
 Both bindings of the layout interface say them on `tc49/layout/state/settings`,
@@ -20,6 +21,8 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
+
+from tc49.lib.roster import SCALES
 
 if TYPE_CHECKING:
     from tc49.lib.payload import SettingsWanted
@@ -101,6 +104,23 @@ ARRIVAL_ALLOWANCE_MAX_S = 600.0
 destination has stopped arriving."""
 
 
+SCALE = "N"
+"""The installation's scale where it keeps none (`installation.yaml`,
+rails49/.github#90)."""
+
+SCALE_RATIOS: dict[str, float] = dict(
+    zip(SCALES, (220.0, 160.0, 120.0, 87.0, 64.0, 45.0, 32.0, 22.5), strict=True)
+)
+"""Each scale a model may have, `SCALES` in order, and the `n` of its ratio
+1:n: Z 1:220, N 1:160, TT 1:120, H0 1:87, S 1:64, 0 1:45, 1 1:32, G 1:22.5."""
+
+
+def mm_per_s(kmh: float, scale: str) -> float:
+    """A speed in scale km/h as mm/s on the track at `scale`: in N, 1 km/h is
+    1.736 mm/s."""
+    return kmh * 1_000_000 / 3600 / SCALE_RATIOS[scale]
+
+
 def speed(value: object) -> float | None:
     """`value` as one of the driver's speeds, or None where it is not one: a
     finite fraction of the locomotive's maximum above `0` and at most `1`
@@ -155,6 +175,15 @@ def clear_hold(value: object) -> float | None:
     if not 0 <= value <= CLEAR_HOLD_MAX_S:
         return None
     return float(value)
+
+
+def scale(value: object) -> str | None:
+    """`value` as the installation's scale, or None where it is not one: a
+    string, one of `SCALE_RATIOS`. A number is no scale, `0` and `1`
+    included."""
+    if not isinstance(value, str) or value not in SCALE_RATIOS:
+        return None
+    return value
 
 
 def arrival_allowance(value: object) -> float | None:
@@ -289,16 +318,17 @@ def _kept_speeds(stated: object) -> dict[str, float]:
 class KeptInstallation:
     """What the installation keeps of its settings, `installation.yaml`: the
     throttle silence, the sensor silence, the arrival allowance, the confirm
-    time and the clear hold, in seconds (#1132, #1149, #1188,
-    rails49/.github#88)."""
+    time and the clear hold, in seconds, and the scale, one of `SCALE_RATIOS`
+    (#1132, #1149, #1188, rails49/.github#88, rails49/.github#90)."""
 
     throttle_silence: float = THROTTLE_SILENCE_S
     sensor_silence: float = SENSOR_SILENCE_S
     arrival_allowance: float = ARRIVAL_ALLOWANCE_S
     confirm_time: float = CONFIRM_TIME_S
     clear_hold: float = CLEAR_HOLD_S
+    scale: str = SCALE
 
-    def document(self) -> dict[str, float]:
+    def document(self) -> dict[str, float | str]:
         """The store's document."""
         return {
             "throttle_silence": self.throttle_silence,
@@ -306,6 +336,7 @@ class KeptInstallation:
             "arrival_allowance": self.arrival_allowance,
             "confirm_time": self.confirm_time,
             "clear_hold": self.clear_hold,
+            "scale": self.scale,
         }
 
 
@@ -316,6 +347,7 @@ _INSTALLATION_FIELDS = frozenset(
         "arrival_allowance",
         "confirm_time",
         "clear_hold",
+        "scale",
     }
 )
 
@@ -323,21 +355,23 @@ _INSTALLATION_FIELDS = frozenset(
 def kept_installation(doc: object) -> KeptInstallation:
     """The `KeptInstallation` a store document says, or `ValueError` or
     `TypeError` naming what is wrong with it: any of `throttle_silence`,
-    `sensor_silence`, `arrival_allowance`, `confirm_time` and `clear_hold`,
-    at least one, each in range, and nothing else. One left out is its
-    default (#1149, #1188, rails49/.github#88)."""
+    `sensor_silence`, `arrival_allowance`, `confirm_time`, `clear_hold` and
+    `scale`, at least one, each in range, and nothing else. One left out is
+    its default (#1149, #1188, rails49/.github#88, rails49/.github#90). YAML
+    reads `scale: 0` as a number, which is refused naming the quotes rather
+    than read as the scale `0`."""
     if not isinstance(doc, dict):
         raise TypeError(
             "the installation's settings are a document of 'throttle_silence',"
-            " 'sensor_silence', 'arrival_allowance', 'confirm_time' and"
-            " 'clear_hold'"
+            " 'sensor_silence', 'arrival_allowance', 'confirm_time',"
+            " 'clear_hold' and 'scale'"
         )
     fields = cast(dict[str, Any], doc)
     if not fields or not set(fields) <= _INSTALLATION_FIELDS:
         raise ValueError(
             "the installation's settings have 'throttle_silence',"
-            " 'sensor_silence', 'arrival_allowance', 'confirm_time' or"
-            f" 'clear_hold', not {sorted(map(str, fields))}"
+            " 'sensor_silence', 'arrival_allowance', 'confirm_time',"
+            f" 'clear_hold' or 'scale', not {sorted(map(str, fields))}"
         )
     throttle = throttle_silence(fields.get("throttle_silence", THROTTLE_SILENCE_S))
     if throttle is None:
@@ -372,15 +406,22 @@ def kept_installation(doc: object) -> KeptInstallation:
             f"'clear_hold' is {fields['clear_hold']!r}, not a number"
             f" of seconds from 0 to {CLEAR_HOLD_MAX_S:g}"
         )
-    return KeptInstallation(throttle, sensor, allowance, confirm, hold)
+    stated = fields.get("scale", SCALE)
+    if not isinstance(stated, str):
+        raise TypeError(
+            f"'scale' is {stated!r}, not a string — write scale: \"{stated}\""
+        )
+    if scale(stated) is None:
+        raise ValueError(f"'scale' is {stated!r}, not one of {', '.join(SCALE_RATIOS)}")
+    return KeptInstallation(throttle, sensor, allowance, confirm, hold, stated)
 
 
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
     """The payload of `tc49/layout/state/settings`: the railroad's point gap,
     speeds, `short_blocks` and `without_sensors`, and the installation's
-    throttle silence, sensor silence, arrival allowance, confirm time and
-    clear hold, every field always present (#1130, #1149, #1188, #1286,
-    #1316, rails49/.github#88)."""
+    throttle silence, sensor silence, arrival allowance, confirm time, clear
+    hold and scale, every field always present (#1130, #1149, #1188, #1286,
+    #1316, rails49/.github#88, rails49/.github#90)."""
     return {
         "point_gap": kept.point_gap,
         "speeds": dict(kept.speeds),
@@ -391,6 +432,7 @@ def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object
         "arrival_allowance": installation.arrival_allowance,
         "confirm_time": installation.confirm_time,
         "clear_hold": installation.clear_hold,
+        "scale": installation.scale,
     }
 
 
@@ -399,11 +441,12 @@ def taken(
 ) -> tuple[KeptSettings, KeptInstallation, list[KeptSettings | KeptInstallation]]:
     """The settings as they stand once a person's `settings_wanted` is
     taken, the rule both bindings of the layout interface take it by
-    (#1126, #1132, #1140, #1149, #1188, #1286, #1316, rails49/.github#88):
-    the railroad's, the installation's, and the documents to keep — the
-    railroad's where the gesture set the gap, a speed, `short_blocks` or
-    `without_sensors`, the installation's where it set either silence, the
-    arrival allowance, the confirm time or the clear hold. A field left out,
+    (#1126, #1132, #1140, #1149, #1188, #1286, #1316, rails49/.github#88,
+    rails49/.github#90): the railroad's, the installation's, and the
+    documents to keep — the railroad's where the gesture set the gap, a
+    speed, `short_blocks` or `without_sensors`, the installation's where it
+    set either silence, the arrival allowance, the confirm time, the clear
+    hold or the scale. A field left out,
     and a speed left out of `speeds`, keeps its value."""
     changed: list[KeptSettings | KeptInstallation] = []
     if (
@@ -429,6 +472,7 @@ def taken(
         or wanted.arrival_allowance is not None
         or wanted.confirm_time is not None
         or wanted.clear_hold is not None
+        or wanted.scale is not None
     ):
         installation = KeptInstallation(
             (
@@ -456,6 +500,7 @@ def taken(
                 if wanted.clear_hold is None
                 else wanted.clear_hold
             ),
+            installation.scale if wanted.scale is None else wanted.scale,
         )
         changed.append(installation)
     return kept, installation, changed

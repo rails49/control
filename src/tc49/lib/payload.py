@@ -171,6 +171,7 @@ from tc49.lib.settings import (
     confirm_time,
     on_or_off,
     point_gap,
+    scale,
     sensor_silence,
     short_blocks,
     speed,
@@ -640,8 +641,8 @@ class SettingsWanted:
     a route may use a block shorter than the train (#1286), and
     `without_sensors`, whether the railroad runs without sensors (#1316),
     and the installation's confirm time and clear hold, in seconds
-    (rails49/.github#88). None, and a speed left out of `speeds`, leaves that
-    setting as it is."""
+    (rails49/.github#88), and its scale (rails49/.github#90). None, and a
+    speed left out of `speeds`, leaves that setting as it is."""
 
     point_gap: float | None = None
     speeds: dict[str, float] | None = None
@@ -652,6 +653,7 @@ class SettingsWanted:
     without_sensors: bool | None = None
     confirm_time: float | None = None
     clear_hold: float | None = None
+    scale: str | None = None
 
 
 _SETTINGS_FIELDS = frozenset(
@@ -665,6 +667,7 @@ _SETTINGS_FIELDS = frozenset(
         "without_sensors",
         "confirm_time",
         "clear_hold",
+        "scale",
     }
 )
 
@@ -675,9 +678,10 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
 
     At least one of `point_gap`, `speeds`, `throttle_silence`,
     `sensor_silence`, `arrival_allowance`, `short_blocks`,
-    `without_sensors`, `confirm_time` and `clear_hold`, nothing else, and each given in range
-    (`lib.settings`), `short_blocks` and `without_sensors` each `true` or
-    `false`, or the gesture is dropped whole: a good gap beside a bad silence is not half taken.
+    `without_sensors`, `confirm_time`, `clear_hold` and `scale`, nothing
+    else, and each given in range (`lib.settings`), `short_blocks` and
+    `without_sensors` each `true` or `false`, `scale` one of the eight as a
+    string, or the gesture is dropped whole: a good gap beside a bad silence is not half taken.
     `speeds` names `clear`, `caution` or both and nothing else.
     """
     if not isinstance(payload, dict):
@@ -730,8 +734,22 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
         hold = clear_hold(fields["clear_hold"])
         if hold is None:
             return None
+    wanted_scale: str | None = None
+    if "scale" in fields:
+        wanted_scale = scale(fields["scale"])
+        if wanted_scale is None:
+            return None
     return SettingsWanted(
-        gap, speeds, silence, sensor, allowance, short, without, confirm, hold
+        gap,
+        speeds,
+        silence,
+        sensor,
+        allowance,
+        short,
+        without,
+        confirm,
+        hold,
+        wanted_scale,
     )
 
 
