@@ -271,12 +271,18 @@ only a stopping distance left after the far sensor. So a crossing this app is
 driving and is still outstanding, with its head in the block, a grant's speed to
 give and its far sensor's end at `stop`, is lowered: where its speed exceeds the
 railroad's `caution` speed, it is replaced by the same sign at `caution`, kept on
-the crossing and written. It never raises a speed. `state/aspects` is kept for
-this, and an end it does not name reads `stop`, which covers an end with no signal
-and the time before the first value. It is checked when the entry sensor's `occupied`
-has stood, at each `state/aspects`, at a release that makes the crossing this app's
-and at each giving of the speed, so a resume or a train taken up is given the
-lowered one. A train a throttle holds keeps the person's speed. A release in
+the crossing and written. It never raises a speed. The head counts as in from
+the entry sensor's first `occupied` report since the move was acted on: an action
+that lowers a speed does not wait for the confirm time
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The drop is
+not given back, whatever the entry sensor reads next: a short train whose tail
+clears it before the confirm time keeps the lowered speed. `state/aspects` is kept
+for this, and an end it does not name reads `stop`, which covers an end with no
+signal and the time before the first value. It is checked at that first report,
+when the entry sensor's `occupied` has stood, at each `state/aspects`, at a release
+that makes the crossing this app's and at each giving of the speed, so a resume or
+a train taken up is given the lowered one. A train a throttle holds keeps the
+person's speed. A release in
 `automatic` drops the train to `caution` if it runs faster the way the move takes
 it: the one exception to a release keeping the speed, and it is not raised for one
 running slower. A `caution` a person changes is used from the next check.
@@ -373,6 +379,11 @@ first of:
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
 | The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
+
+A move the far sensor ends with no `occupied` report from the entry sensor since
+it was acted on is the arrival like any other. `layout` logs one line naming the
+entry sensor, `<train> arrived at <far> with no reading from <entry>`, and
+publishes nothing for it.
 
 The arrival is `0.0` to every address this app commanded, where the crossing is
 `driving` or a throttle holds the train, and nothing otherwise, since a car nothing
