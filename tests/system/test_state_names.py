@@ -58,12 +58,11 @@ def test_the_browsers_state_names_are_the_inventorys_state_rows() -> None:
     and is not missing either: a device topic is named by its row and the
     address under it rather than by a leaf, and nothing above the layout
     interface reads one (ADR-0043)."""
-    assert (
-        declared()
-        == {leaf(topic) for topic in TOPICS if is_state_topic(topic)}
-        | READ
-        | {leaf(key) for key in ADDRESSED_TOPICS}
-    ), f"{TRACE_TS} and tc49.lib.inventory disagree about the state topics"
+    assert declared() == {
+        leaf(topic) for topic in TOPICS if is_state_topic(topic)
+    } | READ | {
+        leaf(key) for key in ADDRESSED_TOPICS
+    }, f"{TRACE_TS} and tc49.lib.inventory disagree about the state topics"
 
 
 def test_the_device_rows_a_view_reads_are_device_rows() -> None:
