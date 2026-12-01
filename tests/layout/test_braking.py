@@ -1,0 +1,314 @@
+"""A train brakes to rest over the stopping distance of the end it leaves its
+block by: the cases the system tests are too coarse for
+(`tests/system/test_far_sensor_stop.py`, rails49/.github#90).
+
+Run on the line of `test_arrival.py`, a train standing in `w` with its nose to
+`w.B`, moved at 30 km/h. No curve row is published, so each row is the km/h
+over the 250 km/h assumed at full. At 30 km/h in N a train runs at 52.08 mm/s,
+so over 100 mm its braking lasts 3.84 s, at 7.81 km/h per second: a first
+step in the turn of the far sensor's report, and 38 more a tenth of a second
+apart, the last writing `0.0`.
+"""
+
+from itertools import pairwise
+
+import pytest
+
+from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tests.layout.railroad import (
+    OVERDUE,
+    POWER_WANTED,
+    SETTINGS_WANTED,
+    drains,
+    faces,
+    gives,
+    reads,
+    removed,
+    settle,
+    stand,
+    switches,
+    takes,
+    turns,
+)
+from tests.layout.test_arrival import FAR, Rig
+from tests.layout.test_momentum import kmh
+
+KMH = 30
+X_100 = {"x": {"B": 100}}
+"""`x.B`, the end a train entering `x` from `w` leaves by, gives 100 mm."""
+STEPS = 38
+"""The steps of that braking after its first."""
+ROUNDED = 0.001
+"""What two rows, each a fraction rounded to six places, may put a difference
+in km/h out by."""
+
+
+def falls(written: list[float]) -> list[float]:
+    """What each speed written took off the one before, in km/h."""
+    return [before - after for before, after in pairwise(written)]
+
+
+def running(rig: Rig) -> Rig:
+    """The train run up to the 30 km/h it was asked, the steps taken out."""
+    rig.runs(3.0)
+    assert kmh(rig)[-1] == KMH
+    rig.takes_out()
+    return rig
+
+
+def braking(driving: str = AUTOMATIC) -> Rig:
+    """A train into `x` at 30 km/h whose far sensor has just reported, with
+    100 mm to stop in: the first step of its braking written and taken out.
+    In `manual` a throttle holds it, the lever at 30."""
+    rig = Rig(driving, stopping=X_100)
+    rig.crosses("x", KMH)
+    if driving == MANUAL:
+        takes(rig.bus, rig.train)
+        turns(rig.bus, rig.train, KMH)
+    running(rig)
+    reads(rig.bus, FAR, "occupied")
+    assert kmh(rig) == [pytest.approx(29.609, abs=ROUNDED)]
+    rig.takes_out()
+    return rig
+
+
+def brakes_on(rig: Rig, steps: int = STEPS) -> None:
+    """Nothing written in this turn, and the braking under way going on to
+    its `0.0`: `steps` more steps, each taking off the same."""
+    assert kmh(rig) == []
+    rig.runs(steps / 10 + 1.0)
+    written = kmh(rig)
+    assert len(written) == steps
+    assert written[-1] == 0.0
+    assert falls(written)[:-1] == [pytest.approx(0.781, abs=ROUNDED)] * (steps - 2)
+
+
+def powers(rig: Rig, word: str) -> None:
+    rig.bus.publish(POWER_WANTED, {"power": word})
+    rig.bus.drain()
+
+
+# -- how long a braking lasts ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("scale", "lasts", "steps"), [("N", 3.84, 38), ("H0", 2.09, 21)]
+)
+def test_the_brakings_length_follows_the_scale(
+    scale: str, lasts: float, steps: int
+) -> None:
+    """Over 100 mm from 30 km/h, which is 52.08 mm/s in N and 95.79 mm/s in
+    H0: 2 × 100 ÷ that."""
+    rig = Rig(stopping=X_100)
+    rig.bus.publish(SETTINGS_WANTED, {"scale": scale})
+    rig.bus.drain()
+    rig.crosses("x", KMH)
+    running(rig)
+
+    reads(rig.bus, FAR, "occupied")
+    rig.runs(5.0)
+
+    written = kmh(rig)
+    assert len(written) == 1 + steps
+    assert written.count(0.0) == 1
+    assert written[-1] == 0.0
+    a_step = written[1] - written[2]
+    assert KMH / (a_step / 0.1) == pytest.approx(lasts, abs=0.01)
+    assert KMH - written[0] == pytest.approx(a_step / 2, abs=ROUNDED)
+
+
+# -- the end a train leaves by ---------------------------------------------------
+
+BOTH = {"x": {"A": 50, "B": 100}}
+"""The two ends of `x` give different distances."""
+
+
+def test_a_train_entering_by_a_brakes_over_the_stopping_distance_of_b() -> None:
+    rig = Rig(stopping=BOTH)
+    rig.crosses("x", KMH)
+    running(rig)
+
+    reads(rig.bus, "x.B", "occupied")
+    rig.runs(5.0)
+
+    written = kmh(rig)
+    assert len(written) == 1 + 38
+    assert KMH / ((written[1] - written[2]) / 0.1) == pytest.approx(3.84, abs=0.01)
+
+
+def test_a_train_entering_by_b_brakes_over_the_stopping_distance_of_a() -> None:
+    """From `y` back into `x`, in at `x.B`: `x.A` is its far sensor, and its
+    50 mm are what the train stops in, for 2 × 50 ÷ 52.08 = 1.92 s."""
+    rig = Rig(stopping=BOTH)
+    stand(rig.bus, rig.train, "y")
+    faces(rig.bus, **{rig.train: "y.B-to-A"})
+    rig.backs("x", KMH)
+    running(rig)
+
+    reads(rig.bus, "x.B", "occupied")
+    assert kmh(rig) == []
+    reads(rig.bus, "x.A", "occupied")
+    rig.runs(5.0)
+
+    written = kmh(rig)
+    assert len(written) == 1 + 19
+    assert written[-1] == 0.0
+    assert KMH / ((written[1] - written[2]) / 0.1) == pytest.approx(1.92, abs=0.01)
+
+
+# -- what leaves a braking as it is ----------------------------------------------
+
+
+def test_a_release_in_automatic_writes_nothing_to_a_train_braking() -> None:
+    rig = Rig(stopping=X_100)
+    takes(rig.bus, rig.train)
+    rig.crosses("x", KMH)
+    turns(rig.bus, rig.train, KMH)
+    running(rig)
+    reads(rig.bus, FAR, "occupied")
+    rig.takes_out()
+
+    gives(rig.bus, rig.train)
+
+    brakes_on(rig)
+
+
+def test_a_switch_to_automatic_writes_nothing_to_a_train_braking() -> None:
+    """Granted in `automatic` and finishing its move in `manual`, so the far
+    sensor brakes it with no throttle on it."""
+    rig = Rig(stopping=X_100)
+    rig.crosses("x", KMH)
+    switches(rig.bus, MANUAL)
+    running(rig)
+    reads(rig.bus, FAR, "occupied")
+    rig.takes_out()
+
+    switches(rig.bus, AUTOMATIC)
+
+    brakes_on(rig)
+
+
+def test_on_writes_nothing_to_a_train_braking() -> None:
+    rig = braking()
+    drains(rig.bus)
+
+    powers(rig, "on")
+
+    brakes_on(rig)
+
+
+# -- what ends a braking at once -------------------------------------------------
+
+
+def test_a_cut_ends_a_braking_at_once() -> None:
+    rig = braking()
+    rig.runs(1.0)
+    rig.takes_out()
+
+    powers(rig, "off")
+
+    assert kmh(rig) == [0.0]
+    rig.runs(4.0)
+    assert kmh(rig) == [0.0]
+
+
+def test_a_removal_ends_a_braking_at_once() -> None:
+    rig = braking()
+    rig.runs(1.0)
+    rig.takes_out()
+
+    removed(rig.bus, rig.train)
+
+    assert kmh(rig) == [0.0]
+    rig.runs(4.0)
+    assert kmh(rig) == [0.0]
+
+
+def test_the_overdue_stop_ends_a_braking_at_once() -> None:
+    """The far sensor reports 4.5 s into a move allowed 5 s, and reads `clear`
+    again before the confirm time, so the move has not ended when the
+    allowance runs out half a second into the braking."""
+    rig = Rig(stopping=X_100)
+    rig.bus.publish(SETTINGS_WANTED, {"arrival_allowance": 5})
+    rig.bus.drain()
+    rig.crosses("x", KMH)
+    rig.runs(4.5)
+    rig.takes_out()
+    reads(rig.bus, FAR, "occupied")
+    rig.runs(0.2)
+    reads(rig.bus, FAR, "clear")
+
+    rig.runs(0.5)
+
+    written = kmh(rig)
+    assert written[-1] == 0.0
+    assert 6 <= len(written) <= 8
+    assert [row["train"] for row in rig.bus.last_values[OVERDUE]["trains"]] == [
+        rig.train
+    ]
+    rig.takes_out()
+    rig.runs(4.0)
+    assert kmh(rig) == []
+
+
+# -- a move acted on towards a far sensor already reporting ----------------------
+
+
+def test_a_running_train_sent_on_towards_a_far_sensor_already_reporting_brakes() -> (
+    None
+):
+    """The move into `y` is acted on while `y.B`, its far sensor, has an
+    `occupied` count running: the train brakes over that end's 100 mm from
+    the speed it runs through `x` at."""
+    rig = Rig(stopping={"y": {"B": 100}})
+    rig.crosses("x", KMH)
+    running(rig)
+    reads(rig.bus, "y.B", "occupied")
+
+    faces(rig.bus, **{rig.train: "x.A-to-B"})
+    rig.crosses("y", KMH)
+
+    assert kmh(rig) == [pytest.approx(29.609, abs=ROUNDED)]
+    rig.takes_out()
+    brakes_on(rig)
+
+
+# -- a move held for a braking that a stop at once ends ---------------------------
+
+
+def held_back(driving: str = AUTOMATIC) -> Rig:
+    """A train braking in `x` after its arrival there, and a move back into
+    `w` held for the `0.0` its braking ends with."""
+    rig = braking(driving)
+    settle(rig.bus, rig.app, rig.clock, after=0.3)
+    faces(rig.bus, **{rig.train: "x.B-to-A"})
+    rig.backs("w", KMH)
+    assert rig.app.position[rig.train] == "x"
+    rig.takes_out()
+    return rig
+
+
+def test_a_move_held_for_a_braking_that_a_cut_ends_is_acted_on_at_on() -> None:
+    rig = held_back()
+
+    powers(rig, "off")
+    rig.settle()
+    assert kmh(rig) == [0.0]
+    assert rig.app.position[rig.train] == "x"
+
+    powers(rig, "on")
+    assert rig.app.position[rig.train] == "w"
+    assert kmh(rig) == [0.0, 0.5]
+
+
+def test_a_move_held_for_a_braking_that_a_release_ends_is_acted_on() -> None:
+    """In `manual` a release stops the train at once, and the move it was
+    held for is acted on with nothing written, as any move in `manual` is."""
+    rig = held_back(MANUAL)
+
+    gives(rig.bus, rig.train)
+    assert kmh(rig) == [0.0]
+
+    rig.settle()
+    assert rig.app.position[rig.train] == "w"
+    assert kmh(rig) == [0.0]
