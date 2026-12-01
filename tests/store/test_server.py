@@ -1560,6 +1560,28 @@ def test_the_installations_confirm_time_and_clear_hold_are_written_and_read_back
         assert handle(store, backup, "GET", "/installation", None) == (200, doc)
 
 
+def test_the_installations_scale_is_written_and_read_back_a_string(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """Beside every other field or alone, `0` and `1` still strings
+    (rails49/.github#90)."""
+    store = AssetStore(tmp_path)
+    for doc in (
+        {"scale": "0"},
+        {"scale": "1"},
+        {
+            "throttle_silence": 10.0,
+            "sensor_silence": 20.0,
+            "arrival_allowance": 120.0,
+            "confirm_time": 2.0,
+            "clear_hold": 0.0,
+            "scale": "H0",
+        },
+    ):
+        assert handle(store, backup, "PUT", "/installation", doc)[0] == 200
+        assert handle(store, backup, "GET", "/installation", None) == (200, doc)
+
+
 def test_an_installation_with_no_settings_is_not_found(
     tmp_path: Path, backup: Backup
 ) -> None:
@@ -1597,6 +1619,8 @@ def test_installation_settings_that_are_not_settings_are_refused(
         {"clear_hold": 5.1},
         {"clear_hold": True},
         {"throttle_silence": 10, "clear_hold": 5.1},
+        {"scale": 0},
+        {"scale": "HO"},
     ):
         assert handle(store, backup, "PUT", "/installation", body)[0] == 400, body
     assert not (tmp_path / "installation.yaml").exists()
