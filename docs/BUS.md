@@ -336,8 +336,8 @@ control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-
 | `tc49/layout/state/taken` | state | layout | which throttle holds each train ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/function_wanted` | event | any (browser) | a throttle switches one of its train's functions ([#849](https://github.com/rails49/control/issues/849)) |
 | `tc49/layout/state/functions` | state | layout | which of each train's functions are on ([#849](https://github.com/rails49/control/issues/849)) |
-| `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, the driver's speeds, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time and clear hold; the driver reads the speeds and the dispatcher `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88)) |
-| `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, the driver's speeds, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time or the clear hold, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88)) |
+| `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, the driver's speeds, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the driver reads the speeds and the dispatcher `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
+| `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, the driver's speeds, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time, the clear hold or the scale, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
 | `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands |
 | `tc49/schedule/state/exhausted` | state | scheduler | the scenario's requests have all gone out |
@@ -1049,6 +1049,13 @@ what a drop would cost:
     and lists on `state/overdue` a train that has run this long without
     arriving, the allowance in force read at each check
     ([#1190](https://github.com/rails49/control/issues/1190)).
+  - `scale`: string, one of `Z`, `N`, `TT`, `H0`, `S`, `0`, `1`, `G`, the
+    installation's scale: Z 1:220, N 1:160, TT 1:120, H0 1:87, S 1:64, 0
+    1:45, 1 1:32, G 1:22.5. It turns a speed in scale km/h into mm/s on the
+    track. The installation's as the sensor silence is, kept beside it in
+    `installation.yaml`, or `N` where it keeps none. A model's own `scale` in
+    the catalogue is not read for this
+    ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
   `layout` publishes it as a railroad is loaded; at once after it takes a
   `settings_wanted`; and none while it stands. The simulator, in its place,
@@ -1087,25 +1094,27 @@ what a drop would cost:
   - `arrival_allowance`: number, seconds, `5` to `600`.
   - `confirm_time`: number, seconds, `0` to `5`.
   - `clear_hold`: number, seconds, `0` to `5`.
+  - `scale`: string, one of `Z`, `N`, `TT`, `H0`, `S`, `0`, `1`, `G`.
 
   A field left out keeps its value, and so does a speed left out of
-  `speeds`. A payload with none of the nine, with an unknown field, or with
+  `speeds`. A payload with none of the ten, with an unknown field, or with
   any value out of range is dropped whole, as any malformed gesture is. It
   is also dropped while no railroad is loaded. Taken whatever track power
   and the run are doing, and a change needs no rebuild. `layout` uses the
   gap from the next `align` and the silence from its next check of who has
   gone silent, publishes `state/settings` at once, and keeps the gap, the
   speeds, `short_blocks` and `without_sensors` with the railroad and the two
-  silences, the arrival allowance, the confirm time and the clear hold with
-  the installation
+  silences, the arrival allowance, the confirm time, the clear hold and the
+  scale with the installation
   ([#1132](https://github.com/rails49/control/issues/1132),
   [#1149](https://github.com/rails49/control/issues/1149),
   [#1188](https://github.com/rails49/control/issues/1188),
-  [rails49/.github#88](https://github.com/rails49/.github/issues/88)). The
+  [rails49/.github#88](https://github.com/rails49/.github/issues/88),
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90)). The
   simulator, in its place, takes it by the same rule, says `state/settings`
   at once and keeps each where `layout` keeps it, and runs on none of the
-  gap, the silences, the allowance, the confirm time and the clear hold: it sends no point command, holds no throttle
-  and times no move
+  gap, the silences, the allowance, the confirm time, the clear hold and the
+  scale: it sends no point command, holds no throttle and times no move
   ([#1140](https://github.com/rails49/control/issues/1140)). The page
   publishes the gap from the Settings dialog's Points section, one speed at a
   time from its Automatic driving section, the throttle silence from its Throttles

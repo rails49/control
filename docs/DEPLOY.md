@@ -407,7 +407,11 @@ allowance, how long a move may run without arriving, from 5 to 600 seconds and
 time, how long an `occupied` or `unknown` reading must stand, and the clear
 hold, how long a `clear` reading must stand, each from 0 to 5 seconds, and
 0.3 s and 1 s where the document says none
-([rails49/.github#88](https://github.com/rails49/.github/issues/88)).
+([rails49/.github#88](https://github.com/rails49/.github/issues/88)). So is
+the scale, one of Z, N, TT, H0, S, 0, 1 and G, and N where the document says
+none. A hand-written `installation.yaml` quotes `"0"` and `"1"`, which YAML
+otherwise reads as numbers
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
 ### The camera's login
 
