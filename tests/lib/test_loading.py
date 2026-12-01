@@ -696,6 +696,34 @@ def test_the_answerer_standing_says_so_on_the_row() -> None:
     assert bus.last_values[RAILROAD]["name"] == NO_RAILROAD
 
 
+class Unwaited(threading.Event):
+    """A stop that is never waited on: a loop handed a wait of its own waits
+    on that, and checks this only once a turn."""
+
+    def wait(self, timeout: float | None = None) -> bool:
+        raise AssertionError("standing waited on its stop event")
+
+
+def test_standing_waits_on_the_wait_it_is_given() -> None:
+    """An app on `MqttBus` hands over `bus.wait`, so it takes the row naming
+    a railroad when it arrives rather than at the end of its period."""
+    bus = bused()
+    periods: list[float] = []
+    said: list[str] = []
+
+    def wait(period_s: float) -> None:
+        periods.append(period_s)
+        if len(periods) == 1:
+            bus.publish(RAILROAD, {"name": NOW, BUILT: True})
+
+    documents = standing(
+        bus, Loaded(NO_RAILROAD), Unwaited(), said.append, Reading(), 0.25, wait=wait
+    )
+
+    assert documents == f"the documents of {NOW}"
+    assert periods == [0.25, 0.25]
+
+
 def test_a_follower_standing_publishes_nothing() -> None:
     """Only the binding owns the row (ADR-0035): a follower standing on it
     leaves it as the binding left it."""
@@ -878,7 +906,7 @@ class Rebuilding:
         self.binding = Binding(self.bus, self.stop, self.journal)
         self.said: list[str] = []
 
-    def go(self) -> None:
+    def go(self, wait: Callable[[float], object] | None = None) -> None:
         rebuilding(
             self.bus,
             self.documents,
@@ -888,6 +916,7 @@ class Rebuilding:
             self.said.append,
             0.0,
             0.0,
+            wait=wait,
         )
 
     def built(self) -> list[str]:
@@ -945,6 +974,22 @@ def test_a_recorded_railroad_the_store_does_not_have_leaves_it_standing() -> Non
     rebuilt.go()
 
     assert rows == [{"name": NO_RAILROAD}]
+    assert rebuilt.built() == [NOW]
+
+
+def test_a_binding_standing_waits_on_the_wait_it_is_given() -> None:
+    """`layout` hands `bus.wait` to `rebuilding`, which stands on it."""
+    rebuilt = Rebuilding(GONE)
+    periods: list[float] = []
+
+    def wait(period_s: float) -> None:
+        periods.append(period_s)
+        if len(periods) == 1:
+            picking(rebuilt.bus, NOW)
+
+    rebuilt.go(wait)
+
+    assert periods == [0.0, 0.0]
     assert rebuilt.built() == [NOW]
 
 

@@ -405,6 +405,8 @@ def standing[Read](
     log: Callable[[str], None],
     reading: Callable[[str], Read],
     period_s: float,
+    *,
+    wait: Callable[[float], object] | None = None,
 ) -> Read | None:
     """The documents an app comes up on, waited for: what a **cold start**
     does where `taken` is what a reload does.
@@ -444,7 +446,13 @@ def standing[Read](
     gesture is an event, and one sent by whoever read the line — a person
     with a shell, or the system suite naming a railroad to a process it
     started — is heard rather than gone.
+
+    Each turn drains and then waits `period_s` on `wait`, which is
+    `stop.wait` when none is given. An app on `MqttBus` passes `bus.wait`, so
+    it takes a message when it arrives, and `stop` is checked once a turn.
     """
+    if wait is None:
+        wait = stop.wait
     while not stop.is_set():
         bus.forget()
         if loaded.name:
@@ -458,7 +466,7 @@ def standing[Read](
         log("standing: no railroad to come up on, waiting for one to be named")
         while not stop.is_set() and not loaded.moved:
             bus.drain()
-            stop.wait(period_s)
+            wait(period_s)
     return None
 
 
@@ -615,6 +623,8 @@ def rebuilding[Read](
     log: Callable[[str], None],
     period_s: float,
     retained_s: float,
+    *,
+    wait: Callable[[float], object] | None = None,
 ) -> None:
     """A layout binding's life on the bus, from the store's record to the
     rows it clears on each move: the loop `layout` and the simulator share
@@ -638,10 +648,12 @@ def rebuilding[Read](
     fast clock where it stood (#1372), and neither under another; then the
     rows the binding owns go (`dropped`). A cold start is handed no train
     and no clock.
+
+    `wait` is what `standing` waits on, `stop.wait` when none is given.
     """
     loaded = Answering.recorded(documents, railroad, log)
     reading = _drawn(binding.read, binding.nothing, log)
-    came = standing(bus, loaded, stop, log, reading, period_s)
+    came = standing(bus, loaded, stop, log, reading, period_s, wait=wait)
     if came is None:
         return
     read, derived = came
