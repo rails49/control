@@ -25,6 +25,7 @@ APPS = (
     "layout",
     "camera",
     "recorder",
+    "curves",
 )
 
 

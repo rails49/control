@@ -118,7 +118,7 @@ class App:
     no store. No app is told a railroad: the store records which is loaded
     and the binding of the layout interface starts on it (ADR-0072, decision
     5), so a test names one on the bus with `naming`. A table rather than
-    five of everything, because what is asserted is one rule and the
+    six of everything, because what is asserted is one rule and the
     differences between the apps are the rule's own consequences.
     """
 
@@ -178,6 +178,7 @@ APPS = (
         ),
     ),
     App("driver", rows=()),
+    App("curves", store=True, rows=()),
     App(
         "layout",
         store=True,
@@ -213,12 +214,15 @@ APPS = (
 )
 """The apps that come up on a broker, and the rows each opens with.
 
-Five of ADR-0059's six. The sixth was the translator, which took a station
-and no railroad — hardware needs no layout (decision 5) — and is
-[`rails49/dccex`](https://github.com/rails49/dccex) now (#587).
+Five of ADR-0059's six, and `curves` (rails49/.github#90). The sixth was the
+translator, which took a station and no railroad — hardware needs no layout
+(decision 5) — and is [`rails49/dccex`](https://github.com/rails49/dccex) now
+(#587).
 
 `driver` opens with none: it holds no state and reads no documents, so
-silence is its cold start. `layout` writes no desired speed here although it
+silence is its cold start. `curves` opens with none here: crossover-yard's
+roster gives no car an address, so it has no locomotive to publish a row
+for. `layout` writes no desired speed here although it
 zeroes one per address it finds: on an empty broker there is nothing to zero,
 which is the difference between a start and a restart.
 """

@@ -1,5 +1,5 @@
-"""The seven apps whose command line `lib` builds — the six that come up on a
-broker, and the camera app, which takes none — take their shared flags from
+"""The eight apps whose command line `lib` builds — the seven that come up on
+a broker, and the camera app, which takes none — take their shared flags from
 one place, and `lib` says how many they are (#430, #456, #528, #587, #851).
 
 `lib/startup.py::command_line` writes `--broker` and `--store` once and says
@@ -46,9 +46,10 @@ ON_THE_BROKER = (
     "layout",
     "camera",
     "recorder",
+    "curves",
 )
 """The apps whose command line `lib` builds, each a `python -m tc49.<app>`
-whose `__main__` parses that line: the six a compose service starts with a
+whose `__main__` parses that line: the seven a compose service starts with a
 broker to run on, and the camera app, which takes no broker (ADR-0082)."""
 
 SHARED = ("--broker", "--store")

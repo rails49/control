@@ -273,6 +273,19 @@ services:
       ["python", "-m", "tc49.driver",
        "--broker", "broker:1883"]
 
+  # Each locomotive's speed curve, fitted again from each pass `layout`
+  # times and kept in the store (rails49/.github#90). In the `layout` profile,
+  # so a box with no steel runs it too: the throttle reads the rows there.
+  curves:
+    build: *app
+    image: *image
+    profiles: [layout]
+    restart: unless-stopped
+    command:
+      ["python", "-m", "tc49.curves",
+       "--broker", "broker:1883",
+       "--store", "http://store:8765"]
+
   # The layout interface: the one app bound to a railroad, and the writer of
   # what the hardware is asked to do. Only the box wired to steel runs it, so
   # it is alone in the `steel` profile rather than among the software every
