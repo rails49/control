@@ -237,6 +237,12 @@ export const THROTTLE_SILENCE_MAX_S = 60;
 export const SENSOR_SILENCE_MIN_S = 2;
 export const SENSOR_SILENCE_MAX_S = 60;
 
+/** The longest confirm time and clear hold a person may set, in seconds, as
+ *  `layout` takes them (`CONFIRM_TIME_MAX_S`, `CLEAR_HOLD_MAX_S`,
+ *  `tc49.lib.settings`). The least of each is `0`. */
+export const CONFIRM_TIME_MAX_S = 5;
+export const CLEAR_HOLD_MAX_S = 5;
+
 /** The shortest and longest arrival allowance a person may set, in seconds,
  *  as `layout` takes it (`ARRIVAL_ALLOWANCE_MIN_S`, `ARRIVAL_ALLOWANCE_MAX_S`,
  *  `tc49.lib.settings`). */
@@ -257,6 +263,8 @@ export interface SettingsChange {
   throttle_silence?: number;
   sensor_silence?: number;
   arrival_allowance?: number;
+  confirm_time?: number;
+  clear_hold?: number;
   short_blocks?: boolean;
   without_sensors?: boolean;
 }
@@ -270,7 +278,8 @@ export interface Speeds {
 
 /**
  * `tc49/layout/state/settings` as the Settings dialog reads it (#1185): the
- * point gap, the two silences and the arrival allowance in seconds, the
+ * point gap, the two silences, the arrival allowance, the confirm time and
+ * the clear hold in seconds, the
  * speeds as fractions, and whether the dispatcher may send a train into a
  * block shorter than itself (`short_blocks`, #1288), and whether the railroad
  * runs without sensors (`without_sensors`, #1322). BUS.md
@@ -283,14 +292,17 @@ export interface LayoutSettings {
   throttleSilence: number | null;
   sensorSilence: number | null;
   arrivalAllowance: number | null;
+  confirmTime: number | null;
+  clearHold: number | null;
   shortBlocks: boolean | null;
   withoutSensors: boolean | null;
 }
 
 /**
  * What a `tc49/layout/state/settings` payload says, field by field: the point
- * gap a number from `0` to `POINT_GAP_MAX_S`, each silence and the arrival
- * allowance a number within its bounds, the speeds `clear` and `caution` both, each above `0` and at
+ * gap a number from `0` to `POINT_GAP_MAX_S`, each silence, the arrival
+ * allowance, the confirm time and the clear hold a number within its bounds,
+ * the speeds `clear` and `caution` both, each above `0` and at
  * most `1` — a `speeds` that does not read so leaves both `null` — and
  * `short_blocks` and `without_sensors` each a boolean.
  */
@@ -310,6 +322,8 @@ export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
       ARRIVAL_ALLOWANCE_MIN_S,
       ARRIVAL_ALLOWANCE_MAX_S,
     ),
+    confirmTime: within(payload["confirm_time"], 0, CONFIRM_TIME_MAX_S),
+    clearHold: within(payload["clear_hold"], 0, CLEAR_HOLD_MAX_S),
     shortBlocks: typeof payload["short_blocks"] === "boolean" ? payload["short_blocks"] : null,
     withoutSensors:
       typeof payload["without_sensors"] === "boolean" ? payload["without_sensors"] : null,
@@ -347,6 +361,8 @@ export type SettingField =
   | "caution"
   | "silence"
   | "sensorSilence"
+  | "confirmTime"
+  | "clearHold"
   | "arrivalAllowance";
 
 /** One input of a setting tab: how it is drawn, what it refuses, and what it
@@ -371,7 +387,7 @@ export interface SettingSpec {
   wanted(value: number): SettingsChange;
 }
 
-/** Each input of the setting tabs (#1128, #1134, #1149, #1192). */
+/** Each input of the setting tabs (#1128, #1134, #1149, #1192, #1455). */
 export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
   gap: {
     label: "Delay between point commands",
@@ -427,6 +443,28 @@ export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
     what: "how long a sensor may go unheard",
     of: (settings) => settings.sensorSilence,
     wanted: (value) => ({ sensor_silence: value }),
+  },
+  confirmTime: {
+    label: "Confirm an occupied reading after",
+    class: "confirm",
+    min: 0,
+    max: CONFIRM_TIME_MAX_S,
+    step: 0.1,
+    unit: "seconds",
+    what: "how long an occupied reading must stand",
+    of: (settings) => settings.confirmTime,
+    wanted: (value) => ({ confirm_time: value }),
+  },
+  clearHold: {
+    label: "Act on a clear reading after",
+    class: "hold",
+    min: 0,
+    max: CLEAR_HOLD_MAX_S,
+    step: 0.1,
+    unit: "seconds",
+    what: "how long a clear reading must stand",
+    of: (settings) => settings.clearHold,
+    wanted: (value) => ({ clear_hold: value }),
   },
   arrivalAllowance: {
     label: "Stop a train that has not arrived after",

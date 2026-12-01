@@ -293,6 +293,8 @@ const ROW = {
   throttle_silence: 5,
   sensor_silence: 3,
   arrival_allowance: 60,
+  confirm_time: 0.3,
+  clear_hold: 1,
   short_blocks: false,
   without_sensors: false,
 };
@@ -304,6 +306,8 @@ const HEARD: LayoutSettings = {
   throttleSilence: 5,
   sensorSilence: 3,
   arrivalAllowance: 60,
+  confirmTime: 0.3,
+  clearHold: 1,
   shortBlocks: false,
   withoutSensors: false,
 };
@@ -392,6 +396,30 @@ const FIELDS: Record<
       ["90", { arrival_allowance: 90 }],
     ],
   },
+  confirmTime: {
+    own: "0.3",
+    unreadable: { ...HEARD, confirmTime: null },
+    number: "how long an occupied reading must stand is a number of seconds",
+    range: "how long an occupied reading must stand is from 0 to 5 seconds",
+    outside: ["-0.1", "5.1", "6"],
+    sent: [
+      ["0", { confirm_time: 0 }],
+      ["5", { confirm_time: 5 }],
+      ["0.25", { confirm_time: 0.25 }],
+    ],
+  },
+  clearHold: {
+    own: "1",
+    unreadable: { ...HEARD, clearHold: null },
+    number: "how long a clear reading must stand is a number of seconds",
+    range: "how long a clear reading must stand is from 0 to 5 seconds",
+    outside: ["-0.1", "5.1", "6"],
+    sent: [
+      ["0", { clear_hold: 0 }],
+      ["5", { clear_hold: 5 }],
+      ["2.5", { clear_hold: 2.5 }],
+    ],
+  },
 };
 
 describe("a table entry for every field", () => {
@@ -474,6 +502,32 @@ describe("what state/settings says", () => {
       missing,
     ]) {
       expect(settingsOf(row)).toEqual({ ...HEARD, arrivalAllowance: null });
+    }
+  });
+
+  it("reads the confirm time and the clear hold from 0 to 5 seconds, and nothing else", () => {
+    expect(settingsOf({ ...ROW, confirm_time: 0, clear_hold: 5 })).toEqual({
+      ...HEARD,
+      confirmTime: 0,
+      clearHold: 5,
+    });
+    const { confirm_time: _, ...noConfirm } = ROW;
+    for (const row of [
+      { ...ROW, confirm_time: -0.1 },
+      { ...ROW, confirm_time: 5.1 },
+      { ...ROW, confirm_time: "0.3" },
+      noConfirm,
+    ]) {
+      expect(settingsOf(row)).toEqual({ ...HEARD, confirmTime: null });
+    }
+    const { clear_hold: __, ...noHold } = ROW;
+    for (const row of [
+      { ...ROW, clear_hold: -0.1 },
+      { ...ROW, clear_hold: 5.1 },
+      { ...ROW, clear_hold: "1" },
+      noHold,
+    ]) {
+      expect(settingsOf(row)).toEqual({ ...HEARD, clearHold: null });
     }
   });
 
