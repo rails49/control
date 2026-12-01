@@ -810,8 +810,10 @@ what a drop would cost:
   speed at its top speed
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
   `layout` holds a `move` that goes back out by the end its train came in at, a
-  train it is driving, until that train's arrival has written its `0.0`, and
-  then acts on it ([#1169](https://github.com/rails49/control/issues/1169)).
+  train it is driving, until that train's arrival, and where the train then
+  still brakes until the `0.0` that ends the braking, and then acts on it
+  ([#1169](https://github.com/rails49/control/issues/1169),
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 - `tc49/layout/withdraw_wanted` — `train`; `transit`: qualified,
   `<connection>.<transit>`, the transit the train's outstanding move crosses;
   `into`: the block that move enters, as `move` names it. A transit names the
@@ -825,7 +827,9 @@ what a drop would cost:
   withdrawal is taken while the train is running, whatever state the move is
   in, except a move held for that train's arrival: the ask is kept, and at the
   arrival the train is told `0.0`, the move never starts and `move_withdrawn`
-  answers ([#1176](https://github.com/rails49/control/issues/1176)). Otherwise
+  answers ([#1176](https://github.com/rails49/control/issues/1176)). Where the
+  train still brakes at its arrival, that is at the `0.0` its braking ends
+  with. Otherwise
   a move `layout` holds for an `align`, a facing, the power or
   the arrival before it
   has not been acted on and is taken back where its `into` matches too, and
@@ -866,10 +870,15 @@ what a drop would cost:
   km/h per second up and 15 down
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). On
   the first `occupied` report from the far sensor of a granted move
-  `layout` writes `0.0`. A
-  train that was running there stands until the throttle sends `0`: until then
+  `layout` brakes the train to `0.0` over the stopping distance of that end,
+  the end the train leaves the block by, and at once where the end gives
+  none. While the train brakes, each nonzero frame writes nothing, one of the
+  other sign included. A
+  train that was running at that report then stands until the throttle sends
+  `0`: until then
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
-  either way. A take, a release, `train_placed` or `train_removed` for the
+  either way. A `0` sent during the braking ends that wait and leaves the
+  braking as it is. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
   ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
   sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does
@@ -952,7 +961,8 @@ what a drop would cost:
   `automatic` with a move outstanding and `state/power` reading `on` or
   `draining`, nothing is written and the train keeps its speed until the move
   ends, or, where the last speed written for it is `0.0` or none, it is given
-  its grant's speed; otherwise `0.0`
+  its grant's speed; a train braking for its far sensor brakes on; otherwise
+  `0.0`
   ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
   [ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
   The id names the throttle that holds a train, not who sent a frame: any
@@ -1649,14 +1659,19 @@ with them, and where it cannot, is in that translator's own repository.
 **What `layout` asks of the hardware.** `wanted/point` is written on each
 `align`, `wanted/signal` on each aspect the dispatcher shows, `wanted/track` on
 each press of the power (#287), `wanted/traction` on each `move` it acts on,
-on the `caution` drop (#1169) and again on the arrival, its sign composed from the train's facing and the
+on the `caution` drop (#1169) and again from the far sensor's first `occupied`
+report, where it brakes the train, its sign composed from the train's facing and the
 way round each car is coupled
 ([#296](https://github.com/rails49/control/issues/296)) and its fraction each
 car's own, read off the speed curve for its address
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
 a speed `layout` gives a train is reached under momentum, 10 km/h per second
-up and 15 down, and a stop `layout` makes of its own is written at once.
+up and 15 down. At the far sensor of its move a train brakes: its speed falls
+evenly to `0.0` over the stopping distance of that end, the end it leaves the
+block by, whichever end it came in at, for 2 × that distance ÷ its speed on
+the track. Where the end gives no stopping distance the `0.0` is written at
+once, and so is every other stop `layout` makes of its own.
 `wanted/function` is written on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)) and off for each
 momentary function on when it lets go of a train
@@ -1828,10 +1843,12 @@ stood for the confirm time, and stops the train it is driving towards a block
 with both sensors listed
 ([#1151](https://github.com/rails49/control/issues/1151)). A train `layout`
 drives or a throttle holds, with a move outstanding towards a far sensor, is
-stopped on that sensor's first `occupied`
-report, and `unknown` after it changes neither the stop nor the time the
-`occupied` has to stand
-([rails49/.github#88](https://github.com/rails49/.github/issues/88)).
+braked from that sensor's first `occupied`
+report, to rest over the stopping distance of that sensor's end or at once
+where it gives none, and `unknown` after it changes neither the braking nor
+the time the `occupied` has to stand
+([rails49/.github#88](https://github.com/rails49/.github/issues/88),
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
 **`link` is where a broken link becomes observable.** A participant that knows
 it cannot reach its hardware says so as observed state like any other, so a UI
