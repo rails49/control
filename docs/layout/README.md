@@ -46,8 +46,9 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/state/wanted/signal/<addr>`, `tc49/layout/state/wanted/track`,
 `tc49/layout/state/power`, `tc49/layout/state/driving`,
 `tc49/layout/state/taken`, `tc49/layout/state/functions`,
-`tc49/layout/state/unknown_sensors`, `tc49/layout/state/overdue` and
-`tc49/layout/state/settled/sensor/<block>.<end>`.
+`tc49/layout/state/unknown_sensors`, `tc49/layout/state/overdue`,
+`tc49/layout/state/settled/sensor/<block>.<end>` and
+`tc49/layout/pass_timed`.
 
 The facing is the one topic here that is nobody's hardware and nobody's
 command: it is the scheduler's state, and this app reads it because the sign of
@@ -375,7 +376,8 @@ negative otherwise.
 order. A car whose `kind` is not locomotive but which carries a decoder is
 written too, through the speed curve for its address, because a powered van is
 a real thing and the address is what says a car can be told a speed. It does
-not count for the train's top speed, which is the one place `kind` is read.
+not count for the train's top speed, nor for whether the train has one
+locomotive (*A pass timed* below): the two places `kind` is read.
 
 ### Two refusals
 
@@ -528,6 +530,41 @@ crossings when this app gives the later one its speed or a throttle takes it. In
 outstanding: the train finishes its move and stops at the far sensor, and its next
 grant is nobody's. Without this a train nobody is driving runs on through the next
 block at its last speed.
+
+### A pass timed
+
+A train with one locomotive that runs through a block at one steady speed is
+said on `tc49/layout/pass_timed`
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)): the
+train, the block, the end it entered by, the seconds from the entry sensor's
+first `occupied` report to the far sensor's first, on this app's run clock,
+the block's length, how many cars the train has, its locomotive's address and
+the speed last written to it, signed as written. The fields are in
+[BUS.md](../BUS.md).
+
+It is published once per move acted on, at the far sensor's first `occupied`
+report since then and before anything that report writes, so before the
+braking or the `0.0`. All of these hold:
+
+- the train is on a move this app drives, or a throttle holds the train;
+- the train has exactly one car of kind `locomotive` with an address. A car
+  with an address and another kind, and a locomotive with none, do not count;
+- the entry sensor reported `occupied` first, since the move was acted on;
+- the speed written to that locomotive did not change between the two
+  reports: no step under momentum, no lever change, no caution drop, no
+  braking and no stop. A caution drop the entry report itself causes is a
+  change. A speed that changed and came back to the same value is one too;
+- that speed is not `0.0`, and time passed between the two reports.
+
+The far sensor is the end the train leaves the block by, whichever end it
+came in at. A further `move` that carries the train through leaves the pass
+standing. A second `occupied` report from the far sensor publishes nothing,
+whatever came of the first.
+
+Both readings come through the same detector, so its report delay cancels,
+and the block's length is the distance between its two sensors
+([GLOSSARY.md](../../GLOSSARY.md), **Block**). The simulator publishes none:
+it ignores speeds.
 
 ### A train that does not arrive
 
