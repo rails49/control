@@ -16,6 +16,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
+import yaml
 
 from tc49.lib.layout import Layout
 from tc49.store import AssetStore, Backup
@@ -1620,6 +1621,233 @@ def test_installation_settings_arm_the_backup_as_a_save_does(tmp_path: Path) -> 
     backup = Saving(tmp_path, log=lambda _: None)
     handle(AssetStore(tmp_path), backup, "PUT", "/installation", INSTALLATION)
     assert saved == [True]
+
+
+PASS = {
+    "at": "2026-12-02T20:14:05Z",
+    "fraction": 0.3,
+    "direction": "forward",
+    "speed": 70.8,
+    "block": "up_w",
+    "cars": 4,
+}
+"""The example measurement of `decoders/<addr>.yaml` (#1476)."""
+
+
+def decoder_files(root: Path) -> list[str]:
+    """What is under `decoders/`, temporary files included."""
+    folder = root / "decoders"
+    return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+
+
+def test_an_installation_with_no_decoders_answers_an_empty_map(
+    tmp_path: Path, backup: Backup
+) -> None:
+    status, body = handle(AssetStore(tmp_path), backup, "GET", "/decoders", None)
+    assert (status, body) == (200, {"decoders": {}})
+
+
+def test_a_top_speed_is_put_and_read_back(store: AssetStore, backup: Backup) -> None:
+    put = handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    assert put == (200, {"saved": "11"})
+    expected: dict[str, Any] = {"addr": "11", "top_speed": 120, "measurements": []}
+    assert handle(store, backup, "GET", "/decoders/11", None) == (200, expected)
+    assert handle(store, backup, "GET", "/decoders", None) == (
+        200,
+        {"decoders": {"11": expected}},
+    )
+
+
+def test_a_top_speed_of_null_is_removed_and_the_measurements_kept(
+    store: AssetStore, backup: Backup
+) -> None:
+    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    handle(store, backup, "POST", "/decoders/11/measurements", PASS)
+    assert handle(store, backup, "PUT", "/decoders/11", {"top_speed": None}) == (
+        200,
+        {"saved": "11"},
+    )
+    assert handle(store, backup, "GET", "/decoders/11", None) == (
+        200,
+        {"addr": "11", "measurements": [PASS]},
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"top_speed": 0},
+        {"top_speed": 501},
+        {"top_speed": True},
+        {"top_speed": "fast"},
+        {},
+        {"top_speed": 120, "x": 1},
+        [120],
+    ],
+)
+def test_a_top_speed_the_contract_refuses_writes_nothing(
+    store: AssetStore, backup: Backup, tmp_path: Path, body: Any
+) -> None:
+    status, said = handle(store, backup, "PUT", "/decoders/11", body)
+    assert status == 400
+    assert said["error"]
+    assert decoder_files(tmp_path) == []
+
+
+def test_a_measurement_makes_the_file_and_is_answered_the_document(
+    store: AssetStore, backup: Backup
+) -> None:
+    first = handle(store, backup, "POST", "/decoders/11/measurements", PASS)
+    assert first == (200, {"addr": "11", "measurements": [PASS]})
+
+    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    second = {**PASS, "at": "2026-12-02T20:15:00Z", "direction": "reverse"}
+    status, body = handle(store, backup, "POST", "/decoders/11/measurements", second)
+    assert (status, body) == (
+        200,
+        {"addr": "11", "top_speed": 120, "measurements": [PASS, second]},
+    )
+    assert handle(store, backup, "GET", "/decoders/11", None) == (200, body)
+
+
+def test_a_direction_keeps_its_newest_200_measurements(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    """The first 200 written by hand, since posting each reads and writes
+    the whole file."""
+
+    def at(second: int) -> str:
+        return f"2026-12-02T20:{second // 60:02d}:{second % 60:02d}Z"
+
+    (tmp_path / "decoders").mkdir()
+    (tmp_path / "decoders" / "11.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "addr": "11",
+                "measurements": [{**PASS, "at": at(second)} for second in range(200)],
+            }
+        )
+    )
+    one = {**PASS, "at": at(200)}
+    assert handle(store, backup, "POST", "/decoders/11/measurements", one)[0] == 200
+    for second in range(3):
+        one = {**PASS, "at": at(1000 + second), "direction": "reverse"}
+        handle(store, backup, "POST", "/decoders/11/measurements", one)
+
+    kept = handle(store, backup, "GET", "/decoders/11", None)[1]["measurements"]
+    forward = [m["at"] for m in kept if m["direction"] == "forward"]
+    reverse = [m["at"] for m in kept if m["direction"] == "reverse"]
+    assert forward == [at(second) for second in range(1, 201)]
+    assert reverse == [at(1000 + second) for second in range(3)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        *({k: v for k, v in PASS.items() if k != missing} for missing in PASS),
+        {**PASS, "x": 1},
+        {**PASS, "fraction": 0},
+        {**PASS, "fraction": 1.5},
+        {**PASS, "direction": "up"},
+        {**PASS, "speed": 0},
+        {**PASS, "cars": 0},
+        {**PASS, "cars": 2.0},
+        {**PASS, "at": "yesterday"},
+        "fast",
+    ],
+)
+def test_a_measurement_the_contract_refuses_writes_nothing(
+    store: AssetStore, backup: Backup, tmp_path: Path, body: Any
+) -> None:
+    status, said = handle(store, backup, "POST", "/decoders/11/measurements", body)
+    assert status == 400
+    assert said["error"]
+    assert decoder_files(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status"),
+    [
+        ("PUT", "/decoders/.x", 400),
+        ("POST", "/decoders/.x/measurements", 400),
+        ("PUT", "/decoders/", 400),
+        ("POST", "/decoders/a%2Fb/measurements", 404),
+    ],
+)
+def test_an_address_that_cannot_be_a_file_name_writes_nothing(
+    store: AssetStore,
+    backup: Backup,
+    tmp_path: Path,
+    method: str,
+    path: str,
+    status: int,
+) -> None:
+    body = {"top_speed": 120} if method == "PUT" else PASS
+    assert handle(store, backup, method, path, body)[0] == status
+    assert decoder_files(tmp_path) == []
+    assert not (tmp_path / "a").exists()
+
+
+def test_a_decoder_with_no_file_is_not_found(store: AssetStore, backup: Backup) -> None:
+    assert handle(store, backup, "GET", "/decoders/12", None) == (
+        404,
+        {"error": "no decoder '12'"},
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'addr: "13"\nmeasurements: []\n',
+        'addr: "12"\ntop_speed: .inf\nmeasurements: []\n',
+    ],
+)
+def test_a_hand_written_decoder_that_does_not_read_is_a_bad_request(
+    tmp_path: Path, backup: Backup, text: str
+) -> None:
+    (tmp_path / "decoders").mkdir()
+    (tmp_path / "decoders" / "12.yaml").write_text(text)
+    for route in ("/decoders/12", "/decoders"):
+        status, body = handle(AssetStore(tmp_path), backup, "GET", route, None)
+        assert status == 400, route
+        assert "12" in body["error"]
+
+
+def test_a_decoders_file_has_one_line_per_measurement(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    handle(store, backup, "POST", "/decoders/11/measurements", PASS)
+    second = {**PASS, "at": "2026-12-02T20:15:00Z", "direction": "reverse"}
+    handle(store, backup, "POST", "/decoders/11/measurements", second)
+    assert (tmp_path / "decoders" / "11.yaml").read_text() == (
+        "addr: '11'\n"
+        "top_speed: 120.0\n"
+        "measurements:\n"
+        "- {at: '2026-12-02T20:14:05Z', fraction: 0.3, direction: forward,"
+        " speed: 70.8, block: up_w, cars: 4}\n"
+        "- {at: '2026-12-02T20:15:00Z', fraction: 0.3, direction: reverse,"
+        " speed: 70.8, block: up_w, cars: 4}\n"
+    )
+
+
+def test_a_top_speed_arms_the_backup_and_a_measurement_does_not(
+    tmp_path: Path,
+) -> None:
+    """A person's save arms the idle timer; a running railroad adds a
+    measurement at every timed pass, and the push timer commits those."""
+    saved: list[str] = []
+
+    class Saving(Backup):
+        def saved(self) -> None:
+            saved.append("saved")
+
+    backup = Saving(tmp_path, log=lambda _: None)
+    store = AssetStore(tmp_path)
+    handle(store, backup, "POST", "/decoders/11/measurements", PASS)
+    assert saved == []
+    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    assert saved == ["saved"]
 
 
 TIMETABLE = {
