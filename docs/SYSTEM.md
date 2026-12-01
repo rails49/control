@@ -45,6 +45,7 @@ flowchart TB
     scheduler["scheduler"]
     dispatcher["dispatcher"]
     driver["driver"]
+    curves["curves"]
     layout["layout interface"]
     bus["bus: tc49/#"]
     ui["ui<br>gestures out, everything in"]
@@ -52,10 +53,12 @@ flowchart TB
     store <-.->|"get, list, put a timetable"| scheduler
     store <-.->|"get, list"| dispatcher
     store <-.->|"get, list"| layout
+    store <-.->|"get, post a measurement"| curves
 
     scheduler <--> bus
     dispatcher <--> bus
     driver <--> bus
+    curves <--> bus
     layout <--> bus
     ui <--> bus
 ```
@@ -69,6 +72,9 @@ flowchart TB
 - **Driver** — turns each granted move into the command that moves the train.
   In the end state it reads the aspect it is handed and decides how fast
   ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+- **Curves** — keeps each locomotive's timed passes in the store and
+  publishes its speed curve, which `layout` turns a speed into a fraction
+  with.
 - **Layout interface** — the seam to whatever runs the track. Sensor
   readings come out; turnout and throttle commands go in. A simulator
   implements it, and so does the physical binding.
@@ -1388,11 +1394,31 @@ A **human driver** takes its place by reading the same grants as a display
 and publishing nothing, sensors remaining the sole truth, and a component
 that drives realistically later grows behind the same topic.
 
+### Curves
+
+*Reads* `GET /decoders` and the roster at each build. *Writes*
+`POST /decoders/<addr>/measurements`. *Subscribes* `tc49/layout/pass_timed`
+and `tc49/layout/state/settings`. *Publishes*
+`tc49/curves/state/curve/<addr>`.
+
+`curves` follows the railroad row and publishes, at each build, the speed
+curve of each locomotive on the roster that has an address, fitted from the
+decoder's record (GLOSSARY.md, **Speed curve**). Each `pass_timed` becomes a
+measurement: the magnitude and direction of the fraction written, the speed
+in mm/s, the block and the train's cars. It is added to the decoder's record
+in the store, which keeps the last 200 of each direction, and the row for that
+address is fitted again from the record the store answers and published. The
+write is made on the loop's thread and waited for, so a store that does not
+answer holds the passes on the bus in order. A write the store refuses is
+logged and publishes nothing. A curve with no measurements is the assumed
+top speed in km/h at the installation's scale, so a `state/settings` saying
+another scale publishes every row again. At every rebuild the app clears its
+rows before the next build publishes them.
+
 ### Layout interface
 
 *Reads* the layout and the roster, and `/loaded` as it starts; *writes*
-`/loaded` each time it is built on a railroad, the one write to the store any
-app but the UI makes
+`/loaded` each time it is built on a railroad
 ([ADR-0072](adr/0072-the-railroad-is-loaded-from-a-settings-dialog-and-the-store-records-which.md)).
 *Subscribes* `tc49/layout/align`,
 `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/dispatch/train_placed` /

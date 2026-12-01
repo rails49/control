@@ -182,8 +182,8 @@ on the missing name rather than on anything to do with what was asked.
 
 **Two profiles, because a box either has steel under it or stands in for
 it.** `layout` is the software every box runs: the store, the built ui, and
-the scheduler, dispatcher and driver, each its own container (ADR-0059,
-decision 5). `steel` adds the layout interface bound to the hardware, on a box
+the scheduler, dispatcher, driver and `curves`, each its own container
+(ADR-0059, decision 5). `steel` adds the layout interface bound to the hardware, on a box
 wired to a command station, and the recorder, which appends every message on
 the bus to `bus.jsonl` on the volume `record`; `python -m tc49.recorder.trip`
 prints what in it led up to a district trip

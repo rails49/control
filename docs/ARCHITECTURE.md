@@ -11,9 +11,9 @@ not repeated here. Each app's internals are its own page: the dispatcher's are
 ## Apps
 
 An **app** is a unit that will run as its own container
-([ADR-0013](adr/0013-apps-are-deployment-units.md)). Today there are eight in
+([ADR-0013](adr/0013-apps-are-deployment-units.md)). Today there are nine in
 Python — store, scheduler, dispatcher, driver, simulator, layout, camera,
-recorder — and
+recorder, curves — and
 one in the browser: `ui/`, which is **one** app, one page holding
 one loaded railroad and a list of views of it
 ([ADR-0038](adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md)).
@@ -232,6 +232,13 @@ src/tc49/
                 trip.py       `python -m tc49.recorder.trip <file>`: the
                               messages, points and trains in the seconds
                               before a district trip (#1418)
+  curves/       fit.py        fitted — a speed curve from a decoder's
+                              measurements each way
+                curves.py     Curves — a row per locomotive, fitted again
+                              from the store's answer to each timed pass
+                __main__.py   `python -m tc49.curves --broker … --store …`:
+                              follows the railroad row, clears its rows at
+                              every rebuild
   bench/        runner.py   assemble the apps on one bus and run a scenario
                             to quiescence — the one wiring, shared by the
                             CLI and the tests
@@ -371,6 +378,7 @@ tests/
                test_railroad  test_main
   camera/      test_face  test_stream  test_main
   recorder/    test_record  test_trip
+  curves/      test_fit  test_curves  test_main
   system/      test_skeleton  test_properties  test_gestures_and_readings
                test_layout_stateful
                test_safety_conditions  test_app_boundaries  test_cold_start  test_reload
