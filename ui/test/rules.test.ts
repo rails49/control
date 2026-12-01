@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { isName, lengthTrouble } from "../src/model/rules.js";
+import { isName, lengthTrouble, stoppingTrouble } from "../src/model/rules.js";
 
 describe("a name a document may be filed under", () => {
   it("is a string with something in it", () => {
@@ -37,6 +37,20 @@ describe("a length", () => {
     for (const mm of [0, -1, 12.5, Number.NaN]) {
       expect(lengthTrouble(mm)).toBe(
         "a length is a positive whole number of millimetres",
+      );
+    }
+  });
+});
+
+describe("a stopping distance", () => {
+  it("is nothing to say about a whole number of millimetres from 0 to 1000", () => {
+    for (const mm of [0, 40, 1000]) expect(stoppingTrouble(mm)).toBeNull();
+  });
+
+  it("is refused below 0, above 1000, and between two whole numbers", () => {
+    for (const mm of [-1, 1001, 12.5, Number.NaN]) {
+      expect(stoppingTrouble(mm)).toBe(
+        "a stopping distance is a whole number of millimetres from 0 to 1000",
       );
     }
   });

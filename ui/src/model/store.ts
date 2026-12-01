@@ -86,6 +86,10 @@ export interface Layout {
        *  nothing at all
        *  ([ADR-0022](../../../docs/adr/0022-a-symbol-carries-its-hardware-address.md)). */
       signals?: Record<string, string>;
+      /** How far in mm a train may run past the sensor at each end, keyed by
+       *  the end. Only the ends above 0, and a block with none says nothing
+       *  at all. */
+      stopping?: Record<string, number>;
     }
   >;
   connections: Record<

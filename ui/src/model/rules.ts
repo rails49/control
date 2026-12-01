@@ -34,3 +34,12 @@ export function lengthTrouble(mm: number): string | null {
     ? null
     : "a length is a positive whole number of millimetres";
 }
+
+/** Why a stopping distance will not do, or `null` for one that will: the store
+ *  takes a whole number of millimetres from 0 to 1000 and nothing else
+ *  (`tc49.lib.layout.check_stopping`). */
+export function stoppingTrouble(mm: number): string | null {
+  return Number.isInteger(mm) && mm >= 0 && mm <= 1000
+    ? null
+    : "a stopping distance is a whole number of millimetres from 0 to 1000";
+}
