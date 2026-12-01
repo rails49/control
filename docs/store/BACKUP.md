@@ -152,6 +152,11 @@ The store knows nothing of DecoderPro: a file it has no name for is named by its
 path, `backup: jmri/roster/e10.xml`. With automatic backup off only a press
 commits it.
 
+The frames occupancy-service saves under `occupancy/frames/`, one for each
+row it scores, are never named as moved and never committed
+([#1476](https://github.com/rails49/control/issues/1476)). Its archives
+beside them in `occupancy/` are backed up as any other file is.
+
 **The message names the documents that moved**, in the store's own names:
 
 ```
@@ -161,6 +166,11 @@ backup: reversing-loops, reversing-loops roster, re460 model
 Which documents those are is `git status`'s answer and not a list this keeps,
 so a roster edited by hand in another window is named as readily as a drawing
 saved from the editor.
+
+A decoder's file, `decoders/<addr>.yaml`, is named `decoder <addr>`. Its
+measurements are written by the `curves` app without a save, so the push
+timer commits them; a top speed a person sets is a save
+([#1476](https://github.com/rails49/control/issues/1476)).
 
 **Every push names the store's key and sets an upstream**
 ([#688](https://github.com/rails49/control/issues/688)): the key as git's ssh

@@ -137,6 +137,12 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
     DELETE /catalogue/<name>    delete it and its photo, if no roster uses it
     GET  /catalogue/<name>/photo that model's photo, as the JPEG it is
     PUT  /catalogue/<name>/photo create or replace it
+    GET  /decoders              every decoder's measurements and top speed,
+                                by address
+    GET  /decoders/<addr>       one decoder, whole
+    PUT  /decoders/<addr>       set its assumed top speed, or remove it
+    POST /decoders/<addr>/measurements add one measurement, keeping the
+                                newest 200 of its direction
     GET  /scripts/<railroad>    the translator script that railroad carries
     PUT  /scripts/<railroad>    create or replace it
     GET  /clocks/<railroad>     the start time and speed-up that railroad keeps
