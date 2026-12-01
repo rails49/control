@@ -12,6 +12,7 @@ dependencies = [
 
 [project.scripts]
 tc49 = "tc49.bench.cli:main"
+stop-test = "tc49.stop_test.cli:main"
 
 [dependency-groups]
 dev = [

@@ -5,7 +5,8 @@ that decays silently: one convenient import and two containers are welded
 together with nothing failing. So it is checked rather than reviewed.
 
 `bench` is exempt by design. It assembles the apps on one bus and is the only
-code allowed to import more than one of them.
+code allowed to import more than one of them. `stop_test` is no app, but a
+program a maintainer runs against the broker, and is held to the same rule.
 """
 
 import ast
@@ -40,7 +41,7 @@ def tc49_imports(tree: ast.Module) -> set[str]:
     return {n for n in names if n == "tc49" or n.startswith("tc49.")}
 
 
-@pytest.mark.parametrize("package", (*APPS, "lib"))
+@pytest.mark.parametrize("package", (*APPS, "lib", "stop_test"))
 def test_package_imports_only_itself_and_lib(package: str) -> None:
     allowed = (f"tc49.{package}.", f"tc49.{package}", "tc49.lib.", "tc49.lib")
     offences: list[str] = []
