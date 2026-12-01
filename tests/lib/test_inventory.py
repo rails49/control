@@ -6,6 +6,7 @@ ADR-0043)."""
 import pytest
 
 from tc49.lib.inventory import (
+    ADDRESSED_TOPICS,
     AT,
     DEVICE_PREFIX,
     DEVICE_TOPICS,
@@ -15,8 +16,10 @@ from tc49.lib.inventory import (
     device_topic,
     is_state_topic,
     leaf,
+    split_addressed,
     split_device,
 )
+from tc49.lib.speed_curve import CURVE, curve_topic
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
@@ -457,15 +460,17 @@ def test_no_device_row_is_browser_writable() -> None:
     assert not any(row.browser for row in DEVICE_TOPICS.values())
 
 
-def test_names_are_unique_across_the_three_mappings() -> None:
+def test_names_are_unique_across_the_four_mappings() -> None:
     """The trace records one name per row in its `event` field, so two rows
     sharing one could not be told apart there — and the device rows are named
     by their key past `tc49/layout/state/`. A widget row is named by its key
-    past `tc49/ui/`, which is the namespace the widget's own name hangs off."""
+    past `tc49/ui/`, which is the namespace the widget's own name hangs off.
+    An addressed row is named by its key's leaf."""
     names = (
         [leaf(topic) for topic in TOPICS]
         + [key.removeprefix(DEVICE_PREFIX) for key in DEVICE_TOPICS]
         + [key.removeprefix("tc49/ui/") for key in WIDGET_TOPICS]
+        + [leaf(key) for key in ADDRESSED_TOPICS]
     )
     assert len(names) == len(set(names))
 
@@ -517,7 +522,7 @@ def test_every_state_row_leads_with_the_stamp_and_no_event_row_carries_one() -> 
     a consumer can gate on the topic's own name rather than on whether a
     payload happens to carry a number. It **leads** the field order so the
     trace shows it in a fixed place."""
-    for topic, row in {**TOPICS, **DEVICE_TOPICS}.items():
+    for topic, row in {**TOPICS, **DEVICE_TOPICS, **ADDRESSED_TOPICS}.items():
         if is_state_topic(topic):
             assert row.fields[0] == AT, topic
         else:
@@ -572,3 +577,31 @@ def test_a_person_starts_a_loaded_timetable_from_any_page() -> None:
     """A gesture with no fields (#1345, #1353)."""
     assert TOPICS[TIMETABLE_START_WANTED].fields == ()
     assert TIMETABLE_START_WANTED in INBOUND
+
+
+def test_a_speed_curve_is_a_state_row_addressed_by_the_decoder() -> None:
+    """One row per decoder address, the address as the last level, outside
+    the device vocabulary (rails49/.github#90)."""
+    topic = curve_topic("11")
+    assert is_state_topic(topic)
+    assert split_addressed(topic) == (CURVE, "11")
+    assert split_device(topic) is None
+
+
+def test_a_bare_addressed_key_names_no_row() -> None:
+    assert split_addressed(CURVE) is None
+    assert split_addressed("tc49/layout/state/power") is None
+
+
+def test_every_addressed_row_repeats_the_address_after_the_stamp() -> None:
+    for key, row in ADDRESSED_TOPICS.items():
+        assert row.address, key
+        assert row.fields[1:2] == (row.address,), key
+    assert ADDRESSED_TOPICS[CURVE].fields == (
+        AT,
+        "addr",
+        "forward",
+        "reverse",
+        "measurements",
+        "top",
+    )
