@@ -70,11 +70,17 @@ NEVER_SILENT_S = 1e9
 Written = list[tuple[str, Payload]]
 
 
-def line() -> Layout:
+def line(stopping: dict[str, dict[str, int]] | None = None) -> Layout:
+    """The line, with the stopping distances `stopping` gives, block to end to
+    mm: none unless a test asks for one, so a far sensor stops a train at
+    once (rails49/.github#90)."""
     return Layout.from_document(
         {
             "layout": "line",
-            "blocks": {block: {"length": 1000} for block in BLOCKS},
+            "blocks": {
+                block: {"length": 1000, "stopping": (stopping or {}).get(block, {})}
+                for block in BLOCKS
+            },
             "connections": {
                 "wx": {"transits": {"t": ["w.B", "x.A"]}},
                 "xy": {"transits": {"t": ["x.B", "y.A"]}},
@@ -91,13 +97,17 @@ class Rig:
     cleared it."""
 
     def __init__(
-        self, driving: str = AUTOMATIC, train: str = "single", far_clear: bool = True
+        self,
+        driving: str = AUTOMATIC,
+        train: str = "single",
+        far_clear: bool = True,
+        stopping: dict[str, dict[str, int]] | None = None,
     ) -> None:
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
         self.app = LayoutInterface(
             self.bus,
-            line(),
+            line(stopping),
             stock(),
             self.clock,
             point_gap=0.0,

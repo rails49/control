@@ -14,8 +14,14 @@ hold gives the train its speed back (rails49/.github#88).
 
 A speed is reached under momentum, in steps (`test_momentum.py`,
 rails49/.github#90): a test here lets the steps pass (`steps`) and reads the
-speed reached. A stop is written at once.
+speed reached. The far sensor's stop is at once on this line, no end of it
+giving a stopping distance, bar the tests at the foot, which give one and
+read the braking over it.
 """
+
+from itertools import pairwise
+
+import pytest
 
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
@@ -54,11 +60,17 @@ REQUEST_COMPLETED = "tc49/dispatch/request_completed"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 
 
-def line() -> Layout:
+def line(stopping: dict[str, dict[str, int]] | None = None) -> Layout:
+    """The line, with the stopping distances `stopping` gives, block to end to
+    mm: none unless a test asks for one, so a far sensor stops a train at
+    once."""
     return Layout.from_document(
         {
             "layout": "line",
-            "blocks": {block: {"length": 1000} for block in BLOCKS},
+            "blocks": {
+                block: {"length": 1000, "stopping": (stopping or {}).get(block, {})}
+                for block in BLOCKS
+            },
             "connections": {
                 "ab": {"transits": {"t": ["a.B", "b.A"]}},
                 "bc": {"transits": {"t": ["b.B", "c.A"]}},
@@ -72,8 +84,8 @@ class Railroad:
     """Every app on one bus, `freight` standing in `a` nose to `a.B`, with its
     whole length at that end and the railroad live and in `automatic`."""
 
-    def __init__(self) -> None:
-        layout = line()
+    def __init__(self, stopping: dict[str, dict[str, int]] | None = None) -> None:
+        layout = line(stopping)
         roster = Roster(
             "line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)}
         )
@@ -227,12 +239,12 @@ def steps(railroad: Railroad, seconds: float) -> None:
     runs(railroad.bus, railroad.app, railroad.clock, seconds)
 
 
-def running_into_b() -> Railroad:
+def running_into_b(stopping: dict[str, dict[str, int]] | None = None) -> Railroad:
     """The train granted into `b` and running at its grant's speed, its head
     in the block and its tail still on the entry sensor, so only the far
     sensor ends its move. The steps up to that speed are taken out of
     `written`, which reads the speed reached and what follows."""
-    railroad = Railroad()
+    railroad = Railroad(stopping)
     railroad.requests("b.A")
     railroad.read("b.A")
     railroad.read("a.B", "clear")
@@ -597,3 +609,360 @@ def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> 
     assert speeds(railroad.written)[ran:] == [("3", 0.0), ("3", FIRST_STEP)]
     steps(railroad, TO_GRANTED_S)
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
+
+
+# -- the braking over the far end's stopping distance (rails49/.github#90) -----
+
+B_100 = {"b": {"B": 100}}
+"""`b.B`, the end a train entering `b` from `a` leaves by, gives 100 mm."""
+BRAKING_STEP = 0.003125
+"""What each braking step takes off the speed written, from 30 km/h in N over
+100 mm: the train runs at 52.08 mm/s, so the braking lasts 2 × 100 ÷ 52.08 =
+3.84 s, at 7.81 km/h per second, 0.78 km/h a step, over the 250 km/h assumed
+at full."""
+BRAKING_STEPS = 38
+"""How many steps follow the first, a tenth of a second apart: the last, at
+3.8 s, writes `0.0`."""
+ROUNDED = 2e-6
+"""What two speeds written, each rounded to six places, may put a difference
+out by."""
+
+
+def falls(written: list[tuple[str, float]]) -> list[float]:
+    """What each speed written took off the one before."""
+    return [before - after for (_, before), (_, after) in pairwise(written)]
+
+
+def test_the_far_sensors_first_occupied_report_starts_a_braking_in_that_turn() -> None:
+    railroad = running_into_b(B_100)
+
+    reads(railroad.bus, "b.B", "occupied")
+
+    # Half a step in the turn of the report.
+    assert falls(speeds(railroad.written)) == [
+        pytest.approx(BRAKING_STEP / 2, abs=ROUNDED)
+    ]
+    assert railroad.stops() == 0
+
+    steps(railroad, 3.7)
+    written = speeds(railroad.written)
+    assert railroad.stops() == 0
+    assert len(written) == 1 + BRAKING_STEPS
+    assert falls(written)[1:] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+
+    # The step at 3.8 s, within one step of 3.84 s, and nothing after it.
+    steps(railroad, 0.1)
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    steps(railroad, 1.0)
+    assert len(railroad.written) == 2 + BRAKING_STEPS
+    assert railroad.stops() == 1
+
+
+def test_with_no_stopping_distance_the_far_sensor_stops_the_train_in_that_turn() -> (
+    None
+):
+    """`b.A` gives one and `b.B`, the end this train leaves by, gives none."""
+    railroad = running_into_b({"b": {"A": 100}})
+
+    reads(railroad.bus, "b.B", "occupied")
+
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+
+
+def test_the_move_ends_at_the_confirm_time_and_the_braking_goes_on() -> None:
+    railroad = running_into_b(B_100)
+    settled = levels(railroad.bus)
+    reads(railroad.bus, "b.B", "occupied")
+
+    passes(railroad, 0.25)
+    assert railroad.completed == []
+    assert railroad.moving() is True
+    assert settled == []
+
+    passes(railroad, 0.05)
+    assert settled == [("b.B", "occupied")]
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False
+    assert railroad.stops() == 0
+
+    # The braking goes on as it was, and its end is the train's one `0.0`.
+    steps(railroad, 5.0)
+    written = speeds(railroad.written)
+    assert len(written) == 2 + BRAKING_STEPS
+    assert falls(written)[1:-1] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+    assert written[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+
+
+def test_a_clear_that_stands_during_the_braking_gives_the_speed_back() -> None:
+    """From the speed the train has: the step after the clear hold ends goes
+    up, at 10 km/h per second, with no `0.0` between."""
+    railroad = running_into_b(B_100)
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 0.2)
+    reads(railroad.bus, "b.B", "clear")
+    steps(railroad, 0.9)
+    braked = len(railroad.written)
+    assert falls(speeds(railroad.written))[1:] == [
+        pytest.approx(BRAKING_STEP, abs=ROUNDED)
+    ] * (braked - 2)
+
+    steps(railroad, 0.6)
+    written = speeds(railroad.written)
+    lowest = written.index(min(written))
+    # The clear hold is 1 s: the last braking step is the one 1.0 s or 1.1 s
+    # after the `clear` report, the train then at about 20 km/h.
+    assert lowest in (13, 14)
+    assert written[lowest] == ("3", pytest.approx(0.08, abs=0.005))
+    assert falls(written)[lowest:] == [pytest.approx(-0.004, abs=ROUNDED)] * (
+        len(written) - 1 - lowest
+    )
+
+    steps(railroad, 1.0)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert railroad.stops() == 0
+    assert railroad.completed == []
+
+
+def test_a_further_occupied_report_brakes_again_over_the_full_distance() -> None:
+    """After a `clear` that stood, the train is on its way back up to its
+    grant's speed when the far sensor reports again. It brakes from the speed
+    it has then, over the whole 100 mm: for 2 × 100 mm ÷ that speed in mm/s."""
+    railroad = running_into_b(B_100)
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 0.2)
+    reads(railroad.bus, "b.B", "clear")
+    steps(railroad, 1.5)
+    ran = len(railroad.written)
+    fraction = speeds(railroad.written)[-1][1]
+    assert 0.08 < fraction < GRANTED
+    mm_per_s = fraction * 250 * 1_000_000 / 3600 / 160
+
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 6.0)
+
+    again = speeds(railroad.written)[ran:]
+    assert again[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+    assert (len(again) - 1) * 0.1 == pytest.approx(2 * 100 / mm_per_s, abs=0.1)
+    assert all(fall > 0.0 for fall in falls(again))
+    assert len(railroad.completed) == 1
+
+
+def held_and_braking() -> tuple[Railroad, int]:
+    """A person drives the train into `b` at 30 km/h, and the far sensor's
+    first `occupied` report has started its braking over 100 mm. Beside it,
+    how many speeds were written by then, the first braking step the last."""
+    railroad = Railroad(B_100)
+    railroad.requests("b.A")
+    takes(railroad.bus, TRAIN)
+    turns(railroad.bus, TRAIN, 30)
+    steps(railroad, TO_GRANTED_S)
+    alive(railroad.bus)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    alive(railroad.bus)
+    ran = len(railroad.written)
+
+    reads(railroad.bus, "b.B", "occupied")
+    assert falls(speeds(railroad.written)[ran - 1 :]) == [
+        pytest.approx(BRAKING_STEP / 2, abs=ROUNDED)
+    ]
+    return railroad, ran
+
+
+def test_a_held_train_brakes_and_then_stands_until_its_throttle_sends_0() -> None:
+    railroad, ran = held_and_braking()
+
+    # A lever frame during the braking writes nothing, either way.
+    turns(railroad.bus, TRAIN, 30)
+    turns(railroad.bus, TRAIN, 45)
+    turns(railroad.bus, TRAIN, -10)
+    assert len(railroad.written) == ran + 1
+    steps(railroad, 3.7)
+    turns(railroad.bus, TRAIN, 30)
+    alive(railroad.bus)
+    written = speeds(railroad.written)[ran - 1 :]
+    assert len(written) == 2 + 37
+    assert falls(written)[1:] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+    assert railroad.stops() == 0
+
+    steps(railroad, 0.1)
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+    assert len(railroad.completed) == 1
+
+    # After it the train stands until the `0`: each nonzero frame writes `0.0`.
+    turns(railroad.bus, TRAIN, 30)
+    turns(railroad.bus, TRAIN, -10)
+    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", 0.0)]
+    assert railroad.stops() == 3
+    turns(railroad.bus, TRAIN, 0.0)
+    turns(railroad.bus, TRAIN, 30)
+    assert speeds(railroad.written)[-1] == ("3", FIRST_STEP)
+    assert railroad.stops() == 3
+
+
+def test_a_0_sent_during_the_braking_ends_the_wait_and_leaves_the_braking() -> None:
+    railroad, ran = held_and_braking()
+
+    steps(railroad, 1.0)
+    turns(railroad.bus, TRAIN, 0.0)
+    steps(railroad, 2.7)
+    alive(railroad.bus)
+    written = speeds(railroad.written)[ran - 1 :]
+    assert len(written) == 2 + 37
+    assert falls(written)[1:] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+
+    steps(railroad, 0.1)
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+
+    # The train waits for no further `0`: the next frame drives it.
+    turns(railroad.bus, TRAIN, 30)
+    assert speeds(railroad.written)[-1] == ("3", FIRST_STEP)
+    assert railroad.stops() == 1
+
+
+def test_a_held_train_released_as_it_brakes_brakes_on_until_its_move_ends() -> None:
+    """Released in `automatic` with its move outstanding, the train is written
+    nothing and its braking goes on."""
+    railroad, ran = held_and_braking()
+    steps(railroad, 0.1)
+
+    gives(railroad.bus, TRAIN)
+    assert len(railroad.written) == ran + 2
+
+    steps(railroad, 3.7)
+    written = speeds(railroad.written)[ran - 1 :]
+    assert falls(written)[1:-1] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+    assert written[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+
+
+def test_a_held_train_released_as_it_brakes_after_its_arrival_stops_at_once() -> None:
+    """Its move has ended, so it has none outstanding and a release writes it
+    `0.0` (ADR-0081)."""
+    railroad, _ran = held_and_braking()
+    steps(railroad, 1.0)
+    assert len(railroad.completed) == 1
+    assert railroad.stops() == 0
+
+    gives(railroad.bus, TRAIN)
+
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    ran = len(railroad.written)
+    steps(railroad, 4.0)
+    assert len(railroad.written) == ran
+
+
+def sent_back(railroad: Railroad) -> None:
+    """The train turned and asked back into `a`, out by the end it came in
+    at."""
+    railroad.bus.publish("tc49/schedule/reversal_wanted", {"train": TRAIN})
+    railroad.bus.drain()
+    railroad.requests("a.B")
+
+
+def test_a_move_back_out_granted_as_the_braking_starts_waits_for_its_0() -> None:
+    """Granted before the arrival: the arrival puts it back through the rules,
+    and it is held again until the step that writes `0.0`."""
+    railroad = running_into_b(B_100)
+    railroad.read("b.A", "clear")
+    assert len(railroad.completed) == 1
+    reads(railroad.bus, "b.B", "occupied")
+
+    sent_back(railroad)
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "a"]
+    steps(railroad, 3.7)
+    assert railroad.app.position[TRAIN] == "b"
+    assert railroad.stops() == 0
+    assert len(railroad.written) == 2 + 37
+
+    # The `0.0` and, in the same turn, the first step of the way back, which
+    # is nose-first since the scheduler turned the train's facing.
+    steps(railroad, 0.1)
+    assert railroad.app.position[TRAIN] == "a"
+    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", FIRST_STEP)]
+    steps(railroad, TO_GRANTED_S)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert railroad.stops() == 1
+
+
+def test_a_move_back_out_granted_after_the_arrival_waits_for_the_brakings_0() -> None:
+    railroad = running_into_b(B_100)
+    railroad.read("b.A", "clear")
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 1.0)
+    assert railroad.moving() is False
+
+    sent_back(railroad)
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "a"]
+    steps(railroad, 2.7)
+    assert railroad.app.position[TRAIN] == "b"
+    assert railroad.stops() == 0
+
+    steps(railroad, 0.1)
+    assert railroad.app.position[TRAIN] == "a"
+    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", FIRST_STEP)]
+    assert railroad.stops() == 1
+
+
+def test_a_move_onward_granted_while_the_train_brakes_is_acted_on_at_once() -> None:
+    """Out through the end the train brakes at: its speed goes up from where
+    it is, with no `0.0`, and the far sensor it braked for stops nothing
+    more."""
+    railroad = running_into_b(B_100)
+    railroad.read("b.A", "clear")
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 1.0)
+    braked = len(railroad.written)
+    assert falls(speeds(railroad.written))[1:] == [
+        pytest.approx(BRAKING_STEP, abs=ROUNDED)
+    ] * (braked - 2)
+
+    railroad.requests("c.A")
+    assert railroad.app.position[TRAIN] == "c"
+    steps(railroad, 0.3)
+    assert (
+        falls(speeds(railroad.written))[braked - 1 :]
+        == [pytest.approx(-0.004, abs=ROUNDED)] * 3
+    )
+
+    steps(railroad, 1.0)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert railroad.stops() == 0
+
+
+def test_a_train_brakes_over_the_stopping_distance_of_the_end_it_leaves_by() -> None:
+    """Each end of a block gives its own. Into `b` by `b.A` the train brakes
+    over the 100 mm of `b.B`. Back into `a` by `a.B` it brakes over the 50 mm
+    of `a.A`, for 2 × 50 ÷ 52.08 = 1.92 s, and the 200 mm of the end it came
+    in by count for nothing."""
+    railroad = running_into_b({"a": {"A": 50, "B": 200}, "b": {"A": 200, "B": 100}})
+    railroad.read("b.A", "clear")
+    reads(railroad.bus, "b.B", "occupied")
+    steps(railroad, 3.8)
+    assert len(railroad.written) == 2 + BRAKING_STEPS
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+
+    sent_back(railroad)
+    assert railroad.app.position[TRAIN] == "a"
+    steps(railroad, TO_GRANTED_S)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    ran = len(railroad.written)
+    reads(railroad.bus, "a.B", "occupied")
+    assert len(railroad.written) == ran
+
+    reads(railroad.bus, "a.A", "occupied")
+    steps(railroad, 3.0)
+
+    back = speeds(railroad.written)[ran - 1 :]
+    assert falls(back)[:-1] == [
+        pytest.approx(BRAKING_STEP, abs=ROUNDED),
+        *[pytest.approx(2 * BRAKING_STEP, abs=ROUNDED)] * 18,
+    ]
+    assert back[-1] == ("3", 0.0)
+    assert len(back) == 2 + 19
+    assert railroad.stops() == 2
