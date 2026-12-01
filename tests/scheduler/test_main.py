@@ -101,6 +101,7 @@ class App:
         store: Store,
         retained_s: float = RETAINED_S,
         railroad: str = RAILROAD,
+        period_s: float = 0.01,
     ) -> None:
         self.bus = MqttBus(port=broker.port)
         self._documents = Documents(
@@ -113,7 +114,14 @@ class App:
         for the person watching the container and no row of anyone's."""
         self._thread = threading.Thread(
             target=serve,
-            args=(self.bus, self._documents, railroad, self._stop, 0.01, retained_s),
+            args=(
+                self.bus,
+                self._documents,
+                railroad,
+                self._stop,
+                period_s,
+                retained_s,
+            ),
             kwargs={"log": self.said.append},
             daemon=True,
         )
@@ -124,6 +132,12 @@ class App:
     @property
     def running(self) -> bool:
         return self._thread.is_alive()
+
+    def ended_within(self, seconds: float) -> bool:
+        """Whether the app ends inside `seconds` of being told to stop."""
+        self._stop.set()
+        self._thread.join(timeout=seconds)
+        return not self.running
 
     def stop(self) -> None:
         """Stoppable having never been started. A test whose body raised
@@ -266,6 +280,48 @@ def test_it_answers_a_gesture_it_finds_on_the_broker(
     witness.close()
     hand.close()
     witness.close()
+
+
+def test_a_gesture_is_answered_well_inside_a_long_period(
+    broker: Broker, store: Store
+) -> None:
+    """The loop waits on the bus, not on the clock: with a period of 2 s the
+    answer to a gesture still comes as the gesture does."""
+    store.start()
+    witness, heard = watching(broker)
+    slow = App(broker, store, period_s=2.0)
+    hand = MqttBus(port=broker.port)
+    try:
+        slow.start()
+        assert drained(witness, lambda: rows(heard, EXHAUSTED) != []), "no start"
+        assert hand.wait_connected()
+        hand.publish(PLACED, {"train": "freight_1", "block": "yard_w"})
+        assert drained(
+            witness, lambda: rows(heard, FACING)[-1]["facing"] != {}, 0.5
+        ), "the placement waited for the period"
+        hand.publish(WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+        assert drained(
+            witness, lambda: rows(heard, SUBMITTED) != [], 0.5
+        ), "the answer waited for the period"
+    finally:
+        hand.close()
+        witness.close()
+        slow.stop()
+
+
+def test_a_stop_set_mid_period_ends_the_app_within_a_period(
+    broker: Broker, store: Store
+) -> None:
+    store.start()
+    witness, heard = watching(broker)
+    slow = App(broker, store, period_s=2.0)
+    try:
+        slow.start()
+        assert drained(witness, lambda: rows(heard, EXHAUSTED) != []), "no start"
+        assert slow.ended_within(2.5), "still running after a period"
+    finally:
+        witness.close()
+        slow.stop()
 
 
 RAILROAD_ROW = "tc49/layout/state/railroad"

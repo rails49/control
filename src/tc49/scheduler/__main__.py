@@ -10,10 +10,10 @@ Two flags, the ones a compose service passes: where the broker is, and where
 the store serves the documents of the railroad it comes up on. Which railroad
 is not one of them: the store records which is loaded, the binding of the
 layout interface starts on that and this app follows the row it publishes
-(ADR-0072, decision 5). The drain period is not one either — nothing outside this process
-has an opinion about how often it takes what the broker's network thread left
-waiting, and it is short enough that a person's gesture is acted on in the
-same tenth of a second whoever started the container.
+(ADR-0072, decision 5). The wait is not one either — nothing outside this process has an
+opinion about how long the loop sits idle, and it ends the moment a message
+arrives, so a person's gesture is acted on as it comes whoever started the
+container.
 
 The startup order is `lib/startup.py`'s, and this app runs all three of its
 steps with nothing of its own to add: one document, the layout, and two rows it
@@ -22,7 +22,8 @@ timetable (`tc49/schedule/state/timetable`, #1352). A railroad the store
 does not have leaves it **standing** — up, with no railroad, built on the
 first one the row names that the store can give (#564, `lib/loading.py`).
 
-Then the loop, which is a drain and a sleep, and `alive_confirmed` once a
+Then the loop, which waits on the bus until a message is queued or a period
+has passed and then drains it, and `alive_confirmed` once a
 second by the monotonic clock while it is built (#1113); standing, it says
 nothing. `Scheduler` is handed a `Bus` and nothing else changes in the package: what a run an operator drives has is a
 railroad and a person placing trains on it — no facing seed and no requests
@@ -108,7 +109,7 @@ def serve(
     loaded = Loaded(railroad)
     if not connected(bus, stop, log):
         return
-    layout = standing(bus, loaded, stop, log, documents.layout, period_s)
+    layout = standing(bus, loaded, stop, log, documents.layout, period_s, wait=bus.wait)
     if layout is None:
         return
     log(f"'{loaded.name}': {len(layout.blocks)} blocks")
@@ -125,11 +126,11 @@ def serve(
         # and that instant is not one to lengthen (ADR-0059, decision 5).
         loaded.follow(bus)
         built = loaded.name
-        log(f"up on {named(built)}, draining every {period_s}s")
+        log(f"up on {named(built)}")
         while not stop.is_set() and not loaded.moved:
             alive.say()
             bus.drain()
-            stop.wait(period_s)
+            bus.wait(period_s)
         if not loaded.moved:
             return
         layout = taken(loaded, built, layout, log, documents.layout)
