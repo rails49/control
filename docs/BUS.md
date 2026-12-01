@@ -861,16 +861,21 @@ what a drop would cost:
   Which locomotive the speed reaches, and which way round it stands, is
   `layout`'s, which reads the roster. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
-  one. On the first `occupied` report from the far sensor of a granted move
+  one. The lever's speed is reached under momentum, `0` included: `layout`
+  writes `wanted/traction` every 0.1 s while the train's speed changes, 10
+  km/h per second up and 15 down
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). On
+  the first `occupied` report from the far sensor of a granted move
   `layout` writes `0.0`. A
   train that was running there stands until the throttle sends `0`: until then
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
   either way. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
   ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
-  sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, and so does
+  sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does
   every later frame of that sign until the throttle sends `0` or `layout`
-  stops the train itself
+  stops the train itself. A train slowing to the lever's `0` is still running
+  the way it was, so a frame of the other sign in that time is refused too
   ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
   [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
@@ -1648,8 +1653,11 @@ on the `caution` drop (#1169) and again on the arrival, its sign composed from t
 way round each car is coupled
 ([#296](https://github.com/rails49/control/issues/296)) and its fraction each
 car's own, read off the speed curve for its address
-([rails49/.github#90](https://github.com/rails49/.github/issues/90)), and
-`wanted/function` on each `function_wanted` it applies
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+`wanted/traction` is also written every 0.1 s while a train's speed changes:
+a speed `layout` gives a train is reached under momentum, 10 km/h per second
+up and 15 down, and a stop `layout` makes of its own is written at once.
+`wanted/function` is written on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)) and off for each
 momentary function on when it lets go of a train
 ([#998](https://github.com/rails49/control/issues/998)). `wanted/function`'s
