@@ -91,7 +91,7 @@ layout: crossover-yard
 units: mm
 
 blocks:
-  up_w: { length: 3200, signals: { B: "41" } }   # only the signalled ends
+  up_w: { length: 3200, signals: { B: "41" }, stopping: { B: 40 } }   # only the signalled ends, and the ends that brake
 
 connections:
   crossover:
@@ -168,6 +168,17 @@ connections:
   ends that carry none ([layout/README.md](../layout/README.md#aspects)). No
   committed railroad signals an end, so `signal_at` is empty for every railroad
   in `layouts/` and nothing is written for any of them.
+- **A block end may carry a stopping distance**, under `stopping` on the block
+  and keyed by the end, `A` or `B`: how far in mm a train may run past the
+  sensor at that end before it reaches anything (GLOSSARY.md, **Stopping
+  distance**). It is the drawing's
+  ([DRAWING.md](DRAWING.md#stopping-distance)). A whole number from 0 to 1000;
+  an end that gives none has 0 and is absent, and a block with none says
+  nothing. A key that is no end of that block is refused at load, naming the
+  block. `Layout` reads it as `stopping_at`, keyed by the `<block>.<end>`
+  form, holding only the ends above 0. `layout` brakes a train to rest over it
+  on the far sensor's first `occupied` report, and stops the train at once
+  where it is 0 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 - **`points` names transits, and only some of them.** Every key under it is a
   transit of the same connection, checked at load. A transit whose way crosses
   no point is absent rather than empty, as is the whole `points` key where a
