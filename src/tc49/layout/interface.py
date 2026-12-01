@@ -856,16 +856,17 @@ class LayoutInterface:
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
         own process (`__main__`), which advances the clock to wall time and
-        calls this once a turn, or the suite, driving the clock rather than
+        calls this each turn, or the suite, driving the clock rather than
         sleeping on it. Levels are applied in the order they
         came due, so two ends of one level due in one call publish in the
         order the steel produced them.
 
-        Nothing schedules the call: a detector publishes a level change and
-        nothing else, so a level that goes occupied and stays occupied has no
-        second frame to be noticed on, and an app that only did this when the
-        next reading arrived would sit on a quiet railroad holding an arrival
-        nobody was told about.
+        A detector publishes a level change and nothing else, so a level that
+        goes occupied and stays occupied has no second frame to be noticed on,
+        and an app that only did this when the next reading arrived would sit
+        on a quiet railroad holding an arrival nobody was told about. `due`
+        says when the next count ends, and the loop's owner calls this then.
+        What else is done here by the clock is done at the loop's period.
 
         The same turn lets go of the trains of every throttle silent for
         `throttle_silence_s`, which is the other thing here measured against
@@ -907,6 +908,28 @@ class LayoutInterface:
         self._write_points()
         self._publish_set()
         self._let_go_of_silent()
+
+    def due(self) -> float | None:
+        """The reading of the run clock at which the next count comes due, or
+        None with none running: when `settle` next has a level to act on. A
+        count is an `occupied` waiting out the confirm time, a `clear` waiting
+        out the clear hold, the one that gives a train standing for its far
+        sensor its speed back among them, and a report of `unknown` waiting
+        out the confirm time. Both durations are the installation's as they
+        stand at this call.
+
+        What else `settle` does by the clock is not counted: the sensor
+        silence, the arrival allowance, the point gap and the throttle
+        silence."""
+        ends = [
+            count.since + self._stands_for(count.level)
+            for count in self._counts.values()
+        ]
+        ends += [
+            going.since + self._installation.confirm_time
+            for going in self._going_unknown.values()
+        ]
+        return min(ends, default=None)
 
     # -- the two commands ---------------------------------------------------
 
