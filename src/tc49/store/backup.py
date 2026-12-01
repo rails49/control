@@ -127,6 +127,12 @@ SKIP_TEMPORARY = ":(exclude,glob)**/.*.tmp"
 (`tc49.store.atomic`): one there while a backup runs, or left by a crash, is
 not a document and is neither named as moved nor committed (#1223)."""
 
+SKIP_FRAMES = ":(exclude)occupancy/frames"
+"""The pathspec that leaves out the frames occupancy-service saves for each
+row it scores, `occupancy/frames/` beside its archives
+(rails49/occupancy-service#130): they are neither named as moved nor
+committed. The archives beside the folder are backed up (#1476)."""
+
 
 NOT_CONFIGURED = "backup has not been configured"
 """What a backup press is refused with in a store that is in no repository
@@ -229,6 +235,8 @@ def document(path: str) -> str:
             return f"{name.removesuffix('.yaml')} model"
         if name.endswith(".jpg"):
             return f"{name.removesuffix('.jpg')} photo"
+    if path.startswith("decoders/") and path.endswith(".yaml"):
+        return f"decoder {path.removeprefix('decoders/').removesuffix('.yaml')}"
     if path.startswith("scenarios/") and path.endswith(".scenario.yaml"):
         return path.removeprefix("scenarios/").removesuffix(".scenario.yaml")
     if path.startswith("timetables/") and path.endswith(".timetable.yaml"):
@@ -487,7 +495,14 @@ class Backup:
         honest if that ever stops being required.
         """
         said = self._run(
-            self.root, "status", "--porcelain", "-uall", "--", ".", SKIP_TEMPORARY
+            self.root,
+            "status",
+            "--porcelain",
+            "-uall",
+            "--",
+            ".",
+            SKIP_TEMPORARY,
+            SKIP_FRAMES,
         )
         return documents(said.words) if said.ok else []
 
@@ -1084,7 +1099,9 @@ class Backup:
         changed = self.outstanding()
         if not changed:
             return Said(True, "nothing has moved since the last backup")
-        staged = self._run(self.root, "add", "-A", "--", ".", SKIP_TEMPORARY)
+        staged = self._run(
+            self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, SKIP_FRAMES
+        )
         if not staged.ok:
             return staged
         said = self._run(self.root, "commit", "-m", f"backup: {', '.join(changed)}")
@@ -1220,7 +1237,14 @@ class Backup:
             )
             which = named.words if named.ok and named.words else commit
             staged = self._run(
-                self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, f":(exclude){LOADED}"
+                self.root,
+                "add",
+                "-A",
+                "--",
+                ".",
+                SKIP_TEMPORARY,
+                SKIP_FRAMES,
+                f":(exclude){LOADED}",
             )
             made = (
                 self._run(
