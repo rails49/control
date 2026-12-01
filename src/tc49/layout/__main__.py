@@ -8,9 +8,9 @@ compose carries no `depends_on`.
 
 Two flags, the ones a compose service passes: where the broker is, and where
 the store serves the documents the railroad is built from. Which railroad is
-not one of them, the store recording that (ADR-0072, decision 5). The drain period is not
+not one of them, the store recording that (ADR-0072, decision 5). The wait period is not
 one of them either — nothing outside this process has an opinion
-about how often it takes what the broker's network thread left waiting.
+about how long it waits with nothing arriving.
 How long a throttle may go silent before its trains are let go of is not a
 flag either: it is the installation's, whatever railroad is loaded, kept in
 `installation.yaml` at the store root and read once as the app starts, before
@@ -32,14 +32,19 @@ since the build (ADR-0092, decision 2). **The rows it adopts** are the
 traction rows a previous process left, waited for as each build begins and
 zeroed by the constructor (#333).
 
-Then the loop, which is this app's own and not the drain the other apps run:
-advance the clock to wall time, `settle()`, drain, once per period. It moves
-here out of `bench/runner.py`, whose physical branch paced this app in one
-process. Nothing schedules `settle()` — a detector publishes a level *change*
-and nothing else, so a process that never called it would sit on a quiet
-railroad holding an arrival nobody was told about — and the period bounds the
-resolution and nothing else: a level is acted on within one period, 0.1 s, of
-having stood for the confirm time or the clear hold.
+Then the loop, which is this app's own and not the one the other apps run:
+advance the clock to wall time, `settle()`, drain, then wait on the bus. It
+moves here out of `bench/runner.py`, whose physical branch paced this app in
+one process. The wait ends when a message arrives, so a report is taken as it
+comes, and when the next count comes due (`LayoutInterface.due`), so a level is
+acted on as it has stood for the confirm time or the clear hold, and a train
+standing for its far sensor is given its speed back as the clear hold ends. A
+detector publishes a level *change* and nothing else, so a process that woke
+on a message alone would sit on a quiet railroad holding an arrival nobody was
+told about. With neither, the wait lasts the period, 0.1 s, which is the
+resolution of what else `settle()` does by the clock: the sensor silence, the
+arrival allowance, the point gap and the throttle silence. A stop is seen
+within one period.
 
 The loop is also where `layout` says it is up: `alive_confirmed`, once a
 second by the monotonic clock whatever the period, so that something off the
@@ -200,7 +205,17 @@ def serve(
         " trains"
     )
     binding = _Binding(bus, documents, stop, period_s, installation, log)
-    rebuilding(bus, documents, railroad, stop, binding, log, period_s, RETAINED_S)
+    rebuilding(
+        bus,
+        documents,
+        railroad,
+        stop,
+        binding,
+        log,
+        period_s,
+        RETAINED_S,
+        wait=bus.wait,
+    )
 
 
 type _Read = tuple[Layout, Roster, KeptClock | None, KeptSettings | None]
@@ -327,13 +342,14 @@ class _Binding:
         row = loaded(
             self._bus, kept, time.monotonic, time.localtime(), keep, fast_clock
         )
-        return _Running(self._bus, app, clock, row, self._stop, self._period_s)
+        return _Running(self._bus, app, clock, row, self._period_s)
 
 
 class _Running:
     """A built `LayoutInterface` and the loop that paces it: advance the
     clock to wall time, say it is up and what the fast clock reads,
-    `settle()`, drain, once per period."""
+    `settle()`, drain, then wait on the bus for a message, for the next count
+    to come due or for the period, whichever is first."""
 
     def __init__(
         self,
@@ -341,14 +357,12 @@ class _Running:
         app: LayoutInterface,
         clock: Clock,
         fast: FastClockRow,
-        stop: threading.Event,
         period_s: float,
     ) -> None:
         self._bus = bus
         self._app = app
         self._clock = clock
         self._fast = fast
-        self._stop = stop
         self._period_s = period_s
         self._started = time.monotonic()
         # When it last said it is up and what the fast clock reads: kept
@@ -377,7 +391,16 @@ class _Running:
                 self._alive = now
             self._app.settle()
             self._bus.drain()
-            self._stop.wait(self._period_s)
+            self._bus.wait(self._timeout())
+
+    def _timeout(self) -> float:
+        """How long the turn waits with no message arriving: the period, or
+        the time until the next count comes due where that is sooner."""
+        due = self._app.due()
+        if due is None:
+            return self._period_s
+        left = due - (time.monotonic() - self._started)
+        return min(self._period_s, max(0.0, left))
 
 
 def retained(
