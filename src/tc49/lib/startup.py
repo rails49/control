@@ -67,10 +67,10 @@ from tc49.lib.bus import Bus, Payload
 from tc49.lib.mqtt import BROKER_EXAMPLE, MqttBus
 
 PERIOD_S = 0.1
-"""Seconds between turns of an app's loop, which for most of them is a drain.
-The railroad's own pacing is elsewhere entirely — this only bounds how long
-what arrives sits in the queue the client's network thread fills before the
-app's own thread delivers it, so it stays small. An app whose loop has
+"""Seconds an app's loop waits with nothing arriving, between two turns that
+for most apps are a drain. The railroad's own pacing is elsewhere entirely. A
+loop that waits on `MqttBus.wait` takes a message when it arrives, and this
+period bounds only how long it waits when none does. An app whose loop has
 something to be early for waits less: the simulator cuts a turn short to the
 next scheduled event, and the layout interface reads a settled level at this
 resolution."""
