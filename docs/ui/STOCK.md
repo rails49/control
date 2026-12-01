@@ -308,6 +308,27 @@ model has no decoder and the car no address it says *<model> has no decoder.*
 and offers *Fitted one to this car? Give it an address*, which shows the
 field. Emptying the field takes the address off and keeps the car.
 
+**The decoder**, where the car is a locomotive with an address
+([#1481](https://github.com/rails49/control/issues/1481)), from the
+installation's record for that address, `GET /decoders/<addr>`. **Top speed**
+reads *<n> km/h, measured* where the record has a measurement, the curve row
+for the address has a top and the settings row says the scale, `n` the row's
+top in scale km/h rounded down as the throttle's lever rounds it; otherwise
+*<n> km/h, assumed*, `n` the record's assumed top speed, or 250 where it has
+none or there is no record. **Measurements** reads *No measurements yet*,
+*1 measurement* or *<n> measurements*. **Assumed top speed, km/h** is a field
+showing the record's, empty where it has none, committed when the field is
+left or on Enter: empty takes it off, a number above 0 and at most 500 puts
+it with `PUT /decoders/<addr>`, and anything else is refused — *A top speed is
+a number of km/h above 0 and at most 500.* — the field put back and nothing
+sent. A refusal from the store shows its words under the field, and the field
+is put back. The hint under it: *Used until it is measured. Takes effect when
+a railroad is next loaded.* The section reads the record when it is shown,
+when the curve row's top changes and after its own save. Where the record
+cannot be read it shows the store's words and the field is disabled. It does
+not wait for power off: the assumed top speed moves nothing the apps built
+from the roster.
+
 **Camera address**, always shown, under the address: as above, empty where
 the car carries no camera.
 
@@ -334,6 +355,25 @@ IC. Take it out of the train first.*
 *Address for <car>* — *<model> has a decoder. Type the address programmed into
 this car's decoder.* — with **Later**, which leaves it with none, and **Set
 address**, refused in the field's words with the question left standing.
+
+## A locomotive's decoder
+
+control changes a train's speed gradually itself (GLOSSARY.md, **Momentum**),
+so a decoder's own momentum is off: CV3 and CV4 at 0. A decoder whose own
+momentum is on as well runs on past where `layout` stops it, and that adds to
+every stop.
+
+A CV5 that puts the decoder's top speed a little above the fastest speed the
+railroad asks for gives finer slow speeds: every fraction `layout` writes then
+falls in the part of the range that is used.
+
+Each locomotive's speed curve is measured as it runs: every steady pass
+through a block with one locomotive in the train is a measurement, and there
+is no calibration run. A locomotive with no measurement runs on its assumed
+top speed, 250 km/h unless set in the car editor, so it runs slower than asked
+and its first stops fall short of the sensor. The measurements are the
+installation's, one record per address, shared by every railroad whose roster
+has a car at that address, and backed up with the store.
 
 ## The train editor
 
@@ -688,6 +728,13 @@ a model whose picture is chosen three times would leak two. In development `ui/v
 to a photo camera the way it proxies the store's prefixes, so the page fetches both on its own
 origin.
 
+`ui/src/ui/tc-decoder.ts` is a locomotive's decoder section in the car editor,
+a component of its own because it is the one part of this view that reads and
+writes a document: `readDecoder` and `saveTopSpeed` in
+`ui/src/model/store.ts`, `GET` and `PUT /decoders/<addr>`. The view hands it
+the car's address, the curve row's top for it (`RunStatus.tops`) and the
+settings row's scale, as the app hands them to the view.
+
 The view has no pane of the shell's width. `--pane` is the width of the
 strip beside a drawing surface — the editor's palette and the run view's
 pane, each until its divider is dragged
@@ -759,6 +806,17 @@ standing in a field that a frame about the railroad leaves alone, the presses
 that write being disabled with nothing loaded (#565), and the three ways a call to
 the store fails as this screen shows them. The words themselves are
 `ui/test/asking.test.ts`'s, at the helper that decides them.
+
+`ui/test/decoder.test.ts` mounts the same app with the Re 460 at address 460:
+the decoder section in its car editor and in no coach's or unaddressed
+locomotive's, the assumed 250 km/h with no record, the record's assumed top
+speed, the measured one with a curve row and the scale and the assumed one
+without either, the count of measurements, the assumed top speed put and
+taken off, `0`, `501` and `fast` refused in the field's words with nothing
+sent, the store's refusal shown with the field put back, the record read again
+on a new curve row, and a record that cannot be read. `ui/test/session.test.ts`
+has a status whose `tops` differ be a change, and one with the same entries
+not.
 
 `ui/test/photos.test.ts` mounts the same app against a camera, with
 `toJpeg` replaced: the photo route a model's, a car's and a train's card show,
