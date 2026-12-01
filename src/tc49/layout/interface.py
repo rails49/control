@@ -485,6 +485,8 @@ class LayoutInterface:
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
         short_blocks: bool = False,
         without_sensors: bool = False,
+        confirm_time_s: float = settings.CONFIRM_TIME_S,
+        clear_hold_s: float = settings.CLEAR_HOLD_S,
     ) -> None:
         """`layout`: the railroad this app answers for — the transits a `move`
         may name, and the signal standing at each block end. The whole of what
@@ -528,6 +530,13 @@ class LayoutInterface:
         changes it on `settings_wanted` (#1188). A train that has run this
         long without arriving is stopped and listed on `state/overdue`, the
         allowance read at each check (#1190).
+
+        `confirm_time_s` and `clear_hold_s`: how long an `occupied` or
+        `unknown` reading, and a `clear` one, must stand, `CONFIRM_TIME_S` and
+        `CLEAR_HOLD_S` by default, the installation's as the silences are.
+        `__main__` reads them off `installation.yaml` and a person changes
+        them on `settings_wanted`. This app keeps and says them and acts on
+        neither (rails49/.github#88).
 
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
@@ -586,7 +595,11 @@ class LayoutInterface:
         self._clock = clock
         self._settling_s = settling_s
         self._installation = KeptInstallation(
-            throttle_silence_s, sensor_silence_s, arrival_allowance_s
+            throttle_silence_s,
+            sensor_silence_s,
+            arrival_allowance_s,
+            confirm_time_s,
+            clear_hold_s,
         )
         self._settings = KeptSettings(
             point_gap, dict(speeds), short_blocks, without_sensors
