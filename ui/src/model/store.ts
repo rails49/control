@@ -484,6 +484,39 @@ export async function deleteModel(model: string): Promise<void> {
   await ask("DELETE", `/catalogue/${encodeURIComponent(model)}`);
 }
 
+/** One decoder's record, as `GET /decoders/<addr>` answers it (#1476): the
+ *  assumed top speed in scale km/h, absent where none is set, and the timed
+ *  passes its speed curve is fitted from. The page reads their number and
+ *  nothing in them. */
+export interface DecoderDoc {
+  addr: string;
+  top_speed?: number;
+  measurements: unknown[];
+}
+
+/** The decoder at `addr`, or `null` where the store has none: its 404 in its
+ *  own words. Any other failure is thrown as `ask` throws it, a 404 page from
+ *  something in front of the store among them. */
+export async function readDecoder(addr: string): Promise<DecoderDoc | null> {
+  const path = `/decoders/${encodeURIComponent(addr)}`;
+  const response = await reached("GET", path, {});
+  if (!response.ok) {
+    const failure = await failed("GET", path, response);
+    if (response.status === 404 && !(failure instanceof Unanswered)) return null;
+    throw failure;
+  }
+  const payload = await parsed<DecoderDoc>(response);
+  if (payload === null) throw new Unanswered(answered("GET", path, response));
+  return payload;
+}
+
+/** Set the assumed top speed of the decoder at `addr`, in scale km/h, or take
+ *  it off with `null`. The store keeps the measurements, and makes the record
+ *  where there is none. */
+export async function saveTopSpeed(addr: string, topSpeed: number | null): Promise<void> {
+  await ask("PUT", `/decoders/${encodeURIComponent(addr)}`, { top_speed: topSpeed });
+}
+
 /**
  * Where one model's photo is, which is what an `<img>` on a row is pointed at.
  *
