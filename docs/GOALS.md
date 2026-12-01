@@ -281,8 +281,12 @@ it until its next move or a placement. With both sensors `unknown` a train
 its speed back when one of them returns and does not say it has arrived.
 
 A train at `clear` whose far signal shows `stop` has only a stopping distance left
-after the far sensor. So once its head is in the block, `layout` drops it to the
-railroad's `caution` speed. A train a throttle holds keeps the person's speed.
+after the far sensor. So `layout` drops it to the railroad's `caution` speed at
+the entry sensor's first `occupied` report since the move was acted on. An action
+that lowers a speed does not wait for the confirm time. The drop is not given
+back, whatever the entry sensor reads next: a short train whose tail clears it
+before the confirm time keeps the lowered speed. A train a throttle holds keeps
+the person's speed.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been
