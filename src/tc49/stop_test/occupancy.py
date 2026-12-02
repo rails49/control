@@ -1,6 +1,7 @@
 """Asking occupancy-service how far past a sensor a train stands:
 `POST <base>/row` (rails49/occupancy-service#130, its LIVE.md)."""
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -36,8 +37,8 @@ class Row:
 
 
 class RowFailed(Exception):
-    """The service gave no row: a refusal, an answer that cannot be read, or
-    no answer."""
+    """The service gave no row: a refusal, an answer that cannot be read, an
+    answer cut short, or no answer."""
 
 
 class Rows(Protocol):
@@ -75,8 +76,8 @@ class HttpRows:
             raise RowFailed(
                 f"{self._where}: {refused.code} {_said(refused.read())}"
             ) from None
-        except (OSError, ValueError) as away:
-            raise RowFailed(f"{self._where}: no answer ({away})") from None
+        except (OSError, ValueError, http.client.HTTPException) as away:
+            raise RowFailed(f"{self._where}: no answer ({away!r})") from None
         read = _row(text)
         if read is None:
             raise RowFailed(f"{self._where}: {status}, an answer that is not a row")

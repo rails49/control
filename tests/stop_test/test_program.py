@@ -333,20 +333,18 @@ def test_two_runs_go_there_and_back_and_release_the_train() -> None:
 
 
 def test_the_lever_is_turned_once_the_move_is_granted_and_not_before() -> None:
-    """The power off holds the request; on, the move is granted and the
-    lever turned."""
+    """`east` reading occupied holds the request; once it reads clear, the
+    move is granted and the lever turned."""
     railroad = Railroad(start=False)
-    railroad.bus.publish(POWER_WANTED, {"power": "off"})
-    railroad.bus.publish(DEVICE_TRACK, {"power": "off"})
-    railroad.bus.drain()
+    railroad.read("east.A", "occupied")
+    railroad.step(1.0)
     railroad.start()
     railroad.step(10.0)
     assert railroad.frames(REQUEST_WANTED) == [{"train": TRAIN, "dest": ["east"]}]
     assert railroad.levers() == []
 
-    railroad.bus.publish(POWER_WANTED, {"power": "on"})
-    energised(railroad.bus)
-    railroad.step(0.1)
+    railroad.read("east.A", "clear")
+    railroad.step(2.0)
 
     assert railroad.levers() == [SPEED_KMH]
     topics = railroad.topics()
@@ -521,6 +519,77 @@ def test_stop_mid_run_releases_the_train_and_keeps_the_runs_made() -> None:
     assert railroad.test.failed is not None
     assert [run.run for run in railroad.test.runs] == [1]
     assert railroad.bus.last_values[TRACTION]["speed"] == 0.0
+
+
+def test_a_switch_to_automatic_mid_run_ends_the_test_with_the_lever_at_0() -> None:
+    railroad = Railroad()
+    railroad.until(railroad.lever_asked(1))
+    railroad.step(4.0)
+    assert railroad.bus.last_values[TRACTION]["speed"] == 0.12
+
+    switches(railroad.bus, AUTOMATIC)
+    railroad.bus.drain()
+
+    assert released(railroad)
+    assert railroad.test.failed is not None
+    assert "manual" in railroad.test.failed
+    assert railroad.levers() == [SPEED_KMH, 0]
+    sent = [
+        topic for topic in railroad.topics() if topic in (THROTTLE_WANTED, TAKE_WANTED)
+    ]
+    assert sent[-2:] == [THROTTLE_WANTED, TAKE_WANTED]
+
+
+def test_the_power_going_off_mid_run_ends_the_test_and_keeps_no_run() -> None:
+    """A press of the power writes `0.0` mid-block. It is no stop at the far
+    sensor: no row is asked for and no run is kept."""
+    railroad = Railroad()
+    railroad.until(railroad.lever_asked(1))
+    railroad.step(4.0)
+
+    railroad.bus.publish(POWER_WANTED, {"power": "off"})
+    railroad.bus.drain()
+    assert released(railroad)
+    railroad.step(3.0)
+
+    assert railroad.test.failed is not None
+    assert "power" in railroad.test.failed
+    assert railroad.rows.asked == []
+    assert railroad.test.runs == []
+
+
+def test_a_supply_the_hardware_reports_off_mid_run_ends_the_test() -> None:
+    railroad = Railroad()
+    railroad.until(railroad.lever_asked(1))
+    railroad.step(4.0)
+
+    railroad.bus.publish(DEVICE_TRACK, {"power": "off"})
+    railroad.bus.drain()
+
+    assert released(railroad)
+    assert railroad.test.failed is not None
+    assert "power" in railroad.test.failed
+    assert railroad.bus.last_values[TRACTION]["speed"] == 0.0
+
+
+def test_a_stop_the_train_does_not_arrive_from_is_no_run() -> None:
+    """A false `occupied` at the far sensor stops the train mid-block and the
+    row is read, but the train never stands in `east`: the test ends at the
+    run's limit and the stop is not among its runs."""
+    railroad = Railroad()
+    railroad.until(railroad.lever_asked(1))
+    railroad.step(4.0)
+    railroad.read("east.B", "occupied")
+    railroad.step(0.1)
+    railroad.read("east.B", "clear")
+    railroad.until(railroad.lever_asked(2))
+    assert railroad.rows.asked == [("cam/east_far", "east.A")]
+
+    railroad.until(lambda: railroad.test.done)
+
+    assert railroad.test.failed is not None
+    assert "120" in railroad.test.failed
+    assert railroad.test.runs == []
 
 
 # -- refusal ------------------------------------------------------------------

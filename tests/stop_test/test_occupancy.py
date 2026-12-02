@@ -139,3 +139,37 @@ def test_a_service_that_does_not_answer_in_3_s_raises(
 
     assert 2.9 < time.monotonic() - began < 6
     assert "no answer" in str(failed.value)
+
+
+def test_an_answer_cut_short_raises(service: tuple[Service, str]) -> None:
+    """The service says 20 bytes follow, sends 5 and closes."""
+    held, base = service
+
+    def short(handler: BaseHTTPRequestHandler) -> None:
+        handler.send_response(200)
+        handler.send_header("Content-Length", "20")
+        handler.end_headers()
+        handler.wfile.write(b'{"poi')
+        handler.close_connection = True
+
+    held.answer = short
+
+    with pytest.raises(RowFailed) as failed:
+        HttpRows(base).row("east.B", "east.A")
+
+    assert "no answer" in str(failed.value)
+
+
+def test_an_answer_with_no_status_line_raises(service: tuple[Service, str]) -> None:
+    held, base = service
+
+    def garbled(handler: BaseHTTPRequestHandler) -> None:
+        handler.wfile.write(b"row\r\n\r\n")
+        handler.close_connection = True
+
+    held.answer = garbled
+
+    with pytest.raises(RowFailed) as failed:
+        HttpRows(base).row("east.B", "east.A")
+
+    assert "no answer" in str(failed.value)

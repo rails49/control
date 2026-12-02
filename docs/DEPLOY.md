@@ -485,14 +485,20 @@ uv run stop-test --broker box:1883 --store http://box:8081 \
 from starting, if anything, then waits for Enter. Each run asks for the other
 block, turns the lever once the move is granted, and lets `layout` stop the
 train at the far sensor. Two seconds after the train stands it puts the lever
-back to `0` and asks for the row past that sensor. A run that has not arrived
-120 s after it started, or a row the service cannot give, ends the test.
+back to `0` and asks for the row past that sensor. The run is kept once the
+train stands in the block it ran into. A run that has not arrived 120 s after
+it started, or a row the service cannot give, ends the test: a refusal, an
+answer cut short and no answer are each no row. The railroad switched out of
+`manual` and `state/power` leaving `on` end it too, and the stop a cut makes
+is no run.
 
-`ctrl-c` releases the train, which in `manual` stops it at once, and ends the
-test. So does the end of the last run. Either way it writes
+`ctrl-c` puts the lever to `0`, releases the train, which in `manual` stops it
+at once, and ends the test. Every other early end does the same. The end of
+the last run releases the train. Each way it writes
 `stop-test-<UTC start, %Y%m%dT%H%M%SZ>.csv`, a line per run, and a `.md`
 summary of the same name in `--out`, the current directory by default, and
-prints both paths. The summary goes into the research note.
+prints both paths. An error in the program releases the train and writes the
+two files before it is reported. The summary goes into the research note.
 
 ### The router
 
