@@ -482,13 +482,15 @@ uv run stop-test --broker box:1883 --store http://box:8081 \
 `--store` is where the store's routes are served, the box's door included
 ([The UI port](#the-ui-port)), and `--occupancy` is occupancy-service's base.
 `--speed` is in scale km/h, above 0 and at most 500. It says what stops it
-from starting, if anything, then waits for Enter. Each run asks for the other
-block, turns the lever once the move is granted, and lets `layout` stop the
-train at the far sensor. Two seconds after the train stands it puts the lever
-back to `0` and asks for the row past that sensor. The run is kept once the
-train stands in the block it ran into. A run that has not arrived 120 s after
-it started, or a row the service cannot give, ends the test: a refusal, an
-answer cut short and no answer are each no row. The railroad switched out of
+from starting, if anything, then waits for Enter. Where the end the train
+faces does not lead to the other block, a run first turns the train, as Turn
+around on the panel does. Then it asks for the other block, turns the lever to
+a positive speed once the move is granted, and lets `layout` stop the train at
+the far sensor. Two seconds after the train stands it puts the lever back to
+`0` and asks for the row past that sensor. The run is kept once the train
+stands in the block it ran into and its request has ended. A run that has not
+arrived 120 s after it started, or a row the service cannot give, ends the
+test: a refusal, an answer cut short and no answer are each no row. The railroad switched out of
 `manual` and `state/power` leaving `on` end it too, and the stop a cut makes
 is no run.
 
