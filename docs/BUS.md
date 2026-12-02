@@ -821,9 +821,17 @@ what a drop would cost:
   `<connection>.<transit>`, the transit the train's outstanding move crosses;
   `into`: the block that move enters, as `move` names it. A transit names the
   way and not the direction, so `into` is what tells a move back over a
-  transit from the one that just crossed it. Not browser-writable. The dispatcher publishes it when a `cancel_wanted`
-  lands on a request with a move outstanding, in either driving mode, and
-  `layout` answers it. A train is driven if it was running when the move
+  transit from the one that just crossed it. Not browser-writable. The
+  dispatcher publishes it in two cases, in either driving mode, and `layout`
+  answers it. One: a `cancel_wanted` lands on a request with a move
+  outstanding. Two: a reading on the entry sensor or the far sensor of the
+  block an outstanding move enters is unexplained, and the train's head is
+  known to be short of the sensor it leaves its own block by. It is published
+  once for each such reading. The head is known to be short where a move
+  brought the train into its block through the other end, and the sensor it
+  leaves by has not read `occupied` since the head came in and is not on
+  `state/unknown_sensors`
+  ([#1499](https://github.com/rails49/control/issues/1499)). A train is driven if it was running when the move
   was acted on — the last speed `layout` wrote on some addressed car not
   `0.0`, which a decoder keeps — or if `layout` has written a non-zero speed
   to any of its addressed cars since, from the move or from a throttle. No
@@ -863,11 +871,17 @@ what a drop would cost:
 - `tc49/layout/move_withdrawn` — `train`, `transit`, `into`: as asked.
   Published once per withdrawal taken: the train is still in its block,
   standing or running on to that block's far sensor. Read by the dispatcher,
-  which retires the cancelled request `revoked` and drops one not naming the
-  transit and `into` of a cancelled request's outstanding move
+  which puts the train back in its block with no move. A cancelled request
+  retires `revoked`. A request not cancelled, whose move the dispatcher asked
+  back for an unexplained reading, stays underway and keeps its locks. The
+  block the move enters is disputed, so the move is granted again once that
+  block is no longer disputed. The dispatcher drops an answer that does not
+  name the transit and `into` of an outstanding move, and one for a move of a
+  request not cancelled that it did not ask back
   ([#1068](https://github.com/rails49/control/issues/1068),
   [#1080](https://github.com/rails49/control/issues/1080),
-  [#1495](https://github.com/rails49/control/issues/1495)).
+  [#1495](https://github.com/rails49/control/issues/1495),
+  [#1499](https://github.com/rails49/control/issues/1499)).
 - `tc49/layout/pass_timed` — `train`; `block`: the block the train passed
   through; `entry`: the end it entered by, `<block>.<A|B>`; `seconds`: a number
   above 0, the time from the entry sensor's first `occupied` report to the far
