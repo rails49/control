@@ -542,13 +542,14 @@ def test_a_move_back_out_granted_while_the_train_stands_is_acted_on_at_once() ->
     railroad.bus.drain()
     railroad.requests("a.B")
 
-    # The scheduler turned its facing, so the way back is nose-first.
+    # The scheduler turned its facing and its leading end, so the way back is
+    # nose-first led by the rear: the reverse speed (#1515).
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0), ("3", -FIRST_STEP)]
     # The far sensor it stood for stops nothing more.
     passes(railroad, 0.3)
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert speeds(railroad.written)[-1] == ("3", -GRANTED)
     assert railroad.stops() == 1
 
 
@@ -604,11 +605,12 @@ def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> 
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
     ran = len(railroad.written)
 
+    # The way back is led by the rear: the reverse speed (#1515).
     railroad.read("b.B")
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written)[ran:] == [("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(railroad.written)[ran:] == [("3", 0.0), ("3", -FIRST_STEP)]
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert speeds(railroad.written)[-1] == ("3", -GRANTED)
 
 
 # -- the braking over the far end's stopping distance (rails49/.github#90) -----
@@ -889,12 +891,13 @@ def test_a_move_back_out_granted_as_the_braking_starts_waits_for_its_0() -> None
     assert len(railroad.written) == 2 + 37
 
     # The `0.0` and, in the same turn, the first step of the way back, which
-    # is nose-first since the scheduler turned the train's facing.
+    # is nose-first led by the rear since the scheduler turned the train's
+    # facing and its leading end (#1515).
     steps(railroad, 0.1)
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", -FIRST_STEP)]
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert speeds(railroad.written)[-1] == ("3", -GRANTED)
     assert railroad.stops() == 1
 
 
@@ -913,7 +916,7 @@ def test_a_move_back_out_granted_after_the_arrival_waits_for_the_brakings_0() ->
 
     steps(railroad, 0.1)
     assert railroad.app.position[TRAIN] == "a"
-    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", -FIRST_STEP)]
     assert railroad.stops() == 1
 
 
@@ -958,7 +961,7 @@ def test_a_train_brakes_over_the_stopping_distance_of_the_end_it_leaves_by() -> 
     sent_back(railroad)
     assert railroad.app.position[TRAIN] == "a"
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    assert speeds(railroad.written)[-1] == ("3", -GRANTED)
     ran = len(railroad.written)
     reads(railroad.bus, "a.B", "occupied")
     assert len(railroad.written) == ran
@@ -966,10 +969,11 @@ def test_a_train_brakes_over_the_stopping_distance_of_the_end_it_leaves_by() -> 
     reads(railroad.bus, "a.A", "occupied")
     steps(railroad, 3.0)
 
+    # The way back is written the reverse speed, so each step rises to 0.
     back = speeds(railroad.written)[ran - 1 :]
     assert falls(back)[:-1] == [
-        pytest.approx(BRAKING_STEP, abs=ROUNDED),
-        *[pytest.approx(2 * BRAKING_STEP, abs=ROUNDED)] * 18,
+        pytest.approx(-BRAKING_STEP, abs=ROUNDED),
+        *[pytest.approx(-2 * BRAKING_STEP, abs=ROUNDED)] * 18,
     ]
     assert back[-1] == ("3", 0.0)
     assert len(back) == 2 + 19
