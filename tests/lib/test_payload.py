@@ -57,6 +57,7 @@ from tc49.lib.payload import (
     overdue,
     placement,
     power,
+    recorded_starts,
     rejected_for,
     reported_reason,
     reported_sensor,
@@ -1905,6 +1906,45 @@ def test_a_timetable_row_that_cannot_be_read_lists_no_turn_round(
     payload: object,
 ) -> None:
     assert awaited_turns(payload) == frozenset()
+
+
+def test_a_timetable_row_gives_each_train_the_facing_its_start_records() -> None:
+    """One train at a time: an entry with no `at` or no `facing`, or one that
+    is no map, is passed over."""
+    row = {
+        "at": 3.0,
+        "timetable": "evening",
+        "phase": "loaded",
+        "trains": {
+            "freight_1": {"at": "up_w", "facing": "A-to-B"},
+            "express_2": {"at": "dn_e", "facing": "B-to-A"},
+            "local": {"facing": "A-to-B"},
+            "shunter": {"at": "up_e"},
+            "railcar": {"at": 7, "facing": "A-to-B"},
+            "works": "up_w.A-to-B",
+        },
+    }
+    assert recorded_starts(row) == {
+        "freight_1": "up_w.A-to-B",
+        "express_2": "dn_e.B-to-A",
+    }
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "evening",
+        {},
+        {"timetable": None},
+        {"timetable": None, "trains": {"local": {"at": "up_w", "facing": "A-to-B"}}},
+        {"timetable": "evening"},
+        {"timetable": "evening", "trains": ["local"]},
+    ],
+)
+def test_a_timetable_row_that_cannot_be_read_records_no_start(
+    payload: object,
+) -> None:
+    assert recorded_starts(payload) == {}
 
 
 def test_a_clock_row_says_the_time_and_the_speed_up() -> None:

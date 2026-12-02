@@ -1683,6 +1683,30 @@ def awaited_turns(payload: object) -> frozenset[str]:
     return frozenset(trains)
 
 
+def recorded_starts(payload: object) -> dict[str, str]:
+    """The facing a `tc49/schedule/state/timetable` value records for each
+    train at its start, train to `<at>.<facing>`, read off the row's `trains`
+    (#1512).
+
+    Empty where the row says no timetable is loaded or cannot be read. An
+    entry that cannot be read is passed over.
+    """
+    if loaded_timetable(payload) is None:
+        return {}
+    trains = cast(dict[str, object], payload).get("trains")
+    if not isinstance(trains, dict):
+        return {}
+    starts: dict[str, str] = {}
+    for train, entry in cast(dict[object, object], trains).items():
+        if not isinstance(train, str) or not isinstance(entry, dict):
+            continue
+        recorded = cast(dict[str, object], entry)
+        at, facing = recorded.get("at"), recorded.get("facing")
+        if isinstance(at, str) and isinstance(facing, str):
+            starts[train] = f"{at}.{facing}"
+    return starts
+
+
 @dataclass(frozen=True)
 class KeptAllocation:
     """The two maps a retained `tc49/dispatch/state/allocation` value states
