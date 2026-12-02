@@ -142,7 +142,7 @@ describe("what the band says", () => {
       const shell = await joined();
       await said(shell, STATE_POWER, { power });
       await said(shell, STATE_DISPUTED, { blocks: ["b"] });
-      expect(chips(shell)).toEqual(["b: a sensor reads occupied and no train is there"]);
+      expect(chips(shell)).toEqual(["b: a sensor reads occupied and no train explains it"]);
       await said(shell, STATE_DISPUTED, { blocks: [] });
       expect(chips(shell)).toEqual([]);
     },

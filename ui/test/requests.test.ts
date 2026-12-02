@@ -504,6 +504,14 @@ describe("a refused request's note", () => {
     expect(notes(element)).toEqual(["waits for a sensor of b to read clear"]);
   });
 
+  /** `goods` stands in `a`, which is disputed and not out of use: the
+   *  dispatcher names it with holder `""`, and the note asks for the sensor
+   *  to read clear (#1492). */
+  it("says a train's own disputed block is to read clear", async () => {
+    const { element } = await serving([goods([{ resource: "a", holder: "" }])]);
+    expect(notes(element)).toEqual(["waits for a sensor of a to read clear"]);
+  });
+
   /** `goods` stands in `a`, whose sensor has not reported: the dispatcher
    *  names no holder, and the note asks for the sensor and not for `goods`
    *  (#1254). */

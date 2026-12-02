@@ -234,8 +234,9 @@ to pass", which ends by itself. A holder with none: "waits for IC 2 to leave
 B7 — give IC 2 a request", since a parked train never moves on its own
 ([SAFETY.md](../dispatcher/SAFETY.md)); the block is the obstacle, or where
 the obstacle is a transit, the block the holder last stood in. A holder of
-`""`, a block that reads occupied with no train explaining it, or a block the
-asking train occupies behind it whose sensor reads occupied
+`""`, a block with a sensor reading occupied that no train explains, the
+train's own block included, or a block the asking train occupies behind it
+whose sensor reads occupied
 ([#1504](https://github.com/rails49/control/issues/1504)): "waits for a
 sensor of B7 to read clear". A holder of `""` on a block out of use, either
 of its sensors on `state/unknown_sensors`: "waits for a sensor of B7 to
@@ -1432,7 +1433,7 @@ bug, and the dispatcher drains the railroad on one
 what tells that drain from a person's press or a trip.
 
 **Beside those, each thing the detectors dispute**, as
-`<block>: a sensor reads occupied and no train is there`, for as
+`<block>: a sensor reads occupied and no train explains it`, for as
 long as `tc49/dispatch/state/disputed` lists it, whichever way power stands
 ([#1154](https://github.com/rails49/control/issues/1154)). The railroad runs on around one of these, so the band is what says
 one is there when the block it is about is out of sight.

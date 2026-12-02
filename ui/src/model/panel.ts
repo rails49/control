@@ -1180,8 +1180,8 @@ export class Panel {
   }
 
   /** What the detectors dispute, as the dispatcher last said (#153): the blocks
-   *  that read occupied with no train explaining them, at every power value
-   *  (#1154, #1164). */
+   *  with a sensor reading occupied that no train explains, at every power
+   *  value (#1154, #1164). A block a train occupies can be one (#1492). */
   disputes(): { blocks: string[] } {
     return { blocks: [...this.disputed] };
   }
@@ -1190,7 +1190,7 @@ export class Panel {
    *  person is told while the others run (#1154). */
   disputeFaults(): string[] {
     return [...this.disputed].map(
-      (block) => `${block}: a sensor reads occupied and no train is there`,
+      (block) => `${block}: a sensor reads occupied and no train explains it`,
     );
   }
 
