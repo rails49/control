@@ -3190,6 +3190,42 @@ def test_a_dispute_ends_when_a_train_is_placed_in_the_block() -> None:
     ) == ["disputed lists ['e_main', 'loop_up'], not ['e_main']"]
 
 
+def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
+    """t1 stands in w_main holding loop_up ahead, and a train driven in
+    behind it disputes w_main (`BEHIND`). The exit of w_main shows `stop`, and
+    `caution` there is a breach (#1496). Undisputed, `caution` holds."""
+    ahead = {
+        ALLOCATION: allocation(
+            {"t1": "w_main"},
+            locks={"w_main": "t1", "west_switch.to_up": "t1", "loop_up": "t1"},
+            requests=[request(route=ROUTE)],
+        )
+    }
+    on = [
+        (ALLOCATION, ahead[ALLOCATION]),
+        (SET, ROUTE_SET[SET]),
+        (POWER, {"power": "on"}),
+    ]
+    stop = (ASPECTS, {"aspects": {"w_main.B": "stop"}})
+    caution = (ASPECTS, {"aspects": {"w_main.B": "caution"}})
+
+    assert (
+        breaches_over(
+            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, stop]
+        )
+        == []
+    )
+    assert breaches_over(
+        adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*BEHIND, *on, caution]
+    ) == ["w_main.B shows caution, not stop"]
+    assert (
+        breaches_over(
+            adr_0093_aspects_along_the_locks, MEET, DISPUTES, [*RUN_IN, *on, caution]
+        )
+        == []
+    )
+
+
 def test_a_reading_heard_before_a_grant_is_one_its_move_explains() -> None:
     """w_main.A reads occupied and the grant into w_main follows with no
     quiet between: the dispatcher made the grant first, so it took the
