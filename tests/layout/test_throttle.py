@@ -26,6 +26,10 @@ reads it after its steps (`runs`): 0.1 s for each km/h up and a fifteenth of a
 second for each down. No sensor and no throttle here goes silent in that time.
 """
 
+from collections.abc import Callable
+
+import pytest
+
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
@@ -41,6 +45,7 @@ from tests.layout.railroad import (
     energised,
     faces,
     gives,
+    leads,
     levels,
     move,
     reads,
@@ -712,3 +717,161 @@ def test_a_person_drives_their_train_across_a_transit_the_grant_set() -> None:
     runs(bus, app, clock, 10.0)
 
     assert speeds(written)[-1:] == [("3", 0.4)]
+
+
+# -- a leading end changed under a running lever (#1514) ------------------------
+
+CHANGED = [
+    pytest.param({"single": "up_w.B-to-A"}, id="turn-around"),
+    pytest.param({"single": "up_w.A-to-B"}, id="front-at-other-end"),
+]
+"""Rows that change the leading end of `single`, facing `up_w.A-to-B` and led
+by its head, to `rear`: one that turns its facing with it, and one that leaves
+its facing. Either way a positive lever then drives the train rear first."""
+
+
+def rear_led(bus: InProcessBus, facing: dict[str, str]) -> None:
+    """The scheduler's row naming `single` with its facing as stated and its
+    leading end `rear`."""
+    leads(bus, facing, {"single": "rear"})
+
+
+@pytest.mark.parametrize("facing", CHANGED)
+def test_a_changed_leading_end_stops_a_lever_driven_train_until_the_lever_sends_zero(
+    facing: dict[str, str],
+) -> None:
+    """The row writes `0.0` in its own turn. Every nonzero frame then writes
+    `0.0`, either sign, until the throttle sends `0`. The frame after the `0`
+    drives the train rear first."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", 0.4)]
+    written.clear()
+
+    rear_led(bus, facing)
+    assert speeds(written) == [("3", 0.0)]
+
+    turns(bus, "single", 100)
+    turns(bus, "single", -100)
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", 0.0)]
+
+    turns(bus, "single", 0)
+    turns(bus, "single", 100)
+    assert speeds(written)[3:] == [("3", -FIRST_STEP)]
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1:] == [("3", -0.4)]
+
+
+def test_a_changed_leading_end_ends_a_change_of_speed_under_way() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 2.0)
+    assert 0.0 < speeds(written)[-1][1] < 0.4
+    written.clear()
+
+    rear_led(bus, {"single": "up_w.B-to-A"})
+    runs(bus, app, clock, 10.0)
+
+    assert speeds(written) == [("3", 0.0)]
+
+
+def test_a_changed_leading_end_writes_nothing_with_the_lever_at_zero() -> None:
+    """The train stands at its lever's `0`, so the next frame drives it."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    turns(bus, "single", 0)
+    runs(bus, app, clock, 6.7)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+    written.clear()
+
+    rear_led(bus, {"single": "up_w.B-to-A"})
+    assert speeds(written) == []
+
+    turns(bus, "single", 100)
+    assert speeds(written) == [("3", -FIRST_STEP)]
+
+
+def test_a_facing_moved_on_with_the_leading_end_unchanged_writes_nothing() -> None:
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
+
+    faces(bus, single="dn_e.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 1.0)
+
+    assert speeds(written) == []
+
+
+def test_a_changed_leading_end_under_a_move_this_app_drives_writes_nothing() -> None:
+    """A move is signed once (#1513), and the scheduler turns the facing and
+    the leading end together, so the decoder's sign stays."""
+    bus, app, clock = live()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    written = commanded(bus)
+    granted(bus, "single")
+    runs(bus, app, clock, 2.0)
+    count = len(written)
+
+    rear_led(bus, {"single": "up_w.B-to-A"})
+    assert len(written) == count
+
+    runs(bus, app, clock, 15.0)
+    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert all(speed > 0.0 for _addr, speed in speeds(written))
+
+
+def flipped() -> Rig:
+    """`single` held with no move granted, run at 100 km/h and then stopped
+    by a row that turns its facing and its leading end, and every traction
+    write from that stop on."""
+    bus, app, clock, written = stood()
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    written.clear()
+    rear_led(bus, {"single": "up_w.B-to-A"})
+    assert speeds(written) == [("3", 0.0)]
+    return bus, app, clock, written
+
+
+def release_and_take(bus: InProcessBus) -> None:
+    gives(bus, "single")
+    takes(bus, "single")
+
+
+def placement(bus: InProcessBus) -> None:
+    stand(bus, "single", "up_w")
+
+
+def removal(bus: InProcessBus) -> None:
+    removed(bus, "single")
+    stand(bus, "single", "up_w")
+
+
+def power_off(bus: InProcessBus) -> None:
+    bus.publish(POWER_WANTED, {"power": "off"})
+    bus.drain()
+    bus.publish(POWER_WANTED, {"power": "on"})
+    bus.drain()
+    energised(bus)
+
+
+@pytest.mark.parametrize("ends", [release_and_take, placement, removal, power_off])
+def test_the_wait_after_a_changed_leading_end_ends_without_a_zero(
+    ends: Callable[[InProcessBus], None],
+) -> None:
+    """Where #1421's wait ends: a take, a release, a placement, a removal and
+    `state/power` reading `off`. The page shows the slider at 0 after each
+    and sends nothing, so the next frame drives."""
+    bus, app, clock, written = flipped()
+    ends(bus)
+    turns(bus, "single", 100)
+
+    assert speeds(written)[-1] == ("3", -FIRST_STEP)
+    runs(bus, app, clock, 10.0)
+    assert speeds(written)[-1] == ("3", -0.4)
