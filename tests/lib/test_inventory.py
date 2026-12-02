@@ -30,6 +30,7 @@ TIMETABLE_REPEAT_WANTED = "tc49/schedule/timetable_repeat_wanted"
 ENTRY_WANTED = "tc49/schedule/entry_wanted"
 TIMETABLE_START_WANTED = "tc49/schedule/timetable_start_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
+FACING = "tc49/schedule/state/facing"
 RUN_WANTED = "tc49/dispatch/run_wanted"
 RUN = "tc49/dispatch/state/run"
 MOVING = "tc49/dispatch/state/moving"
@@ -213,6 +214,14 @@ def test_the_transits_whose_points_are_set_are_state_no_page_writes() -> None:
     assert is_state_topic(SET)
     assert TOPICS[SET].fields == (AT, "transits")
     assert SET not in INBOUND
+
+
+def test_the_facing_row_states_each_trains_leading_end_and_no_page_writes_it() -> None:
+    """The scheduler's facing row carries a second map, each train's leading
+    end, and a page only reads it (#1510)."""
+    assert is_state_topic(FACING)
+    assert TOPICS[FACING].fields == (AT, "facing", "leading")
+    assert FACING not in INBOUND
 
 
 def test_the_panel_commands_power_on_a_row_of_its_own() -> None:

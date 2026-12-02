@@ -433,6 +433,13 @@ on `tc49/schedule/state/facing` and bare in a scenario's placement, the block
 being the `at` beside it. Stated as the run and not as the end reached because
 the end alone cannot be read without the convention in front of you (#241)."""
 
+HEAD = "head"
+REAR = "rear"
+LEADING_ENDS = (HEAD, REAR)
+"""The two values of a train's **leading end**: which end of the train, in
+its roster entry's car order, goes first when it runs the way it faces.
+Written beside each facing on `tc49/schedule/state/facing` (#1510)."""
+
 
 def facing_ends(facing: str) -> tuple[str, str]:
     """The two ends a facing runs between, tail first: a train facing

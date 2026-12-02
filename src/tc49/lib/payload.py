@@ -162,7 +162,7 @@ from tc49.lib.inventory import (
     Link,
     is_state_topic,
 )
-from tc49.lib.layout import Point
+from tc49.lib.layout import LEADING_ENDS, Point
 from tc49.lib.rejection import Reason
 from tc49.lib.settings import (
     SPEEDS,
@@ -1598,13 +1598,45 @@ def kept_facing(payload: object) -> dict[str, str] | None:
     a value that *is* a string spells a facing this build knows is
     `lib.layout`'s question — the `<block>.<A-to-B|B-to-A>` form is parsed
     there and nowhere else — and the scheduler asks it of what this answers.
+
+    A train has a facing only where the row's `leading` map names it too,
+    with `head` or `rear`. A row with no `leading` map gives no train a
+    facing (#1510).
     """
+    both = _facing_and_leading(payload)
+    return None if both is None else both[0]
+
+
+def kept_leading(payload: object) -> dict[str, str] | None:
+    """The leading end a retained `tc49/schedule/state/facing` value states,
+    train to `head` or `rear`, for each train `kept_facing` gives a facing,
+    and None where `kept_facing` gives None (#1510)."""
+    both = _facing_and_leading(payload)
+    return None if both is None else both[1]
+
+
+def _facing_and_leading(
+    payload: object,
+) -> tuple[dict[str, str], dict[str, str]] | None:
+    """The two maps of a facing row, each keeping only the trains both name
+    and whose leading end is one of ``LEADING_ENDS``."""
     if not isinstance(payload, dict):
         return None
-    held = cast(dict[str, object], payload).get("facing")
+    fields = cast(dict[str, object], payload)
+    held = fields.get("facing")
     if not isinstance(held, dict):
         return None
-    return _named(cast(dict[object, object], held))
+    facing = _named(cast(dict[object, object], held))
+    stated = fields.get("leading")
+    named = (
+        _named(cast(dict[object, object], stated)) if isinstance(stated, dict) else {}
+    )
+    leading = {
+        train: end
+        for train, end in named.items()
+        if end in LEADING_ENDS and train in facing
+    }
+    return {train: run for train, run in facing.items() if train in leading}, leading
 
 
 def loaded_timetable(payload: object) -> str | None:
