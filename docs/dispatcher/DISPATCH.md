@@ -288,8 +288,10 @@ stands at, and enters every block of that route tail-first
 end that is a terminal block's wall is not corrected: no route leaves by it,
 so the request is rejected `unreachable`. A gesture composes no such request:
 where a train's nose is at a terminal block's buffer, the scheduler states the
-block's one connected end, and the train leaves propelled
-([#1489](https://github.com/rails49/control/issues/1489)).
+block's one connected end
+([#1489](https://github.com/rails49/control/issues/1489)), turns the train
+when the move out is granted, and the train leaves nose-first
+([#1518](https://github.com/rails49/control/issues/1518)).
 
 A request naming the train's current block is accepted with an empty route,
 whichever end that arrival names. Whether a request is degenerate is decided

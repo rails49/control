@@ -770,15 +770,26 @@ that one ends
 ([ADR-0080](adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
 [#827](https://github.com/rails49/control/issues/827)). The departure end
 is `lib`'s `departure_end` of the facing: the end the nose points at, or a
-terminal block's one connected end where the nose is at the buffer, and the
-train then leaves propelled
-([#1489](https://github.com/rails49/control/issues/1489)). After that three
+terminal block's one connected end where the nose is at the buffer
+([#1489](https://github.com/rails49/control/issues/1489)). After that four
 rules change facing, each for something the stock did. Routes are strict
 pass-throughs, so a train that left nose-first faces away from the end it
 entered through, in a terminal block too. A train **propelled**, pushed out
 of the end its nose points away from, enters the next block tail-first and
 faces the end it entered through. A reversal at rest turns it, and changes
-its leading end with it (below). Committing to
+its leading end with it (below). A train whose nose is at the buffer of a
+terminal block is turned by the scheduler when a move out of that block by
+its connected end is granted, as a reversal at rest turns it, and the move is
+read against the turned facing: the train leaves nose-first and arrives facing
+away from the end it came in by
+([#1518](https://github.com/rails49/control/issues/1518)). This holds for
+every grant, whoever wrote the request and whether it was chained. A train
+is not turned on arrival, so one run nose-first into a terminal block keeps
+its nose at the buffer until a move out is granted. Where the train holds the
+facing it turns, the turned row goes out at the grant. Where the grant
+overtook the allocation that records the arrival in the terminal block, the
+turn goes out in the row after the one that moves the facing there. The turn
+is not recorded. Committing to
 a route changes nothing
 ([#295](https://github.com/rails49/control/issues/295)), and nor does a
 grant: the first two rules are worked out on `move_granted` and kept, and
@@ -996,9 +1007,9 @@ It **loads** a timetable and **releases** its entries on the fast clock
   leaves a train run in nose-first facing as recorded: `<block>.A` for
   `A-to-B` and `<block>.B` for `B-to-A`. Where the dispatcher rejects that
   as `unreachable`, the scheduler submits one more to both ends of the
-  block. A train that can leave its block only propelled, as one standing
-  nose to the buffer of a terminal block does, arrives facing the other
-  way than recorded. A train in its start block, whatever its facing, a
+  block. A train standing nose to the buffer of a terminal block is
+  turned when its move out is granted, and arrives nose-first too. A
+  train in its start block, whatever its facing, a
   train off the layout and a train the timetable does not name get none.
   These requests wait in the dispatcher's list until power is on, as any
   request does. They are not entries, and the row lists their ids in
