@@ -562,11 +562,7 @@ export class TcPanel extends LitElement {
     const session = this.session;
     if (session === null) return [];
     const standing = session.standing;
-    const cells = starts(
-      this.panel?.timetable ?? null,
-      standing,
-      this.panel?.noses() ?? new Map(),
-    );
+    const cells = starts(this.panel?.timetable ?? null, standing);
     return roster(session.owned, standing, session.refused, cells, this.panel?.taken());
   }
 

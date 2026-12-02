@@ -142,8 +142,7 @@ export const rosterStyles = css`
     color: var(--hint);
   }
 
-  .start.missed,
-  .start.turned {
+  .start.missed {
     color: var(--red);
   }
 

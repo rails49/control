@@ -429,12 +429,12 @@ export function followed(open: Opened | null, rows: readonly ListRow[]): Opened 
 }
 
 /** A train's start cell in the roster: the block the loaded timetable starts
- *  it in, and whether it is there. `met`, it is; `missed`, it is off the
- *  layout, in another block or crossing a transit; `turned`, it is there
- *  facing the other way. */
+ *  it in, and whether it is there. `met`, it is, whichever way it faces: the
+ *  scheduler turns it (#1509); `missed`, it is off the layout, in another
+ *  block or crossing a transit. */
 export interface Start {
   block: string;
-  state: "met" | "missed" | "turned";
+  state: "met" | "missed";
 }
 
 /** Whether the roster shows where the loaded timetable starts its trains:
@@ -451,29 +451,19 @@ export function startShown(timetable: Timetable | null): timetable is Timetable 
  * timetable does not name has none.
  *
  * `placed` is each train on the layout and the block it stands in, `null`
- * while it crosses a transit. `noses` is the block end each train points at,
- * `<block>.<end>`, as `tc49/schedule/state/facing` says it. A train with no
- * facing said is not turned.
+ * while it crosses a transit.
  *
  * None unless `startShown`.
  */
 export function starts(
   timetable: Timetable | null,
   placed: readonly { train: string; block: string | null }[],
-  noses: ReadonlyMap<string, string>,
 ): Map<string, Start> {
   const cells = new Map<string, Start>();
   if (!startShown(timetable)) return cells;
   const where = new Map(placed.map(({ train, block }) => [train, block]));
-  for (const [train, { at, facing }] of Object.entries(timetable.trains)) {
-    const nose = noses.get(train);
-    const state =
-      where.get(train) !== at
-        ? "missed"
-        : nose !== undefined && nose !== `${at}.${facing.split("-to-")[1]}`
-          ? "turned"
-          : "met";
-    cells.set(train, { block: at, state });
+  for (const [train, { at }] of Object.entries(timetable.trains)) {
+    cells.set(train, { block: at, state: where.get(train) === at ? "met" : "missed" });
   }
   return cells;
 }
