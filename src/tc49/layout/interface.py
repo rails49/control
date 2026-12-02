@@ -1295,10 +1295,12 @@ class LayoutInterface:
         The crossing into the next block goes, and the one into X is the
         train's outstanding one again, so the train is handled as one with no
         further grant: the `caution` drop where it is due (`_lower`) and the
-        stop at X's far sensor (`_stand`). It takes the speed, the driving and
-        the arrival allowance of the move taken back, which are what the train
-        runs on now. Nothing is written here, so a train a throttle holds
-        keeps the person's speed. Any other move gets no answer."""
+        stop at X's far sensor (`_stand`). Where the move taken back carried
+        it through (`_passed`), it takes that move's speed, driving and
+        arrival allowance, which are what the train runs on now. Where it did
+        not, a move in `manual` that nobody drives, it is outstanding as it
+        was. Nothing is written here, so a train a throttle holds keeps the
+        person's speed. Any other move gets no answer."""
         flight = self._outstanding(wanted.train)
         if flight is None:
             return
@@ -1314,14 +1316,15 @@ class LayoutInterface:
         ):
             return
         del self._crossing[into]
-        self._crossing[onward.origin] = replace(
-            brought,
-            outstanding=True,
-            implied=onward.implied,
-            heading=onward.heading,
-            driving=onward.driving,
-            timed=onward.timed,
-        )
+        if not brought.outstanding:
+            self._crossing[onward.origin] = replace(
+                brought,
+                outstanding=True,
+                implied=onward.implied,
+                heading=onward.heading,
+                driving=onward.driving,
+                timed=onward.timed,
+            )
         self._position[wanted.train] = onward.origin
         self._withdrawn(wanted)
 

@@ -441,7 +441,8 @@ def taken_back(assembly: Assembly) -> Payload:
 
 def test_a_deferred_cancel_asks_layout_to_take_the_move_back() -> None:
     """The move cannot be taken back on the dispatcher's word, so it asks the
-    one app that knows whether anything has driven the train since."""
+    one app that knows whether the train is still in its block: nothing has
+    driven it since, or it runs short of its block's far sensor (#1495)."""
     assembly = whole_route()
     request = drag(assembly, "freight_1", "yard_e.A")
     transit, into = granted(assembly), entered(assembly)

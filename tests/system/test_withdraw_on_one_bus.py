@@ -6,7 +6,10 @@ with `tc49.lib.invariants` held throughout. The train stays at its far sensor,
 and the move it was to make next never starts.
 """
 
-from tests.layout.railroad import heard, speeds
+import pytest
+
+from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tests.layout.railroad import heard, speeds, switches
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
@@ -55,6 +58,47 @@ def test_a_request_cancelled_with_its_move_held_is_revoked_at_the_far_sensor() -
     assert [payload["into"] for _topic, payload in answered] == ["a"]
     assert [payload["reason"] for _topic, payload in cancelled] == ["revoked"]
     assert railroad.app.position[TRAIN] == "b"
+    assert railroad.moving() is False
+    picture = railroad.bus.last_values[ALLOCATION]
+    assert picture["locks"] == {"b": TRAIN}
+    assert picture["occupied"] == {TRAIN: ["b"]}
+    assert picture["trains"] == {TRAIN: "b"}
+
+
+@pytest.mark.parametrize("driving", [AUTOMATIC, MANUAL])
+def test_a_request_cancelled_with_its_train_short_of_its_far_sensor_is_revoked(
+    driving: str,
+) -> None:
+    """The train runs through `b` on the move into `c`, its head short of
+    `b.B`. The cancel takes that move back at once, and the train stops at
+    `b.B` (#1495). In `manual` nobody drives the move into `c`, and the train
+    runs on from the move into `b` it had when the railroad went to
+    `manual`."""
+    railroad = Railroad()
+    submitted = heard(railroad.bus, REQUEST_SUBMITTED)
+    cancelled = heard(railroad.bus, REQUEST_CANCELLED)
+    answered = heard(railroad.bus, MOVE_WITHDRAWN)
+    railroad.requests("c.A")
+    railroad.read("b.A")
+    switches(railroad.bus, driving)
+    railroad.read("a.B", "clear")
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
+    railroad.read("b.A", "clear")
+    assert railroad.stops() == 0
+
+    _topic, request = submitted[-1]
+    railroad.bus.publish(CANCEL_WANTED, {"id": request["id"]})
+    railroad.bus.drain()
+
+    assert [payload["into"] for _topic, payload in answered] == ["c"]
+    assert [payload["reason"] for _topic, payload in cancelled] == ["revoked"]
+    assert railroad.stops() == 0
+    assert railroad.app.position[TRAIN] == "b"
+
+    railroad.read("b.B")
+
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
     assert railroad.moving() is False
     picture = railroad.bus.last_values[ALLOCATION]
     assert picture["locks"] == {"b": TRAIN}

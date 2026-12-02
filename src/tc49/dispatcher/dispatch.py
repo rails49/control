@@ -1392,8 +1392,11 @@ class Dispatcher:
         then are cancelled `revoked` as it ends; one chained after it once the
         cancel was asked departs from where the train stops (`_follow`, #836).
         Where the head is not yet in, the deferral asks `layout` to take the
-        move back, and ends at once where it does (`_withdrawn`, #1068); with
-        the head in there is nothing left to take back, so it asks nothing.
+        move back, and ends at once where it does (`_withdrawn`, #1068). A
+        train running through its block with its head short of that block's
+        far sensor gives it back, and `layout` stops it at that sensor
+        (#1495). With the head in there is nothing left to take back, so it
+        asks nothing.
         While the railroad runs without sensors there is no move: the train has
         not left its block, which it is left occupying alone, and the request
         retires at once, asking `layout` nothing (#1314). An id the
@@ -1421,8 +1424,8 @@ class Dispatcher:
             if not self._state.without_sensors and active.outstanding is not None:
                 # Deferred: it frees nothing yet and dequeues nothing, so
                 # there is nothing for a sweep to hand anybody. `layout` is
-                # asked to take the move back, which it does where nothing
-                # has driven the train since (`_withdrawn`, #1068). The
+                # asked to take the move back, which it does where the train
+                # is still in its block (`_withdrawn`, #1068, #1495). The
                 # picture is republished all the same, so a page that
                 # connects later is told the cancel is held (#1117).
                 req.cancelling = active.outstanding.into
@@ -1489,9 +1492,10 @@ class Dispatcher:
         self._sweep()
 
     def _withdrawn(self, payload: Payload) -> None:
-        """`layout` took back the move a cancelled request had outstanding:
-        nothing had driven the train since it acted on the move, so the train
-        never left its block (#1068).
+        """`layout` took back the move a cancelled request had outstanding,
+        so the train is still in its block: nothing had driven it since
+        `layout` acted on the move (#1068), or it runs on short of its
+        block's far sensor and `layout` stops it there (#1495).
 
         The request retires as the move's end would have retired it
         (`_request_over`), `revoked`, keeping what the train is on, the move's

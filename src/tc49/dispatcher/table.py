@@ -981,11 +981,13 @@ def cancelling(table: Table, train: str) -> tuple[Table, list[Effect]]:
 
 
 def withdrawing(table: Table, train: str) -> tuple[Table, list[Effect]]:
-    """`layout` took back the move the train had outstanding: nothing had
-    driven the train since it acted on the move, so the train never left its
-    block (#1068). It is put back where it was before the grant, one block
-    back along its route with no move, not crossing, the move's transit no
-    longer among what it occupies and the move followed no more. It stays
+    """`layout` took back the move the train had outstanding, so the train is
+    still in its block: nothing had driven it since `layout` acted on the
+    move (#1068), or it runs on short of that block's far sensor, where
+    `layout` stops it (#1495). It is put back where it was before the grant,
+    one block back along its route with no move, not crossing, the move's
+    transit no longer among what it occupies and the move followed no more.
+    It stays
     active, and what the grant locked stays locked: what the run does next
     is the dispatcher's. The table given is left unchanged."""
     new = _copied(table)
