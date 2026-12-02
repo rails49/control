@@ -19,7 +19,7 @@ from tc49.curves.fit import fitted
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.decoders import Decoder, Measurement
 from tc49.lib.payload import timed_pass
-from tc49.lib.roster import LOCOMOTIVE, Roster
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Roster
 from tc49.lib.settings import SCALE, scale
 from tc49.lib.speed_curve import curve_topic, said_curve
 
@@ -40,13 +40,13 @@ def _utc_now() -> datetime:
 def locomotives(roster: Roster) -> list[str]:
     """The address of each locomotive on the roster, its cars and its
     trains' cars, each once and sorted."""
-    cars = [
-        *roster.cars.values(),
-        *(coupled.car for train in roster.trains.values() for coupled in train.cars),
-    ]
-    return sorted(
-        {car.addr for car in cars if car.kind == LOCOMOTIVE and car.addr is not None}
-    )
+    owned = {
+        car.addr
+        for car in roster.cars.values()
+        if car.kind == LOCOMOTIVE and car.addr is not None
+    }
+    made_up = {addr for train in roster.trains.values() for addr in train.locomotives}
+    return sorted(owned | made_up)
 
 
 def _stated(settings: object) -> str | None:
@@ -89,8 +89,8 @@ class Curves:
         measurements = () if record is None else record.measurements
         curve = fitted(
             addr,
-            [(m.fraction, m.speed) for m in measurements if m.direction == "forward"],
-            [(m.fraction, m.speed) for m in measurements if m.direction == "reverse"],
+            [(m.fraction, m.speed) for m in measurements if m.direction == FORWARD],
+            [(m.fraction, m.speed) for m in measurements if m.direction == REVERSE],
             None if record is None else record.top_speed,
             self._scale,
         )
@@ -122,7 +122,7 @@ class Curves:
         one = Measurement(
             at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"),
             fraction=abs(passed.fraction),
-            direction="forward" if passed.fraction > 0 else "reverse",
+            direction=FORWARD if passed.fraction > 0 else REVERSE,
             speed=round(passed.length / passed.seconds, 1),
             block=passed.block,
             cars=passed.cars,

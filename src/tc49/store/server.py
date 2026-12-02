@@ -208,9 +208,8 @@ that does not read is a 400 at its own route and is left out of `GET
 /decoders` with a line on the log, so the others are still answered. The
 `curves` app reads every decoder at each build and
 posts a measurement at each timed pass; the stock view reads one and puts
-its top speed, so `/decoders` is on the proxy in front of a page. A `PUT` is
-a person's save and arms the backup; a `POST` does not, coming at every
-timed pass of a running railroad, and the push timer commits what it moved
+its top speed, and `/decoders` is on the proxy in front of a page. A `PUT`
+arms the backup. A `POST` does not: the push timer commits what it moved
 (BACKUP.md, "What moved without a save").
 
 `review` takes a *document* rather than a name because the interesting drawing is

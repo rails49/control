@@ -262,8 +262,9 @@ src/tc49/
                             file the UI is handed rather than keeps by hand
                 sweep.py    the seeded workload generator and the fixed grid
                 metrics.py  metrics(trace) -> Metrics
-  stop_test/    program.py  StopTest — drive a train between two blocks on a
-                            throttle and measure each stop; Plan, refusal
+  stop_test/    plan.py     Plan — what one stop test does
+                program.py  StopTest — drive a train between two blocks on a
+                            throttle and measure each stop; refusal
                 occupancy.py HttpRows — occupancy-service's POST <base>/row
                 report.py   the CSV of the runs and the Markdown summary
                 cli.py      `stop-test --broker … --store … --occupancy …`

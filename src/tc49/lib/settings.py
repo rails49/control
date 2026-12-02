@@ -45,7 +45,9 @@ railroad sets none (ADR-0025, ADR-0079, rails49/.github#90). The railroad's,
 since how fast its trains should run depends on its stock and scale (#1130)."""
 
 SPEED_MAX_KMH = 500.0
-"""The fastest speed a person may set, in scale km/h."""
+"""The fastest speed a person may set, in scale km/h: one of the driver's
+speeds, a decoder's assumed top speed, and the speed a stop test drives
+at."""
 
 THROTTLE_SILENCE_S = 5.0
 """How long a throttle holding a train may go unheard before `layout` lets go
@@ -118,16 +120,16 @@ SCALE_RATIOS: dict[str, float] = dict(
 1:n: Z 1:220, N 1:160, TT 1:120, H0 1:87, S 1:64, 0 1:45, 1 1:32, G 1:22.5."""
 
 
-def mm_per_s(kmh: float, scale: str) -> float:
+def mm_per_s(scale_kmh: float, scale: str) -> float:
     """A speed in scale km/h as mm/s on the track at `scale`: in N, 1 km/h is
     1.736 mm/s."""
-    return kmh * 1_000_000 / 3600 / SCALE_RATIOS[scale]
+    return scale_kmh * 1_000_000 / 3600 / SCALE_RATIOS[scale]
 
 
-def kmh(mm_per_s: float, scale: str) -> float:
+def kmh(on_track: float, scale: str) -> float:
     """A speed in mm/s on the track at `scale` as scale km/h, the inverse of
     `mm_per_s`."""
-    return mm_per_s * 3600 * SCALE_RATIOS[scale] / 1_000_000
+    return on_track * 3600 * SCALE_RATIOS[scale] / 1_000_000
 
 
 def speed(value: object) -> float | None:

@@ -280,6 +280,18 @@ class Train:
         return None
 
     @property
+    def locomotives(self) -> tuple[str, ...]:
+        """The address of each of the train's cars whose kind is locomotive
+        and that has an address, head first: the cars a speed curve is kept
+        for (GLOSSARY.md, **Speed curve**). A car's own kind is read where it
+        states one, as `locomotive` reads it."""
+        return tuple(
+            coupled.car.addr
+            for coupled in self.cars
+            if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
+        )
+
+    @property
     def camera(self) -> str | None:
         """The URL of the train's camera's stream: the first car, head first,
         that carries one, else `None`. The `camera` app reads it to relay the

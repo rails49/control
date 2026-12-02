@@ -17,6 +17,7 @@ train stands in the block it ran into.
 """
 
 from dataclasses import dataclass
+from enum import Enum
 
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.clock import Clock
@@ -39,50 +40,11 @@ from tc49.lib.payload import (
     taken,
     timed_pass,
 )
-from tc49.lib.roster import LOCOMOTIVE, Roster
+from tc49.lib.roster import FORWARD, REVERSE
 from tc49.lib.settings import kmh
 from tc49.stop_test.occupancy import RowFailed, Rows
+from tc49.stop_test.plan import Plan
 from tc49.stop_test.report import Run
-
-
-@dataclass(frozen=True)
-class Plan:
-    """What one stop test does: drive `train` of `railroad` between the two
-    `blocks` at `speed_kmh`, for `runs` runs. `sensors` maps each end of the
-    two blocks to the name its sensor goes by, the id occupancy-service knows
-    it by, and `scale` is the one `tc49/layout/state/settings` says."""
-
-    railroad: str
-    train: str
-    roster: Roster
-    blocks: tuple[str, str]
-    speed_kmh: float
-    runs: int
-    layout: Layout
-    sensors: dict[str, str]
-    scale: str
-
-    @property
-    def addr(self) -> str | None:
-        """The address of the train's one locomotive with an address, the
-        train `layout` times a pass for: None where the roster has no such
-        train, or the train has no such car or more than one."""
-        addresses = _locomotives(self.roster, self.train)
-        return addresses[0] if addresses is not None and len(addresses) == 1 else None
-
-
-def _locomotives(roster: Roster, train: str) -> list[str] | None:
-    """The address of each car of `train` of kind `locomotive` that has one,
-    or None where the roster has no such train."""
-    made_up = roster.trains.get(train)
-    if made_up is None:
-        return None
-    return [
-        coupled.car.addr
-        for coupled in made_up.cars
-        if coupled.car.kind == LOCOMOTIVE and coupled.car.addr
-    ]
-
 
 ALIVE_S = 1.0
 """How often the program says its throttle is there, as a throttle page does
@@ -122,9 +84,10 @@ def refusal(bus: Bus, plan: Plan) -> str | None:
         return "the railroad is not in manual: switch it to manual"
     if power(values.get(POWER)) != ON:
         return f"the power is {power(values.get(POWER))}: switch it on"
-    addresses = _locomotives(plan.roster, plan.train)
-    if addresses is None:
+    made_up = plan.roster.trains.get(plan.train)
+    if made_up is None:
         return f"railroad '{plan.railroad}' has no train '{plan.train}'"
+    addresses = made_up.locomotives
     if len(addresses) != 1:
         return (
             f"train '{plan.train}' has {len(addresses)} locomotives with an"
@@ -161,22 +124,39 @@ def _leads(layout: Layout, end: str, block: str) -> bool:
     return any(block_of(across) == block for _t, across in layout.transits_at(end))
 
 
-@dataclass
-class _Under:
-    """The run under way: from `origin` to `target`, started at `started` on
-    the clock, and how far it has got (`phase`).
+class _Phase(Enum):
+    """How far the run under way has got, and what it waits for."""
 
-    `turning` waits for the facing to change from `facing`; `asked` waits for
-    the grant, with `facing` the train's as it was asked; `driven` waits for
-    the train to stand; `standing` waits `STAND_S` from `stood`; `arriving`
-    waits for the train to stand in `target` facing in it, with `run` the
-    run measured, kept once it does."""
+    TURNING = "turning"
+    """For the train's facing to change from the one it had."""
+    ASKED = "asked"
+    """For the grant of the move into the target."""
+    DRIVEN = "driven"
+    """For the train to stand."""
+    STANDING = "standing"
+    """For `STAND_S` to pass since the train stood."""
+    ARRIVING = "arriving"
+    """For the train to stand in the target, facing in it."""
+
+
+@dataclass
+class _RunUnderWay:
+    """The run under way: its `number`, from `origin` to `target`, started
+    at `started` on the clock, and how far it has got (`phase`).
+
+    `facing` is the train's facing: the one `TURNING` waits to change, then
+    the one the move was asked with. `entry` is the end of `target` the
+    granted move comes in at and `lever` the speed the lever was turned to.
+    `moved` is whether a speed other than `0.0` was written since, and
+    `stood` the clock's reading at the `0.0` after it. `measured_kmh` is the
+    speed of the pass timed into `target`, and `run` the run measured, kept
+    once the train stands in `target`."""
 
     number: int
     origin: str
     target: str
     started: float
-    phase: str = "asked"
+    phase: _Phase = _Phase.ASKED
     facing: str | None = None
     entry: str = ""
     lever: float = 0.0
@@ -208,7 +188,7 @@ class StopTest:
         self.failed: str | None = None
         self.done = False
         self._alive_at: float | None = None
-        self._under: _Under | None = None
+        self._under: _RunUnderWay | None = None
         for topic in (TAKEN, ALLOCATION, FACING):
             bus.subscribe(topic, _nothing)
         bus.subscribe(DRIVING, self._on_driving)
@@ -242,11 +222,11 @@ class StopTest:
                 f"run {under.number}: the train did not arrive in"
                 f" '{under.target}' within {RUN_LIMIT_S:g} s"
             )
-        elif under.phase == "turning" and self._facing() != under.facing:
+        elif under.phase is _Phase.TURNING and self._facing() != under.facing:
             self._ask(under)
-        elif under.phase == "standing" and now >= under.stood + STAND_S:
+        elif under.phase is _Phase.STANDING and now >= under.stood + STAND_S:
             self._measure(under)
-        elif under.phase == "arriving" and self._arrived(under.target):
+        elif under.phase is _Phase.ARRIVING and self._arrived(under.target):
             if under.run is not None:
                 self.runs.append(under.run)
             self._under = None
@@ -263,7 +243,7 @@ class StopTest:
         times = [0.0 if self._alive_at is None else self._alive_at]
         if self._under is not None:
             times.append(self._under.started + RUN_LIMIT_S)
-            if self._under.phase == "standing":
+            if self._under.phase is _Phase.STANDING:
                 times.append(self._under.stood + STAND_S)
         return min(times)
 
@@ -285,7 +265,7 @@ class StopTest:
         if origin not in self._plan.blocks:
             return
         one, other = self._plan.blocks
-        under = _Under(
+        under = _RunUnderWay(
             len(self.runs) + 1,
             origin,
             other if origin == one else one,
@@ -302,13 +282,13 @@ class StopTest:
                 under.target,
             )
         ):
-            under.phase, under.facing = "turning", facing
+            under.phase, under.facing = _Phase.TURNING, facing
             self._bus.publish(REVERSAL_WANTED, {"train": self._plan.train})
         else:
             self._ask(under)
 
-    def _ask(self, under: _Under) -> None:
-        under.phase, under.facing = "asked", self._facing()
+    def _ask(self, under: _RunUnderWay) -> None:
+        under.phase, under.facing = _Phase.ASKED, self._facing()
         self._bus.publish(
             REQUEST_WANTED, {"train": self._plan.train, "dest": [under.target]}
         )
@@ -321,7 +301,7 @@ class StopTest:
         granted = grant(payload)
         if (
             under is None
-            or under.phase != "asked"
+            or under.phase is not _Phase.ASKED
             or granted is None
             or granted.train != self._plan.train
             or granted.into != under.target
@@ -333,7 +313,7 @@ class StopTest:
         under.entry, leaves = ends
         nose_first = under.facing is not None and facing_ends(under.facing)[1] == leaves
         under.lever = self._plan.speed_kmh if nose_first else -self._plan.speed_kmh
-        under.phase = "driven"
+        under.phase = _Phase.DRIVEN
         self._lever(under.lever)
 
     def _on_driving(self, topic: str, payload: Payload) -> None:
@@ -353,12 +333,12 @@ class StopTest:
         the far sensor: at once, or at the end of its braking."""
         under = self._under
         speed = desired_speed(payload)
-        if under is None or under.phase != "driven" or speed is None:
+        if under is None or under.phase is not _Phase.DRIVEN or speed is None:
             return
         if speed != 0.0:
             under.moved = True
         elif under.moved:
-            under.phase, under.stood = "standing", self._clock.now
+            under.phase, under.stood = _Phase.STANDING, self._clock.now
 
     def _on_pass(self, topic: str, payload: Payload) -> None:
         """A pass timed into the target: the run's measured speed."""
@@ -366,7 +346,7 @@ class StopTest:
         timed = timed_pass(payload)
         if (
             under is None
-            or under.phase not in ("driven", "standing")
+            or under.phase not in (_Phase.DRIVEN, _Phase.STANDING)
             or timed is None
             or timed.train != self._plan.train
             or timed.block != under.target
@@ -374,7 +354,7 @@ class StopTest:
             return
         under.measured_kmh = kmh(timed.length / timed.seconds, self._plan.scale)
 
-    def _measure(self, under: _Under) -> None:
+    def _measure(self, under: _RunUnderWay) -> None:
         """The lever back to `0`, which ends the wait a train stopped at its
         far sensor is put in, and the row past the far sensor asked for. The
         run is held until the train stands in the target (`settle`): a test
@@ -392,14 +372,14 @@ class StopTest:
             run=under.number,
             block=under.target,
             end=far,
-            direction="forward" if under.lever > 0 else "reverse",
+            direction=FORWARD if under.lever > 0 else REVERSE,
             speed_kmh=self._plan.speed_kmh,
             stop_mm=max(occupied) if occupied else None,
             measured_kmh=under.measured_kmh,
             stopping_mm=self._plan.layout.stopping_at.get(far, 0),
             frame=row.frame,
         )
-        under.phase = "arriving"
+        under.phase = _Phase.ARRIVING
 
     def _arrived(self, target: str) -> bool:
         """Whether the train stands in `target`, facing in it."""

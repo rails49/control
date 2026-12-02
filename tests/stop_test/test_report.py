@@ -3,7 +3,7 @@
 
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
-from tc49.stop_test.program import Plan
+from tc49.stop_test.plan import Plan
 from tc49.stop_test.report import Run, csv_text, summary
 
 

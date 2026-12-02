@@ -23,10 +23,10 @@ from tc49.lib.speed_curve import Points, SpeedCurve, assumed, top_speed
 type Point = tuple[float, float]
 """A fraction's magnitude and the speed measured at it, in mm/s."""
 
-BIN = 0.05
-"""The width of fraction in which measurements are pooled."""
-
 _BINS = 20
+
+BIN = 1 / _BINS
+"""The width of fraction in which measurements are pooled: 0.05."""
 
 
 def fitted(

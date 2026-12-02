@@ -281,9 +281,9 @@ class Drawing:
                         else {}
                     ),
                     **(
-                        {"stopping": braking}
+                        {"stopping": stopping}
                         if (
-                            braking := {
+                            stopping := {
                                 end: symbol.stopping[end]
                                 for end in sorted(symbol.stopping)
                                 if symbol.stopping[end] > 0
