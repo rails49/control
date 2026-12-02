@@ -901,8 +901,9 @@ what a drop would cost:
   train that was running at that report then stands until the throttle sends
   `0`: until then
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
-  either way. A `0` sent during the braking ends that wait and leaves the
-  braking as it is. A take, a release, `train_placed` or `train_removed` for the
+  either way. A `0` sent during the braking ends that wait, and from the
+  braking's next step the speed falls at the higher of the braking's own rate
+  and the lever's 15 km/h per second. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
   ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
   sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does

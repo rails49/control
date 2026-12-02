@@ -256,7 +256,8 @@ the train whoever drives, from its first `occupied` report. While a held
 train brakes, a nonzero frame from its throttle writes nothing. One whose
 lever asked a speed at that report stands, once braked, until its throttle
 sends `0`: until then every nonzero frame from that throttle writes `0.0`. A
-`0` sent during the braking ends the wait, and a take, a release, a
+`0` sent during the braking ends the wait and has the speed fall at the
+lever's rate where that is the higher, and a take, a release, a
 placement, a removal and `state/power` reading `off` end it without a `0`
 (#1421). A lever
 reversing a running train writes `0.0` until its throttle sends `0`
@@ -583,7 +584,9 @@ class _Momentum:
     not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
     speed falls at, in scale km/h per second: `DECELERATION_KMH_S`, bar a
     braking, whose rate brings the train to rest over that end's stopping
-    distance (`_brake`). A speed asked sets both back (`_ask`).
+    distance (`_brake`), or `DECELERATION_KMH_S` where that is higher and the
+    train's throttle sent `0` during the braking (`_on_throttle_wanted`). A
+    speed asked sets both back (`_ask`).
 
     `curves` is the speed curve row held for each of the train's addresses
     when the change of speed began, an address with no row left out: every
@@ -2434,10 +2437,13 @@ class LayoutInterface:
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
 
-        **A train braking for its far sensor is written nothing**
-        (rails49/.github#90). Every nonzero frame is dropped until the step
-        that writes its `0.0`, one of the other sign included. A `0` ends the
-        wait below and leaves the braking as it is.
+        **A train braking for its far sensor is written nothing in the turn
+        of a frame** (rails49/.github#90). Every nonzero frame is dropped
+        until the step that writes its `0.0`, one of the other sign included.
+        A `0` ends the wait below, and from the braking's next step the speed
+        falls at the higher of the braking's own rate and
+        `DECELERATION_KMH_S`, the lever's: the train stops no later than the
+        lever's `0` asks, and inside its stopping distance.
 
         **A train stopped running at its far sensor stands until its throttle
         sends `0`** (#1421). Once its braking is over, every nonzero frame
@@ -2467,6 +2473,10 @@ class LayoutInterface:
         if self._braking(train):
             if turned.speed == 0.0:
                 self._wait_for_zero.discard(train)
+                held = self._momentum[train]
+                self._momentum[train] = replace(
+                    held, down=max(held.down, DECELERATION_KMH_S)
+                )
             return
         if train in self._wait_for_zero:
             if turned.speed != 0.0:
