@@ -3,7 +3,8 @@ row, and fitted again from each timed pass (rails49/.github#90, #1478).
 
 At its build it publishes the row `tc49/curves/state/curve/<addr>` for each
 of the railroad's locomotives, fitted from the decoder's record read at the
-build. On each `tc49/layout/pass_timed` it adds a measurement to that
+build, at the scale the row `tc49/layout/state/settings` on the bus says then
+and at `SCALE` where the bus holds none that states one. On each `tc49/layout/pass_timed` it adds a measurement to that
 decoder's record in the store, and fits and publishes the row again from the
 record the store answers. On a `tc49/layout/state/settings` saying another
 scale it publishes its rows again at that scale, since a curve with no
@@ -48,6 +49,14 @@ def locomotives(roster: Roster) -> list[str]:
     )
 
 
+def _stated(settings: object) -> str | None:
+    """The scale a `state/settings` row states, or None where it is no row
+    or states none that reads."""
+    if not isinstance(settings, dict):
+        return None
+    return scale(cast(dict[str, object], settings).get("scale"))
+
+
 class Curves:
     def __init__(
         self,
@@ -58,13 +67,15 @@ class Curves:
         log: Callable[[str], None],
         now: Callable[[], datetime] = _utc_now,
     ) -> None:
-        """`decoders` are the records read at the build, by address."""
+        """`decoders` are the records read at the build, by address. The
+        scale is the one `bus.last_values` holds on `state/settings`, which
+        whoever builds this waits for (`__main__`)."""
         self._bus = bus
         self._decoders = dict(decoders)
         self._store = store
         self._log = log
         self._now = now
-        self._scale = SCALE
+        self._scale = _stated(bus.last_values.get(SETTINGS)) or SCALE
         # The addresses this build has published a row for.
         self._published: set[str] = set()
         bus.subscribe(SETTINGS, self._on_settings)
@@ -89,10 +100,7 @@ class Curves:
     def _on_settings(self, topic: str, payload: Payload) -> None:
         """A scale other than the one held publishes every row again at it. A
         row with no readable scale changes nothing."""
-        given = cast(object, payload)
-        if not isinstance(given, dict):
-            return
-        said = scale(cast(dict[str, object], given).get("scale"))
+        said = _stated(payload)
         if said is None or said == self._scale:
             return
         self._scale = said
@@ -102,8 +110,9 @@ class Curves:
     def _on_pass(self, topic: str, payload: Payload) -> None:
         """One pass as a measurement, added in the store, and the row for its
         address fitted from the record the store answers. A frame that does
-        not read is dropped, and a write the store refuses is said on the log
-        and publishes nothing.
+        not read is dropped. A write the store does not take is said on the
+        log and publishes nothing: one it refuses, one for an address it has
+        no route for, and an answer that does not read.
 
         The write is made on this thread and waited for, so a store that does
         not answer holds the loop and the passes after it wait on the bus."""
