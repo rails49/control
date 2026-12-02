@@ -6,11 +6,14 @@ do, and whoever owns the loop calls the one and waits on the other.
 
 It takes the train on a throttle of its own and drives it with the lever, the
 railroad in `manual`, so a release, a Ctrl-C and a silent throttle each stop
-the train at once (BUS.md, `take_wanted`). Each run asks the scheduler for the
+the train at once (BUS.md, `take_wanted`). It follows `state/driving` and
+`state/power`, and ends the test when the one leaves `manual` or the other
+leaves `on`. Each run asks the scheduler for the
 other block, as the panel does, turns the lever once the dispatcher grants
 the move, and lets `layout` stop the train at the far sensor. Two seconds
 after the train stands it puts the lever back to `0` and asks
-occupancy-service for the row past that sensor.
+occupancy-service for the row past that sensor. The run is kept once the
+train stands in the block it ran into.
 """
 
 from dataclasses import dataclass
@@ -166,7 +169,8 @@ class _Under:
     `turning` waits for the facing to change from `facing`; `asked` waits for
     the grant, with `facing` the train's as it was asked; `driven` waits for
     the train to stand; `standing` waits `STAND_S` from `stood`; `arriving`
-    waits for the train to stand in `target` facing in it."""
+    waits for the train to stand in `target` facing in it, with `run` the
+    run measured, kept once it does."""
 
     number: int
     origin: str
@@ -179,14 +183,16 @@ class _Under:
     moved: bool = False
     stood: float = 0.0
     measured_kmh: float | None = None
+    run: Run | None = None
 
 
 class StopTest:
     """The program's bus side: `plan`'s runs, driven on a throttle with id
     `throttle`, each stop's row asked of `rows`.
 
-    `runs` holds the runs made, `done` says the train is released, and
-    `failed` why the test ended before its last run, None where it did not.
+    `runs` holds the runs made, each kept once its train stood in the block
+    it ran into, `done` says the train is released, and `failed` why the
+    test ended before its last run, None where it did not.
     """
 
     def __init__(
@@ -205,6 +211,8 @@ class StopTest:
         self._under: _Under | None = None
         for topic in (TAKEN, ALLOCATION, FACING):
             bus.subscribe(topic, _nothing)
+        bus.subscribe(DRIVING, self._on_driving)
+        bus.subscribe(POWER, self._on_power)
         bus.subscribe(MOVE_GRANTED, self._on_granted)
         bus.subscribe(PASS_TIMED, self._on_pass)
         bus.subscribe(f"{TRACTION}/{self._addr}", self._on_traction)
@@ -239,6 +247,8 @@ class StopTest:
         elif under.phase == "standing" and now >= under.stood + STAND_S:
             self._measure(under)
         elif under.phase == "arriving" and self._arrived(under.target):
+            if under.run is not None:
+                self.runs.append(under.run)
             self._under = None
             if len(self.runs) >= self._plan.runs:
                 self._release()
@@ -326,9 +336,21 @@ class StopTest:
         under.phase = "driven"
         self._lever(under.lever)
 
+    def _on_driving(self, topic: str, payload: Payload) -> None:
+        """The railroad out of `manual` ends the test: there a release no
+        longer stops the train."""
+        if not self.done and driving(payload) != MANUAL:
+            self._fail("the railroad left manual")
+
+    def _on_power(self, topic: str, payload: Payload) -> None:
+        """The power other than `on` ends the test: a `0.0` it writes is no
+        stop at a far sensor."""
+        if not self.done and power(payload) != ON:
+            self._fail(f"the power went {power(payload)}")
+
     def _on_traction(self, topic: str, payload: Payload) -> None:
-        """After a speed, the first `0.0` is the train standing at the far
-        sensor: at once, or at the end of its braking."""
+        """After a speed, the first `0.0` is taken as the train standing at
+        the far sensor: at once, or at the end of its braking."""
         under = self._under
         speed = desired_speed(payload)
         if under is None or under.phase != "driven" or speed is None:
@@ -354,7 +376,9 @@ class StopTest:
 
     def _measure(self, under: _Under) -> None:
         """The lever back to `0`, which ends the wait a train stopped at its
-        far sensor is put in, and the row past the far sensor asked for."""
+        far sensor is put in, and the row past the far sensor asked for. The
+        run is held until the train stands in the target (`settle`): a test
+        that ends before that keeps none for this stop."""
         self._lever(0)
         far = opposite_end(under.entry)
         sensors = self._plan.sensors
@@ -364,18 +388,16 @@ class StopTest:
             self._fail(f"run {under.number}: no row past {far}: {failed}")
             return
         occupied = [point.mm for point in row.points if point.occupied]
-        self.runs.append(
-            Run(
-                run=under.number,
-                block=under.target,
-                end=far,
-                direction="forward" if under.lever > 0 else "reverse",
-                speed_kmh=self._plan.speed_kmh,
-                stop_mm=max(occupied) if occupied else None,
-                measured_kmh=under.measured_kmh,
-                stopping_mm=self._plan.layout.stopping_at.get(far, 0),
-                frame=row.frame,
-            )
+        under.run = Run(
+            run=under.number,
+            block=under.target,
+            end=far,
+            direction="forward" if under.lever > 0 else "reverse",
+            speed_kmh=self._plan.speed_kmh,
+            stop_mm=max(occupied) if occupied else None,
+            measured_kmh=under.measured_kmh,
+            stopping_mm=self._plan.layout.stopping_at.get(far, 0),
+            frame=row.frame,
         )
         under.phase = "arriving"
 
@@ -403,7 +425,12 @@ class StopTest:
         )
 
     def _fail(self, reason: str) -> None:
+        """The test ended before its last run: the lever to `0`, then the
+        release. In `automatic` the release stops no train, so the lever's
+        `0` is what slows it, and `layout` then drives it as it does any
+        train released there."""
         self.failed = reason
+        self._lever(0)
         self._release()
 
     def _release(self) -> None:

@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from tc49.lib.clock import Clock
 from tc49.lib.documents import Documents
@@ -169,9 +169,40 @@ def _run(args: argparse.Namespace, bus: MqttBus, throttle: str) -> int:
         return 1
 
     started = datetime.now(UTC)
-    start = time.monotonic()
     clock = Clock()
     program = StopTest(bus, clock, plan, HttpRows(args.occupancy), throttle)
+    for path in measured(program, bus, clock, plan, args.out, started):
+        print(path)
+    if program.failed is not None or len(program.runs) < plan.runs:
+        print(f"Not every run was made: {program.failed}.")
+        return 1
+    return 0
+
+
+class Turns(Protocol):
+    """What the loop needs of its bus: `MqttBus`."""
+
+    def drain(self) -> None: ...
+
+    def wait(self, timeout_s: float) -> bool: ...
+
+
+def measured(
+    program: StopTest,
+    bus: Turns,
+    clock: Clock,
+    plan: Plan,
+    out: Path,
+    started: datetime,
+) -> tuple[Path, Path]:
+    """The loop, until `program` is done, and then the CSV and the summary
+    of its runs, written in `out` under a name made of `started`. Ctrl-C
+    ends the loop. However the loop ends, an error included, the train is
+    released and the two files hold the runs made; an error goes on up after
+    that."""
+    start = time.monotonic()
+    name = f"stop-test-{started:%Y%m%dT%H%M%SZ}"
+    written = (out / f"{name}.csv", out / f"{name}.md")
     try:
         while not program.done:
             clock.advance(time.monotonic() - start)
@@ -181,16 +212,10 @@ def _run(args: argparse.Namespace, bus: MqttBus, throttle: str) -> int:
             left = due - (time.monotonic() - start) if due is not None else PERIOD_S
             bus.wait(min(PERIOD_S, max(0.0, left)))
     except KeyboardInterrupt:
+        pass
+    finally:
         program.stop()
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    name = f"stop-test-{started:%Y%m%dT%H%M%SZ}"
-    written = (args.out / f"{name}.csv", args.out / f"{name}.md")
-    written[0].write_text(csv_text(program.runs))
-    written[1].write_text(summary(program.runs, plan))
-    for path in written:
-        print(path)
-    if program.failed is not None or len(program.runs) < plan.runs:
-        print(f"Not every run was made: {program.failed}.")
-        return 1
-    return 0
+        out.mkdir(parents=True, exist_ok=True)
+        written[0].write_text(csv_text(program.runs))
+        written[1].write_text(summary(program.runs, plan))
+    return written
