@@ -177,6 +177,23 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
     assert after[exit_of(layout, route, 2)] == "caution"
 
 
+def test_a_train_in_a_disputed_block_shows_stop_along_its_locks() -> None:
+    """Two blocks held ahead, and the block the train stands in disputed: no
+    end along its route says it may go, refused or not (#1496). Disputing a
+    block ahead instead stops the depth there (#1164)."""
+    layout, _roster, _ = load("crossover-yard/meet")
+    route = a_route(layout)
+    state = a_state(layout, route, 2)
+
+    state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[0]}.A"}))
+    assert set(aspects(state, frozenset()).values()) == {"stop"}
+
+    state.table = replace(state.table, unexplained=frozenset({f"{route.blocks[2]}.A"}))
+    shown = aspects(state, frozenset())
+    assert shown[exit_of(layout, route, 0)] == "caution"
+    assert shown[exit_of(layout, route, 1)] == "stop"
+
+
 def test_power_not_on_puts_every_signal_to_stop() -> None:
     """An aspect answers "may a train that reaches this end leave by it"
     (ADR-0093), and while `draining` or `off` the answer is no at every end:

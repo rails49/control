@@ -482,14 +482,14 @@ def locked_ahead(
     with the transit into them and may be entered, counted until the first
     that is not locked with its transit, whose transit is not in
     `set_transits`, or that is out of use or disputed, and none at all where
-    `standing` is out of use, since no train is let out of one (#1152, #1160,
-    #1164). A block locked without its transit is one the train occupies, not
-    one it holds ahead (#1230). `set_transits` is what
+    `standing` is out of use or disputed, since no train is let out of one
+    (#1152, #1160, #1164, #1496). A block locked without its transit is one
+    the train occupies, not one it holds ahead (#1230). `set_transits` is what
     `tc49/layout/state/set` lists: the transits whose points are set
     (#1425)."""
     out = state.out_of_use
     disputes = state.disputed_blocks
-    if route.blocks[standing] in out:
+    if route.blocks[standing] in out or route.blocks[standing] in disputes:
         return 0
     depth = 0
     for block, transit in zip(

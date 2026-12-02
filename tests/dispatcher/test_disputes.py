@@ -18,6 +18,10 @@ person ends every entry with a `placement_wanted`. And **silence is not a
 clear reading** — a block the layout has said nothing about takes no part,
 which is what keeps a binding that reports nothing from disputing the whole
 railroad.
+
+A block a train occupies can be disputed too (#1492). That train is then
+granted no move out of it, as out of a block out of use, until the sensor
+reads clear (#1496).
 """
 
 from dataclasses import replace
@@ -25,13 +29,18 @@ from typing import Any, cast
 
 import pytest
 
-from tc49.bench.runner import DEFAULT_K, placement
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.bench.runner import DEFAULT_K, Assembly, placement
+from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.dispatcher.dispatch import ALLOCATION
+from tc49.dispatcher.locking import Move, Refused, state_view
 from tc49.lib.bus import InProcessBus, Payload
-from tc49.lib.inventory import AT, DRAINING, OFF, ON
+from tc49.lib.inventory import AT, DRAINING, OFF, ON, Refusal
 from tc49.lib.scenario import TrainSpec
-from tests.harness import load, power, retaining, settled, train
+from tests.dispatcher.test_aspects import granted, proceed, under_way
+from tests.dispatcher.test_out_of_use import YARD, drawing, standing
+from tests.dispatcher.test_out_of_use import under_way as under_way_at
+from tests.dispatcher.test_unexplained import run_in
+from tests.harness import events, load, power, retaining, settled, train
 
 DISPUTED = "tc49/dispatch/state/disputed"
 SETTLED = "tc49/layout/state/settled/sensor/dn_w.A"
@@ -321,3 +330,112 @@ def test_a_dropped_frame_leaves_the_next_reading_readable() -> None:
     reports(bus, occupied=("dn_w",), clear=("dn_e",))
 
     assert disputed(bus) == {"blocks": ["dn_w"]}
+
+
+# -- a train in a disputed block -----------------------------------------------
+
+
+REQUEST_WANTED = "tc49/schedule/request_wanted"
+
+
+def refused(assembly: Assembly) -> tuple[object, object]:
+    """The reason and the obstacles of the last `grant_refused`."""
+    last = events(assembly.trace, "grant_refused")[-1]
+    return last["reason"], last["obstacles"]
+
+
+def held_in(block: str) -> tuple[object, object]:
+    return Refusal.HELD, [{"resource": block, "holder": ""}]
+
+
+def standing_in_dn_w(strategy: type[Incremental | FullRoute]) -> Assembly:
+    """`freight_1` on its way to `yard_e` by `dn_w` and `dn_e`, holding `dn_e`,
+    and standing in `dn_w` with its tail seen in: a hand on `dn_e` held it
+    there. Then its entry sensor reads occupied again, a train driven in
+    behind it (#1441), and `dn_w` is disputed."""
+    assembly = under_way(strategy)
+    press(assembly.bus, *settled("dn_e.A"))
+    press(assembly.bus, *settled("dn_w.A"))
+    press(assembly.bus, *settled("dn_w.A", False))
+    assert granted(assembly) == ["dn_w"]
+    press(assembly.bus, *settled("dn_w.A"))
+    assert disputed(assembly.bus) == {"blocks": ["dn_e", "dn_w"]}
+    return assembly
+
+
+@pytest.mark.parametrize("strategy", [Incremental, FullRoute])
+def test_a_train_in_a_disputed_block_is_granted_no_move_out_of_it(
+    strategy: type[Incremental | FullRoute],
+) -> None:
+    """The hand leaves `dn_e`, and the train in `dn_w` is still held: refused
+    `held` on its own block with no holder, under `stop`, with its route and
+    its locks. A train elsewhere runs. When `dn_w.A` reads clear the next
+    sweep grants the move, with no press."""
+    assembly = standing_in_dn_w(strategy)
+    state = assembly.dispatcher.state
+    route = state.active["freight_1"].route
+    locks = dict(state.locks)
+
+    press(assembly.bus, *settled("dn_e.A", False))
+
+    assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
+    assert granted(assembly) == ["dn_w"]
+    assert refused(assembly) == held_in("dn_w")
+    assert proceed(assembly) == {}
+    assert state.active["freight_1"].route == route
+    assert {r: h for r, h in state.locks.items() if h == "freight_1"} == {
+        r: h for r, h in locks.items() if h == "freight_1"
+    }
+
+    press(assembly.bus, REQUEST_WANTED, {"train": "express_2", "dest": ["up_w.B"]})
+
+    assert granted(assembly) == ["dn_w", "up_w"]
+
+    press(assembly.bus, *settled("dn_w.A", False))
+
+    assert disputed(assembly.bus) == {"blocks": []}
+    assert granted(assembly) == ["dn_w", "up_w", "dn_e"]
+
+
+def test_a_request_for_a_train_in_a_disputed_block_waits_for_it() -> None:
+    """Refused `held` on the block it stands in, with no holder, and launched
+    in the sweep that follows the sensor reading clear."""
+    assembly = run_in()
+    press(assembly.bus, *settled("dn_w.A"))
+    assert disputed(assembly.bus) == {"blocks": ["dn_w"]}
+
+    press(assembly.bus, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+
+    assert refused(assembly) == held_in("dn_w")
+    assert "freight_1" not in assembly.dispatcher.state.active
+
+    press(assembly.bus, *settled("dn_w.A", False))
+
+    assert "freight_1" in assembly.dispatcher.state.active
+    assert events(assembly.trace, "move_granted")[-1]["into"] == "dn_e"
+
+
+def test_a_train_in_a_disputed_block_is_frozen_for_every_other_train() -> None:
+    """As a train in a block out of use is: what it stands in and what it
+    holds are idle obstacles. So one needing what it holds waits and one on
+    free track runs (#1152, #1496)."""
+    layout = drawing(YARD)
+    state = under_way_at(
+        layout,
+        {
+            "stuck": standing(layout, "dn_w", "dn_e", "yard_e"),
+            "behind": standing(layout, "up_w", "dn_e", "yard_e"),
+            "free": standing(layout, "up_e", "yard_e"),
+        },
+        [],
+        {"stuck": ["dn_e"]},
+    )
+    state.table = replace(state.table, unexplained=frozenset({"dn_w.A"}))
+
+    cur, _rem, idle, _held = state_view(state)
+    assert "stuck" not in cur
+    assert {"dn_w", "dn_e"} <= set(idle)
+    answer = Incremental(layout, 2).grant("behind", state)
+    assert isinstance(answer, Refused)
+    assert answer.obstacles[0]["resource"] == "dn_e"
+    assert isinstance(Incremental(layout, 2).grant("free", state), Move)
