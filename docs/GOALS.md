@@ -191,7 +191,7 @@ block X, over transit T, into block Y:
 | --- | --- | --- |
 | none: the move is granted | | T is occupied |
 | X's sensor at the end the train leaves by reads `occupied`, then `clear` | the tail has left X | X is released |
-| Y's sensor at the end the train enters by reads `occupied` | the head is in Y | Y is occupied, and the train may be granted its next move |
+| Y's sensor at the end the train enters by reads `occupied` | the nose is in Y | Y is occupied, and the train may be granted its next move |
 | that sensor then reads `clear` | the whole train is in Y | T is released, with anything of that train's still held behind it |
 
 X's sensor reading `occupied` when the move is granted counts as its first
@@ -211,7 +211,7 @@ covers a train placed beyond the sensor it would leave by, and a reading missed
 while a sensor was not reporting.
 
 Where the entry sensor is `unknown` as the train passes, the far sensor reading
-`occupied` says the head is in. A request ends when the whole train is in its
+`occupied` says the nose is in. A request ends when the whole train is in its
 last block, or when the far sensor reads `occupied` if the entry sensor was not
 seen to clear. A transit left that way stays occupied until the train's next
 move or a placement. A train reversing starts only after its last request has
@@ -414,7 +414,7 @@ Most of it it cannot see, and none of this is guarded:
 - A train lifted off, or pushed off its sensor, without the UI being told. It
   stays in the table and is granted its moves. The first sign is a train that
   does not arrive, or an `occupied` reading somewhere else.
-- A train reversed on a throttle after its head has passed a sensor and before
+- A train reversed on a throttle after its nose has passed a sensor and before
   its tail has. The readings are those of a short train that came in whole, so
   the table has it in the block and releases the transit it stands on.
 - Cars left between sensors.
@@ -423,7 +423,7 @@ Most of it it cannot see, and none of this is guarded:
   read it. It is given its speed back, and nothing stops it unless the far sensor
   returns.
 - A sensor that reads `clear` between two cars of a passing train for the
-  clear hold, which ends the move early. From the moment a train's head
+  clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
