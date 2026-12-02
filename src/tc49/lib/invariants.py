@@ -1092,6 +1092,17 @@ class _Move:
         )
 
 
+@dataclass(frozen=True)
+class _Came:
+    """A block a move brought a train into (#1492): the move's entry and far
+    sensors, and whether the entry sensor has read clear since the head came
+    in, which is the tail seen in."""
+
+    entry: str
+    far: str
+    tail_in: bool = False
+
+
 def _held(payload: object) -> tuple[str, list[str]] | None:
     """The train and resources a `lock_granted` or `lock_released` names."""
     fields = _fields(payload)
@@ -1145,6 +1156,17 @@ class Record:
     What each sensor reads is folded from `state/settled/sensor`, each change
     taken against the moves that expect it, as the dispatcher takes it (#1171).
 
+    Each reading that changes to `occupied` is judged as it is heard, by the
+    rule the lock table judges it by (`explains`, #1492), and a sensor whose
+    reading no train explained is kept on `unexplained` until it reads
+    `clear` or a train is placed in its block. For that rule the record
+    follows which blocks a move brought each train into (`came`): from the
+    move's head coming in until the block is released, the train is placed or
+    removed, or `without_sensors` changes. A train counts as placed in every
+    other block it occupies. A reading heard before a `move_granted` and
+    since the last quiet is one the dispatcher took after that grant, so the
+    move explains it where it expects the sensor.
+
     What `layout` writes is followed as well. A `wanted/traction` row names
     an address and not a train, so a nonzero speed on a car at rest, of a
     train no throttle holds, with a `move` for that train heard and not yet
@@ -1187,6 +1209,10 @@ class Record:
         self.roster = roster if roster is not None else Roster("", {})
         self.rows: dict[str, Payload] = {}
         self.readings: dict[str, bool] = {}  # sensor -> its last reading
+        # sensors whose `occupied` no train explained as it was heard (#1492)
+        self.unexplained: set[str] = set()
+        # train -> block -> the move that brought it in, while it occupies it
+        self.came: dict[str, dict[str, _Came]] = {}
         # sensor and level, each changed reading since the last quiet: one a
         # grant could have crossed (#1154)
         self.since: set[tuple[str, bool]] = set()
@@ -1273,25 +1299,92 @@ class Record:
         }
 
     def disputed_blocks(self) -> frozenset[str]:
-        """The blocks that read occupied with no train explaining them: none
-        recorded there, occupying them, entering them by the move it has
-        outstanding, left holding them by its removal, or on the transit a
-        restored crossing names (#1164, #1171). None on a railroad run without
-        sensors, whose readings are ignored (#1314)."""
+        """The blocks of the sensors whose `occupied` reading no train
+        explained when it was heard (`explains`), each until the sensor reads
+        `clear` or a train is placed in the block (#1492). None on a railroad
+        run without sensors, whose readings are ignored (#1314)."""
         if self.without_sensors:
             return frozenset()
-        explained = set(self.trains.values()) | self.residue
-        for listed in self.occupied.values():
-            explained.update(listed)
-        for moves in self.moves.values():
-            explained.update(move.into for move in moves)
+        return frozenset(block_of(sensor) for sensor in self.unexplained)
+
+    def explains(self, sensor: str) -> bool:
+        """Whether a train explains `sensor`, of block B, reading `occupied`,
+        as the record stands when the reading is heard (#1492). One of these
+        has to hold:
+
+        1. a move still followed expects the sensor, as its exit, entry or
+           far sensor;
+        2. `state/taken` names a train that occupies B;
+        3. a train occupies B, a move brought it in, and the sensor is that
+           move's far sensor;
+        4. a train occupies B, a move brought it in, the sensor is that
+           move's entry sensor, and the train's tail has not been seen in;
+        5. a train occupies B and no move brought it in: it counts as placed
+           there, and explains both sensors;
+        6. B is left held by a removal, or is at either end of the transit a
+           restored crossing names.
+
+        A reading heard while `state/unknown_sensors` lists the sensor is
+        judged by a wider rule: line 6 holds, and any train that occupies B,
+        or is followed on a move into it, explains the reading. The lock
+        table judges the first reading it takes for a sensor by that rule
+        too. The record needs no case for it: the two rules differ only at
+        the entry sensor of a train whose tail has been seen in, and that
+        sensor has read `clear`."""
+        block = block_of(sensor)
+        if block in self.residue:
+            return True
         for train, transit in self.crossing.items():
             if not self.moves.get(train):
                 connection, _, name = transit.partition(".")
                 held = self.layout.connections.get(connection)
-                if held is not None and name in held.transits:
-                    explained.update(block_of(end) for end in held.transits[name])
-        return self._reading_occupied() - explained
+                if held is not None and block in (
+                    block_of(end) for end in held.transits.get(name, ())
+                ):
+                    return True
+        occupying = [
+            train
+            for train, standing in self.trains.items()
+            if block == standing
+            or block in self.occupied.get(train, ())
+            or block in self.came.get(train, {})
+        ]
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        if sensor in listed:
+            return bool(occupying) or any(
+                move.into == block for moves in self.moves.values() for move in moves
+            )
+        if any(
+            sensor in (move.exit, move.entry, move.far)
+            for moves in self.moves.values()
+            for move in _still_followed(moves)
+        ):
+            return True
+        throttled = taken(self.rows.get(TAKEN))
+        for train in occupying:
+            came = self.came.get(train, {}).get(block)
+            if (
+                train in throttled
+                or came is None
+                or sensor == came.far
+                or (sensor == came.entry and not came.tail_in)
+            ):
+                return True
+        return False
+
+    def _brought(self, train: str, before: _Move, now: _Move) -> None:
+        """What one move's progress says of the block it brought `train`
+        into: the head in makes it one, and the tail in is kept with it."""
+        if now.head_in and not before.head_in:
+            self.came.setdefault(train, {})[now.into] = _Came(now.entry, now.far)
+        came = self.came.get(train, {}).get(now.into)
+        if (
+            now.tail_in
+            and not before.tail_in
+            and came is not None
+            and came.entry == now.entry
+        ):
+            self.came[train][now.into] = replace(came, tail_in=True)
 
     def _reading_occupied(self) -> frozenset[str]:
         """The blocks either of whose sensors last read occupied."""
@@ -1333,6 +1426,7 @@ class Record:
                 self.crossing.pop(train, None)
                 self.occupied.pop(train, None)
                 self.moves.pop(train, None)
+                self.came.pop(train, None)
                 self.placing.pop(train, None)
                 self.commanded.pop(train, None)
                 self.withdrawn.pop(train, None)
@@ -1524,7 +1618,8 @@ class Record:
         """A `state/settings`: a `point_gap` or `without_sensors` that reads
         is the value held, and one that does not leaves it. A change of
         `without_sensors` ends every request, so the dispatcher follows no
-        move any more; what `layout` drives is kept (#1314)."""
+        move any more, and every train counts as placed in what it occupies;
+        what `layout` drives is kept (#1314)."""
         gap = said_point_gap(payload)
         if gap is not None:
             self.point_gap = gap
@@ -1533,21 +1628,27 @@ class Record:
             return
         self.without_sensors = said
         self.moves.clear()
+        self.came.clear()
         self.placing.clear()
         self.cancelled.clear()
 
     def _read(self, sensor: str, occupied: bool) -> None:
         """A reading, which changes something only where it changes the level
-        (BUS.md, a consumer treats an equal level as a repeat)."""
+        (BUS.md, a consumer treats an equal level as a repeat). One that
+        changes to `occupied` is judged before any move takes it."""
         if self.readings.get(sensor) == occupied:
             return
+        self.unexplained.discard(sensor)
+        if occupied and not self.explains(sensor):
+            self.unexplained.add(sensor)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
-        self.moves = {
-            train: [move.read(sensor, occupied) for move in moves]
-            for train, moves in self.moves.items()
-        }
+        for train, moves in self.moves.items():
+            heard = [move.read(sensor, occupied) for move in moves]
+            for before, now in zip(moves, heard):
+                self._brought(train, before, now)
+            self.moves[train] = heard
 
     def _sensor(self, end: str, payload: object) -> None:
         """A sensor's settled level (#1168): how far each move has come, and
@@ -1695,7 +1796,16 @@ class Record:
         # not a judgement on `layout`, which drives from where the train is.
         crossed = granted.into in self._reading_occupied()
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
-        self.moves[granted.train] = [*moves, self._followed(rid, granted, ends)]
+        move = self._followed(rid, granted, ends)
+        self.moves[granted.train] = [*moves, move]
+        self._brought(
+            granted.train, _Move(rid, granted.transit, granted.into, None), move
+        )
+        self.unexplained -= {
+            sensor
+            for sensor in (move.exit, move.entry, move.far)
+            if (sensor, True) in self.since
+        }
         if crossed:
             self.overrun.add(granted.train)
         else:
@@ -1753,6 +1863,8 @@ class Record:
                 del self.placed_over[resource]
         if self.crossing.get(train) in resources:
             del self.crossing[train]
+        for resource in resources:
+            self.came.get(train, {}).pop(resource, None)
         moves = self.moves.get(train)
         if moves:
             self.moves[train] = _still_expected(moves, resources)
@@ -1781,6 +1893,10 @@ class Record:
         self.residue.discard(block)
         self.crossing.pop(train, None)
         self.moves.pop(train, None)
+        self.came.pop(train, None)
+        self.unexplained -= {
+            sensor for sensor in self.unexplained if block_of(sensor) == block
+        }
         self.placing.pop(train, None)
         self.turns[train] += 1
 
@@ -2102,6 +2218,14 @@ class Record:
                 self.released.update(dict.fromkeys(addrs, train))
 
 
+def _still_followed(moves: list[_Move]) -> list[_Move]:
+    """Those of a train's moves the dispatcher still follows: the ones newer
+    than the last whose tail has been seen in, which it drops with every
+    older one as that reading comes."""
+    last = max((i for i, move in enumerate(moves) if move.tail_in), default=-1)
+    return moves[last + 1 :]
+
+
 def _still_expected(moves: list[_Move], released: list[str]) -> list[_Move]:
     """A train's moves after a release: a transit given up takes its move and
     those older with it, and a block given up the moves older than the one out
@@ -2369,9 +2493,10 @@ def adr_0047_traction_from_the_near_end(
 def adr_0048_disputed_lists_contradictions(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """`disputed` lists exactly the blocks that read occupied with no train
-    explaining them, at every power value, and the row has no `trains` (#1154,
-    #1164, amending
+    """`disputed` lists exactly the blocks with a sensor whose `occupied`
+    reading no train explained when it came (`Record.explains`), each until
+    that sensor reads `clear` or a train is placed in the block, at every
+    power value, and the row has no `trains` (#1154, #1164, #1492, amending
     [ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md)).
     On a railroad run without sensors that is none: readings are ignored
     (#1314)."""
@@ -3086,11 +3211,13 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0048",
-        "`disputed` lists exactly the blocks that read occupied with no train"
-        " explaining them, at every power value, and has no `trains`; on a"
-        " railroad run without sensors it lists none.",
+        "`disputed` lists exactly the blocks with a sensor whose `occupied`"
+        " reading no train explained when it came, until that sensor reads"
+        " `clear` or a train is placed in the block, at every power value, and"
+        " has no `trains`; on a railroad run without sensors it lists none.",
         (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED, SETTINGS)
-        + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
+        + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
+        + (TAKEN, UNKNOWN_SENSORS),
         adr_0048_disputed_lists_contradictions,
     ),
     HistoryInvariant(

@@ -18,6 +18,7 @@ import tc49.dispatcher.table
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.table import (
     Active,
+    ByMove,
     Disputed,
     Following,
     Granted,
@@ -147,8 +148,8 @@ def granted() -> Table:
 
 
 def headed() -> Table:
-    """`granted`, with `dn_w.A` read occupied: the head is in `dn_w`, the tail
-    not yet seen out of `yard_w`."""
+    """`granted`, with `dn_w.A` read occupied: the head is in `dn_w`, which
+    the move brought it into, the tail not yet seen out of `yard_w`."""
     table = granted()
     move = table.following["t"][0].move
     return replace(
@@ -165,6 +166,7 @@ def headed() -> Table:
                 )
             ]
         },
+        by_move={"t": [ByMove("dn_w.A", "dn_w.B")]},
     )
 
 
@@ -297,6 +299,271 @@ def test_a_clear_reading_no_move_expects_changes_nothing() -> None:
 def test_an_occupied_reading_no_train_explains_is_disputed() -> None:
     _, effects = reading(granted(), "up_e.A", True)
     assert effects == [Disputed(frozenset({"up_e"}))]
+
+
+# -- what explains a reading (#1492, #1494) -----------------------------------
+
+
+def read_clear(table: Table, *sensors: str) -> Table:
+    """`table` with each of `sensors` last read `clear`, so its next reading
+    is not the first the table takes for it."""
+    return replace(table, readings={**table.readings, **dict.fromkeys(sensors, False)})
+
+
+def test_an_unexplained_reading_is_kept_until_the_sensor_reads_clear() -> None:
+    """No train occupies `up_e` and no move expects `up_e.A`."""
+    table = read_clear(granted(), "up_e.A")
+
+    disputed, effects = reading(table, "up_e.A", True)
+
+    assert effects == [Disputed(frozenset({"up_e"}))]
+    assert disputed.unexplained == {"up_e.A"}
+    assert disputed.disputed_blocks == {"up_e"}
+
+    cleared, effects = reading(disputed, "up_e.A", False)
+
+    assert effects == [Disputed(frozenset())]
+    assert cleared.unexplained == frozenset()
+    assert cleared.disputed_blocks == frozenset()
+
+
+def test_a_dispute_ends_when_a_train_is_placed_in_the_block() -> None:
+    """Both sensors of `up_e` read occupied with nothing there, and `up_w.A`
+    too. Placing `u` in `up_e` explains what `up_e` reads and nothing else."""
+    table = read_clear(granted(), "up_e.A", "up_e.B", "up_w.A")
+    for sensor in ("up_e.A", "up_e.B", "up_w.A"):
+        table, _ = reading(table, sensor, True)
+    assert table.disputed_blocks == {"up_e", "up_w"}
+
+    new, _ = placing(table, "u", "up_e")
+
+    assert new.unexplained == {"up_w.A"}
+    assert new.disputed_blocks == {"up_w"}
+
+
+def came_in(tail_in: bool) -> Table:
+    """`t` in `dn_w`, which it came into by a move: by `dn_w.A`, with `dn_w.B`
+    the far sensor. The move is followed no more, and both sensors last read
+    `clear`."""
+    table, _ = a_route()
+    return replace(
+        table,
+        locks={"dn_w": "t"},
+        block_of={"t": "dn_w"},
+        occupied={"t": ["dn_w"]},
+        readings={"dn_w.A": False, "dn_w.B": False},
+        by_move={"t": [ByMove("dn_w.A", "dn_w.B", tail_in=tail_in)]},
+    )
+
+
+def test_the_entry_sensor_of_a_train_whose_tail_is_in_disputes_its_block() -> None:
+    """No line of the rule holds: another train was driven into `dn_w` from
+    the end away from `t` (#1441)."""
+    new, effects = reading(came_in(tail_in=True), "dn_w.A", True)
+
+    assert effects == [Disputed(frozenset({"dn_w"}))]
+    assert new.disputed_blocks == {"dn_w"}
+
+
+def test_a_followed_move_explains_its_three_sensors() -> None:
+    """Line 1. `t` came into `yard_w` by `yard_w.B` with its tail seen in,
+    so only its move back out by that end explains that sensor; it does not
+    occupy `dn_w`, so only the move explains the two sensors there."""
+    table = read_clear(granted(), "yard_w.B", "dn_w.A", "dn_w.B")
+    table = replace(table, by_move={"t": [ByMove("yard_w.B", "yard_w.A", True)]})
+
+    for sensor in ("yard_w.B", "dn_w.A", "dn_w.B"):
+        new, effects = reading(table, sensor, True)
+
+        assert effects[0] == Disputed(frozenset()), sensor
+        assert new.disputed_blocks == frozenset(), sensor
+
+
+@pytest.mark.parametrize("sensor", ["dn_w.A", "dn_w.B"])
+def test_a_train_a_throttle_holds_explains_both_sensors_of_its_block(
+    sensor: str,
+) -> None:
+    """Line 2: a person backing a train at a platform. Without the throttle
+    its entry sensor would dispute the block, its tail having been seen in."""
+    new, effects = reading(came_in(tail_in=True), sensor, True, frozenset({"t"}))
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_train_explains_the_far_sensor_of_the_move_it_came_in_by() -> None:
+    """Line 3: where it stands. The sensor reading `clear` and then
+    `occupied` again disputes nothing."""
+    table, _ = reading(came_in(tail_in=True), "dn_w.B", True)
+    assert table.disputed_blocks == frozenset()
+    table, _ = reading(table, "dn_w.B", False)
+
+    new, effects = reading(table, "dn_w.B", True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_train_whose_tail_is_not_seen_in_explains_its_entry_sensor() -> None:
+    """Line 4."""
+    new, effects = reading(came_in(tail_in=False), "dn_w.A", True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+@pytest.mark.parametrize("sensor", ["yard_w.A", "yard_w.B"])
+def test_a_train_placed_in_a_block_explains_both_its_sensors(sensor: str) -> None:
+    """Line 5: nothing is known about where in the block it stands."""
+    table = read_clear(standing(False), "yard_w.A")
+
+    new, effects = reading(table, sensor, True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_residue_of_a_removal_explains_its_block() -> None:
+    """Line 6. `t` was removed with `yard_w.B` reading occupied, and
+    `yard_w.A` then reads occupied too."""
+    table = read_clear(residue(), "yard_w.A")
+
+    new, effects = reading(table, "yard_w.A", True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+@pytest.mark.parametrize("sensor", ["yard_w.A", "dn_w.B"])
+def test_a_restored_crossing_explains_either_end_of_its_transit(sensor: str) -> None:
+    """Line 6. `t` came back up crossing T1, between `yard_w` and `dn_w`,
+    with no move behind the hint."""
+    table = read_clear(crossing(standing(False)), "yard_w.A", "dn_w.B")
+
+    new, effects = reading(table, sensor, True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_sensors_first_reading_is_judged_by_the_wider_rule() -> None:
+    """The dispatcher's start: any train that occupies the block explains the
+    reading. `dn_w.A` has not read before, and the train's tail was seen in."""
+    table = came_in(tail_in=True)
+    table = replace(table, readings={"dn_w.B": False})
+
+    new, effects = reading(table, "dn_w.A", True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_sensor_returning_is_judged_by_the_wider_rule() -> None:
+    """`dn_w.A` is on `unknown_sensors` as its reading comes: any train that
+    occupies the block explains it, its tail seen in or not."""
+    table = replace(came_in(tail_in=True), unknown_sensors=frozenset({"dn_w.A"}))
+
+    new, effects = reading(table, "dn_w.A", True)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.disputed_blocks == frozenset()
+
+
+def test_the_move_into_a_block_explains_its_sensors_first_reading() -> None:
+    """The wider rule: a train that has the move into the block explains it."""
+    new, _ = reading(granted(), "dn_w.B", True)
+
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_clear_reading_disputes_nothing() -> None:
+    """Nor does it leave `unexplained` holding a sensor that reads `clear`."""
+    table, _ = reading(came_in(tail_in=True), "dn_w.A", True)
+    assert table.unexplained == {"dn_w.A"}
+
+    new, effects = reading(table, "dn_w.A", False)
+
+    assert effects == [Disputed(frozenset())]
+    assert new.unexplained == frozenset()
+
+
+def test_no_block_is_disputed_while_the_railroad_runs_without_sensors() -> None:
+    table, _ = reading(came_in(tail_in=True), "dn_w.A", True)
+
+    assert replace(table, without_sensors=True).disputed_blocks == frozenset()
+
+
+def test_the_head_in_records_the_move_that_brought_the_train_in() -> None:
+    new, _ = reading(granted(), "dn_w.A", True)
+
+    assert new.by_move == {"t": [ByMove("dn_w.A", "dn_w.B")]}
+
+
+def test_the_whole_train_in_records_that_the_tail_was_seen_in() -> None:
+    new, _ = reading(headed(), "dn_w.A", False)
+
+    assert new.by_move == {"t": [ByMove("dn_w.A", "dn_w.B", tail_in=True)]}
+
+
+def test_a_block_given_up_is_no_longer_one_a_move_brought_the_train_into() -> None:
+    """`t` came into `yard_w` by a move too, and its tail now leaves it."""
+    table = headed()
+    table = replace(
+        table,
+        by_move={"t": [ByMove("yard_w.A", "yard_w.B", True), *table.by_move["t"]]},
+    )
+
+    new, effects = reading(table, "yard_w.B", False)
+
+    assert effects == [Disputed(frozenset()), Released("t", ("yard_w",))]
+    assert new.by_move == {"t": [ByMove("dn_w.A", "dn_w.B")]}
+
+
+def test_a_train_run_into_a_block_disputes_it_at_its_entry_sensor_again() -> None:
+    """`t` runs into `dn_w` on its move and its tail is seen in. Its entry
+    sensor reading `occupied` again is not `t` (line 4), and its far sensor
+    coming and going is (line 3)."""
+    table = read_clear(granted(), "dn_w.A", "dn_w.B")
+    for sensor, occupied in [
+        ("dn_w.A", True),
+        ("dn_w.A", False),
+        ("dn_w.B", True),
+        ("dn_w.B", False),
+        ("dn_w.B", True),
+    ]:
+        table, _ = reading(table, sensor, occupied)
+        assert table.disputed_blocks == frozenset()
+
+    new, effects = reading(table, "dn_w.A", True)
+
+    assert effects == [Disputed(frozenset({"dn_w"}))]
+    assert new.unexplained == {"dn_w.A"}
+
+
+@pytest.mark.parametrize("sensor", ["dn_w.A", "dn_w.B"])
+def test_a_train_placed_where_a_move_brought_it_explains_both_sensors(
+    sensor: str,
+) -> None:
+    """A person has said where it is, so it counts as placed (line 5)."""
+    table, effects = placing(came_in(tail_in=True), "t", "dn_w")
+    assert effects == [Placed("t", "dn_w")]
+    assert table.by_move == {}
+
+    new, _ = reading(table, sensor, True)
+
+    assert new.disputed_blocks == frozenset()
+
+
+def test_a_removal_forgets_how_the_train_came_into_its_block() -> None:
+    new, _ = removing(came_in(tail_in=True), "t")
+
+    assert new.by_move == {}
+
+
+def test_a_change_of_without_sensors_leaves_every_train_as_placed() -> None:
+    new, _ = setting_without_sensors(came_in(tail_in=True), True)
+
+    assert new.by_move == {}
 
 
 def test_a_reading_leaves_the_table_it_was_given_unchanged() -> None:
@@ -656,6 +923,16 @@ def test_arriving_on_a_persons_word_stands_the_train_in_its_last_block() -> None
     assert (new.block_of, new.occupied) == ({"t": "yard_e"}, {"t": ["yard_e"]})
     assert new.active == {}
     assert broken(new) == []
+
+
+def test_arriving_ends_a_dispute_in_the_block_arrived_in() -> None:
+    """The person's word places the train there (`train_placed`), so what
+    `yard_e` reads is explained, and nothing else (#1492)."""
+    table = replace(whole(), unexplained=frozenset({"yard_e.A", "up_e.A"}))
+
+    new, _ = arriving(table, "t")
+
+    assert new.unexplained == {"up_e.A"}
 
 
 def test_adopting_a_kept_allocation_locks_what_each_train_occupies() -> None:
