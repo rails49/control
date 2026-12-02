@@ -777,7 +777,8 @@ rules change facing, each for something the stock did. Routes are strict
 pass-throughs, so a train that left nose-first faces away from the end it
 entered through, in a terminal block too. A train **propelled**, pushed out
 of the end its nose points away from, enters the next block tail-first and
-faces the end it entered through. A reversal at rest turns it. Committing to
+faces the end it entered through. A reversal at rest turns it, and changes
+its leading end with it (below). Committing to
 a route changes nothing
 ([#295](https://github.com/rails49/control/issues/295)), and nor does a
 grant: the first two rules are worked out on `move_granted` and kept, and
@@ -823,6 +824,19 @@ end. A train taken off loses both. A restart restores both from the retained
 row; a train that row names in one map only, or with a leading end that is
 neither word, has no facing. One message on `tc49/schedule/state/facing`
 states both maps, and goes out when either changes.
+
+**Turn around** arrives on `tc49/schedule/reversal_wanted`, naming the
+train, and so does a turn-round entry of the loaded timetable
+([#1515](https://github.com/rails49/control/issues/1515)). The train's facing
+becomes the other run across its block and its leading end the other value,
+in one message. It applies in every block, a terminal block included, where
+the nose may then point at the buffer. Nothing is lifted, so the end the
+decoder's forward points at stays where it is on the track, and a speed
+`layout` writes for a move the way the arrow points takes the other sign. It is
+dropped for a train the scheduler holds no facing for, for one with a
+request in flight, whoever submitted it, and for one with a granted move it
+has not yet been recorded at the end of, and a dropped one changes neither
+fact.
 
 **Front at other end** arrives on `tc49/schedule/leading_end_wanted`, naming
 the train ([#1511](https://github.com/rails49/control/issues/1511)). The
