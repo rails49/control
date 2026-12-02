@@ -325,7 +325,11 @@ step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
 grant's start, the `caution` drop, a speed given back and a lever's speed, its
 `0` included, are reached this way, and a train already at the speed asked is
-written nothing. `settle()` writes each step once the last is 0.1 s old. Every
+written nothing. `settle()` writes one step a call, once it is due, 0.1 s
+after the last was due. A call that comes late leaves the next step due
+sooner, and `due()` then names a time already past, so the loop calls again
+at once: a change of speed and a braking last as long as their rates say,
+however late a turn of the loop comes. Every
 stop this app makes of its own, bar the braking below, is written at once and
 ends the change under way: the arrival's, the one for both sensors unknown,
 the overdue stop, a release, a placement, a removal, a withdrawal, a wrong

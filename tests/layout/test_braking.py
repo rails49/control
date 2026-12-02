@@ -126,6 +126,40 @@ def test_the_brakings_length_follows_the_scale(
     assert KMH - written[0] == pytest.approx(a_step / 2, abs=ROUNDED)
 
 
+# -- a loop that comes late -------------------------------------------------------
+
+
+def lasts(rig: Rig, late: float, stalled: float = 0.0) -> float:
+    """How long after now the braking's `0.0` is written, where the loop
+    calls `settle()` `late` seconds after each step is due, as a loop that
+    waits for `due()` and is then held up does. `stalled` is how late its
+    first turn is on top."""
+    began = rig.clock.now
+    rig.clock.advance(began + stalled)
+    while 0.0 not in kmh(rig):
+        due = rig.app.due()
+        assert due is not None
+        settle(rig.bus, rig.app, rig.clock, after=max(due - rig.clock.now, 0.0) + late)
+    return rig.clock.now - began
+
+
+def test_a_loop_late_at_every_step_does_not_lengthen_the_braking() -> None:
+    """The braking's last step is due 3.8 s after the far sensor's report. A
+    loop 20 ms late at each step writes it 20 ms late, not 38 times that."""
+    rig = braking()
+
+    assert lasts(rig, late=0.02) == pytest.approx(3.82, abs=0.001)
+
+
+def test_a_loop_held_up_for_a_second_catches_the_braking_up() -> None:
+    """The steps that came due in that second are written one a turn, each
+    turn at once after the last, and the `0.0` comes when it was due."""
+    rig = braking()
+
+    assert lasts(rig, late=0.0, stalled=1.0) == pytest.approx(3.8, abs=0.001)
+    assert len(kmh(rig)) == STEPS
+
+
 # -- the curve a braking is read off ----------------------------------------------
 
 

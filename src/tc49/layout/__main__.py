@@ -40,7 +40,7 @@ comes, and at the time `LayoutInterface.due` says: when the next count comes
 due, so a level is acted on as it has stood for the confirm time or the clear
 hold, and a train standing for its far sensor is given its speed back as the
 clear hold ends; and when the next step of a speed changing under momentum is
-to be written, 0.1 s after the last (rails49/.github#90). A
+due, 0.1 s after the last was due (rails49/.github#90). A
 detector publishes a level *change* and nothing else, so a process that woke
 on a message alone would sit on a quiet railroad holding an arrival nobody was
 told about. With neither, the wait lasts the period, 0.1 s, which is the
