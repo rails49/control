@@ -677,7 +677,11 @@ locks. A resource that is both shows as locked
    self-exclusive, so head-on use is excluded without declaring anything. A
    grant succeeds when the transit is unlocked and no currently-locked transit
    at that connection conflicts with it — an instantaneous admissibility test
-   at the grant, not part of the deadlock check.
+   at the grant, not part of the deadlock check. A transit locked to the train
+   that asks does not refuse it, with one exception: a transit it occupies,
+   while its tail is on the sensor at that transit's end in a block behind it
+   ([GOALS.md](../GOALS.md#dispatching),
+   [#1504](https://github.com/rails49/control/issues/1504)).
 
    ![Crossing connector](../image.png)
 

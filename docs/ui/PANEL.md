@@ -235,7 +235,9 @@ to pass", which ends by itself. A holder with none: "waits for IC 2 to leave
 B7 — give IC 2 a request", since a parked train never moves on its own
 ([SAFETY.md](../dispatcher/SAFETY.md)); the block is the obstacle, or where
 the obstacle is a transit, the block the holder last stood in. A holder of
-`""`, a block that reads occupied with no train explaining it: "waits for a
+`""`, a block that reads occupied with no train explaining it, or a block the
+asking train occupies behind it whose sensor reads occupied
+([#1504](https://github.com/rails49/control/issues/1504)): "waits for a
 sensor of B7 to read clear". A holder of `""` on a block out of use, either
 of its sensors on `state/unknown_sensors`: "waits for a sensor of B7 to
 report" ([#1254](https://github.com/rails49/control/issues/1254)). The same note serves `unsafe`, `held` and `transit_conflict`.
