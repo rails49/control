@@ -74,3 +74,27 @@ def test_the_facing_points_at_the_signal_the_grant_cleared() -> None:
             nose = facing_ends(picture["facing"][train])[1]
             assert picture["aspects"][nose] in {move["aspect"], "clear"}, picture
     assert not pictures[-1]["granted"]  # every move was taken up
+
+
+def test_a_train_facing_the_buffer_has_its_nose_at_the_signal_its_grant_cleared() -> (
+    None
+):
+    """`freight_1` is turned to face the buffer of `yard_w`, then dragged
+    out. The scheduler turns it again at the grant (#1518), so from the grant
+    on its nose is at the end the grant cleared, and it arrives in `dn_w`
+    facing away from the end it came in by, its head leading."""
+    assembly = live("crossover-yard/meet")
+    press(assembly, "tc49/schedule/reversal_wanted", {"train": "freight_1"})
+    press(assembly, WANTED, {"train": "freight_1", "dest": ["dn_w"]})
+    ticks(assembly, 200)
+
+    pictures = settled(assembly.trace)
+    assert any("freight_1" in picture["granted"] for picture in pictures)
+    for picture in pictures:
+        for train, move in picture["granted"].items():
+            nose = facing_ends(picture["facing"][train])[1]
+            assert picture["aspects"].get(nose) in {move["aspect"], "clear"}, picture
+    rows = [line for line in events(assembly.trace) if line["event"] == "facing"]
+    assert rows[-1]["facing"]["freight_1"] == "dn_w.A-to-B"
+    assert rows[-1]["leading"]["freight_1"] == "head"
+    assert not pictures[-1]["granted"]
