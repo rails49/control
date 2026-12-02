@@ -2304,9 +2304,11 @@ class LayoutInterface:
 
     def _running(self, train: str) -> bool:
         """Whether the last speed written on any of the train's addressed
-        cars is other than `0.0`. A car never written is standing: nothing
-        this app said has moved it."""
-        return any(
+        cars is other than `0.0`, or the train's speed is changing under
+        momentum: one written `0.0` on its way from one sign to the other
+        runs, its next step going up the other way. A car never written is
+        standing: nothing this app said has moved it."""
+        return train in self._momentum or any(
             self._wrote.get(addr, 0.0) != 0.0
             for addr, _orientation in self._addressed(train)
         )

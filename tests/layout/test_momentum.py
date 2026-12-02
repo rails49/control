@@ -15,6 +15,7 @@ from tests.layout.railroad import (
     removed,
     runs,
     settle,
+    stand,
     takes,
     turns,
 )
@@ -143,6 +144,29 @@ def test_a_train_released_while_slowing_the_other_way_goes_through_0() -> None:
     assert kmh(rig) == [*slowing, 0.0, *(float(step) for step in range(1, 61))]
     passes(rig, 1.0)
     assert len(kmh(rig)) == 75
+
+
+def test_a_placement_in_the_turn_a_trains_speed_passes_0_stops_it() -> None:
+    """A person backs the train at 3 km/h inside its move into `x`, returns
+    the lever to `0` and lets go. The train is taken up towards its grant's
+    30 km/h the other way, through `0.0`. A hand puts it down in `w` in the
+    turn of that `0.0`: its move is forgotten, and it is given no speed."""
+    rig = Rig()
+    takes(rig.bus, rig.train)
+    rig.crosses("x", 30)
+    turns(rig.bus, rig.train, -3)
+    passes(rig, 1.0)
+    turns(rig.bus, rig.train, 0)
+    gives(rig.bus, rig.train)
+    passes(rig, 0.2)
+    assert kmh(rig)[-3:] == [-2.25, -0.75, 0.0]
+    rig.takes_out()
+
+    stand(rig.bus, rig.train, "w")
+
+    assert kmh(rig) == [0.0]
+    passes(rig, 2.0)
+    assert kmh(rig) == [0.0]
 
 
 def test_a_lower_speed_asked_on_the_way_up_is_stepped_to_when_the_step_was_due() -> (
