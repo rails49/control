@@ -218,6 +218,14 @@ move or a placement. A train reversing starts only after its last request has
 ended, so it is never sent back over its own tail
 ([#1171](https://github.com/rails49/control/issues/1171)).
 
+A request can end with the train's tail still on the turnout it came over. So
+a train is granted no transit that conflicts with a transit it occupies while
+its tail is on a sensor beside that one: the sensor at the occupied transit's
+end in a block the train occupies, other than the block it stands in, reads
+`occupied`. The points would be set under the train. The refusal names that
+block and ends when the sensor reads `clear`
+([#1504](https://github.com/rails49/control/issues/1504)).
+
 How far ahead it has locked is exactly what the train's signal says, because
 stopping takes distance:
 
@@ -420,6 +428,11 @@ Most of it it cannot see, and none of this is guarded:
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
+- A train stopped by a false reading of its block's far sensor, with its tail
+  past the sensor of the block it left and still on the turnout. The table and
+  the readings are those of a long train standing clear of the turnout, so it
+  is granted the other leg
+  ([#1504](https://github.com/rails49/control/issues/1504)).
 
 Asking for power off with a train in hand is a user error it does not guard
 (`GLOSSARY.md`, **Moving**).
