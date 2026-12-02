@@ -824,6 +824,15 @@ row; a train that row names in one map only, or with a leading end that is
 neither word, has no facing. One message on `tc49/schedule/state/facing`
 states both maps, and goes out when either changes.
 
+**Front at other end** arrives on `tc49/schedule/leading_end_wanted`, naming
+the train ([#1511](https://github.com/rails49/control/issues/1511)). The
+train's leading end becomes the other value and its facing stays. It is for a
+train put on the track the other way round. It is dropped where
+`reversal_wanted` is: for a train the scheduler holds no facing for, for one
+with a request in flight, whoever submitted it, and for one with a granted
+move it has not yet been recorded at the end of. It adds no entry to a
+timetable that records.
+
 It **checks nothing**. Every check of whether a request makes sense — whether
 the departure end is consistent, the `no_fit` and `no_entry` pruning, whether
 the destination can be reached — belongs to the dispatcher at admission, so

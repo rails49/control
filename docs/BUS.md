@@ -346,6 +346,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, the driver's speeds, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time, the clear hold or the scale, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
 | `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands |
+| `tc49/schedule/leading_end_wanted` | event | any (browser) | change a train's leading end where it stands |
 | `tc49/schedule/state/exhausted` | state | scheduler | the scenario's requests have all gone out |
 | `tc49/schedule/state/facing` | state | scheduler | the run each train would make across its block, and its leading end |
 | `tc49/schedule/timetable_wanted` | event | any (browser) | load the timetable of this name, or make a new one ([#1345](https://github.com/rails49/control/issues/1345)) |
@@ -1195,6 +1196,13 @@ payload is read defensively, and one that fails the read is dropped.
   each entry a block or a block end, a bare block meaning either end. The
   request the scheduler submits names both ends of a bare block.
 - `tc49/schedule/reversal_wanted` — browser-writable — `train`.
+- `tc49/schedule/leading_end_wanted` — browser-writable — `train`. The
+  scheduler changes that train's leading end to the other value and leaves
+  its facing (GLOSSARY.md, **Leading end**). It is for a train put on the
+  track the other way round. Dropped where `reversal_wanted` is dropped: for
+  a train the scheduler holds no facing for, for one with a request in
+  flight, and for one with a granted move it has not yet been recorded at
+  the end of. It is not recorded in a timetable.
 - `tc49/schedule/state/exhausted` — `exhausted`: boolean, `true` once the
   scenario's requests have all gone out.
 - `tc49/schedule/state/facing` — `facing`: map of train to the run it would
