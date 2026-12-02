@@ -686,8 +686,21 @@ class RunsEnded:
     (#1321). What each request does is the dispatcher's to decide."""
 
 
+@dataclass(frozen=True)
+class WithdrawWanted:
+    """`layout` is to be asked to take back the move `train` has outstanding,
+    over `transit` into `into`, for `withdraw_wanted`: a reading on the entry
+    or far sensor of `into` is unexplained, and the train's head is known to
+    be short of the sensor it leaves its block by (#1499)."""
+
+    train: str
+    transit: str
+    into: str
+
+
 Effect = (
     Disputed
+    | WithdrawWanted
     | Granted
     | Released
     | HeadIn
@@ -722,6 +735,12 @@ def reading(
     is the trains a throttle holds, which `state/taken` names. A reading that
     changes to `clear` takes its sensor off `unexplained`.
 
+    Where the reading is unexplained, and its sensor is the entry or far
+    sensor of the block a train's outstanding move enters, and that train's
+    head is known to be short of the move's exit sensor (`_short_of_exit`),
+    `WithdrawWanted` names the move, after `Disputed`. The move stands: the
+    table changes when `layout` answers (`withdrawing`).
+
     A reading that changes to `occupied` on the far sensor of a block a move
     brought a train into is kept with that block (`ByMove.far_read`)."""
     if table.readings.get(sensor) == occupied:
@@ -733,6 +752,16 @@ def reading(
         table, readings={**table.readings, sensor: occupied}, unexplained=unexplained
     )
     effects: list[Effect] = [Disputed(recorded.disputed_blocks)]
+    if sensor in unexplained:
+        for train, active in table.active.items():
+            move, each = active.outstanding, table.newest(train)
+            if (
+                move is not None
+                and each is not None
+                and sensor in (each.entry, each.far)
+                and _short_of_exit(table, train, each)
+            ):
+                effects.append(WithdrawWanted(train, move.transit, move.into))
     new = _copied(recorded)
     for train, following in new.following.items():
         for each in list(following):
