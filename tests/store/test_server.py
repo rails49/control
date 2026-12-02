@@ -1831,10 +1831,40 @@ def test_a_hand_written_decoder_that_does_not_read_is_a_bad_request(
 ) -> None:
     (tmp_path / "decoders").mkdir()
     (tmp_path / "decoders" / "12.yaml").write_text(text)
-    for route in ("/decoders/12", "/decoders"):
-        status, body = handle(AssetStore(tmp_path), backup, "GET", route, None)
-        assert status == 400, route
-        assert "12" in body["error"]
+    status, body = handle(AssetStore(tmp_path), backup, "GET", "/decoders/12", None)
+    assert status == 400
+    assert "12" in body["error"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "addr: 12\nmeasurements: []\n",
+        'addr: "12"\ntop_speed: .inf\nmeasurements: []\n',
+        "addr: [12\n",
+    ],
+    ids=["an unquoted address", "an infinite top speed", "not YAML"],
+)
+def test_a_decoder_that_does_not_read_is_left_out_of_the_list_and_logged(
+    store: AssetStore,
+    backup: Backup,
+    tmp_path: Path,
+    text: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The other decoders are answered, so `curves` still has their
+    curves."""
+    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    (tmp_path / "decoders" / "12.yaml").write_text(text)
+
+    with caplog.at_level("WARNING"):
+        status, body = handle(store, backup, "GET", "/decoders", None)
+
+    assert (status, body) == (
+        200,
+        {"decoders": {"11": {"addr": "11", "top_speed": 120.0, "measurements": []}}},
+    )
+    assert ["decoders/12.yaml" in line for line in caplog.messages] == [True]
 
 
 def test_a_decoders_file_has_one_line_per_measurement(

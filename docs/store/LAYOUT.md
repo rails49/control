@@ -299,8 +299,8 @@ measurements:             # newest last
 
 | Route | Answer |
 | --- | --- |
-| `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/` |
-| `GET /decoders/<addr>` | the document; 404 where there is none |
+| `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/`; a file that does not read is left out and logged |
+| `GET /decoders/<addr>` | the document; 404 where there is none, 400 where the file does not read |
 | `PUT /decoders/<addr>` | body `{"top_speed": <number> \| null}` and nothing else: sets the top speed, or removes it, and keeps the measurements; answers `{"saved": "<addr>"}` |
 | `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps 200 of its direction, and answers the document written |
 
