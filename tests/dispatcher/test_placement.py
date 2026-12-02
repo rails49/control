@@ -144,14 +144,14 @@ def test_the_scheduler_carries_facing_into_the_new_block(off: Assembly) -> None:
     assert facing(off, "freight_1") == "up_w.A-to-B"
 
 
-def test_facing_never_names_the_wall_of_a_terminal_block(off: Assembly) -> None:
-    """`yard_e.B` is the buffer stop and is in no connection. Every facing
-    site goes through `connected_facing`, so the run carried over is turned
-    to the one end the train can leave by (#145) rather than pointing it at
-    the wall."""
+def test_a_run_carried_into_a_terminal_block_may_face_the_buffer(
+    off: Assembly,
+) -> None:
+    """`yard_e.B` is the buffer stop and is in no connection. `freight_1`
+    faces A-to-B, and the run is carried into `yard_e` unchanged (#1489)."""
     place(off, "freight_1", "yard_e")
 
-    assert facing(off, "freight_1") == "yard_e.B-to-A"
+    assert facing(off, "freight_1") == "yard_e.A-to-B"
 
 
 def test_a_placement_into_a_free_block_is_accepted_while_on() -> None:
@@ -818,7 +818,7 @@ def test_a_run_may_come_up_with_an_empty_layout_and_be_placed_into() -> None:
     place(assembly, "freight_1", "yard_w")
 
     assert last(assembly, "allocation")["trains"] == {"freight_1": "yard_w"}
-    assert facing(assembly, "freight_1") == "yard_w.A-to-B"
+    assert facing(assembly, "freight_1") == "yard_w.B-to-A"
 
 
 def test_a_hand_placed_train_no_document_placed_survives_a_restart(

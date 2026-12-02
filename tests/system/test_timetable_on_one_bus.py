@@ -127,9 +127,7 @@ class Railroad:
             clear_s=1.0,
             fast=lambda: clock,
         )
-        Scheduler(
-            self.bus, layout, facing(layout, STANDS), nonce=NONCE, store=self.store
-        )
+        Scheduler(self.bus, layout, facing(STANDS), nonce=NONCE, store=self.store)
         Dispatcher(self.bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
         Driver(self.bus)
         checked(self.bus, layout, roster)

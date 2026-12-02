@@ -10,6 +10,9 @@ panel-scheduler holds that state and submits `depart` accordingly. The
 dispatcher never learns facing exists: requests carry `depart` exactly as
 before, and no bus payload changes.
 
+*(Superseded by #1489: facing names the end the nose points at, a terminal
+block's buffer included.)*
+
 *(Amended for #145: "fully determined" was one case short. A train entering a
 terminal block faces away from the end it came in through and there is no such
 end, so the pass-through rule named a wall and every request the scheduler

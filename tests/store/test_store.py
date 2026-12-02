@@ -592,19 +592,14 @@ def test_a_facing_that_is_a_bare_end_letter_is_refused(
         scratch_store.put(doc)
 
 
-def test_facing_must_name_an_end_a_connection_holds(
+def test_a_placement_facing_a_terminal_blocks_buffer_loads(
     scratch_store: AssetStore,
 ) -> None:
-    """`yard_w` is a terminal block and `yard_w.A` its wall, so a train
-    placed facing it could never leave: every drag would compose a request
-    rejected `unreachable` (#145). A file request keeps the
-    freedom to state that end — facing is a discipline, not an invariant
-    (ADR-0019) — but a placement is what every later request is composed
-    from, so it is checked at load."""
+    """`yard_w.A` is the buffer of the terminal block `yard_w`. A train
+    standing nose to it leaves propelled (#1489)."""
     doc = meet_document()
     doc["trains"]["freight_1"]["facing"] = "B-to-A"
-    with pytest.raises(ValueError, match="meet.*freight_1.*yard_w.A"):
-        scratch_store.put(doc)
+    scratch_store.put(doc)
 
 
 def test_request_train_must_be_declared(scratch_store: AssetStore) -> None:

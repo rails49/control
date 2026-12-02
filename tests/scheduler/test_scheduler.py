@@ -5,7 +5,7 @@ from typing import cast
 from tc49.bench.runner import facing as seed
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
-from tc49.lib.layout import Layout
+from tc49.lib.layout import FACINGS, Layout
 from tc49.lib.scenario import RequestSpec, TrainSpec
 from tc49.scheduler import Scheduler
 from tests.harness import Recording, load, retaining, subscribed_before_publishing
@@ -45,7 +45,7 @@ REQUESTS = (
 
 def seeded(trains: dict[str, TrainSpec] | None = None) -> dict[str, str]:
     """That placement as the facing seed the scheduler takes."""
-    return seed(yard(), TWO_TRAINS if trains is None else trains)
+    return seed(TWO_TRAINS if trains is None else trains)
 
 
 def collect(bus: InProcessBus, topic_filter: str) -> list[tuple[str, Payload]]:
@@ -268,27 +268,22 @@ def test_a_granted_move_turns_the_train_away_from_the_end_it_entered() -> None:
     assert seen[-1][1]["facing"]["freight_1"] == "dn_w.A-to-B"
 
 
-def test_a_train_seeded_into_a_terminal_block_faces_its_connected_end() -> None:
-    """`yard_w.A` is a wall — no connection holds it — so a train placed
-    facing B-to-A there could never leave, and every drag would compose a
-    request rejected `unreachable`. A terminal block has one end a train can leave by and the
-    document does not get to choose otherwise (#145): a scheduler fed a
-    document from anywhere is still right."""
+def test_a_train_seeded_into_a_terminal_block_keeps_the_run_it_was_given() -> None:
+    """`yard_w.A` is the buffer. A train seeded facing B-to-A there has its
+    nose at the buffer, and the seed says so unchanged (#1489)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(
         bus, yard(), seeded(TWO_TRAINS | {"freight_1": TrainSpec("yard_w", "B-to-A")})
     )
     bus.drain()
-    assert seen[-1][1]["facing"]["freight_1"] == "yard_w.A-to-B"
+    assert seen[-1][1]["facing"]["freight_1"] == "yard_w.B-to-A"
 
 
-def test_a_granted_move_into_a_terminal_block_faces_its_connected_end() -> None:
-    """The pass-through rule was incomplete rather than wrong: `to_dn` joins
-    dn_w.A to yard_w.B, so a train granted into yard_w comes in through B and
-    would face B-to-A, out through the end no connection holds. It faces
-    A-to-B, the one end it can leave by, and the physical railroad is what
-    settles it (#145)."""
+def test_a_granted_move_nose_first_into_a_terminal_block_faces_the_buffer() -> None:
+    """`to_dn` joins dn_w.A to yard_w.B, so a train granted nose-first into
+    yard_w comes in through B and its nose points at `yard_w.A`, the buffer:
+    B-to-A (#1489)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
@@ -303,7 +298,7 @@ def test_a_granted_move_into_a_terminal_block_faces_its_connected_end() -> None:
         },
     )
     recorded(bus, "express_2", "yard_w")
-    assert seen[-1][1]["facing"]["express_2"] == "yard_w.A-to-B"
+    assert seen[-1][1]["facing"]["express_2"] == "yard_w.B-to-A"
 
 
 def chose(bus: InProcessBus, request: str, route: list[str]) -> None:
@@ -405,12 +400,9 @@ def test_a_propelled_train_keeps_its_nose_direction_across_two_blocks() -> None:
     assert seen[-1][1]["facing"]["shunter"] == "yard_e.B-to-A"
 
 
-def test_a_propelled_train_into_a_terminal_block_faces_its_connected_end() -> None:
-    """A stub has one end a train can leave by and both roads lead to it:
-    `shunter` is propelled out of `dn_w.A` into `yard_w` through `yard_w.B`,
-    and `yard_w.A` is a wall. Facing the end entered and facing away from it
-    are the same answer here, which is what #145 settled — facing never names
-    an end that leads nowhere."""
+def test_a_propelled_train_into_a_terminal_block_faces_the_end_it_entered() -> None:
+    """`shunter` is propelled out of `dn_w.A` into `yard_w` through
+    `yard_w.B`, tail first, so its nose points at `yard_w.B`."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded({"shunter": TrainSpec("dn_w", "A-to-B")}))
@@ -429,7 +421,7 @@ def test_a_route_out_and_back_through_a_reversing_loop_turns_the_train() -> None
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "B-to-A")}),
+        seed({"shunter": TrainSpec("CW", "B-to-A")}),
     )
 
     arrived(bus, "shunter", "j1.A1_A__CW_A", "A1")
@@ -622,7 +614,7 @@ def test_a_request_completed_with_no_move_faces_away_from_the_end_entered() -> N
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "B-to-A")}),
+        seed({"shunter": TrainSpec("CW", "B-to-A")}),
     )
 
     without_sensors(bus, "shunter-1", "shunter", LOOP_ROUTE)
@@ -638,7 +630,7 @@ def test_a_request_completed_with_no_move_propelled_faces_the_end_entered() -> N
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "A-to-B")}),
+        seed({"shunter": TrainSpec("CW", "A-to-B")}),
     )
 
     without_sensors(bus, "shunter-1", "shunter", LOOP_ROUTE)
@@ -647,8 +639,8 @@ def test_a_request_completed_with_no_move_propelled_faces_the_end_entered() -> N
 
 def test_a_request_completed_with_no_move_into_a_terminal_block() -> None:
     """`express_2` leaves `up_e` nose-first by `up_e.A`, through `up_w` and
-    into `yard_w` through `yard_w.B`. `yard_w.A` is a wall, so the train
-    faces the one connected end (#145)."""
+    into `yard_w` through `yard_w.B`, so its nose points at `yard_w.A`, the
+    buffer (#1489)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
@@ -659,7 +651,7 @@ def test_a_request_completed_with_no_move_into_a_terminal_block() -> None:
         "express_2",
         ["up_e", "crossover.up_straight", "up_w", "west_ladder.to_up", "yard_w"],
     )
-    assert facing(seen)["express_2"] == "yard_w.A-to-B"
+    assert facing(seen)["express_2"] == "yard_w.B-to-A"
 
 
 def test_a_route_chosen_alone_publishes_no_facing() -> None:
@@ -670,7 +662,7 @@ def test_a_route_chosen_alone_publishes_no_facing() -> None:
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "B-to-A")}),
+        seed({"shunter": TrainSpec("CW", "B-to-A")}),
     )
     bus.drain()
     published = len(seen)
@@ -690,7 +682,7 @@ def test_a_request_completed_after_its_moves_publishes_no_facing() -> None:
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "A-to-B")}),
+        seed({"shunter": TrainSpec("CW", "A-to-B")}),
     )
     announce(bus, "request_submitted", {"id": "shunter-1", "train": "shunter"})
     chose(bus, "shunter-1", LOOP_ROUTE)
@@ -715,7 +707,7 @@ def test_the_placement_after_a_request_completed_with_no_move_publishes_nothing(
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "A-to-B")}),
+        seed({"shunter": TrainSpec("CW", "A-to-B")}),
     )
     without_sensors(bus, "shunter-1", "shunter", LOOP_ROUTE)
     published = len(seen)
@@ -748,7 +740,7 @@ def test_a_request_cancelled_or_rejected_drops_its_route() -> None:
         Scheduler(
             bus,
             reversing_loops(),
-            seed(reversing_loops(), {"shunter": TrainSpec("CW", "B-to-A")}),
+            seed({"shunter": TrainSpec("CW", "B-to-A")}),
         )
         announce(bus, "request_submitted", {"id": "shunter-1", "train": "shunter"})
         chose(bus, "shunter-1", LOOP_ROUTE)
@@ -767,7 +759,7 @@ def test_a_request_completed_over_a_route_of_one_block_changes_nothing() -> None
     Scheduler(
         bus,
         reversing_loops(),
-        seed(reversing_loops(), {"shunter": TrainSpec("CW", "B-to-A")}),
+        seed({"shunter": TrainSpec("CW", "B-to-A")}),
     )
     bus.drain()
     published = len(seen)
@@ -815,17 +807,18 @@ def test_a_gesture_naming_a_bare_block_submits_both_of_its_ends() -> None:
 
 
 def test_a_drag_out_of_a_terminal_block_departs_by_its_connected_end() -> None:
-    """What the whole fix is for: the drag names no departure end, so a train
-    facing a wall composed a request rejected `unreachable`, over and over for
-    the rest of the session (#145)."""
-    bus = InProcessBus(Clock())
-    seen = collect(bus, "tc49/dispatch/request_submitted")
-    Scheduler(
-        bus, yard(), seeded(TWO_TRAINS | {"freight_1": TrainSpec("yard_w", "B-to-A")})
-    )
+    """`yard_w.B` is the one end of `yard_w` a connection holds. A train with
+    its nose at it leaves nose-first, and a train with its nose at the buffer
+    leaves propelled (#1489)."""
+    for run in FACINGS:
+        bus = InProcessBus(Clock())
+        seen = collect(bus, "tc49/dispatch/request_submitted")
+        Scheduler(
+            bus, yard(), seeded(TWO_TRAINS | {"freight_1": TrainSpec("yard_w", run)})
+        )
 
-    gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"]})
-    assert seen[-1][1]["depart"] == "yard_w.B"
+        gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"]})
+        assert seen[-1][1]["depart"] == "yard_w.B", run
 
 
 def test_gestures_and_the_scenarios_requests_share_one_undivided_counter() -> None:
@@ -1066,16 +1059,9 @@ def test_a_reversal_turns_the_train_around_where_it_stands() -> None:
     }
 
 
-def test_a_reversal_on_a_terminal_block_leaves_the_arrow_alone() -> None:
-    """`freight_1` stands in `yard_w`, whose `A` end no connection holds. The
-    end the flip would leave it pointing at is the wall, so it goes through
-    `connected_end` and gives back the run it started with: one end is all
-    the train can leave by, whichever way it is pointed (#145).
-
-    Turned around with a bare flip of the value it faced `yard_w.B-to-A`,
-    which is the placement the store refuses at load, and the next drag
-    departed by the wall and was rejected `unreachable` — the train stuck for
-    the rest of the session."""
+def test_a_reversal_on_a_terminal_block_turns_the_train_to_the_buffer() -> None:
+    """`freight_1` stands in `yard_w`, whose `A` end is the buffer. Turned
+    around, its nose points at the buffer (#1489)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
@@ -1083,7 +1069,7 @@ def test_a_reversal_on_a_terminal_block_leaves_the_arrow_alone() -> None:
     reversal(bus, {"train": "freight_1"})
     assert seen[-1][1]["facing"] == {
         "express_2": "up_e.B-to-A",
-        "freight_1": "yard_w.A-to-B",
+        "freight_1": "yard_w.B-to-A",
     }
 
 
@@ -1103,11 +1089,7 @@ def test_a_reversal_is_dropped_while_the_train_has_a_request_in_flight() -> None
     still departs the end the facing named when it was composed, so the train
     the arrow now points one way would leave the other. So the rule is any
     request from submit to completion — and dropping the gesture is the whole
-    of the protection now that nothing takes it back (#295).
-
-    Asked of `express_2` in the through block `up_e`, where the flip has an
-    end to move to: in a terminal block the gesture is a no-op anyway and the
-    drop would not be what held the arrow still (#145)."""
+    of the protection now that nothing takes it back (#295)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
@@ -1122,10 +1104,7 @@ def test_a_reversal_is_dropped_while_the_train_has_a_request_in_flight() -> None
 def test_a_reversal_lands_once_the_request_is_answered() -> None:
     """A rejected request leaves the train idle — its marker is still on
     screen but the scheduler has dropped it — and that is precisely when you
-    want to turn around.
-
-    `express_2` again, so the arrow has somewhere to go and the assertion is
-    about the rejection rather than about the block (#145)."""
+    want to turn around."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     submitted = collect(bus, "tc49/dispatch/request_submitted")
@@ -1344,16 +1323,15 @@ def test_facing_follows_a_train_the_dispatcher_has_accepted_as_placed() -> None:
     }
 
 
-def test_a_train_placed_into_a_terminal_block_faces_its_connected_end() -> None:
-    """`yard_e.B` is the buffer stop. Every facing site goes through
-    `connected_facing`, so the run carried over is turned to the one end the
-    train can leave by rather than pointing it at the wall (#145)."""
+def test_a_train_placed_into_a_terminal_block_keeps_its_run() -> None:
+    """`yard_e.B` is the buffer stop. `freight_1` faces A-to-B and is placed
+    there with its nose at the buffer (#1489)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
 
-    placed(bus, {"train": "express_2", "block": "yard_e"})
-    assert seen[-1][1]["facing"]["express_2"] == "yard_e.B-to-A"
+    placed(bus, {"train": "freight_1", "block": "yard_e"})
+    assert seen[-1][1]["facing"]["freight_1"] == "yard_e.A-to-B"
 
 
 def test_the_scheduler_never_reads_the_placement_gesture() -> None:

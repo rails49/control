@@ -44,7 +44,7 @@ def replayed() -> Assembly:
     else — with the scenario replayed onto it and run to quiescence."""
     layout, roster, scenario = load(SCENARIO)
     assembly = assemble_live(layout, roster)
-    Replay(assembly.bus, layout, scenario)
+    Replay(assembly.bus, scenario)
     tick_until(
         assembly,
         lambda: len(events(assembly.trace, "request_completed")) == 3,
@@ -115,7 +115,7 @@ def test_the_replay_places_every_train_through_the_gesture() -> None:
     opening = events(assembly.trace, "allocation")[-1]
     assert opening["trains"] == {} and opening["locks"] == {}
 
-    Replay(assembly.bus, layout, scenario)
+    Replay(assembly.bus, scenario)
 
     wanted = [line["train"] for line in events(assembly.trace, "placement_wanted")]
     assert wanted == list(scenario.trains)
@@ -136,7 +136,7 @@ def test_the_replay_faces_each_train_the_way_the_document_does() -> None:
     """
     layout, roster, scenario = load(SCENARIO)
     assembly = assemble_live(layout, roster)
-    Replay(assembly.bus, layout, scenario)
+    Replay(assembly.bus, scenario)
 
     lines = events(assembly.trace)
     first = next(
@@ -188,4 +188,4 @@ def test_a_placement_the_dispatcher_refuses_stops_the_replay() -> None:
     assembly = assemble_live(layout, roster)
 
     with pytest.raises(ValueError, match="would not stand"):
-        Replay(assembly.bus, layout, doubled)
+        Replay(assembly.bus, doubled)

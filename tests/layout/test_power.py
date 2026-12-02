@@ -321,7 +321,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     bus = InProcessBus(clock)
     stood = placement(scenario.trains)
     app = LayoutInterface(bus, layout, roster, clock, position=stood)
-    Scheduler(bus, layout, facing(layout, scenario.trains), nonce=NONCE)
+    Scheduler(bus, layout, facing(scenario.trains), nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
     Driver(bus)
     checked(bus, layout, roster)

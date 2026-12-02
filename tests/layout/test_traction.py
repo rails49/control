@@ -678,7 +678,7 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
     app = LayoutInterface(
         bus, layout, addressed, clock, position=stood, sensor_silence_s=60.0
     )
-    Scheduler(bus, layout, facing(layout, scenario.trains), nonce=NONCE)
+    Scheduler(bus, layout, facing(scenario.trains), nonce=NONCE)
     dispatcher = Dispatcher(
         bus, layout, addressed, stood, Incremental(layout, DEFAULT_K)
     )

@@ -768,16 +768,19 @@ flight. A drag of a train with a request in flight **chains** instead: it is
 submitted `after` the latest of them with no departure end, and starts where
 that one ends
 ([ADR-0080](adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
-[#827](https://github.com/rails49/control/issues/827)). After that four rules change it, each
-for something the stock did. Routes are strict pass-throughs, so a train that
-left nose-first faces away from the end it entered through. A train
-**propelled**, pushed out of the end its nose points away from, enters the
-next block tail-first and faces the end it entered through. On a terminal
-block facing is the run that departs by its one connected end, whatever a
-placement or a route says. A reversal at rest turns it. Committing to a route
-changes nothing
+[#827](https://github.com/rails49/control/issues/827)). The departure end
+is `lib`'s `departure_end` of the facing: the end the nose points at, or a
+terminal block's one connected end where the nose is at the buffer, and the
+train then leaves propelled
+([#1489](https://github.com/rails49/control/issues/1489)). After that three
+rules change facing, each for something the stock did. Routes are strict
+pass-throughs, so a train that left nose-first faces away from the end it
+entered through, in a terminal block too. A train **propelled**, pushed out
+of the end its nose points away from, enters the next block tail-first and
+faces the end it entered through. A reversal at rest turns it. Committing to
+a route changes nothing
 ([#295](https://github.com/rails49/control/issues/295)), and nor does a
-grant: the first three rules are worked out on `move_granted` and kept, and
+grant: the first two rules are worked out on `move_granted` and kept, and
 the facing moves when `tc49/dispatch/state/allocation` names the train in the
 block the move entered, the train's nose past the signal it left by
 ([#1025](https://github.com/rails49/control/issues/1025)). The dispatcher

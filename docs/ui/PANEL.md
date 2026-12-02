@@ -929,11 +929,10 @@ so the throttle asks, the app carries and the session publishes.
 scheduler flips that train's **facing** to the other run across the block —
 `A-to-B` becomes `B-to-A` — and the arrow turns. That is the whole of the feedback: nothing
 moves, no request is composed, and no `tc49/dispatch` topic carries anything.
-On a **terminal block** the gesture is a no-op — one end is all the train can
-leave by whichever way it is pointed, and facing never names an end that
-leads nowhere ([#145](https://github.com/rails49/control/issues/145)). Facing
-is otherwise fully determined once placed, routes being strict pass-throughs,
-and deliberate reversal at rest is the one exception
+On a **terminal block** the arrow may then point at the buffer, and the train
+leaves propelled ([#1489](https://github.com/rails49/control/issues/1489)).
+Facing is otherwise fully determined once placed, routes being strict
+pass-throughs, and deliberate reversal at rest is the one exception
 ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)). It is what a train
 that can run either way needs, and what switching needs: the panel should read
 true before you drag anywhere.

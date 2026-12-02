@@ -304,7 +304,7 @@ def test_a_drag_mid_route_runs_from_the_block_its_train_arrives_in() -> None:
     boundary 2 and meaningless for yard_e. The end it launches by is yard_e.A:
     yard_e is a terminal block, so the pass-through rule alone would face the
     train at the wall and `lib`'s `departure_end` gives back the one end it
-    can leave by — the same rule the scheduler asks of facing (#145).
+    can leave by — the same rule the scheduler asks of a drag's facing.
     """
     layout, _roster, _ = load("crossover-yard/meet")
     trace = second_request(layout, "dn_w.B", ("yard_w.B",))

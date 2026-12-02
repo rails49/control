@@ -258,8 +258,10 @@ class StopTest:
     def _start(self) -> None:
         """The next run, from the block the train stands in to the other.
         Where the train faces away from the other block, it is turned first,
-        as the run view's Turn around turns it: on a terminal block it faces
-        its one connected end already, and nothing is sent."""
+        as the run view's Turn around turns it. On a terminal block the
+        departure end is the one connected end whichever way the train faces,
+        so nothing is sent, and a train with its nose at the buffer leaves
+        propelled."""
         allocation = kept_allocation(self._bus.last_values.get(ALLOCATION))
         origin = allocation.trains.get(self._plan.train) if allocation else None
         if origin not in self._plan.blocks:

@@ -43,9 +43,9 @@ and the block entered, not the end entered through — and why the scheduler
 subscribes `tc49/dispatch/#` (ADR-0028's growth, spent on facing). What it
 holds per train is `lib`'s facing: the run the train would make across its
 block, `<block>.A-to-B` or `<block>.B-to-A`, out of which a drag's departure
-end is read (#241). Into a terminal block there is no end to face away
-towards, so arrival goes through `departure_end` and seeding through
-`connected_facing`, which turns a candidate off a wall (#145). The last-value
+end is read (#241). In a terminal block the nose may point at the end no
+connection holds, and a drag then departs by the other end, propelled
+(#1489). The last-value
 topic it publishes is what every view reads to draw a direction arrow, a train
 that has never moved having no other source for one. Where the bus binding has
 kept that topic across a restart the scheduler adopts what it finds there
@@ -139,12 +139,11 @@ from tc49.lib.layout import (
     FACINGS,
     Layout,
     block_of,
-    connected_end,
-    connected_facing,
     departure_end,
     end_letter,
     facing_ends,
     facing_towards,
+    opposite_end,
     transit_ends,
 )
 from tc49.lib.payload import (
@@ -353,9 +352,10 @@ class Scheduler:
 
         A gesture names a train and where to put it; the two fields it omits
         are the two the scheduler owns — the id it mints and the departure
-        end it reads off the facing it holds (ADR-0036). A facing is the run
-        the train would make across its block, so the departure end is the
-        end that run comes out at, said as an end (#241).
+        end it reads off the facing it holds (ADR-0036). The departure end is
+        `lib`'s `departure_end` of the facing: the end the nose points at, or
+        a terminal block's one connected end where the nose is at the buffer,
+        and the train then leaves propelled (#1489).
 
         `arrivals` are block ends or bare blocks, as a gesture's `dest` and
         an entry's `to` write them. The request's `dest` is block ends only,
@@ -366,16 +366,6 @@ class Scheduler:
         drags is reproducible,
         and a restart that re-minted `<train>-1` for a drag would have it
         dropped as a duplicate and never answered (ADR-0033).
-
-        Read and **not corrected**: the end the facing names is the end the
-        request states, wall or not. Every site that settles a facing has
-        already turned it off a terminal block's wall (#145), so correcting
-        again here would only ever fire on a facing that arrived broken —
-        and it would fire silently, composing a request that departs by one
-        end while the published facing goes on naming the other. A facing
-        that names a wall is a fault to see, not to paper over: the store
-        refuses such a placement at load, and a drag on one is rejected
-        `unreachable`, exactly as it was before the value was rewritten.
 
         Where the train has a request **in flight** the drag **chains**: it
         is submitted `after` the latest of them, with `depart` `null`, and the
@@ -397,7 +387,9 @@ class Scheduler:
             "train": train,
         }
         latest = self._latest_in_flight(train)
-        event["depart"] = facing_ends(facing)[1] if latest is None else None
+        event["depart"] = (
+            departure_end(self._layout, facing) if latest is None else None
+        )
         event["dest"] = _expand(arrivals)
         if latest is not None:
             event["after"] = latest
@@ -543,15 +535,9 @@ class Scheduler:
         `_train_of` from the bus, which is where every submitter's requests
         land, and the answers empty it there whoever asked.
 
-        A train turned around leaves by the end it had been standing with
-        its tail at, and the flip goes through `lib`'s `connected_end` on the
-        way: on a terminal block that end is the wall, so the gesture is a
-        no-op rather than a train pointed at it (#145) — there is one end a
-        stub can be left by either way, and facing never names an end that
-        leads nowhere. Without that the gesture reaches the state
-        `validate_scenario` refuses at load, and the next drag departs by the
-        wall and is rejected `unreachable` for the rest of the session. That
-        no-op counts as applied.
+        A train turned around faces the other run across its block, in a
+        terminal block too, where its nose may then point at the buffer
+        (#1489).
         """
         facing = self._facing.get(train)
         if facing is None:  # a train this session does not hold
@@ -560,8 +546,7 @@ class Scheduler:
             return False
         if train in self._kept:  # a move not yet taken up (#1025)
             return False
-        tail, _ = facing_ends(facing)
-        self._facing[train] = facing_towards(connected_end(self._layout, tail))
+        self._facing[train] = facing_towards(facing_ends(facing)[0])
         self._publish_facing()
         return True
 
@@ -735,10 +720,8 @@ class Scheduler:
         train the scheduler holds no facing for is the nose-first case, which
         is what an arrival alone can say.
 
-        No correction for a terminal block in that case, unlike the
-        nose-first one: the end entered is a transit's end and so always
-        connected, and a stub's one connected end is exactly what a train
-        pushed into it faces (#145).
+        A terminal block is no exception: a train run nose-first into one
+        faces its buffer (#1489).
         """
         granted = grant(payload)
         if granted is None:
@@ -756,9 +739,7 @@ class Scheduler:
         `left_by` and come in through `entered`: the pass-through rule
         `_granted` states, and the one a restart's crossing is read by."""
         propelled = facing is not None and left_by == facing_ends(facing)[0]
-        return facing_towards(
-            entered if propelled else departure_end(self._layout, entered)
-        )
+        return facing_towards(entered if propelled else opposite_end(entered))
 
     def _recorded(self, payload: Payload) -> None:
         """The kept facing a train takes up when the dispatcher's allocation
@@ -836,7 +817,7 @@ class Scheduler:
         """
         facing = self._facing.get(train)
         run = "B-to-A" if facing is None else end_letter(facing)
-        self._facing[train] = connected_facing(self._layout, f"{block}.{run}")
+        self._facing[train] = f"{block}.{run}"
 
     def _publish_facing(self) -> None:
         facing = {"facing": dict(sorted(self._facing.items()))}

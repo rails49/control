@@ -10,7 +10,6 @@ from tc49.lib.layout import (
     Point,
     block_of,
     connected_end,
-    connected_facing,
     departure_end,
     end_letter,
     facing_ends,
@@ -330,17 +329,17 @@ def test_a_departure_end_reads_a_facing_as_the_end_it_names(
     assert departure_end(layout, "dn_w.A-to-B") == "dn_w.B"
 
 
-def test_a_facing_in_a_terminal_block_is_turned_off_the_wall(
+def test_a_facing_in_a_terminal_block_departs_by_its_connected_end(
     store: AssetStore,
 ) -> None:
-    """`connected_end` asked of a facing: a stub has one end a train can
-    depart through, so a candidate pointing at the buffer is turned around
-    rather than kept (#145)."""
+    """A train with its nose at the buffer leaves by the end its tail stands
+    at, propelled (#1489)."""
     layout = store.get("crossover-yard")
     assert isinstance(layout, Layout)
-    assert connected_facing(layout, "yard_w.B-to-A") == "yard_w.A-to-B"
-    assert connected_facing(layout, "yard_e.A-to-B") == "yard_e.B-to-A"
-    assert connected_facing(layout, "dn_w.A-to-B") == "dn_w.A-to-B"
+    assert departure_end(layout, "yard_w.B-to-A") == "yard_w.B"
+    assert departure_end(layout, "yard_w.A-to-B") == "yard_w.B"
+    assert departure_end(layout, "yard_e.A-to-B") == "yard_e.A"
+    assert departure_end(layout, "yard_e.B-to-A") == "yard_e.A"
 
 
 def test_a_point_says_its_address_is_reported() -> None:

@@ -585,11 +585,10 @@ requests:
   preferred track first has no effect.
 - **`facing` is declared, then derived.** It is the run the train would make
   across `at` ([GLOSSARY.md](../../GLOSSARY.md#stock)) — `A-to-B` or `B-to-A`,
-  required at placement, `A-to-B` meaning it would depart nose-first through
-  that block's `B` end. Refused at load where no connection holds the end it
-  would depart through — a train facing a wall could never leave — and
-  refused there too where it is anything but those two values, a bare end
-  letter included. Routes are
+  required at placement, `A-to-B` meaning its nose is at that block's `B`
+  end. In a terminal block that may be the end no connection holds, and the
+  train then leaves propelled. Refused at load where it is anything but those
+  two values, a bare end letter included. Routes are
   strict pass-throughs
   ([ADR-0001](../adr/0001-no-reversal-within-a-route.md)), so after placement
   facing follows from the routes run and only a scheduler tracks it: the
