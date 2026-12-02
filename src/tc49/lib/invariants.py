@@ -1009,22 +1009,48 @@ quiet without it."""
 
 @dataclass(frozen=True)
 class _Going:
-    """How far a move has come by its block's two sensors (#1169)."""
+    """How far a move has come by its block's two sensors (#1169), read in the
+    order the train reaches them (#1492): an `occupied` on the entry sensor
+    while the head is known to be short of `exit`, or on the far sensor before
+    the head is in, is not the train, bar a sensor `state/unknown_sensors`
+    lists."""
 
     far: str  # the sensor it stops at; the one across the block is its entry
     head_in: bool = False  # the entry sensor has settled occupied
     tail_in: bool = False  # and has then settled clear
     reached: bool = False  # the far sensor has settled occupied
+    far_said: bool = False  # the far sensor has reported occupied
+    # the far sensor of the move before, which the head is known to be short
+    # of: until that sensor reports `occupied`
+    exit: str | None = None
 
-    def read(self, end: str, occupied: bool) -> "_Going":
-        """This, with one sensor's settled level heard."""
+    def read(self, end: str, occupied: bool, listed: frozenset[str]) -> "_Going":
+        """This, with one sensor's settled level heard, `listed` being what
+        `state/unknown_sensors` says."""
+        entry = opposite_end(self.far)
+        if end == self.exit and occupied:
+            return replace(self, exit=None)
+        if occupied and (
+            (end == entry and self.exit is not None and self.exit not in listed)
+            or (end == self.far and not self.head_in and entry not in listed)
+        ):
+            return self
         if end == self.far:
             return replace(self, reached=self.reached or occupied)
-        if end != opposite_end(self.far):
+        if end != entry:
             return self
         if occupied:
             return replace(self, head_in=True)
         return replace(self, tail_in=self.tail_in or self.head_in)
+
+    def reported(self, end: str) -> "_Going":
+        """This, with an `occupied` report from `end` heard: one from `exit`
+        says the head is no longer known to be short of it."""
+        if end == self.exit:
+            return replace(self, exit=None)
+        if end == self.far:
+            return replace(self, far_said=True)
+        return self
 
     def over(self, listed: frozenset[str]) -> bool:
         """Whether this says the move has arrived, the sensors listed being on
@@ -1680,12 +1706,14 @@ class Record:
                 and not self.waits(train)
             ):
                 self._begun(train, commanded)
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         self.going = {
-            train: going.read(end, occupied) for train, going in self.going.items()
+            train: going.read(end, occupied, listed)
+            for train, going in self.going.items()
         }
         speeds = _traction(self.rows)
         for train, started in list(self.started.items()):
-            going = started.going.read(end, occupied)
+            going = started.going.read(end, occupied, listed)
             self.started[train] = replace(
                 started,
                 going=going,
@@ -1711,6 +1739,11 @@ class Record:
         if level != OCCUPIED:
             self.counting.discard(end)
             return
+        self.going = {train: going.reported(end) for train, going in self.going.items()}
+        self.started = {
+            train: replace(started, going=started.going.reported(end))
+            for train, started in self.started.items()
+        }
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         if self.readings.get(end) is True and end not in listed:
             return
@@ -1819,7 +1852,7 @@ class Record:
         if ends is None:
             self.going.pop(granted.train, None)
         else:
-            self.going[granted.train] = _Going(opposite_end(ends[0]))
+            self.going[granted.train] = self._going_into(granted.train, ends)
         aspect = granted_aspect(payload)
         if ends is not None and aspect is not None:
             shown = shown_aspects(self.rows.get(ASPECTS)) or {}
@@ -2165,6 +2198,19 @@ class Record:
         for train, commanded in starts:
             self._begun(train, commanded)
 
+    def _going_into(self, train: str, ends: tuple[str, str]) -> _Going:
+        """A move over `ends` that has come nowhere yet. Its head is known to
+        be short of `ends[1]` where the train's move before ends at that
+        sensor, which has neither read nor reported `occupied` (#1492)."""
+        started = self.started.get(train)
+        before = self.going.get(train) or (None if started is None else started.going)
+        short = (
+            before is not None
+            and before.far == ends[1]
+            and not (before.reached or before.far_said)
+        )
+        return _Going(opposite_end(ends[0]), exit=ends[1] if short else None)
+
     def _begun(self, train: str, commanded: Command) -> None:
         """The move is `layout`'s to finish from here, so it owes its stop at
         its far sensor, and its reported points are checked until its tail is
@@ -2179,10 +2225,9 @@ class Record:
             self.started.pop(train, None)
             return
         signs = self.composed(train, ends[1])
-        far = opposite_end(ends[0])
-        going = self.going.get(train, _Going(far))
-        if going.far != far:
-            going = _Going(far)
+        going = self.going.get(train)
+        if going is None or going.far != opposite_end(ends[0]):
+            going = self._going_into(train, ends)
         self.started[train] = _Started(
             commanded.into,
             going,
@@ -2959,6 +3004,8 @@ def adr_0081_arrival_stops_the_train(
     `occupied` for the confirm time, each car of the train is at 0 or is
     braking to its 0, whoever drives the train
     ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+    The reading counts once the head is in, the sensors read in the order the
+    train reaches them (`_Going`, #1492).
     The 0 is written then, before any other speed on its cars, or was written
     since the sensor's first `occupied` report: a car already at 0 when the
     settled row arrives is owed nothing, and a speed after such a 0 with no
