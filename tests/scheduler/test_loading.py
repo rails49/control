@@ -496,23 +496,29 @@ def test_a_released_entry_follows_its_request_to_the_end() -> None:
 
 
 def test_a_turn_round_entry_turns_the_train_and_has_ended() -> None:
-    """The train's next entry, due in the same minute, goes out at once by
-    the end the turn-round gave it, and the row is written once for the
-    two."""
+    """The turn-round changes the train's facing and its leading end in one
+    facing message, as Turn around does (#1515). The train's next entry, due
+    in the same minute, goes out at once by the end the turn-round gave it,
+    and the row is written once for the two."""
     turn = Entry(at("06:02"), "express_2")
     after = Entry(at("06:02"), "express_2", ("dn_w",))
     store = Store(evening(turn, after, trains=IN_PLACE))
     bus = running(store)
     seen = collect(bus, SUBMITTED)
     rows = collect(bus, TIMETABLE)
+    facings = collect(bus, FACING)
     bus.drain()
     rows.clear()  # the row the bus holds
+    facings.clear()
     assert bus.last_values[FACING]["facing"]["express_2"] == "up_e.B-to-A"
+    assert bus.last_values[FACING]["leading"]["express_2"] == "head"
 
     clock(bus, "06:02")
 
     assert len(rows) == 1
-    assert bus.last_values[FACING]["facing"]["express_2"] == "up_e.A-to-B"
+    assert len(facings) == 1
+    assert facings[0][1]["facing"]["express_2"] == "up_e.A-to-B"
+    assert facings[0][1]["leading"]["express_2"] == "rear"
     assert entries(bus) == [
         {
             "at": "06:02",

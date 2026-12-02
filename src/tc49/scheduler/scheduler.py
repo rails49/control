@@ -55,8 +55,10 @@ payload a subscription hands over, and one that cannot be read is a cold
 start rather than a refusal to start: a value the scheduler cannot read tells
 it nothing, and an app that will not come up tells a person even less (#277).
 Deliberate reversal at rest is the one change routes do not account for, and
-it arrives as its own gesture on `tc49/schedule/reversal_wanted` (#124).
-Front at other end arrives beside it on `tc49/schedule/leading_end_wanted`
+it arrives as its own gesture on `tc49/schedule/reversal_wanted` (#124): the
+train's facing becomes the other run and its leading end the other value, in
+one message (#1515). Nothing is lifted, so the end the decoder's forward
+points at stays where it is on the track. Front at other end arrives beside it on `tc49/schedule/leading_end_wanted`
 (#1511): the train's leading end becomes the other value and its facing
 stays. It is dropped where `reversal_wanted` is, and it is not recorded.
 
@@ -540,8 +542,12 @@ class Scheduler:
 
     def _turn(self, train: str) -> bool:
         """Turning a train around at rest: the little arrow in the block it
-        stands in, and nothing else (#124). Whether it was applied: false
-        where it was dropped.
+        stands in (#124), and with it the leading end, which becomes the
+        other value (#1515). Both go out in one facing message. Nothing is
+        lifted, so the end the decoder's forward points at stays where it is,
+        and a speed for a move the way the arrow points takes the other sign.
+        Whether it was applied: false where it was dropped, and a dropped
+        turn changes neither.
 
         Facing is fully determined once placed — routes are strict
         pass-throughs — with this one exception, which ADR-0019 named and
@@ -577,6 +583,7 @@ class Scheduler:
         if not self._at_rest(train):
             return False
         self._facing[train] = facing_towards(facing_ends(self._facing[train])[0])
+        self._leading[train] = REAR if self._leading[train] == HEAD else HEAD
         self._publish_facing()
         return True
 

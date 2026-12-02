@@ -373,9 +373,9 @@ def test_a_turn_round_applied_is_recorded_as_ended() -> None:
 
     say(bus, REVERSAL, {"train": "express_2"})
 
-    assert bus.last_values["tc49/schedule/state/facing"]["facing"]["express_2"] == (
-        "up_e.A-to-B"
-    )
+    facing_row = bus.last_values["tc49/schedule/state/facing"]
+    assert facing_row["facing"]["express_2"] == "up_e.A-to-B"
+    assert facing_row["leading"]["express_2"] == "rear"
     assert entries(bus) == [
         {
             "at": "06:10",
