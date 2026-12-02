@@ -1167,6 +1167,8 @@ def _followed(
         far=each.far,
         sensor=sensor,
         occupied=occupied,
+        short_of_exit=False,
+        entry_unknown=True,
     )
     following[at] = seen
     effects: list[Effect] = []

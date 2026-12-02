@@ -3393,6 +3393,8 @@ class LayoutInterface:
             far=crossing.far,
             sensor=end,
             occupied=level == OCCUPIED,
+            short_of_exit=False,
+            entry_unknown=True,
         )
         if facts.at_far:
             if crossing.outstanding:
