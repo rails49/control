@@ -108,7 +108,7 @@ def refusal(bus: Bus, plan: Plan) -> str | None:
     if stands not in plan.blocks:
         return (
             f"train '{plan.train}' does not stand in '{one}' or '{other}':"
-            f" it stands in {f"'{stands}'" if stands else 'no block'}"
+            f" it stands in {f"'{stands}'" if stands else "no block"}"
         )
     holder = taken(values.get(TAKEN)).get(plan.train)
     if holder is not None:
