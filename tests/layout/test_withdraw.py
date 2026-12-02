@@ -32,6 +32,17 @@ from tests.layout.railroad import (
     turns,
     wired,
 )
+from tests.layout.test_arrival import (
+    CAUTION,
+    ENTRY,
+    FAR,
+    LOWERING,
+    Rig,
+    crossing,
+    given,
+    onward,
+    stopped,
+)
 
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
@@ -360,3 +371,156 @@ def test_a_running_train_s_withdrawal_before_its_move_is_not_answered() -> None:
 
     assert answered == []
     assert app.position == {"single": "dn_e"}
+
+
+# -- a running train short of its far sensor (#1495) ----------------------------
+#
+# On the line of `test_arrival.py`: `layout` brought the train into `x` and is
+# carrying it through on the move into `y`. A move taken back from it leaves
+# the crossing into `x` the train's outstanding one again, so it stops at
+# `x.B` as a train with no further grant does.
+
+ONWARD = {"train": "single", "transit": "xy.t", "into": "y"}
+
+
+def carried_through(rig: Rig) -> None:
+    """The train's head in `x`, and the move on into `y` acted on."""
+    rig.read(ENTRY)
+    onward(rig)
+    rig.takes_out()
+
+
+def takes_back(rig: Rig) -> list[tuple[str, Payload]]:
+    """The dispatcher asking for the move into `y` back, and every answer from
+    here on, the one to this ask included."""
+    answered = answers(rig.bus)
+    rig.bus.publish(WITHDRAW_WANTED, ONWARD)
+    rig.bus.drain()
+    return answered
+
+
+def test_a_running_train_short_of_its_far_sensor_gives_its_move_back() -> None:
+    """Answered in the turn of the ask, with nothing written."""
+    rig = crossing()
+    carried_through(rig)
+
+    answered = takes_back(rig)
+
+    assert [payload for _topic, payload in answered] == [ONWARD]
+    assert rig.wrote() == []
+    assert rig.app.position["single"] == "x"
+
+
+def test_a_move_taken_back_stops_the_train_at_its_far_sensor() -> None:
+    rig = crossing()
+    carried_through(rig)
+    takes_back(rig)
+
+    rig.read(FAR)
+
+    assert rig.wrote() == stopped()
+
+
+def test_a_move_taken_back_has_the_caution_drop_where_it_is_due() -> None:
+    """The head is in `x`, so a `stop` at `x.B` brings the train down to
+    `caution`, as it does a train with no further grant."""
+    rig = crossing()
+    carried_through(rig)
+    takes_back(rig)
+
+    rig.shows({"x.B": "stop"})
+
+    assert rig.wrote() == given(LOWERING)
+    assert rig.reaches(5.0) == given(CAUTION)
+
+
+def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> None:
+    rig = crossing()
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 100)
+    carried_through(rig)
+    assert rig.reaches(4.0) == given(0.4)
+
+    answered = takes_back(rig)
+
+    assert [payload for _topic, payload in answered] == [ONWARD]
+    assert rig.wrote() == []
+    rig.read(FAR)
+    assert rig.wrote() == stopped()
+
+
+def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
+    rig = crossing()
+    carried_through(rig)
+    assert len(takes_back(rig)) == 1
+
+    rig.crosses("y")
+    rig.read(FAR)
+
+    assert rig.wrote() == []
+    rig.read("y.A")
+    rig.read("y.B")
+    assert rig.wrote() == stopped()
+
+
+def test_no_take_back_once_the_far_sensor_has_reported_since_the_head_came_in() -> None:
+    """One report, before it has stood: the head may be past it."""
+    rig = crossing()
+    carried_through(rig)
+    reads(rig.bus, FAR, "occupied")
+
+    answered = takes_back(rig)
+
+    assert answered == []
+    assert rig.app.position["single"] == "y"
+
+
+def test_a_far_sensor_report_before_the_head_came_in_does_not_count() -> None:
+    """The head came in after it, so it was not the train."""
+    rig = crossing()
+    reads(rig.bus, FAR, "occupied")
+    reads(rig.bus, FAR, "clear")
+    carried_through(rig)
+
+    answered = takes_back(rig)
+
+    assert [payload for _topic, payload in answered] == [ONWARD]
+
+
+def test_no_take_back_with_the_far_sensor_unknown() -> None:
+    rig = crossing()
+    carried_through(rig)
+    rig.unknown(FAR)
+
+    answered = takes_back(rig)
+
+    assert answered == []
+    assert rig.app.position["single"] == "y"
+
+
+def test_no_take_back_from_a_train_layout_did_not_bring_into_its_block() -> None:
+    """Placed in `x`, it has no crossing into it: nothing says where in `x`
+    its head is."""
+    rig = Rig()
+    stand(rig.bus, "single", "x")
+    onward(rig)
+    rig.runs(6.0)
+    assert rig.app.position["single"] == "y"
+
+    answered = takes_back(rig)
+
+    assert answered == []
+    assert rig.app.position["single"] == "y"
+
+
+def test_no_take_back_with_the_head_in_the_next_block() -> None:
+    """`x.B` has read, so the head is past it."""
+    rig = crossing()
+    carried_through(rig)
+    rig.read(FAR)
+    rig.read("y.A")
+
+    answered = takes_back(rig)
+
+    assert answered == []
+    assert rig.app.position["single"] == "y"
