@@ -20,6 +20,8 @@ import {
   FUNCTION_WANTED,
   functionWanted,
   gesture,
+  LEADING_END_WANTED,
+  leadingEnd,
   Live,
   Ordering,
   POINT_WANTED,
@@ -164,6 +166,17 @@ describe("reversal", () => {
       payload: { train: "t1" },
     });
     expect(REVERSAL_WANTED).toBe("tc49/schedule/reversal_wanted");
+  });
+});
+
+/** Front at other end (#1511): the train is the whole payload. */
+describe("leadingEnd", () => {
+  it("names the train and nothing else", () => {
+    expect(leadingEnd("t1")).toEqual({
+      topic: "tc49/schedule/leading_end_wanted",
+      payload: { train: "t1" },
+    });
+    expect(LEADING_END_WANTED).toBe("tc49/schedule/leading_end_wanted");
   });
 });
 
