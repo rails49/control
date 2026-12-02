@@ -59,7 +59,7 @@ import {
   type Overlay,
 } from "../model/panel.js";
 import { pinched, type Pair } from "../model/pinch.js";
-import { anchorAt, arrowPose, fitBox, type Box } from "../model/scene.js";
+import { anchorAt, arrowPose, fitBox, headPlace, type Box } from "../model/scene.js";
 import { photoUrl, UNREVIEWED, type Review } from "../model/store.js";
 import { pointOf, under, type Under } from "../model/under.js";
 import { isWidgetKind, selectionKey, widgetTopic } from "../model/widgets.js";
@@ -246,7 +246,7 @@ export class TcCanvas extends LitElement {
         </defs>
         <rect class="sheet" x=${x} y=${y} width=${w} height=${h} />
         ${this.faces()} ${this.wires(strokes, lighting.refused)} ${this.symbols(lighting, cuts)}
-        ${this.widgets()} ${this.pins()} ${this.stacked()} ${this.arrows()}
+        ${this.widgets()} ${this.pins()} ${this.stacked()} ${this.arrows()} ${this.heads()}
         ${this.disputes()} ${this.overdue()} ${this.stuck()} ${this.markers()} ${this.wireline()} ${this.reach()}
         ${this.rubberBand()} ${this.ghost()}
       </svg>
@@ -867,6 +867,21 @@ export class TcCanvas extends LitElement {
       const { x, y, angle } = arrowPose(spec, view.toward);
       return svg`<path class="arrow" d="M0.28 0 L-0.14 0.17 L-0.14 -0.17 Z"
         transform=${`translate(${x} ${y}) rotate(${angle})`} />`;
+    });
+  }
+
+  /** The head's dot: for each train with an arrow, a dot in the train's
+   *  colour at the end of its block its head stands at, smaller than the
+   *  arrow (GLOSSARY.md, **Leading end**). */
+  private heads(): unknown {
+    return [...(this.running?.blocks ?? [])].map(([name, view]) => {
+      const spec = this.document.symbols[name];
+      if (spec === undefined || view.toward === undefined || view.head === undefined) {
+        return nothing;
+      }
+      const { x, y } = headPlace(spec, view.head);
+      const colour = view.train === undefined ? undefined : this.running!.colours.get(view.train);
+      return svg`<circle class="head" cx=${x} cy=${y} r="0.1" style=${trainStyle(colour)} />`;
     });
   }
 

@@ -706,7 +706,7 @@ describe("what each mode draws", () => {
    *  clear, and a request marked at the end it is going to. */
   const LIVE: Overlay = {
     blocks: new Map([
-      ["west", { state: "occupied", train: "goods", named: "goods", toward: "B" }],
+      ["west", { state: "occupied", train: "goods", named: "goods", toward: "B", head: "B" }],
       ["east", { state: "locked", train: "goods" }],
     ]),
     lit: { legs: new Map(), wires: new Map() },
@@ -805,6 +805,65 @@ describe("what each mode draws", () => {
     expect(editing.renderRoot.querySelectorAll(".marker")).toHaveLength(0);
     expect(editing.renderRoot.querySelectorAll("path.arrow")).toHaveLength(0);
     editing.remove();
+  });
+
+  /** The head's dot (#1519): at the end of the block the train's head stands
+   *  at, in the train's colour, for a train with an arrow and no other. */
+  describe("the head's dot", () => {
+    /** `goods` in `west` facing B with its head at `head`, coloured orange. */
+    function led(head: string): Overlay {
+      return {
+        ...LIVE,
+        blocks: new Map([
+          ["west", { state: "occupied", train: "goods", named: "goods", toward: "B", head }],
+          ["east", { state: "locked", train: "goods" }],
+        ]),
+        colours: new Map([["goods", "orange"]]),
+      };
+    }
+
+    /** Each dot: where it is and the style it wears. */
+    function dots(canvas: TcCanvas): [number, number, string | null][] {
+      return [...canvas.renderRoot.querySelectorAll("circle.head")].map((dot) => [
+        Number(dot.getAttribute("cx")),
+        Number(dot.getAttribute("cy")),
+        dot.getAttribute("style"),
+      ]);
+    }
+
+    it("is drawn at the end the arrow points at, for a train led by its head", async () => {
+      // `west` runs from (0, 0.5) to (6, 0.5): the dot is 2 short of B.
+      const run = await running(led("B"));
+      expect(dots(run)).toEqual([[5, 0.5, "--train: var(--train-orange)"]]);
+      run.remove();
+    });
+
+    it("is drawn at the other end, for a train led by its rear", async () => {
+      const run = await running(led("A"));
+      expect(dots(run)).toEqual([[1, 0.5, "--train: var(--train-orange)"]]);
+      run.remove();
+    });
+
+    it("is smaller than the arrow and drawn after it", async () => {
+      const run = await running(led("B"));
+      const dot = run.renderRoot.querySelector("circle.head")!;
+      expect(Number(dot.getAttribute("r"))).toBe(0.1);
+      const arrow = run.renderRoot.querySelector("path.arrow")!;
+      expect(arrow.compareDocumentPosition(dot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      run.remove();
+    });
+
+    it("is not drawn for a block with no arrow", async () => {
+      const run = await running({
+        ...LIVE,
+        blocks: new Map([
+          ["west", { state: "occupied", train: "goods", named: "goods" }],
+          ["east", { state: "locked", train: "goods" }],
+        ]),
+      });
+      expect(dots(run)).toEqual([]);
+      run.remove();
+    });
   });
 
   /** A train's name is drawn in every block that carries it, whatever the

@@ -10,6 +10,7 @@ import type { Position } from "../src/symbols.generated.js";
 import {
   arrowPose,
   fitBox,
+  headPlace,
   pointsOffered,
   positionsBySymbol,
 } from "../src/model/scene.js";
@@ -46,6 +47,37 @@ describe("arrowPose", () => {
     expect(Math.abs(arrowPose(block, "A").angle)).toBeCloseTo(180);
     const turned = { ...block, rot: 90 as const };
     expect(Math.abs(arrowPose(turned, "B").angle)).toBeCloseTo(90);
+  });
+});
+
+/** Where the head's dot goes: on the track, 2 squares from the block's
+ *  centre toward the end the head stands at (#1519). */
+describe("headPlace", () => {
+  const block = { kind: "block" as const, at: [0, 0] as [number, number] };
+
+  it("sits toward the B end for a head at B", () => {
+    // Centre (3, 0.5), pin B at (6, 0.5).
+    expect(headPlace(block, "B")).toEqual({ x: 5, y: 0.5 });
+  });
+
+  it("sits toward the A end for a head at A", () => {
+    expect(headPlace(block, "A")).toEqual({ x: 1, y: 0.5 });
+  });
+
+  it("turns with the symbol", () => {
+    // Stood on end the block is one square wide and six tall, its centre at
+    // (0.5, 3), so the dot is 2 squares up or down from it.
+    const turned = { ...block, rot: 90 as const };
+    const [a, b] = [headPlace(turned, "A"), headPlace(turned, "B")];
+    expect(a.x).toBeCloseTo(0.5);
+    expect(b.x).toBeCloseTo(0.5);
+    expect([a.y, b.y].sort()).toEqual([1, 5]);
+  });
+
+  it("sits at the end itself where the symbol is shorter than that", () => {
+    // A one-square symbol: its pin is half a square from its centre.
+    const short = { kind: "terminal" as const, at: [4, 2] as [number, number] };
+    expect(headPlace(short, "P")).toEqual({ x: 4, y: 2.5 });
   });
 });
 
