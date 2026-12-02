@@ -466,7 +466,10 @@ def test_a_shorter_repeat_puts_the_entries_in_the_clocks_round() -> None:
     rows[TIMETABLE] = said | {
         "entries": [FREIGHT | ran, EXPRESS | ran, late | LATER | {"round": 1}]
     }
-    rows[FACING] = {"facing": seeded()}
+    rows[FACING] = {
+        "facing": seeded(),
+        "leading": {train: "head" for train in seeded()},
+    }
     bus = restarted(store, rows)
     clock(bus, "31:00")
     seen = collect(bus, SUBMITTED)
