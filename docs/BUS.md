@@ -331,7 +331,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/move` | command | any | take the train across, this fast |
 | `tc49/layout/withdraw_wanted` | event | any | take back this move, unless the train is running or was running when the move was acted on, or has been given a non-zero speed since ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076)) |
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train never left its block ([#1068](https://github.com/rails49/control/issues/1068)) |
-| `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its head took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
+| `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -605,7 +605,7 @@ what a drop would cost:
   may publish it, and nothing says who sent a report or asks: `control` does not
   care which detector watches a sensor. What it asks of any publisher: it
   reports each change as soon as it sees it, with no filter in time. From the
-  moment a train's head reaches the point a sensor watches until its tail has
+  moment a train's nose reaches the point a sensor watches until its tail has
   left it, no `clear` lasts as long as the clear hold. `control` acts on an
   `occupied` that lasts the confirm time; a shorter one only slows or stops a
   train. A publisher sends `unknown` when it cannot say. How late a report is,
@@ -1556,8 +1556,8 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1118](https://github.com/rails49/control/issues/1118)).
 - `tc49/dispatch/state/allocation` — `trains`: map of train to standing
   block; `crossing`: map of crossing train to its transit, from the grant until
-  the head is in; `locks`: map of resource to holding train; `occupied`: map of
-  train to the blocks and transits it occupies, tail to head; a lock on no train's
+  the nose is in; `locks`: map of resource to holding train; `occupied`: map of
+  train to the blocks and transits it occupies, tail to nose; a lock on no train's
   list is held ahead. While `without_sensors` is `true`, a train running a
   route occupies all of it, origin first, after what it held before off the
   route, and is recorded in its origin and not crossing
