@@ -198,8 +198,8 @@ def test_two_runs_without_sensors_and_one_by_them() -> None:
     assert railroad.chosen[-1][1]["route"] == ["c", "cd.t", "d"]
     railroad.arrived()
     assert len(railroad.completed) == 2
-    # `d.B` is a wall, so the train faces the one end it can leave by.
-    assert railroad.facing() == "d.B-to-A"
+    # Nose-first into `d`, so its nose points at `d.B`, the buffer.
+    assert railroad.facing() == "d.A-to-B"
     assert railroad.granted == []
     assert railroad.written == []
 
@@ -212,8 +212,8 @@ def test_two_runs_without_sensors_and_one_by_them() -> None:
     railroad.requests("a.B")
     assert railroad.submitted[-1][1]["depart"] == "d.A"
     assert [payload["into"] for _topic, payload in railroad.granted] == ["c"]
-    # `layout` drove the move, so the train stood at its near end and faced it.
-    assert [speed for _addr, speed in speeds(railroad.written)][-1] > 0.0
+    # `layout` drove the move out by the end the train's tail stands at.
+    assert [speed for _addr, speed in speeds(railroad.written)][-1] < 0.0
 
     for end, level in AS_A_SHORT_TRAIN_BACK:
         railroad.read(end, level)

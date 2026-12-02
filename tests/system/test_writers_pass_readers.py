@@ -318,7 +318,7 @@ def replayed_run(scenario_id: str) -> Recorded:
     layout, roster, scenario = load(scenario_id)
     assembly = assemble_live(layout, roster)
     seen = recording(assembly.bus)
-    Replay(assembly.bus, layout, scenario)
+    Replay(assembly.bus, scenario)
     ticks = 0
 
     def done() -> bool:

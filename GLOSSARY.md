@@ -301,9 +301,11 @@ remaining route. Only a free block takes a placement
 _Avoid_: empty, clear (a sensor reading), vacant, unlocked
 
 **Facing**:
-The run a parked train would make across its block, written `A-to-B` or
-`B-to-A`: a train facing `A-to-B` would depart nose-first through B. It is the
-scheduler's state, not the dispatcher's
+The end a parked train's nose points at, written as the run from the end
+its tail stands at to that end, `A-to-B` or `B-to-A`: a train facing `A-to-B`
+has its nose at B. In a terminal block the nose may be at the end no
+connection holds, and the train then leaves propelled. It is the scheduler's
+state, not the dispatcher's
 ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
 _Avoid_: direction (ambiguous with travel direction), heading, orientation, the
 bare end letter (formerly)

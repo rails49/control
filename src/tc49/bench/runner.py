@@ -23,7 +23,7 @@ from tc49.driver import Driver
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import ON
-from tc49.lib.layout import Layout, connected_facing
+from tc49.lib.layout import Layout
 from tc49.lib.roster import Roster
 from tc49.lib.scenario import Scenario, TrainSpec
 from tc49.lib.trace import TraceTap
@@ -124,17 +124,12 @@ def placement(trains: dict[str, TrainSpec]) -> dict[str, str]:
     return {train: spec.at for train, spec in trains.items()}
 
 
-def facing(layout: Layout, trains: dict[str, TrainSpec]) -> dict[str, str]:
+def facing(trains: dict[str, TrainSpec]) -> dict[str, str]:
     """Train to the run it would make across its block: what the scheduler
     takes of the same placement, the document's bare `A-to-B` qualified by the
-    block it is written beside. Through `connected_facing`, so a train
-    standing in a terminal block is turned off the wall however the document
-    writes it (#145).
+    block it is written beside and not changed (#1489).
     """
-    return {
-        train: connected_facing(layout, f"{spec.at}.{spec.facing}")
-        for train, spec in sorted(trains.items())
-    }
+    return {train: f"{spec.at}.{spec.facing}" for train, spec in sorted(trains.items())}
 
 
 @dataclass
@@ -196,9 +191,7 @@ def assemble(
     TraceTap(bus, out, clock)
     stood = placement(scenario.trains)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
-    Scheduler(
-        bus, layout, facing(layout, scenario.trains), scenario.requests, nonce=NONCE
-    )
+    Scheduler(bus, layout, facing(scenario.trains), scenario.requests, nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
     Driver(bus)
     return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
@@ -264,7 +257,7 @@ def assemble_live(
     out = io.StringIO()
     TraceTap(bus, out, clock)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
-    Scheduler(bus, layout, facing(layout, document), nonce=NONCE)
+    Scheduler(bus, layout, facing(document), nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
     Driver(bus)
     return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)

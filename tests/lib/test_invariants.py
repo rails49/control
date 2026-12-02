@@ -57,7 +57,6 @@ from tc49.lib.invariants import (
     adr_0006_no_conflicting_transits,
     adr_0007_route_ends_at_an_arrival,
     adr_0019_facing_turns_on_a_move,
-    adr_0019_terminal_facing,
     adr_0022_points_set_for_the_crossing,
     adr_0025_grant_shows_its_aspect,
     adr_0025_move_at_the_aspects_speed,
@@ -285,18 +284,6 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
         MEET,
         started(AHEAD_TWO),
         started(AHEAD_TWO, dest=["east_2.A", "east_1.B"]),
-    ),
-    (
-        adr_0019_terminal_facing,
-        MEET,
-        {
-            ALLOCATION: allocation({"t1": "west_1"}),
-            FACING: {"facing": {"t1": "west_1.A-to-B"}},
-        },
-        {
-            ALLOCATION: allocation({"t1": "west_1"}),
-            FACING: {"facing": {"t1": "west_1.B-to-A"}},
-        },
     ),
     (
         adr_0022_points_set_for_the_crossing,

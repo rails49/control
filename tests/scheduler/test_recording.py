@@ -540,7 +540,8 @@ def test_a_removal_leaves_the_trains_as_they_were() -> None:
 
 def test_a_train_placed_where_a_named_train_starts_is_added() -> None:
     """`freight_1` starts in `yard_w`, is taken off, and `shunter` is placed
-    there. `yard_w.A` is a buffer stop, so `shunter` faces `A-to-B`."""
+    there. A train placed from off the layout faces `B-to-A`, its nose at
+    the buffer stop `yard_w.A`."""
     bus = recording(Store())
     say(bus, "tc49/dispatch/train_removed", {"train": "freight_1"})
     allocation(bus, {"express_2": "up_e"})
@@ -551,7 +552,7 @@ def test_a_train_placed_where_a_named_train_starts_is_added() -> None:
     assert row(bus)["trains"] == {
         "express_2": {"at": "up_e", "facing": "B-to-A"},
         "freight_1": {"at": "yard_w", "facing": "A-to-B"},
-        "shunter": {"at": "yard_w", "facing": "A-to-B"},
+        "shunter": {"at": "yard_w", "facing": "B-to-A"},
     }
 
 

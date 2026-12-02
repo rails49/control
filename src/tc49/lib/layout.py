@@ -22,9 +22,8 @@ end of a block a connection holds, and ``departure_end`` composes that over
 ``opposite_end`` into the end a train leaves a block by. The
 ``<block>.<A-to-B|B-to-A>`` **facing** form is
 parsed beside it and nowhere else: ``FACINGS`` is the vocabulary,
-``facing_ends`` takes one apart into the two ends it runs between,
-``facing_towards`` writes one from the end a train would depart through, and
-``connected_facing`` is ``connected_end`` asked of one.
+``facing_ends`` takes one apart into the two ends it runs between, and
+``facing_towards`` writes one from the end a train's nose points at.
 """
 
 from collections.abc import Container
@@ -390,12 +389,11 @@ def connected_end(layout: Layout, candidate: str) -> str:
     block** is defined as a block with only one connected end. A terminal
     block is the only block where the candidate can be a wall and a connected
     end still exists, and it has exactly one of those, so the answer is never
-    a second wall. It is the physical railroad settling what the pass-through
-    rule leaves open: a train that entered a stub faces away from its entry
-    end, there is no such end, and one end is all it can leave by (#145).
-    Both the scheduler, which holds facing, and the dispatcher, which supplies
-    a departure end for a request queued behind a route it has yet to choose
-    (#135), ask the same question, so it is answered once here.
+    a second wall. A train whose nose points at a stub's buffer leaves by the
+    one connected end, propelled (#1489). Both the scheduler, which composes a
+    drag from facing, and the dispatcher, which supplies a departure end for a
+    request queued behind a route it has yet to choose (#135), ask the same
+    question, so it is answered once here.
     """
     return candidate if candidate in layout.end_connection else opposite_end(candidate)
 
@@ -406,11 +404,11 @@ def departure_end(layout: Layout, lie: str) -> str:
 
     `lie` is the way the train lies said either way — the end it came in
     through, `'<block>.A'`, or the **facing** it holds, `'<block>.A-to-B'`.
-    The two are one trajectory: a train faces away from the end it entered
-    through, so a train that came in at A and a train facing A-to-B both
-    leave by B. Both callers today hold the entered end; a caller holding a
-    facing asks the same question and gets the same answer, which is the
-    whole of what saying a facing as a run buys (#241).
+    The two are one trajectory: a train that came in at A nose-first and a
+    train facing A-to-B both leave by B. The dispatcher holds the entered
+    end and the scheduler the facing (#241). A facing whose nose is at a
+    terminal block's buffer gives the connected end, where its tail is, and
+    the train leaves propelled (#1489).
 
     The composed rule — `connected_end` applied to the far side of the end
     the train came in through — and the whole of what a strict pass-through
@@ -426,8 +424,9 @@ def departure_end(layout: Layout, lie: str) -> str:
 
 
 FACINGS = ("A-to-B", "B-to-A")
-"""The two ways a train lies in its block, each written as the run it would
-make across it: a train facing 'A-to-B' would depart nose-first through B.
+"""The two ways a train lies in its block, each written as the run from the
+end its tail stands at to the end its nose points at: a train facing 'A-to-B'
+has its nose at B. In a terminal block B may be the end no connection holds.
 
 The whole vocabulary of a **facing** value, which is written `<block>.A-to-B`
 on `tc49/schedule/state/facing` and bare in a scenario's placement, the block
@@ -437,31 +436,19 @@ the end alone cannot be read without the convention in front of you (#241)."""
 
 def facing_ends(facing: str) -> tuple[str, str]:
     """The two ends a facing runs between, tail first: a train facing
-    '<block>.A-to-B' stands with its tail at '<block>.A' and its nose — the
-    end it would depart through where a connection holds one — at
-    '<block>.B'."""
+    '<block>.A-to-B' stands with its tail at '<block>.A' and its nose at
+    '<block>.B', which may be a terminal block's buffer."""
     tail, _, nose = end_letter(facing).partition("-to-")
     return f"{block_of(facing)}.{tail}", f"{block_of(facing)}.{nose}"
 
 
 def facing_towards(end: str) -> str:
-    """The facing of a train that would depart through `end`.
+    """The facing of a train whose nose points at `end`.
 
     The inverse of `facing_ends`'s nose, and how every site that settles a
     facing writes one down: what the layout answers is an end, and what the
     scheduler holds is a facing (ADR-0019)."""
     return f"{block_of(end)}.{'A-to-B' if end_letter(end) == 'B' else 'B-to-A'}"
-
-
-def connected_facing(layout: Layout, candidate: str) -> str:
-    """`candidate` where a connection holds the end it points at, and the same
-    facing turned around otherwise: `connected_end` asked of a facing.
-
-    A terminal block is the one block where a placement, or a facing carried
-    into a new block, can point a train at the wall, and its one connected end
-    is the answer whatever the candidate says (#145).
-    """
-    return facing_towards(connected_end(layout, facing_ends(candidate)[1]))
 
 
 def transit_ends(layout: Layout, block: str, transit: str) -> tuple[str, str] | None:

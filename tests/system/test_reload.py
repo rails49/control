@@ -772,7 +772,7 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
     Each app the way a running system reaches it — a follower by the row the
     binding republishes with a new stamp, a binding by the gesture with the
     rails dead — and each shows what it read where it can: the dispatcher's
-    aspects and the scheduler's facing are keyed by block end, and the two
+    aspects and the scheduler's drags are keyed by block end, and the two
     bindings, which retain nothing keyed by a block, by asking the store."""
     running = started(app, broker, store, tmp_path)
     try:
@@ -797,19 +797,28 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
             assert "siding_w.B" in signalled, f"it routes the old drawing: {signalled}"
             assert "yard_w.B" not in signalled, f"it kept the old drawing: {signalled}"
         if app == "scheduler":
-            # Placed facing the one end a connection holds, which a scheduler
-            # that knows no such block turns around as it would a wall (#145).
+            # Placed from off the layout, facing B-to-A: its nose at
+            # `siding_e.A`, the one end a connection holds. A drag departs by
+            # that end, where a scheduler that knows no such block departs it
+            # by the other.
+            submitted: list[Payload] = []
+            writing.subscribe(
+                "tc49/dispatch/request_submitted",
+                lambda _topic, payload: submitted.append(payload),
+            )
+            settle(writing)
+            writing.publish("tc49/dispatch/train_removed", {"train": WAS_TRAIN})
             writing.publish(
                 "tc49/dispatch/train_placed", {"train": WAS_TRAIN, "block": "siding_e"}
             )
-
-            def facing() -> str:
-                held = picture(broker)["tc49/schedule/state/facing"]["facing"]
-                return str(held.get(WAS_TRAIN, ""))
-
-            assert until(
-                lambda: facing() == "siding_e.B-to-A", UP_S
-            ), f"it does not know 'siding_e': {facing()!r}\n{running.said()}"
+            writing.publish(
+                "tc49/schedule/request_wanted",
+                {"train": WAS_TRAIN, "dest": ["siding_w.B"]},
+            )
+            assert drained(writing, lambda: submitted != [], UP_S), running.said()
+            assert (
+                submitted[-1]["depart"] == "siding_e.A"
+            ), f"it does not know 'siding_e': {submitted}\n{running.said()}"
         writing.close()
     finally:
         running.stop()

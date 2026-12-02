@@ -107,10 +107,10 @@ def test_a_departure_block_the_train_is_not_standing_in_is_refused() -> None:
         validate_scenario(doc, LAYOUT, roster("pickup"))
 
 
-def test_a_train_facing_an_end_no_connection_holds_can_never_leave() -> None:
-    """A placement is what every later working is composed from, so the nose
-    is checked once here rather than as a rejection per request (#145)."""
+def test_a_train_facing_an_end_no_connection_holds_loads() -> None:
+    """A train with its nose at a terminal block's buffer leaves propelled
+    (#1489)."""
     doc = document(trains={"pickup": {"at": "a", "facing": "B-to-A"}})
 
-    with pytest.raises(ValueError, match="faces end 'a.A'"):
-        validate_scenario(doc, LAYOUT, roster("pickup"))
+    scenario = validate_scenario(doc, LAYOUT, roster("pickup"))
+    assert scenario.trains["pickup"].facing == "B-to-A"

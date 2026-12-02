@@ -39,7 +39,6 @@ from collections import deque
 
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.inventory import ON
-from tc49.lib.layout import Layout, connected_facing
 from tc49.lib.payload import named_train, readable_id
 from tc49.lib.scenario import RequestSpec, Scenario
 
@@ -69,7 +68,7 @@ class Replay:
     already up.
     """
 
-    def __init__(self, bus: Bus, layout: Layout, scenario: Scenario) -> None:
+    def __init__(self, bus: Bus, scenario: Scenario) -> None:
         self._bus = bus
         self._standing: set[str] = set()
         self._train_of: dict[str, str] = {}  # request id in flight -> its train
@@ -90,11 +89,8 @@ class Replay:
                 )
             # A placement carries no facing: the scheduler gives a train that
             # was off the layout `B-to-A`, and turning it around is the
-            # correction (ADR-0019, ADR-0039). Both go through
-            # `connected_facing`, so a terminal block is already right and no
-            # gesture is sent for it.
-            placed = connected_facing(layout, f"{spec.at}.B-to-A")
-            if placed != connected_facing(layout, f"{spec.at}.{spec.facing}"):
+            # correction (ADR-0019, ADR-0039), in a terminal block too.
+            if spec.facing != "B-to-A":
                 self._send(REVERSAL_WANTED, {"train": train})
         # The railroad is laid out, so the operator this stands in for presses
         # ON. The dispatcher routes only while the power reads `on`, and a

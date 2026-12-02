@@ -315,9 +315,10 @@ def test_two_runs_go_there_and_back_and_release_the_train() -> None:
         ["west"],
     ]
     assert railroad.rows.asked == [("cam/east_far", "east.A"), ("west.A", "west.B")]
-    # A train entering a terminal block faces its one connected end, so the
-    # way back is nose first too.
-    assert railroad.levers() == [SPEED_KMH, 0, SPEED_KMH, 0]
+    # A train run nose-first into a terminal block faces the buffer, so the
+    # way back is propelled.
+    assert railroad.levers() == [SPEED_KMH, 0, -SPEED_KMH, 0]
+    assert railroad.frames(REVERSAL_WANTED) == []
     assert railroad.frames(TAKE_WANTED)[-1] == {"train": TRAIN, "throttle": None}
     assert taken(railroad) == {}
     assert railroad.test.failed is None
@@ -325,7 +326,7 @@ def test_two_runs_go_there_and_back_and_release_the_train() -> None:
         (run.run, run.block, run.end, run.direction) for run in railroad.test.runs
     ] == [
         (1, "east", "east.B", "forward"),
-        (2, "west", "west.A", "forward"),
+        (2, "west", "west.A", "reverse"),
     ]
 
     assert railroad.test.runs[0].measured_kmh == pytest.approx(kmh(1000 / 4, "N"))

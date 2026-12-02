@@ -33,7 +33,6 @@ from tc49.lib.layout import (
     check_end,
     check_keys,
     check_name,
-    facing_ends,
 )
 from tc49.lib.roster import Roster
 
@@ -113,16 +112,6 @@ def validate_scenario(doc: Any, layout: Layout, roster: Roster) -> Scenario:
                 f"{where}: train '{train}' facing must be"
                 f" {' or '.join(repr(one) for one in FACINGS)},"
                 f" got {facing!r}"
-            )
-        # A placement is what every later request is composed from, so an
-        # end no connection holds is a train that can never leave (#145).
-        # A *request* may still state one — facing is a discipline, not an
-        # invariant (ADR-0019), and file scenarios keep that freedom.
-        nose = facing_ends(f"{at}.{facing}")[1]
-        if nose not in layout.end_connection:
-            raise ValueError(
-                f"{where}: train '{train}' faces end '{nose}',"
-                f" which no connection holds"
             )
         trains[train] = TrainSpec(at, facing)
 

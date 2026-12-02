@@ -91,7 +91,6 @@ from tc49.lib.layout import (
     Layout,
     Point,
     block_of,
-    connected_end,
     end_letter,
     facing_ends,
     opposite_end,
@@ -529,30 +528,6 @@ def adr_0007_route_ends_at_an_arrival(view: View) -> list[str]:
     return lines
 
 
-def adr_0019_terminal_facing(view: View) -> list[str]:
-    """A train standing in a terminal block faces that block's one connected
-    end ([ADR-0019](../../../docs/adr/0019-facing-is-scheduler-state.md)).
-
-    A crossing train stands in no block, and a facing naming another block is
-    not one held for the block the train stands in, so neither is read."""
-    facing = kept_facing(view.rows.get(FACING)) or {}
-    crossing = _crossing(view)
-    lines: list[str] = []
-    for train, block in sorted(_trains(view).items()):
-        held = facing.get(train)
-        if (
-            block not in view.layout.terminal_blocks
-            or train in crossing
-            or held is None
-            or block_of(held) != block
-        ):
-            continue
-        connected = connected_end(view.layout, f"{block}.A")
-        if facing_ends(held)[1] != connected:
-            lines.append(f"{train} in terminal {block} faces {held}, not {connected}")
-    return lines
-
-
 def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
     """While a train crosses a transit, every addressed point that transit
     needs is wanted at the position it needs
@@ -872,12 +847,6 @@ INVARIANTS: tuple[Invariant, ...] = (
         " named.",
         (ALLOCATION,),
         adr_0007_route_ends_at_an_arrival,
-    ),
-    Invariant(
-        "0019",
-        "A train standing in a terminal block faces that block's one connected" " end.",
-        (FACING, ALLOCATION),
-        adr_0019_terminal_facing,
     ),
     Invariant(
         "0022",
