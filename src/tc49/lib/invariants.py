@@ -1361,10 +1361,13 @@ class Record:
                 self._arrived(readable_id(payload))
             self._ended(readable_id(payload))
         elif topic == MOVE_WITHDRAWN:
-            # `layout` took back a cancelled request's move nothing had
-            # driven, so it ends on that answer and not on its readings
-            # (#1068). One taken back before its `move` came drops that
-            # `move` when it does, as `layout` drops it (#1080).
+            # `layout` took back a cancelled request's move, so it ends on
+            # that answer and not on its readings (#1068). One taken back
+            # before its `move` came drops that `move` when it does, as
+            # `layout` drops it (#1080). One `layout` had begun was taken
+            # back from a running train short of its block's far sensor: the
+            # train runs on to that sensor, under way and owing its stop
+            # there (#1495).
             withdrawn = withdrawal(payload)
             moves = None if withdrawn is None else self.moves.get(withdrawn.train)
             move = moves[-1] if moves else None
@@ -1380,8 +1383,18 @@ class Record:
                 commanded = self.commanded.pop(train, None)
                 if commanded is None or commanded.transit_id != withdrawn.transit:
                     self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
-                self.started.pop(train, None)
+                started = self.started.pop(train, None)
                 self.going.pop(train, None)
+                ends = transit_ends(self.layout, withdrawn.into, withdrawn.transit)
+                if (
+                    started is not None
+                    and started.into == withdrawn.into
+                    and ends is not None
+                ):
+                    self.going[train] = _Going(ends[1])
+                    self.started[train] = _Started(
+                        block_of(ends[1]), _Going(ends[1]), started.signs
+                    )
         elif topic == CANCEL_WANTED:
             rid = readable_id(payload)
             if any(move.id == rid for moves in self.moves.values() for move in moves):
@@ -1844,7 +1857,9 @@ class Record:
         """Whether the train has a move under way, by rule 11: from the grant
         until the far sensor settles occupied, or the entry sensor has settled
         occupied then clear with the far sensor on `state/unknown_sensors`, or
-        the next move, placement or removal (#1169)."""
+        the next move, placement or removal (#1169). A move `layout` had begun
+        and took back leaves the train under way to the far sensor of the
+        block it is in (#1495)."""
         return train in self.going
 
     def turns_out(self, train: str) -> bool:
@@ -2513,7 +2528,9 @@ def adr_0062_moving_to_the_tail(
     sensors, so its move is owed `moving`. Once the bus is quiet: the row
     follows the sweep a reading runs. A change of `without_sensors` ends every
     move followed, and on a railroad run without sensors none is granted
-    (#1314)."""
+    (#1314). A move taken back ends at its `move_withdrawn`, whether its train
+    stands or runs on to the far sensor of the block it is in (#1068,
+    #1495)."""
     if topic != QUIET or moving(view.rows.get(MOVING)):
         return []
     listed = _listed(view)
@@ -2618,7 +2635,10 @@ def adr_0077_released_on_the_tail(
     [ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
     A placement, a removal and a cancel are outside it, and so is a move
     granted before a change of `without_sensors`, which ends every move
-    followed; on a railroad run without sensors none is granted (#1314)."""
+    followed; on a railroad run without sensors none is granted (#1314). A
+    move taken back leaves the train's earlier moves to their own readings,
+    its train running on to the far sensor of the block it is in or not
+    (#1495)."""
     lines: list[str] = []
     if topic == LOCK_RELEASED:
         held = _held(payload)
@@ -2714,8 +2734,10 @@ def adr_0079_manual_untaken_stands(
     `manual`, or is braking at the far sensor where its move ended
     ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
     as amended by ADR-0081). A history invariant because a train running on to
-    its far sensor has left the dispatcher's crossing (#1169). A train is
-    braking where each of its running cars is (`Record.braking`)."""
+    its far sensor has left the dispatcher's crossing (#1169). A train whose
+    move was taken back as it ran is under way to the far sensor of the block
+    it is in (`Record.under_way`, #1495). A train is braking where each of its
+    running cars is (`Record.braking`)."""
     if topic != QUIET or driving(view.rows.get(DRIVING)) != MANUAL:
         return []
     holders = taken(view.rows.get(TAKEN))

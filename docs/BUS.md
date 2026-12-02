@@ -329,8 +329,8 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([ADR-0041](adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/align` | command | any | throw these points, and authorise the transit it names, if any |
 | `tc49/layout/move` | command | any | take the train across, this fast |
-| `tc49/layout/withdraw_wanted` | event | any | take back this move, unless the train is running or was running when the move was acted on, or has been given a non-zero speed since ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076)) |
-| `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train never left its block ([#1068](https://github.com/rails49/control/issues/1068)) |
+| `tc49/layout/withdraw_wanted` | event | dispatcher | take back this move where the train is still in its block: nothing has driven it since the move was acted on, or it runs short of its own block's far sensor ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076), [#1495](https://github.com/rails49/control/issues/1495)) |
+| `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -832,7 +832,17 @@ what a drop would cost:
   arrival the train is told `0.0`, the move never starts and `move_withdrawn`
   answers ([#1176](https://github.com/rails49/control/issues/1176)). Where the
   train still brakes at its arrival, that is at the `0.0` its braking ends
-  with. Otherwise
+  with. A running train also gives back a move out of block X into block Y
+  where `layout` brought it into X and is carrying it through, and X's far
+  sensor has had no `occupied` report since the head came into X and is not
+  `unknown`. `layout` drops its record of the move into Y, and the move into X
+  is the train's outstanding one again, so the train is handled as one with
+  no further grant: the `caution` drop where it is due, and the stop at X's
+  far sensor. Nothing is written at the take-back, and `move_withdrawn`
+  answers at once. A train a throttle holds is taken back the same way: its
+  speed stays the person's, and the far-sensor stop applies as it does to any
+  throttle on a granted move
+  ([#1495](https://github.com/rails49/control/issues/1495)). Otherwise
   a move `layout` holds for an `align`, a facing, the power or
   the arrival before it
   has not been acted on and is taken back where its `into` matches too, and
@@ -841,8 +851,8 @@ what a drop would cost:
   stood in and, unless a throttle holds it, told `0.0`. A move not there yet
   is answered at once and the train's next `move` dropped if it names that
   transit and `into`; a `train_placed` or `train_removed` clears that.
-  Dropped, with no answer, where the train is running with its move not held for
-  the arrival, where it has been
+  Dropped, with no answer, where the train is running in neither of the two
+  cases above, where it has been
   driven since the move was acted on, where its entry sensor has read occupied, and where
   the train already stands in the block the move enters. A frame without a
   string `into` is unreadable and dropped. The simulator answers none: it
@@ -851,11 +861,13 @@ what a drop would cost:
   [#1076](https://github.com/rails49/control/issues/1076),
   [#1080](https://github.com/rails49/control/issues/1080)).
 - `tc49/layout/move_withdrawn` — `train`, `transit`, `into`: as asked.
-  Published once per withdrawal taken, and read by the dispatcher, which
-  drops one not naming the transit and `into` of a cancelled request's
-  outstanding move
+  Published once per withdrawal taken: the train is still in its block,
+  standing or running on to that block's far sensor. Read by the dispatcher,
+  which retires the cancelled request `revoked` and drops one not naming the
+  transit and `into` of a cancelled request's outstanding move
   ([#1068](https://github.com/rails49/control/issues/1068),
-  [#1080](https://github.com/rails49/control/issues/1080)).
+  [#1080](https://github.com/rails49/control/issues/1080),
+  [#1495](https://github.com/rails49/control/issues/1495)).
 - `tc49/layout/pass_timed` — `train`; `block`: the block the train passed
   through; `entry`: the end it entered by, `<block>.<A|B>`; `seconds`: a number
   above 0, the time from the entry sensor's first `occupied` report to the far
@@ -1430,11 +1442,14 @@ payload is read defensively, and one that fails the read is dropped.
   end. A request waiting is cancelled at once, and so is one underway with no
   move outstanding. One with a move outstanding is granted nothing further
   and asks `layout` for the move back on `withdraw_wanted`: it is cancelled
-  at once on the `move_withdrawn` that answers it, where nothing has driven
-  the train (`withdraw_wanted` says what that is), and otherwise when the move ends at
-  its sensor
+  at once on the `move_withdrawn` that answers it, where the train is still
+  in its block (`withdraw_wanted` says what that is), and otherwise when the
+  move ends at its sensor. A train running through its block with its head
+  short of that block's far sensor gives its move back, and runs on to stop
+  at that sensor after the request is cancelled
   ([ADR-0049](adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md),
-  [#1068](https://github.com/rails49/control/issues/1068)).
+  [#1068](https://github.com/rails49/control/issues/1068),
+  [#1495](https://github.com/rails49/control/issues/1495)).
   The requests of the same train chained after it before the cancel was
   asked are cancelled with it, each with its own `request_cancelled`, reason
   `revoked`. One chained after it once the cancel was asked departs from the

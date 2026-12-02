@@ -449,6 +449,23 @@ def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> No
     assert rig.wrote() == stopped()
 
 
+def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:
+    """The move into `y` did not carry the train through, so the crossing
+    into `x` is outstanding as it was, and its far sensor still stops the
+    train."""
+    rig = crossing()
+    rig.read(ENTRY)
+    switches(rig.bus, MANUAL)
+    onward(rig)
+
+    answered = takes_back(rig)
+
+    assert [payload for _topic, payload in answered] == [ONWARD]
+    assert rig.wrote() == []
+    rig.read(FAR)
+    assert rig.wrote() == stopped()
+
+
 def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
     rig = crossing()
     carried_through(rig)
