@@ -596,7 +596,8 @@ def test_a_placement_facing_a_terminal_blocks_buffer_loads(
     scratch_store: AssetStore,
 ) -> None:
     """`yard_w.A` is the buffer of the terminal block `yard_w`. A train
-    standing nose to it leaves propelled (#1489)."""
+    standing nose to it departs by `yard_w.B` (#1489) and is turned at the
+    grant (#1518)."""
     doc = meet_document()
     doc["trains"]["freight_1"]["facing"] = "B-to-A"
     scratch_store.put(doc)

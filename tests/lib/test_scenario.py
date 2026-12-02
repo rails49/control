@@ -108,8 +108,8 @@ def test_a_departure_block_the_train_is_not_standing_in_is_refused() -> None:
 
 
 def test_a_train_facing_an_end_no_connection_holds_loads() -> None:
-    """A train with its nose at a terminal block's buffer leaves propelled
-    (#1489)."""
+    """A train with its nose at a terminal block's buffer loads. It departs by
+    the connected end (#1489) and is turned at the grant (#1518)."""
     doc = document(trains={"pickup": {"at": "a", "facing": "B-to-A"}})
 
     scenario = validate_scenario(doc, LAYOUT, roster("pickup"))
