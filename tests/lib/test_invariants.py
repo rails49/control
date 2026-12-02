@@ -2040,6 +2040,126 @@ def test_the_facing_invariant_reads_state_timetable() -> None:
     assert cross_app(facing)
 
 
+def faced(run: str, leading: str) -> tuple[str, Payload]:
+    """A facing row naming t1 alone, facing `run` and led by its `leading`."""
+    return (FACING, {"facing": {"t1": run}, "leading": {"t1": leading}})
+
+
+AT_THE_BUFFER: Rows = {FACING: faced("west_1.B-to-A", "head")[1]}
+"""t1 in the terminal block west_1 with its nose at the buffer, west_1.A."""
+
+
+def test_a_train_facing_a_buffer_is_turned_at_rest_when_its_move_out_is_granted() -> (
+    None
+):
+    """The scheduler turns a train that faces the buffer of a terminal block
+    once a move out is granted: the facing names the same block and the other
+    run, and the leading end changes with it (#1509). The grant still owes the
+    facing change of the arrival."""
+    out: Messages = [
+        GRANT,
+        faced("west_1.A-to-B", "rear"),
+        faced("w_main.A-to-B", "rear"),
+    ]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, AT_THE_BUFFER, out)
+    assert found == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "messages", "line"),
+    [
+        (
+            AT_THE_BUFFER,
+            [GRANT, faced("west_1.A-to-B", "head"), faced("w_main.A-to-B", "head")],
+            "t1 turned from west_1.A-to-B to w_main.A-to-B with no move",
+        ),
+        (
+            {FACING: faced("west_1.A-to-B", "head")[1]},
+            [GRANT, faced("west_1.B-to-A", "rear"), faced("w_main.B-to-A", "rear")],
+            "t1 turned from west_1.B-to-A to w_main.B-to-A with no move",
+        ),
+        (
+            {FACING: faced("w_main.B-to-A", "head")[1]},
+            [ONWARD, faced("w_main.A-to-B", "rear"), faced("loop_up.A-to-B", "rear")],
+            "t1 turned from w_main.A-to-B to loop_up.A-to-B with no move",
+        ),
+    ],
+    ids=[
+        "the leading end did not change",
+        "the nose was not at the buffer",
+        "the block has two connected ends",
+    ],
+)
+def test_one_grant_allows_one_facing_change_bar_a_turn_out_of_a_terminal_block(
+    rows: Rows, messages: Messages, line: str
+) -> None:
+    """A first change that is no turn at rest out of a terminal block is the
+    one the grant allows, so the change on arrival is reported."""
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, rows, messages)
+    assert found == [line]
+
+
+def test_a_train_facing_a_buffer_is_not_turned_with_no_move_granted() -> None:
+    turn: Messages = [faced("west_1.A-to-B", "rear")]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, AT_THE_BUFFER, turn)
+    assert found == ["t1 turned from west_1.B-to-A to west_1.A-to-B with no move"]
+
+
+def starting(at: str = "west_1", run: str = "B-to-A") -> Payload:
+    """A loaded timetable's row recording that t1 starts in `at` facing
+    `run`."""
+    return {
+        "timetable": "evening",
+        "phase": "loaded",
+        "record": False,
+        "start": "06:00",
+        "repeat": "1d00:00",
+        "trains": {"t1": {"at": at, "facing": run}},
+        "positioning": [],
+        "entries": [],
+    }
+
+
+TO_ITS_START = faced("west_1.B-to-A", "rear")
+"""From `FACES`: t1 turned at rest in west_1."""
+
+
+def test_a_train_in_its_timetable_start_block_is_turned_to_the_recorded_facing() -> (
+    None
+):
+    """The scheduler turns a train that stands in its start block facing the
+    other way than the timetable records, with no gesture and no grant
+    (#1509). The row is read as a retained value and as a message."""
+    retained = FACES | {TIMETABLE: starting()}
+    assert (
+        breaches_over(adr_0019_facing_turns_on_a_move, MEET, retained, [TO_ITS_START])
+        == []
+    )
+    said: Messages = [(TIMETABLE, starting()), TO_ITS_START]
+    assert breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, said) == []
+
+
+@pytest.mark.parametrize(
+    ("row", "turn"),
+    [
+        (starting(run="A-to-B"), TO_ITS_START),
+        (starting(at="w_main"), TO_ITS_START),
+        (starting(), TURNED),
+    ],
+    ids=[
+        "the row records the other facing",
+        "the row names another start block",
+        "the leading end did not change",
+    ],
+)
+def test_a_turn_the_recorded_start_does_not_allow_is_reported(
+    row: Payload, turn: tuple[str, Payload]
+) -> None:
+    retained = FACES | {TIMETABLE: row}
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, retained, [turn])
+    assert found == WITH_NO_MOVE
+
+
 def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     """The readings on the bus when the grant was made: the dispatcher hears
     them after it, so they are the ones the move ends on (#1154)."""
