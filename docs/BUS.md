@@ -347,7 +347,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
 | `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands |
 | `tc49/schedule/state/exhausted` | state | scheduler | the scenario's requests have all gone out |
-| `tc49/schedule/state/facing` | state | scheduler | the run each train would make across its block |
+| `tc49/schedule/state/facing` | state | scheduler | the run each train would make across its block, and its leading end |
 | `tc49/schedule/timetable_wanted` | event | any (browser) | load the timetable of this name, or make a new one ([#1345](https://github.com/rails49/control/issues/1345)) |
 | `tc49/schedule/timetable_record_wanted` | event | any (browser) | switch Record on or off ([#1345](https://github.com/rails49/control/issues/1345)) |
 | `tc49/schedule/timetable_rename_wanted` | event | any (browser) | rename the loaded timetable ([#1354](https://github.com/rails49/control/issues/1354)) |
@@ -1200,10 +1200,14 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/schedule/state/facing` — `facing`: map of train to the run it would
   make across its block, `<block>.A-to-B` or `<block>.B-to-A`; a train facing
   `<block>.A-to-B` would depart through that block's B end (GLOSSARY.md,
-  **Facing**). A move changes it when the dispatcher records the train in
-  the block entered, not at the grant. A bare end letter is refused rather
-  than read, the row losing that train's facing rather than turning it
-  round. Kept through a rebuild under the same
+  **Facing**). `leading`: map of train to its leading end, `head` or `rear`
+  (GLOSSARY.md, **Leading end**). The two maps name the same trains and
+  change in one message. A reader takes a train named in one map and not the
+  other, or whose leading end is neither word, as a train with no facing. A
+  move changes the facing when the dispatcher records the train in the block
+  entered, not at the grant, and never changes the leading end. A bare end
+  letter is refused rather than read, the row losing that train's facing
+  rather than turning it round. Kept through a rebuild under the same
   railroad name and adopted as after a restart; cleared when another railroad
   is loaded ([ADR-0071](adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
 - `tc49/schedule/timetable_wanted` — browser-writable — `timetable`: a name,

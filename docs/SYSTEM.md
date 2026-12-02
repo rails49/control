@@ -813,6 +813,17 @@ Keeping that up to date is why the scheduler reads the layout: `move_granted`
 names a transit and the block entered but not the end entered through, so the
 ends a transit joins have to come from somewhere.
 
+Beside each facing it holds the train's **leading end**, `head` or `rear`
+(GLOSSARY.md, **Leading end**;
+[#1510](https://github.com/rails49/control/issues/1510)). A train placed
+from off the layout gets `B-to-A` and `head`, and a train seeded by a
+document starts with `head`. A placement of a train already on the layout
+keeps its leading end, and a move changes the facing and never the leading
+end. A train taken off loses both. A restart restores both from the retained
+row; a train that row names in one map only, or with a leading end that is
+neither word, has no facing. One message on `tc49/schedule/state/facing`
+states both maps, and goes out when either changes.
+
 It **checks nothing**. Every check of whether a request makes sense — whether
 the departure end is consistent, the `no_fit` and `no_entry` pruning, whether
 the destination can be reached — belongs to the dispatcher at admission, so
