@@ -71,6 +71,7 @@ layout binding last loaded, recorded so that it starts on that one after a
 reboot, the broker keeping nothing across a restart (ADR-0072 decision 5).
 """
 
+import logging
 import math
 import re
 import shutil
@@ -98,6 +99,8 @@ from tc49.lib.settings import kept_installation, kept_settings
 from tc49.lib.timetable import read_timetable, segment
 from tc49.store import atomic, yamlfile
 from tc49.store.drawing import Drawing
+
+_log = logging.getLogger(__name__)
 
 LOADED = "loaded.yaml"
 """The file at the store root recording which railroad is loaded."""
@@ -709,15 +712,17 @@ class AssetStore:
 
     def decoders(self) -> dict[str, dict[str, Any]]:
         """Every decoder's document, by the address its file is named for,
-        each checked as `decoder` checks it. An installation with no
-        `decoders/` has none."""
-        paths = sorted((self._root / "decoders").glob("[!.]*.yaml"))
-        return {
-            path.name.removesuffix(".yaml"): self.decoder(
-                path.name.removesuffix(".yaml")
-            )
-            for path in paths
-        }
+        each checked as `decoder` checks it. A file that does not read is
+        left out and logged, and the others are answered. An installation
+        with no `decoders/` has none."""
+        read: dict[str, dict[str, Any]] = {}
+        for path in sorted((self._root / "decoders").glob("[!.]*.yaml")):
+            addr = path.name.removesuffix(".yaml")
+            try:
+                read[addr] = self.decoder(addr)
+            except (ValueError, TypeError, yaml.YAMLError) as refused:
+                _log.warning("decoders/%s left out: %s", path.name, refused)
+        return read
 
     def decoder(self, addr: str) -> dict[str, Any]:
         """The document of the decoder at `addr`, checked and answered as

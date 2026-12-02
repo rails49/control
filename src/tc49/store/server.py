@@ -202,8 +202,11 @@ store root, one per address (#1476). `GET /decoders` answers `{"decoders":
 assumed top speed and keeps the measurements, and answers `{"saved":
 <addr>}`. `POST .../measurements` takes one measurement, appends it, drops
 the oldest of its direction beyond 200, and answers the document written.
-Either makes the file where there is none. An address that cannot be a
-file's name is a 400. The `curves` app reads every decoder at each build and
+Either makes the file where there is none. An address that is empty or
+starts with `.` is a 400, and one holding `/` is no route, a 404. A file
+that does not read is a 400 at its own route and is left out of `GET
+/decoders` with a line on the log, so the others are still answered. The
+`curves` app reads every decoder at each build and
 posts a measurement at each timed pass; the stock view reads one and puts
 its top speed, so `/decoders` is on the proxy in front of a page. A `PUT` is
 a person's save and arms the backup; a `POST` does not, coming at every
