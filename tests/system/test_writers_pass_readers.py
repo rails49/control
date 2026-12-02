@@ -59,6 +59,7 @@ from tc49.lib.payload import (
     granted_aspect,
     kept_allocation,
     kept_facing,
+    kept_leading,
     listed_requests,
     loaded_timetable,
     moving,
@@ -203,8 +204,9 @@ TABLE: tuple[Rule, ...] = (
     Rule("tc49/dispatch/state/allocation", "kept_allocation", _allocation),
     Rule(
         "tc49/schedule/state/facing",
-        "kept_facing",
-        lambda f: _keeps(f, "facing", kept_facing(f)),
+        "kept_facing, kept_leading",
+        lambda f: _keeps(f, "facing", kept_facing(f))
+        and _keeps(f, "leading", kept_leading(f)),
     ),
     Rule("tc49/schedule/state/timetable", "loaded_timetable, restarted", _timetable),
     Rule(

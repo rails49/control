@@ -47,6 +47,7 @@ from tc49.lib.payload import (
     granted_aspect,
     kept_allocation,
     kept_facing,
+    kept_leading,
     link_up,
     listed_requests,
     loaded_timetable,
@@ -1361,8 +1362,58 @@ def test_a_retained_facing_reads_as_the_map_it_states() -> None:
     binding that outlived it: train to the run it would make across its
     block (#277)."""
     assert kept_facing(
-        {"facing": {"freight_1": "yard_w.A-to-B", "express_2": "up_e.B-to-A"}}
+        {
+            "facing": {"freight_1": "yard_w.A-to-B", "express_2": "up_e.B-to-A"},
+            "leading": {"freight_1": "head", "express_2": "rear"},
+        }
     ) == {"freight_1": "yard_w.A-to-B", "express_2": "up_e.B-to-A"}
+
+
+def test_a_retained_facing_reads_each_trains_leading_end() -> None:
+    """The second map of the row: which end of each train goes first when it
+    runs the way it faces (GLOSSARY.md, **Leading end**; #1510)."""
+    assert kept_leading(
+        {
+            "facing": {"freight_1": "yard_w.A-to-B", "express_2": "up_e.B-to-A"},
+            "leading": {"freight_1": "head", "express_2": "rear"},
+        }
+    ) == {"freight_1": "head", "express_2": "rear"}
+
+
+def test_a_train_the_two_maps_do_not_both_name_well_has_no_facing() -> None:
+    """A train named in one map and not the other, or whose leading end is
+    neither word, is left out of both readers' answers, and no other train is
+    (#1510)."""
+    payload = {
+        "facing": {
+            "freight_1": "yard_w.A-to-B",
+            "only_facing": "up_e.B-to-A",
+            "front": "dn_e.A-to-B",
+            "three": "dn_w.A-to-B",
+            "null": "yard_e.B-to-A",
+        },
+        "leading": {
+            "freight_1": "rear",
+            "only_leading": "head",
+            "front": "front",
+            "three": 3,
+            "null": None,
+        },
+    }
+    assert kept_facing(payload) == {"freight_1": "yard_w.A-to-B"}
+    assert kept_leading(payload) == {"freight_1": "rear"}
+
+
+def test_a_row_with_no_leading_map_gives_no_train_a_facing() -> None:
+    """A value with a `facing` map and no `leading` map, as an older release
+    wrote it, gives no train a facing (#1510)."""
+    for payload in (
+        {"facing": {"freight_1": "yard_w.A-to-B"}},
+        {"facing": {"freight_1": "yard_w.A-to-B"}, "leading": None},
+        {"facing": {"freight_1": "yard_w.A-to-B"}, "leading": ["freight_1"]},
+    ):
+        assert kept_facing(payload) == {}, payload
+        assert kept_leading(payload) == {}, payload
 
 
 def test_a_retained_value_stating_no_map_reads_as_none() -> None:
@@ -1381,6 +1432,7 @@ def test_a_retained_value_stating_no_map_reads_as_none() -> None:
     ]
     for payload in refused:
         assert kept_facing(payload) is None, payload
+        assert kept_leading(payload) is None, payload
 
 
 def test_an_entry_that_cannot_be_read_loses_that_train_and_no_other() -> None:
@@ -1390,7 +1442,10 @@ def test_an_entry_that_cannot_be_read_loses_that_train_and_no_other() -> None:
     build knows is the layout's question and not asked here — `dn_e.A` is a
     string and reads as one."""
     assert kept_facing(
-        {"facing": {"freight_1": 7, "express_2": "up_e.B-to-A", "shunter": None}}
+        {
+            "facing": {"freight_1": 7, "express_2": "up_e.B-to-A", "shunter": None},
+            "leading": {"freight_1": "head", "express_2": "head", "shunter": "head"},
+        }
     ) == {"express_2": "up_e.B-to-A"}
 
 

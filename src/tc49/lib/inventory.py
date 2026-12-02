@@ -227,7 +227,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/schedule/request_wanted": Topic(("train", "dest"), browser=True),
     "tc49/schedule/reversal_wanted": Topic(("train",), browser=True),
     "tc49/schedule/state/exhausted": Topic((AT, "exhausted")),
-    "tc49/schedule/state/facing": Topic((AT, "facing")),
+    "tc49/schedule/state/facing": Topic((AT, "facing", "leading")),
     # A person asks for a timetable by name: with `new`, which is `true` or
     # left out, a new one is made, and without it that one is loaded from
     # the store (#1353). Both are taken while power reads `off` (#1345,
