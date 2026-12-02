@@ -279,7 +279,12 @@ class Table:
         The holder is "" for a disputed block or a block out of use, whoever
         holds its lock, since what stops the train is a sensor and not a
         train (#1164, #1254); "" for `train`'s own residue; and otherwise
-        whoever holds it, "" where nobody does."""
+        whoever holds it, "" where nobody does.
+
+        A transit is also refused while `train`'s own tail is on a sensor
+        beside a transit that conflicts with it (`_tail_on`, #1504): the
+        answer is `held`, naming the block that sensor is in, with holder
+        ""."""
         if self.reads_occupied(resource) or resource in self.out_of_use:
             holder = self.locks.get(resource, "")
             if (
@@ -300,6 +305,36 @@ class Table:
                     and self.layout.conflicts(resource, locked)
                 ):
                     return (Refusal.TRANSIT_CONFLICT, locked, by)
+            behind = self._tail_on(resource, train)
+            if behind is not None:
+                return (Refusal.HELD, behind, "")
+        return None
+
+    def _tail_on(self, transit: str, train: str) -> str | None:
+        """The block behind `train` whose sensor its tail is on, where
+        setting `transit` would move points under it (#1504), or None.
+
+        It is a block B on the train's `occupied` list, other than the one
+        the train stands in, with a transit T on that list that is not
+        `transit` and conflicts with it, and the sensor at T's end in B
+        reading occupied. The first found is given, the list read tail to
+        head. None while the railroad runs without sensors."""
+        if self.without_sensors:
+            return None
+        on = self.occupied.get(train, ())
+        standing = self.block_of.get(train)
+        for other in on:
+            if (
+                "." not in other
+                or other == transit
+                or not self.layout.conflicts(transit, other)
+            ):
+                continue
+            connection, _, name = other.partition(".")
+            for end in self.layout.connections[connection].transits[name]:
+                block = block_of(end)
+                if block != standing and block in on and self.readings.get(end):
+                    return block
         return None
 
     def free(self, block: str, train: str | None = None) -> bool:

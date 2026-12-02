@@ -49,6 +49,7 @@ from tc49.dispatcher.table import (
     setting_without_sensors,
     withdrawing,
 )
+from tests.dispatcher.test_exhaustive import RAILROAD
 from tests.harness import load
 from tests.system.test_app_boundaries import tc49_imports
 
@@ -760,3 +761,101 @@ def test_placement_removal_release_and_opening_leave_the_table_unchanged() -> No
         opening(table)
 
     assert [repr(table) for table in tables] == before
+
+
+def tail_on_the_turnout() -> Table:
+    """A long train `l` on the railroad of `test_exhaustive`, run from `up`
+    to `stub` until its head is on `stub.B`, its tail still on `up.A`. Then
+    `stub.A` reads occupied with nothing there, which ends the move, and
+    clear, and its run completes (#1504)."""
+    table = placing(Table(RAILROAD, {}, {}, {}), "l", "up")[0]
+    table = reading(table, "up.A", True)[0]
+    route = Route(("up", "stub"), ("points.to_up",))
+    table = committing(table, "l", "l-1", route, ["points.to_up", "stub"])[0]
+    table = granting(table, "l", Move("up", "points.to_up", "stub", [], []))[0]
+    for sensor, occupied in (("stub.B", True), ("stub.A", True), ("stub.A", False)):
+        table = reading(table, sensor, occupied)[0]
+    table = completing(table, "l")[0]
+    assert table.block_of["l"] == "stub"
+    assert table.occupied["l"] == ["up", "points.to_up", "stub"]
+    return table
+
+
+def test_a_train_with_its_tail_on_the_sensor_of_the_block_it_left_is_refused_the_other_leg() -> (
+    None
+):
+    """The points would be thrown under it. The refusal names the block the
+    tail is in, with no holder: what the train waits for is a sensor."""
+    table = tail_on_the_turnout()
+
+    assert table.obstacle("points.to_down", "l") == ("held", "up", "")
+
+
+def test_a_train_with_its_tail_on_that_sensor_is_granted_what_moves_no_points_under_it() -> (
+    None
+):
+    """The transit it stands on, and a transit of another connection."""
+    table = tail_on_the_turnout()
+
+    assert table.obstacle("points.to_up", "l") is None
+    assert table.obstacle("loop.join", "l") is None
+
+
+def test_a_sensor_reading_occupied_in_a_block_the_train_has_left_refuses_no_transit() -> (
+    None
+):
+    """`up` is off the train's list, so the reading at `up.A` is not its
+    tail."""
+    table = long_train("stub", ["points.to_up", "stub"], "stub.B", "up.A")
+
+    assert table.obstacle("points.to_down", "l") is None
+
+
+def test_the_refusal_ends_when_the_sensor_under_the_tail_reads_clear() -> None:
+    table, _ = reading(tail_on_the_turnout(), "up.A", False)
+
+    assert table.obstacle("points.to_down", "l") is None
+
+
+def long_train(standing: str, occupied: list[str], *reads_occupied: str) -> Table:
+    """A long train `l` with no run, standing in a block and occupying what
+    it stopped on, with those sensors reading occupied and `stub.B` read."""
+    return Table(
+        RAILROAD,
+        dict.fromkeys(occupied, "l"),
+        {"l": standing},
+        {},
+        occupied={"l": occupied},
+        readings={"stub.B": False, **dict.fromkeys(reads_occupied, True)},
+    )
+
+
+def test_a_train_with_its_tail_on_the_sensor_of_its_own_block_is_granted_the_other_leg() -> (
+    None
+):
+    """A train too long to fit between its block's sensors stops with its
+    tail on the entry sensor, clear of the turnout (#1504)."""
+    table = long_train("stub", ["points.to_up", "stub"], "stub.B")
+
+    assert table.obstacle("points.to_down", "l") is None
+
+
+def test_a_train_is_granted_the_leg_it_came_by_once_the_sensor_behind_it_reads_clear() -> (
+    None
+):
+    """After two moves both legs are on its list, with the block between
+    them, and nothing of it is on the turnout (#1504)."""
+    table = long_train(
+        "down", ["points.to_up", "stub", "points.to_down", "down"], "down.A", "down.B"
+    )
+
+    assert table.obstacle("points.to_up", "l") is None
+    assert table.obstacle("points.to_down", "l") is None
+
+
+def test_a_tail_on_a_sensor_refuses_nothing_while_the_railroad_runs_without_sensors() -> (
+    None
+):
+    table = replace(tail_on_the_turnout(), without_sensors=True)
+
+    assert table.obstacle("points.to_down", "l") is None
