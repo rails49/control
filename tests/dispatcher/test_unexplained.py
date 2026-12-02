@@ -4,7 +4,10 @@ Occupancy is anonymous, so the dispatcher recovers the train from its own lock
 table. It judges each reading as it changes to `occupied`, by the six lines of
 the rule for what explains a reading (`tc49.dispatcher.table.reading`, #1492),
 and keeps the answer until the sensor reads `clear` or a train is placed in
-the block. The tests below name the line each asserts. A reading the table
+the block. The tests below name the line each asserts. Line 1 holds only for
+a reading in the order the train reaches its move's sensors: the sensor it
+leaves by, the next block's entry sensor, then that block's far sensor. A
+reading the table
 does not explain — a hand putting a locomotive on a detected block, a train
 driven into a block behind the one standing there, a detector asserting on
 dirt — is a failure where it happens, and **the rest keeps running**: the
@@ -340,6 +343,120 @@ def test_a_train_at_its_far_sensor_whose_reading_comes_and_goes_disputes_nothing
         press(assembly, *settled("dn_w.B", occupied))
 
         assert disputed(assembly) == {"blocks": []}
+
+
+def running_on() -> Assembly:
+    """`freight_1` run from `yard_w` into `dn_w` on a granted move, by
+    `dn_w.A`, and granted its move on into `dn_e`, with the invariants checked
+    from the start. `dn_w.B`, which it leaves `dn_w` by, has not read occupied
+    since its head came in, and the sensors of `dn_e` have read clear."""
+    layout, roster, _ = load("crossover-yard/meet")
+    assembly = assemble_live(layout, roster, STOOD)
+    check(assembly)
+    for sensor in ("dn_w.B", "dn_e.A", "dn_e.B"):
+        press(assembly, *settled(sensor, False))
+    ask(assembly, "freight_1", "yard_e.A")
+    press(assembly, *settled("dn_w.A"))
+    assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
+    return assembly
+
+
+def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() -> None:
+    """Line 1, the order: something is set on the entry sensor of the block
+    `freight_1` is running towards, before its head has reached the sensor it
+    leaves its own block by (#1490). The train is not recorded in that block,
+    the block is disputed, and nothing is released behind the train. When the
+    sensor reads clear the dispute ends, and the train's own arrival counts
+    once the sensor it leaves by has read."""
+    assembly = running_on()
+    state = assembly.dispatcher.state
+    held = dict(state.locks)
+
+    press(assembly, *settled("dn_e.A"))
+
+    assert disputed(assembly) == {"blocks": ["dn_e"]}
+    assert state.block_of["freight_1"] == "dn_w"
+    assert state.locks == held
+    assert drains(assembly) == []
+
+    press(assembly, *settled("dn_e.A", False))
+
+    assert disputed(assembly) == {"blocks": []}
+    assert state.block_of["freight_1"] == "dn_w"
+    assert state.locks == held
+
+    press(assembly, *settled("dn_w.B"))
+    press(assembly, *settled("dn_e.A"))
+
+    assert disputed(assembly) == {"blocks": []}
+    assert state.block_of["freight_1"] == "dn_e"
+
+
+def test_a_reading_on_the_far_sensor_ahead_of_a_train_is_not_the_train() -> None:
+    """Line 1, the order: a hand over the far sensor of the block
+    `freight_1` is running towards, its head not yet in. The block is
+    disputed and the train is not recorded there. Its head comes in under the
+    hand: the block stays disputed until that sensor reads clear."""
+    assembly = running_on()
+    state = assembly.dispatcher.state
+    press(assembly, *settled("dn_w.B"))
+
+    press(assembly, *settled("dn_e.B"))
+
+    assert disputed(assembly) == {"blocks": ["dn_e"]}
+    assert state.block_of["freight_1"] == "dn_w"
+
+    press(assembly, *settled("dn_e.A"))
+
+    assert disputed(assembly) == {"blocks": ["dn_e"]}
+    assert state.block_of["freight_1"] == "dn_e"
+
+    press(assembly, *settled("dn_e.B", False))
+
+    assert disputed(assembly) == {"blocks": []}
+
+
+def test_a_hand_over_the_far_sensor_of_a_trains_last_block_ends_no_request(
+    standing: Assembly,
+) -> None:
+    """Line 1, the order: the far sensor of the last block of `freight_1`'s
+    route reads occupied with the train still short of that block. Its
+    request does not complete, and the block is disputed."""
+    check(standing)
+    press(standing, *settled("dn_w.B", False))
+    ask(standing, "freight_1", "dn_w.A")
+
+    press(standing, *settled("dn_w.B"))
+
+    assert events(standing.trace, "request_completed") == []
+    assert disputed(standing) == {"blocks": ["dn_w"]}
+    assert standing.dispatcher.state.block_of["freight_1"] == "yard_w"
+
+
+def test_a_reading_on_the_sensor_a_train_leaves_by_releases_nothing(
+    standing: Assembly,
+) -> None:
+    """The order: the block a train leaves is released only once its head is
+    in the next. A hand over `yard_w.B`, which `freight_1` leaves by, comes
+    and goes with the train still in `yard_w`."""
+    check(standing)
+    press(standing, *settled("yard_w.B", False))
+    ask(standing, "freight_1", "dn_w.A")
+    state = standing.dispatcher.state
+
+    press(standing, *settled("yard_w.B"))
+    press(standing, *settled("yard_w.B", False))
+
+    assert events(standing.trace, "lock_released") == []
+    assert state.locks["yard_w"] == "freight_1"
+    assert state.block_of["freight_1"] == "yard_w"
+
+    press(standing, *settled("dn_w.A"))
+
+    assert [line["resources"] for line in events(standing.trace, "lock_released")] == [
+        ["yard_w"]
+    ]
+    assert state.block_of["freight_1"] == "dn_w"
 
 
 @pytest.mark.parametrize("end", ["A", "B"])
