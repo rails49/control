@@ -123,6 +123,7 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    recorded_starts,
     reported_sensor,
     said_point_gap,
     said_without_sensors,
@@ -1099,6 +1100,21 @@ def _disputed(payload: object) -> list[str] | None:
     return list(blocks)
 
 
+def _turned_at_rest(before: object, after: object) -> frozenset[str]:
+    """The trains a `state/facing` value turns at rest, `before` being the
+    row it replaces: the train's facing names the same block and the other
+    run, and its leading end changes to the other value (#1509)."""
+    old, new = kept_facing(before) or {}, kept_facing(after) or {}
+    led, leads = kept_leading(before) or {}, kept_leading(after) or {}
+    return frozenset(
+        train
+        for train in old.keys() & new.keys()
+        if block_of(old[train]) == block_of(new[train])
+        and {end_letter(old[train]), end_letter(new[train])} == set(FACINGS)
+        and led[train] != leads[train]
+    )
+
+
 class Record:
     """What the messages so far have said, kept by observing every one.
 
@@ -1352,7 +1368,11 @@ class Record:
         elif topic == FACING:
             old = kept_facing(self.rows.get(FACING)) or {}
             new = kept_facing(payload) or {}
+            turned = _turned_at_rest(self.rows.get(FACING), payload)
             for train in old.keys() & new.keys():
+                if train in turned and self.turns_out(train):
+                    # The grant still owes the facing change of the arrival.
+                    continue
                 if old[train] != new[train] and self.turns[train] > 0:
                     self.turns[train] -= 1
         elif topic == ASPECTS:
@@ -1794,6 +1814,18 @@ class Record:
         the next move, placement or removal (#1169)."""
         return train in self.going
 
+    def turns_out(self, train: str) -> bool:
+        """Whether the scheduler turns `train` at rest for a move out of a
+        terminal block: the nose of the facing it holds is at an end no
+        transit leaves, and a move granted to it is outstanding (#1509)."""
+        facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
+        return (
+            facing is not None
+            and end_letter(facing) in FACINGS
+            and not self.layout.transits_at(facing_ends(facing)[1])
+            and train in self.going
+        )
+
     def starts(self, addr: str) -> list[tuple[str, Command]]:
         """The moves a nonzero speed on `addr` starts: each `move` heard and
         not yet driven, of a train no throttle holds whose cars carry `addr`,
@@ -2094,18 +2126,35 @@ def adr_0019_facing_turns_on_a_move(
     and lists a turn-round entry for that train as `later` or `held`. The
     facing row is published before the row that lists the entry as `ended`.
     While such an entry waits, any change of that train's facing is allowed.
+
+    The scheduler also turns a train at rest itself, in two cases (#1509). A
+    turn at rest is a facing row in which the train's facing names the same
+    block and the other run, and its leading end changes to the other value.
+
+    - Out of a terminal block: the nose of the facing the train held is at an
+      end no transit leaves, and a move granted to the train is outstanding
+      (`Record.turns_out`). The grant still allows the facing change of the
+      arrival.
+    - In a timetable start block: the last `tc49/schedule/state/timetable`
+      row's `trains` records the new facing for the train.
     """
     if topic != FACING:
         return []
     old = kept_facing(record.rows.get(FACING)) or {}
     new = kept_facing(payload) or {}
     turning = awaited_turns(record.rows.get(TIMETABLE))
+    starts = recorded_starts(record.rows.get(TIMETABLE))
+    turned = _turned_at_rest(record.rows.get(FACING), payload)
     return [
         f"{train} turned from {old[train]} to {new[train]} with no move"
         for train in sorted(old.keys() & new.keys())
         if old[train] != new[train]
         and record.turns[train] == 0
         and train not in turning
+        and not (
+            train in turned
+            and (record.turns_out(train) or starts.get(train) == new[train])
+        )
     ]
 
 
@@ -2870,7 +2919,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0019",
         "A train's facing changes only when it makes a move, is turned at rest"
-        " or is placed, never when a route is chosen.",
+        " or is placed, never when a route is chosen; the scheduler turns a"
+        " train at rest itself when a move out of a terminal block is granted"
+        " to a train whose nose is at the end no transit leaves, and to the"
+        " facing `state/timetable` records for a train in its start block.",
         (
             FACING,
             MOVE_GRANTED,
@@ -2878,6 +2930,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
             ROUTE_CHOSEN,
             TIMETABLE,
             TRAIN_PLACED,
+            EVERY_SETTLED,
+            UNKNOWN_SENSORS,
+            MOVE_WITHDRAWN,
+            TRAIN_REMOVED,
         ),
         adr_0019_facing_turns_on_a_move,
     ),
