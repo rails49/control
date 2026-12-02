@@ -475,7 +475,8 @@ class Scheduler:
         block is sent to its start block by one request, composed as a drag
         is (`_drag`): to `<block>.A` where the train is recorded facing
         `A-to-B` and to `<block>.B` for `B-to-A`, the one arrival end a
-        train run in nose-first is left facing as recorded by. A train in
+        train run in nose-first is left facing as recorded by. A train that
+        leaves its block propelled arrives facing the other way. A train in
         its start block gets none, whatever its facing, and nor does a
         train off the layout. The requests are listed in the row's
         `positioning` until each ends, and are not entries.

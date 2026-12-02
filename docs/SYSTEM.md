@@ -962,7 +962,10 @@ It **loads** a timetable and **releases** its entries on the fast clock
   leaves a train run in nose-first facing as recorded: `<block>.A` for
   `A-to-B` and `<block>.B` for `B-to-A`. Where the dispatcher rejects that
   as `unreachable`, the scheduler submits one more to both ends of the
-  block. A train in its start block, whatever its facing, a train off the
+  block. A train that can leave its block only propelled, as one standing
+  nose to the buffer of a terminal block does, arrives facing the other
+  way than recorded, and its entries depart by the end it then faces.
+  A train in its start block, whatever its facing, a train off the
   layout and a train the timetable does not name get none. These requests
   wait in the dispatcher's list until power is on, as any request does.
   They are not entries, and the row lists their ids in `positioning`
