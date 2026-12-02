@@ -2448,9 +2448,7 @@ class LayoutInterface:
         under way, and the speed held against the lever stays. A train
         slowing to a lever's `0` is held to the way it runs until the step
         that writes its `0.0`, so a frame of the other sign in that time is
-        refused the same way. So a positive frame after the train's leading
-        end changed under a running lever is refused as a reversal, until the
-        throttle sends `0`. How hard a decoder reverses is its make and its
+        refused the same way. How hard a decoder reverses is its make and its
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
 
@@ -2471,6 +2469,14 @@ class LayoutInterface:
         the wait without a `0`: the page shows the slider at 0 after each and
         sends nothing. A train the far sensor found with its lever at `0`,
         standing or still slowing to it, is not held.
+
+        **A train whose leading end changes under a running lever stands
+        until its throttle sends `0`** (#1514). A Turn around or a Front at
+        other end made on the panel changes the sign the lever's frames are
+        written with, so the facing row that carries it stops the train and
+        puts it in the same wait as the far sensor's (`_on_facing`). The frame
+        after the `0` drives the train either way, signed with the leading end
+        held then.
 
         A nonzero speed written here leaves the train standing for its far
         sensor (`_Crossing.standing`): a further `occupied` report in the same
@@ -2764,6 +2770,19 @@ class LayoutInterface:
         held, which is the safe direction. A value that cannot be read at all is no value: the map
         already held stands, since forgetting every train's facing on one bad
         frame would stop the railroad on a payload.
+
+        **A leading end changed under a running lever** (#1514). Where the
+        value gives a train another leading end than the one held, and a
+        throttle holds the train with a speed other than 0 asked of it, each
+        addressed car is written `0.0` in this turn and the change of speed
+        under way ends (`_stop`). The train then waits for its throttle's `0`
+        as one stopped at its far sensor does (`_on_throttle_wanted`, #1421).
+        Nothing is written for a train whose lever is at `0`, standing or
+        slowing to it, for one no throttle holds, or for one that runs under
+        a move this app drives: a move is signed once, and the scheduler's turn
+        at a grant changes the facing and the leading end together. A value
+        that changes a train's facing and not its leading end writes nothing,
+        and a train the value stops naming is not judged by this rule.
         """
         if not self._ordering.accepts(topic, payload):
             return
@@ -2771,8 +2790,17 @@ class LayoutInterface:
         leading = kept_leading(payload)
         if held is None or leading is None:
             return
+        changed = [
+            train
+            for train, end in leading.items()
+            if self._leading.get(train, end) != end
+        ]
         self._facing = held
         self._leading = leading
+        for train in changed:
+            if train in self._taken and self._asked(train):
+                self._wait_for_zero.add(train)
+                self._stop(train)
         # Every move held for a facing meets every rule again, this value
         # included: one whose train was taken off or placed elsewhere
         # meanwhile fails the near-end check and is dropped, and one this

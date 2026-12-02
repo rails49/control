@@ -220,24 +220,3 @@ def test_a_lever_for_a_train_with_no_leading_end_writes_nothing() -> None:
     runs(bus, app, clock, 1.0)
 
     assert speeds(every) == []
-
-
-def test_a_lever_after_the_leading_end_changes_under_it_is_a_reversal() -> None:
-    """A frame is signed with the leading end held when it arrives, so the
-    same positive lever after the change reverses the running train: it
-    writes `0.0` until the throttle sends `0` (ADR-0084). After the `0` it
-    drives the train rear first."""
-    bus, app, clock, every = held("head")
-    turns(bus, "single", 150)
-    runs(bus, app, clock, 15.0)
-    assert speeds(every)[-1:] == [("3", 0.6)]
-
-    leads(bus, {"single": NOSE_FIRST}, {"single": "rear"})
-    every.clear()
-    turns(bus, "single", 150)
-    assert speeds(every) == [("3", 0.0)]
-
-    turns(bus, "single", 0)
-    turns(bus, "single", 150)
-    runs(bus, app, clock, 15.0)
-    assert speeds(every)[-1:] == [("3", -0.6)]
