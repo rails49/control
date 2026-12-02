@@ -121,7 +121,7 @@ describe("a right-click while a canvas menu is open", () => {
     expect(await rightClicked(shell, surface(shell), MIDDLE.a)).toEqual({
       native: false,
     });
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
 
     underneath(shell);
     const menu = running(shell).renderRoot.querySelector("tc-menu")!;
@@ -131,7 +131,7 @@ describe("a right-click while a canvas menu is open", () => {
 
     // The second train's menu, not the first's still standing there: choosing
     // it turns around the train that was clicked second.
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
     await chose(shell, "Turn around");
     expect(written()).toEqual([
       { topic: "tc49/schedule/reversal_wanted", payload: { train: "shunter" } },
@@ -159,7 +159,7 @@ describe("a right-click while a canvas menu is open", () => {
 
     underneath(shell);
     await rightClicked(shell, overlay(menu), MIDDLE.b);
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
     expect(overlay(menu).style.pointerEvents).toBe("");
 
     overlay(menu).dispatchEvent(
@@ -249,7 +249,7 @@ describe("a right-click while two menus are open", () => {
     await rightClicked(shell, drawing, MIDDLE.a);
     const menu = running(shell).renderRoot.querySelector("tc-menu")!;
     const top = stacked();
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
 
     // Topmost first, which is the order the hit test answers in.
     const overlays = [top.overlay, overlay(menu)];
@@ -312,7 +312,7 @@ describe("a long press while a canvas menu is open", () => {
     const shell = await standing();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await held(shell, surface(shell), MIDDLE.a, 1);
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
     underneath(shell);
     const menu = running(shell).renderRoot.querySelector("tc-menu")!;
     return { shell, over: overlay(menu) };
@@ -322,7 +322,7 @@ describe("a long press while a canvas menu is open", () => {
     const { shell, over } = await opened();
     await held(shell, over, MIDDLE.b, 2);
 
-    expect(offered(shell)).toEqual(["Turn around", "Cancel request"]);
+    expect(offered(shell)).toEqual(["Turn around", "Front at other end", "Cancel request"]);
     await chose(shell, "Turn around");
     expect(written()).toEqual([
       { topic: "tc49/schedule/reversal_wanted", payload: { train: "shunter" } },

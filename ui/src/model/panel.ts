@@ -1706,7 +1706,9 @@ export class Panel {
    * Whether the train has a request in flight: submitted, admitted or
    * committed, but not one already answered with a rejection.
    *
-   * The panel pre-judges one gesture on this and no other (ui/PANEL.md).
+   * The panel pre-judges Turn around and Front at other end on this and no
+   * other gesture (ui/PANEL.md), the scheduler dropping both for a train
+   * with a request in flight (#1509).
    * Turning a train around while a request of its own is queued would flip
    * the arrow under it: the request still departs the end the facing named
    * when it was composed, so the train would leave the other way round from
