@@ -816,9 +816,9 @@ def test_an_addressed_car_of_another_kind_runs_on_its_curve_and_sets_no_top() ->
     assert speeds(written)[-2:] == [("3", pytest.approx(0.8333, abs=1e-4)), ("13", 1.0)]
 
 
-def test_a_curve_row_holds_from_the_trains_next_speed_change() -> None:
+def test_a_curve_row_holds_from_the_next_speed_asked_of_its_train() -> None:
     """A row arriving writes nothing, so a pass being timed keeps its speed,
-    and the next change of speed is written through it: each step down to 30
+    and the next speed asked is reached through it: each step down to 30
     km/h, a quarter of the 120 the row gives at full."""
     bus, app, clock = ready("single", "up_w.A-to-B")
     takes(bus, "single")
@@ -835,6 +835,27 @@ def test_a_curve_row_holds_from_the_trains_next_speed_change() -> None:
     assert speeds(written) == [("3", 0.49375)]
     runs(bus, app, clock, 2.0)
     assert speeds(written)[-1:] == [("3", 0.25)]
+
+
+def test_a_curve_row_that_comes_while_a_speed_changes_moves_no_step_of_it() -> None:
+    """A second into a start to 60 km/h the row comes. The start goes on up
+    the assumed curve to 0.24, and the speed asked after it is on the row."""
+    bus, app, clock = ready("single", "up_w.A-to-B")
+    takes(bus, "single")
+    written = commanded(bus)
+    turns(bus, "single", 60)
+    runs(bus, app, clock, 1.0)
+    assert speeds(written)[-1:] == [("3", 0.042)]
+
+    fitted(bus, "3", line(120))
+    runs(bus, app, clock, 0.1)
+    assert speeds(written)[-1:] == [("3", 0.046)]
+    turns(bus, "single", 50)
+    runs(bus, app, clock, 4.0)
+    assert speeds(written)[-1:] == [("3", 0.2)]
+
+    turns(bus, "single", 30)
+    assert speeds(written)[-1:] == [("3", pytest.approx(0.410417, abs=1e-6))]
 
 
 def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:

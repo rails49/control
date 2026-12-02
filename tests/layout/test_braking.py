@@ -21,8 +21,10 @@ from tests.layout.railroad import (
     SETTINGS_WANTED,
     drains,
     faces,
+    fitted,
     gives,
     heard,
+    line,
     reads,
     removed,
     settle,
@@ -122,6 +124,39 @@ def test_the_brakings_length_follows_the_scale(
     a_step = written[1] - written[2]
     assert KMH / (a_step / 0.1) == pytest.approx(lasts, abs=0.01)
     assert KMH - written[0] == pytest.approx(a_step / 2, abs=ROUNDED)
+
+
+# -- the curve a braking is read off ----------------------------------------------
+
+
+def test_a_braking_is_read_off_the_curve_its_train_ran_on() -> None:
+    """A row that came while the train ran at its 30 km/h wrote nothing, so
+    the train is still on the assumed curve. Its braking falls from there,
+    and the row, a line to 100 km/h at full, holds from the next speed
+    asked."""
+    rig = Rig(stopping=X_100)
+    rig.crosses("x", KMH)
+    running(rig)
+    fitted(rig.bus, "3", line(100))
+    assert rig.wrote() == []
+
+    reads(rig.bus, FAR, "occupied")
+    assert kmh(rig) == [pytest.approx(29.609, abs=ROUNDED)]
+    rig.takes_out()
+    brakes_on(rig)
+
+    rig.takes_out()
+    faces(rig.bus, **{rig.train: "x.A-to-B"})
+    rig.crosses("y", KMH)
+    assert rig.wrote() == [("3", 0.005)]
+
+
+def test_a_curve_row_that_comes_during_a_braking_moves_no_step_of_it() -> None:
+    rig = braking()
+
+    fitted(rig.bus, "3", line(100))
+
+    brakes_on(rig)
 
 
 # -- the end a train leaves by ---------------------------------------------------

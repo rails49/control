@@ -1591,9 +1591,12 @@ payload is read defensively, and one that fails the read is dropped.
   the assumed curve: one point each way at fraction 1 and 250 km/h at the
   installation's scale, and `measurements` 0. A row that cannot be read is
   dropped, and the row read last for that address stands. `layout` turns a
-  speed in km/h into each car's fraction through the curve for its address,
-  and the throttle runs its lever to the train's top speed, the lowest `top`
-  of its locomotives
+  speed in km/h into each car's fraction through the curve for its address.
+  A row takes effect on a train at the next speed asked of it, never at a
+  step of a change of speed or of a braking under way
+  ([layout/README.md](layout/README.md#the-traction-write)). The throttle
+  runs its lever to the train's top speed, the lowest `top` of its
+  locomotives
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
   `tc49.lib.speed_curve` reads it.
 
