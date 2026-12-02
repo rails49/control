@@ -18,6 +18,7 @@ from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
     ASPECTS,
+    DEVICE_TRACK,
     POWER_WANTED,
     WANTED_TRACTION,
     align,
@@ -243,6 +244,31 @@ def test_a_power_off_and_on_between_the_two_reports_publishes_nothing() -> None:
         bus.drain()
     steady(wired)
     assert said(written)[-1]["speed"] == 0.12
+    reads(bus, "dn_e.B", "occupied")
+
+    assert seen == []
+
+
+def test_a_supply_the_hardware_reports_off_between_the_two_reports_publishes_nothing() -> (
+    None
+):
+    """A short: `device/track` says `off` with no press. Nothing is written,
+    the train stands for 20 s and runs on at its 0.12 when the supply is
+    back, so the seconds between its two reports hold the outage."""
+    wired = running()
+    bus, _app, clock = wired
+    seen = heard(bus, PASS_TIMED)
+    written = heard(bus, f"{WANTED_TRACTION}/3")
+    bus.drain()
+    written.clear()
+    reads(bus, "dn_e.A", "occupied")
+
+    bus.publish(DEVICE_TRACK, {"power": "off"})
+    bus.drain()
+    elapse(clock, 20.0)
+    energised(bus)
+    elapse(clock, 2.0)
+    assert said(written) == []
     reads(bus, "dn_e.B", "occupied")
 
     assert seen == []
