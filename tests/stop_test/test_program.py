@@ -10,7 +10,8 @@ sensors are told what the steel would make them read.
 
 The railroad is two terminal blocks, `west` and `east`, `west.B` joined to
 `east.A`, 1000 mm each. `freight`, one locomotive at address `3`, stands in
-`west` nose to `west.B`. The drawing names `east.B`'s sensor `cam/east_far`
+`west` nose to `west.B` unless a test places it the other way round. The
+drawing names `east.B`'s sensor `cam/east_far`
 and says nothing for the other ends.
 """
 
@@ -115,9 +116,9 @@ class Rows:
 
 
 class Railroad:
-    """Every app on one bus, `freight` standing in the first block nose to its
-    `B`, the railroad live and in `manual`, and the stop test asked to run
-    `runs` times between `between`."""
+    """Every app on one bus, `freight` standing in the first block facing
+    `facing`, the railroad live and in `manual`, and the stop test asked to
+    run `runs` times between `between`."""
 
     def __init__(
         self,
@@ -127,6 +128,7 @@ class Railroad:
         stopping: dict[str, dict[str, int]] | None = None,
         cars: tuple[Car, ...] = (loco("3"),),
         start: bool = True,
+        facing: str = "A-to-B",
     ) -> None:
         self.layout = line(blocks, stopping)
         roster = Roster(
@@ -146,7 +148,7 @@ class Railroad:
             position=stood,
             sensor_silence_s=600.0,
         )
-        Scheduler(self.bus, self.layout, {TRAIN: f"{first}.A-to-B"}, nonce=NONCE)
+        Scheduler(self.bus, self.layout, {TRAIN: f"{first}.{facing}"}, nonce=NONCE)
         Dispatcher(
             self.bus, self.layout, roster, stood, Incremental(self.layout, DEFAULT_K)
         )
@@ -278,6 +280,30 @@ def taken(railroad: Railroad) -> dict[str, str]:
     return railroad.bus.last_values.get(TAKEN, {}).get("taken", {})
 
 
+def asked(railroad: Railroad) -> list[str]:
+    """The requests and the turns the stop test sent, in order."""
+    return [
+        topic
+        for topic in railroad.topics()
+        if topic in (REQUEST_WANTED, REVERSAL_WANTED)
+    ]
+
+
+def written(railroad: Railroad, request: int) -> list[float]:
+    """The speeds other than `0.0` written to the locomotive from the
+    `request`th request on, counted from 1."""
+    since = railroad.when(REQUEST_WANTED, lambda frame: True)[request - 1]
+    return [
+        payload["speed"]
+        for at, topic, payload in railroad.order
+        if topic == TRACTION and at >= since and payload["speed"] != 0.0
+    ]
+
+
+def directions(railroad: Railroad) -> list[str]:
+    return [run.direction for run in railroad.test.runs]
+
+
 # -- taking the train ---------------------------------------------------------
 
 
@@ -315,10 +341,12 @@ def test_two_runs_go_there_and_back_and_release_the_train() -> None:
         ["west"],
     ]
     assert railroad.rows.asked == [("cam/east_far", "east.A"), ("west.A", "west.B")]
-    # A train run nose-first into a terminal block faces the buffer, so the
-    # way back is propelled.
-    assert railroad.levers() == [SPEED_KMH, 0, -SPEED_KMH, 0]
-    assert railroad.frames(REVERSAL_WANTED) == []
+    # A train run nose-first into a terminal block faces the buffer, so it is
+    # turned before the way back, and leaves by the end it faces.
+    assert railroad.frames(REVERSAL_WANTED) == [{"train": TRAIN}]
+    assert asked(railroad) == [REQUEST_WANTED, REVERSAL_WANTED, REQUEST_WANTED]
+    assert railroad.levers() == [SPEED_KMH, 0, SPEED_KMH, 0]
+    assert all(speed < 0 for speed in written(railroad, 2))
     assert railroad.frames(TAKE_WANTED)[-1] == {"train": TRAIN, "throttle": None}
     assert taken(railroad) == {}
     assert railroad.test.failed is None
@@ -423,14 +451,13 @@ def test_on_a_line_of_three_the_way_back_from_the_middle_turns_the_train_first()
 
     assert railroad.test.failed is None
     assert railroad.frames(REVERSAL_WANTED) == [{"train": TRAIN}]
-    asked = [
-        topic
-        for topic in railroad.topics()
-        if topic in (REQUEST_WANTED, REVERSAL_WANTED)
-    ]
-    assert asked == [REQUEST_WANTED, REVERSAL_WANTED, REQUEST_WANTED]
+    assert asked(railroad) == [REQUEST_WANTED, REVERSAL_WANTED, REQUEST_WANTED]
     assert railroad.levers() == [SPEED_KMH, 0, SPEED_KMH, 0]
     assert railroad.rows.asked == [("b.B", "b.A"), ("a.A", "a.B")]
+    assert written(railroad, 2) != []
+    assert all(speed < 0 for speed in written(railroad, 2))
+    assert [run.block for run in railroad.test.runs] == ["b", "a"]
+    assert directions(railroad) == ["forward", "reverse"]
 
 
 def test_the_runs_end_from_the_first_block_on_a_line_of_three() -> None:
@@ -444,16 +471,33 @@ def test_the_runs_end_from_the_first_block_on_a_line_of_three() -> None:
     assert railroad.test.failed is None
 
 
+def test_a_train_facing_the_buffer_is_turned_before_the_first_run() -> None:
+    railroad = Railroad(runs=1, facing="B-to-A")
+    railroad.until(railroad.lever_asked(1))
+    railroad.drives(stands="west.B", leaves="west.B", entry="east.A", far="east.B")
+    railroad.until(lambda: railroad.test.done)
+
+    assert railroad.test.failed is None
+    assert asked(railroad) == [REVERSAL_WANTED, REQUEST_WANTED]
+    assert railroad.levers() == [SPEED_KMH, 0]
+    assert written(railroad, 1) != []
+    assert all(speed < 0 for speed in written(railroad, 1))
+    assert [run.block for run in railroad.test.runs] == ["east"]
+    assert directions(railroad) == ["reverse"]
+
+
 def test_the_next_run_waits_for_the_train_to_stand_in_the_target() -> None:
     """A far report with no entry report before it stops the train, and the
-    row is read, but the dispatcher still has the train in `west`. The next
-    request goes out once the entry sensor's report has it in `east`."""
+    row is read. Its tail leaves `west`, but its request stays in flight
+    until the entry sensor's late reports have it wholly in `east`: only then
+    is it turned and the next request sent."""
     railroad = Railroad()
     railroad.until(railroad.lever_asked(1))
     railroad.step(4.0)
     railroad.read("east.B", "occupied")
     railroad.step(0.1)
     railroad.read("east.B", "clear")
+    railroad.read("west.B", "clear")
     railroad.until(railroad.lever_asked(2))
     railroad.step(5.0)
     assert railroad.rows.asked == [("cam/east_far", "east.A")]
@@ -461,7 +505,12 @@ def test_the_next_run_waits_for_the_train_to_stand_in_the_target() -> None:
 
     railroad.read("east.A", "occupied")
     railroad.step(0.5)
+    assert asked(railroad) == [REQUEST_WANTED]
 
+    railroad.read("east.A", "clear")
+    railroad.step(1.5)
+
+    assert asked(railroad) == [REQUEST_WANTED, REVERSAL_WANTED, REQUEST_WANTED]
     assert [frame["dest"] for frame in railroad.frames(REQUEST_WANTED)] == [
         ["east"],
         ["west"],
@@ -491,6 +540,30 @@ def test_a_train_that_does_not_arrive_within_120_s_ends_the_test() -> None:
     assert released(railroad)
     assert railroad.test.failed is not None
     assert "120" in railroad.test.failed
+    assert railroad.test.runs == []
+
+
+def test_a_turn_the_scheduler_does_not_make_ends_the_test_at_the_run_limit() -> None:
+    """Another page's request, held while `east` reads occupied, keeps the
+    scheduler from turning the train: its facing does not change, and no
+    request of the stop test's own goes out."""
+    railroad = Railroad(start=False, facing="B-to-A")
+    railroad.read("east.A", "occupied")
+    railroad.bus.publish(REQUEST_WANTED, {"train": TRAIN, "dest": ["east"]})
+    railroad.step(1.0)
+    railroad.start()
+    railroad.step(1.0)
+    assert railroad.frames(REVERSAL_WANTED) == [{"train": TRAIN}]
+
+    railroad.step(RUN_LIMIT_S - 2.0)
+    assert not railroad.test.done
+    railroad.step(2.0)
+
+    assert released(railroad)
+    assert railroad.test.failed is not None
+    assert "120" in railroad.test.failed
+    assert len(railroad.frames(REQUEST_WANTED)) == 1
+    assert railroad.levers() == [0]
     assert railroad.test.runs == []
 
 

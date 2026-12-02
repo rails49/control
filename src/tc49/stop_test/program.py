@@ -8,12 +8,14 @@ It takes the train on a throttle of its own and drives it with the lever, the
 railroad in `manual`, so a release, a Ctrl-C and a silent throttle each stop
 the train at once (BUS.md, `take_wanted`). It follows `state/driving` and
 `state/power`, and ends the test when the one leaves `manual` or the other
-leaves `on`. Each run asks the scheduler for the
-other block, as the panel does, turns the lever once the dispatcher grants
-the move, and lets `layout` stop the train at the far sensor. Two seconds
-after the train stands it puts the lever back to `0` and asks
-occupancy-service for the row past that sensor. The run is kept once the
-train stands in the block it ran into.
+leaves `on`. Each run starts with the train facing the other block: where it
+faces away, the program turns it first, as Turn around on the panel does.
+Then it asks the scheduler for the other block, as the panel does, turns the
+lever to a positive speed once the dispatcher grants the move, and lets
+`layout` stop the train at the far sensor. Two seconds after the train
+stands it puts the lever back to `0` and asks occupancy-service for the row
+past that sensor. The run is kept once the train stands in the block it ran
+into and its request has ended.
 """
 
 from dataclasses import dataclass
@@ -25,7 +27,6 @@ from tc49.lib.inventory import MANUAL, ON
 from tc49.lib.layout import (
     Layout,
     block_of,
-    departure_end,
     facing_ends,
     opposite_end,
     transit_ends,
@@ -36,6 +37,7 @@ from tc49.lib.payload import (
     grant,
     kept_allocation,
     kept_facing,
+    listed_requests,
     power,
     taken,
     timed_pass,
@@ -106,7 +108,7 @@ def refusal(bus: Bus, plan: Plan) -> str | None:
     if stands not in plan.blocks:
         return (
             f"train '{plan.train}' does not stand in '{one}' or '{other}':"
-            f" it stands in {f"'{stands}'" if stands else "no block"}"
+            f" it stands in {f"'{stands}'" if stands else 'no block'}"
         )
     holder = taken(values.get(TAKEN)).get(plan.train)
     if holder is not None:
@@ -144,13 +146,12 @@ class _RunUnderWay:
     """The run under way: its `number`, from `origin` to `target`, started
     at `started` on the clock, and how far it has got (`phase`).
 
-    `facing` is the train's facing: the one `TURNING` waits to change, then
-    the one the move was asked with. `entry` is the end of `target` the
-    granted move comes in at and `lever` the speed the lever was turned to.
-    `moved` is whether a speed other than `0.0` was written since, and
-    `stood` the clock's reading at the `0.0` after it. `measured_kmh` is the
-    speed of the pass timed into `target`, and `run` the run measured, kept
-    once the train stands in `target`."""
+    `facing` is the facing `TURNING` waits to change. `entry` is the end of
+    `target` the granted move comes in at. `written` is the first speed other
+    than `0.0` written to the locomotive after the lever was turned, None
+    until one is, and `stood` the clock's reading at the `0.0` after it.
+    `measured_kmh` is the speed of the pass timed into `target`, and `run`
+    the run measured, kept once the train stands in `target`."""
 
     number: int
     origin: str
@@ -159,8 +160,7 @@ class _RunUnderWay:
     phase: _Phase = _Phase.ASKED
     facing: str | None = None
     entry: str = ""
-    lever: float = 0.0
-    moved: bool = False
+    written: float | None = None
     stood: float = 0.0
     measured_kmh: float | None = None
     run: Run | None = None
@@ -257,11 +257,10 @@ class StopTest:
 
     def _start(self) -> None:
         """The next run, from the block the train stands in to the other.
-        Where the train faces away from the other block, it is turned first,
-        as the run view's Turn around turns it. On a terminal block the
-        departure end is the one connected end whichever way the train faces,
-        so nothing is sent, and a train with its nose at the buffer leaves
-        propelled."""
+        Where the end the train faces does not lead into the other block, it
+        is turned first, as the panel's Turn around turns it, in a terminal
+        block too: the run waits for the facing to change before it asks for
+        the move."""
         allocation = kept_allocation(self._bus.last_values.get(ALLOCATION))
         origin = allocation.trains.get(self._plan.train) if allocation else None
         if origin not in self._plan.blocks:
@@ -278,11 +277,7 @@ class StopTest:
         if (
             facing is not None
             and block_of(facing) == origin
-            and not _leads(
-                self._plan.layout,
-                departure_end(self._plan.layout, facing),
-                under.target,
-            )
+            and not _leads(self._plan.layout, facing_ends(facing)[1], under.target)
         ):
             under.phase, under.facing = _Phase.TURNING, facing
             self._bus.publish(REVERSAL_WANTED, {"train": self._plan.train})
@@ -290,15 +285,15 @@ class StopTest:
             self._ask(under)
 
     def _ask(self, under: _RunUnderWay) -> None:
-        under.phase, under.facing = _Phase.ASKED, self._facing()
+        under.phase = _Phase.ASKED
         self._bus.publish(
             REQUEST_WANTED, {"train": self._plan.train, "dest": [under.target]}
         )
 
     def _on_granted(self, topic: str, payload: Payload) -> None:
-        """The move into the target granted: the lever turned, once, signed
-        as `layout` composes it — positive where the move leaves by the end
-        the train's nose is at."""
+        """The move into the target granted: the lever turned, once, to a
+        positive speed. The run was started with the train facing the target,
+        so it leaves by the end it faces."""
         under = self._under
         granted = grant(payload)
         if (
@@ -312,11 +307,9 @@ class StopTest:
         ends = transit_ends(self._plan.layout, under.target, granted.transit)
         if ends is None:
             return
-        under.entry, leaves = ends
-        nose_first = under.facing is not None and facing_ends(under.facing)[1] == leaves
-        under.lever = self._plan.speed_kmh if nose_first else -self._plan.speed_kmh
+        under.entry = ends[0]
         under.phase = _Phase.DRIVEN
-        self._lever(under.lever)
+        self._lever(self._plan.speed_kmh)
 
     def _on_driving(self, topic: str, payload: Payload) -> None:
         """The railroad out of `manual` ends the test: there a release no
@@ -331,15 +324,18 @@ class StopTest:
             self._fail(f"the power went {power(payload)}")
 
     def _on_traction(self, topic: str, payload: Payload) -> None:
-        """After a speed, the first `0.0` is taken as the train standing at
-        the far sensor: at once, or at the end of its braking."""
+        """The first speed other than `0.0` is kept: its sign is the way the
+        locomotive's decoder runs. After it, the first `0.0` is taken as the
+        train standing at the far sensor: at once, or at the end of its
+        braking."""
         under = self._under
         speed = desired_speed(payload)
         if under is None or under.phase is not _Phase.DRIVEN or speed is None:
             return
         if speed != 0.0:
-            under.moved = True
-        elif under.moved:
+            if under.written is None:
+                under.written = speed
+        elif under.written is not None:
             under.phase, under.stood = _Phase.STANDING, self._clock.now
 
     def _on_pass(self, topic: str, payload: Payload) -> None:
@@ -374,7 +370,7 @@ class StopTest:
             run=under.number,
             block=under.target,
             end=far,
-            direction=FORWARD if under.lever > 0 else REVERSE,
+            direction=FORWARD if under.written and under.written > 0 else REVERSE,
             speed_kmh=self._plan.speed_kmh,
             stop_mm=max(occupied) if occupied else None,
             measured_kmh=under.measured_kmh,
@@ -384,14 +380,18 @@ class StopTest:
         under.phase = _Phase.ARRIVING
 
     def _arrived(self, target: str) -> bool:
-        """Whether the train stands in `target`, facing in it."""
-        allocation = kept_allocation(self._bus.last_values.get(ALLOCATION))
+        """Whether the train stands in `target`, facing in it, and the
+        allocation lists no request of it: at rest, where the scheduler
+        turns a train when asked."""
+        row = self._bus.last_values.get(ALLOCATION)
+        allocation = kept_allocation(row)
         facing = self._facing()
         return (
             allocation is not None
             and allocation.trains.get(self._plan.train) == target
             and facing is not None
             and block_of(facing) == target
+            and self._plan.train not in (listed_requests(row) or {}).values()
         )
 
     # -- the throttle ---------------------------------------------------------
