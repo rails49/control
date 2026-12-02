@@ -17,6 +17,8 @@ import pytest
 from tests.layout.railroad import SETTINGS_WANTED, levels, reads, settle, speeds
 from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
 
+DISPUTED = "tc49/dispatch/state/disputed"
+
 GRANTED = 0.12
 """What a grant at the default `caution`, 30 km/h, writes once reached: 30 over
 the 250 km/h assumed at full (rails49/.github#90)."""
@@ -61,10 +63,15 @@ def test_the_drop_is_at_the_first_report_and_a_clear_does_not_give_it_back() -> 
     assert lowered == sorted(lowered, reverse=True)
     assert settled == []
 
+    # `layout` counts the head in from the entry sensor's first report, so
+    # the far sensor stops the train. The dispatcher heard no level stand on
+    # the entry sensor, so by the order of the move's sensors the far
+    # sensor's reading is not the train: it ends no move, and `b` is
+    # disputed (#1492).
     railroad.read("b.B")
     assert speeds(railroad.written)[-1] == ("3", 0.0)
-    assert len(railroad.completed) == 1
-    assert railroad.moving() is False
+    assert railroad.completed == []
+    assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
 
 
 def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(

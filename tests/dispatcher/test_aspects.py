@@ -616,10 +616,12 @@ def test_a_block_the_train_occupies_and_was_not_granted_into_is_released() -> No
 
 
 def back_to_dn_e() -> Assembly:
-    """`t1` run from yard_e toward yard_w and recorded there by an early
-    reading, before dn_e reads clear, then sent back to dn_e by up_w. dn_w.A
-    reads clear first: with its tail on that sensor it is refused the
-    transit into up_w (#1504)."""
+    """`t1` run from yard_e toward yard_w and recorded there by early
+    readings, before dn_e reads clear, then sent back to dn_e by up_w. The
+    readings are yard_w's entry sensor and then its far sensor: the far
+    sensor's reading counts only once the head is in (#1492, the order of a
+    move's sensors). dn_w.A reads clear first: with its tail on that sensor it
+    is refused the transit into up_w (#1504)."""
     layout, roster = LAYOUTS["crossover-yard"], ROSTERS["crossover-yard"]
     assembly = assemble_live(
         layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")}, Incremental
@@ -627,6 +629,7 @@ def back_to_dn_e() -> Assembly:
     check(assembly, Incremental)
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A", "yard_w.B"]})
     ticks(assembly, 2)
+    press(assembly, *settled("yard_w.B"))
     press(assembly, *settled("yard_w.A"))
     press(assembly, *settled("dn_w.A", False))
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A"]})

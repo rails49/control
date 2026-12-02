@@ -378,11 +378,11 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
     one the dispatcher records it in (`block_of`) through its last locked
     block shows the depth counted from that block, so a train holding two
     ahead shows `clear`, then `caution`, then `stop`. The block it is recorded
-    in is the origin of an outstanding move until the tail has left it or the
-    head is in the entered block, whichever is first, and the entered block
-    from then on: the signal it has passed shows `stop` from that moment, not
-    once the move ends. The ends of blocks behind it show `stop`, and a block
-    has one holder, so no end is set by two trains.
+    in is the origin of an outstanding move until the head is in the entered
+    block (#1492), and the entered block from then on: the signal it has
+    passed shows `stop` from that moment, not once the move ends. The ends of
+    blocks behind it show `stop`, and a block has one holder, so no end is
+    set by two trains.
 
     **Power not `on` puts every signal to stop.** While `draining` or `off`
     the answer is no at every end: nothing is granted, so a train standing at
@@ -420,7 +420,7 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
             continue
         route = active.route
         # `cur_index` advances at the grant, so with a move outstanding the
-        # train is recorded one back until its tail has left or its head is in.
+        # train is recorded one back until its head is in.
         standing = active.cur_index
         if active.outstanding and state.block_of.get(train) != route.blocks[standing]:
             standing -= 1
