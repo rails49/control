@@ -1175,7 +1175,7 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
             traction("3"): {"addr": "3", "speed": 0.3},
         },
         [TO_DN],
-        [TO_DN, sensor("dn_e.B")],
+        [TO_DN, sensor("dn_e.A"), sensor("dn_e.B")],
     ),
     (
         adr_0079_holder_changes_by_release,
@@ -1218,8 +1218,8 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         adr_0081_arrival_stops_the_train,
         BENCH,
         STANDING,
-        [*STARTED, sensor("dn_e.B"), wrote("3", 0.0)],
-        [*STARTED, sensor("dn_e.B")],
+        [*STARTED, sensor("dn_e.A"), sensor("dn_e.B"), wrote("3", 0.0)],
+        [*STARTED, sensor("dn_e.A"), sensor("dn_e.B")],
     ),
     (
         adr_0081_release_in_automatic,
@@ -1351,6 +1351,7 @@ def test_a_train_running_once_its_far_sensors_level_has_stood_is_owed_a_0() -> N
     and so does the car left running."""
     arrived: Messages = [
         *STARTED,
+        sensor("dn_e.A"),
         reported("dn_e.B"),
         wrote("3", 0.0),
         wrote("3", 0.3),
@@ -1737,6 +1738,7 @@ def test_a_step_of_a_running_train_starts_no_move() -> None:
 
 BRAKING: Messages = [
     *STARTED,
+    sensor("dn_e.A"),
     reported("dn_e.B"),
     wrote("3", 0.2),
     wrote("3", 0.1),
@@ -1773,7 +1775,12 @@ def test_a_speed_that_is_no_braking_step_breaches_at_the_far_sensor(
 def test_a_lower_speed_with_no_far_report_is_no_braking() -> None:
     """A train slowed before its far sensor has reported, by the `caution`
     drop for one, is owed its `0` when the level has stood, as before."""
-    slowed: Messages = [*STARTED, wrote("3", 0.2), sensor("dn_e.B")]
+    slowed: Messages = [
+        *STARTED,
+        sensor("dn_e.A"),
+        wrote("3", 0.2),
+        sensor("dn_e.B"),
+    ]
     assert (
         breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, slowed) == OWED
     )
@@ -1845,12 +1852,18 @@ def test_a_train_braking_where_its_move_ended_is_not_one_standing_in_manual() ->
     manual = STANDING | {DRIVING: {"driving": "manual"}}
     braking: Messages = [
         *STARTED,
+        sensor("dn_e.A"),
         reported("dn_e.B"),
         wrote("3", 0.2),
         sensor("dn_e.B"),
     ]
     assert breaches_over(adr_0079_manual_untaken_stands, BENCH, manual, braking) == []
-    running: Messages = [*STARTED, reported("dn_e.B"), sensor("dn_e.B")]
+    running: Messages = [
+        *STARTED,
+        sensor("dn_e.A"),
+        reported("dn_e.B"),
+        sensor("dn_e.B"),
+    ]
     assert breaches_over(adr_0079_manual_untaken_stands, BENCH, manual, running) == [
         "single stands in manual with no throttle at {'3': 0.3}"
     ]
@@ -2449,9 +2462,9 @@ def test_the_entry_sensor_owes_no_stop() -> None:
     assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, run) == []
 
 
-def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
-    """A further move replaces what was started, so the far sensor it passes
-    owes no stop; the block it now enters does (#1169)."""
+def _carried_into_loop_up() -> Record:
+    """A record of `single` driven out of west_1 into w_main and on into
+    loop_up, its head short of w_main.B."""
     rows: Rows = {
         ALLOCATION: allocation({"single": "west_1"}),
         FACING: {"facing": {"single": "west_1.A-to-B"}, "leading": {"single": "head"}},
@@ -2484,14 +2497,49 @@ def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
             },
         ),
         wrote("3", 0.3),
-        sensor("w_main.B"),
     ]
     for topic, payload in onward:
         record.observe(topic, payload)
+    return record
+
+
+def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
+    """A further move replaces what was started, so the far sensor it passes
+    owes no stop; the block it now enters does (#1169)."""
+    record = _carried_into_loop_up()
+    record.observe(*sensor("w_main.B"))
 
     assert record.arrived == {}
+    record.observe(*sensor("loop_up.A"))
     record.observe(*sensor("loop_up.B"))
     assert record.arrived == {"3": "single"}
+
+
+def test_the_entry_sensor_with_the_head_short_of_the_exit_is_not_the_train() -> None:
+    """Nor is the far sensor after it: the head is not in (#1492). Once the
+    exit sensor reports, the head may come in."""
+    record = _carried_into_loop_up()
+    for end in ("loop_up.A", "loop_up.B"):
+        record.observe(*sensor(end))
+    assert record.arrived == {}
+
+    record.observe(*reported("w_main.B"))
+    for end in ("loop_up.B", "loop_up.A"):
+        record.observe(*sensor(end, False))
+    for end in ("loop_up.A", "loop_up.B"):
+        record.observe(*sensor(end))
+    assert record.arrived == {"3": "single"}
+
+
+def test_the_far_sensor_before_the_head_is_in_is_not_the_arrival() -> None:
+    """Nothing is owed for it (#1492). With the entry sensor listed, the far
+    sensor's reading is the arrival."""
+    early: Messages = [*STARTED, sensor("dn_e.B")]
+    assert breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, early) == []
+    listed: Messages = [*STARTED, listing("dn_e.A"), sensor("dn_e.B")]
+    assert (
+        breaches_over(adr_0081_arrival_stops_the_train, BENCH, STANDING, listed) == OWED
+    )
 
 
 def _heard(*messages: tuple[str, Payload]) -> Record:
@@ -2503,13 +2551,16 @@ def _heard(*messages: tuple[str, Payload]) -> Record:
 
 
 def test_a_move_is_under_way_from_the_grant_to_its_far_sensor() -> None:
-    """Rule 11: past the entry sensor and past the tail it is still going."""
+    """Rule 11: past the entry sensor and past the tail it is still going.
+    The far sensor ends it only once the head is in: before that, its
+    reading is not the train (#1492)."""
     assert not _heard().under_way("single")
     assert _heard(TO_DN).under_way("single")
     assert _heard(TO_DN, sensor("dn_e.A")).under_way("single")
     assert _heard(TO_DN, sensor("dn_e.A"), sensor("dn_e.A", False)).under_way("single")
     assert _heard(TO_DN, sensor("dn_e.A", False)).under_way("single")
-    assert not _heard(TO_DN, sensor("dn_e.B")).under_way("single")
+    assert _heard(TO_DN, sensor("dn_e.B")).under_way("single")
+    assert not _heard(TO_DN, sensor("dn_e.A"), sensor("dn_e.B")).under_way("single")
 
 
 def test_a_move_reading_nothing_at_its_far_sensor_ends_on_its_entry_sensor() -> None:
