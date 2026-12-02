@@ -232,13 +232,16 @@ way, a braking included: the far sensor's where its end gives no stopping
 distance, the arrival's, the one for both sensors unknown, the overdue stop,
 a release, a placement, a removal, a withdrawal, a wrong point report, a cut
 and the reverser's (`_stop`).
-**Which way** is two facts composed: whether the move leaves the end the train
-faces — read off `tc49/schedule/state/facing`, there being nowhere else facing
-lives (ADR-0045) — and which way round each car is coupled. A move whose
-facing this app has not seen is held until it arrives, never guessed
-(ADR-0095), and a train
-whose cars carry no address at all is carried out with nothing to publish
-(#296).
+**Which way** is three facts composed: whether the move leaves the end the
+train faces and which end of the train leads — both read off
+`tc49/schedule/state/facing`, there being nowhere else facing lives
+(ADR-0045) — and which way round each car is coupled. A positive speed moves
+a train head first, so a train led by its rear is written the reverse speed.
+A move is signed once, when it is acted on, and a lever at each frame
+(`_traction`, `_on_throttle_wanted`). A move whose facing and leading end this
+app has not seen is held until they arrive, never guessed (ADR-0095), and a
+train whose cars carry no address at all is carried out with nothing to
+publish (#296).
 
 **Who drives.** The railroad has one driving mode, `manual` or `automatic`,
 and at most one throttle holds a train (ADR-0079). `driving_wanted` moves the
@@ -311,6 +314,7 @@ from tc49.lib.inventory import (
 )
 from tc49.lib.layout import (
     FACINGS,
+    HEAD,
     Layout,
     block_of,
     end_letter,
@@ -330,6 +334,7 @@ from tc49.lib.payload import (
     detected,
     kept_allocation,
     kept_facing,
+    kept_leading,
     link_up,
     named_train,
     observed_position,
@@ -471,8 +476,8 @@ class _Crossing(Seen):
     are those of when it was set: each write computes them again from
     `heading` and the speed curves its change of speed began with (`_ask`).
     `heading` is the
-    same speed in scale km/h, signed for the train, nose-first positive,
-    before it is composed onto the cars: what a lever reversing the train is
+    same speed in scale km/h, head first positive, set once when the move is
+    acted on (`_traction`) and before it is composed onto the cars: what a lever reversing the train is
     compared against (ADR-0084) and what the `caution` drop reads
     (rails49/.github#90).
 
@@ -573,7 +578,8 @@ class _Count:
 class _Momentum:
     """A train's speed under momentum (rails49/.github#90): `speed` is the
     one last written, `asked` the one the train is to reach, both in scale
-    km/h and signed for the train, nose-first positive. `at` is the reading
+    km/h and head first positive, so a facing row arriving during a change
+    turns no step of it. `at` is the reading
     of the run clock at which the last step was due: the turn that wrote it
     for the first step of a change, and `STEP_S` after the step before for
     every later one, however late the turn that wrote it came. The speed is
@@ -746,9 +752,10 @@ class LayoutInterface:
         )
         self._keep = keep
         # Where each train stands, which is the whole of the near-end check,
-        # and which way each one points, which is half of the traction write's
-        # sign. The one is this app's own record and the other is read off the
-        # scheduler's state topic, there being nowhere else facing lives.
+        # and which way each one points and which end of it leads, which the
+        # traction write's sign is composed of. The one is this app's own
+        # record and the others are read off the scheduler's state topic,
+        # there being nowhere else facing lives.
         # `train_placed` is an event, so a restarted app takes where each train
         # stands from the dispatcher's retained allocation, which is what the
         # dispatcher restores from too (#960).
@@ -758,6 +765,7 @@ class LayoutInterface:
             if block in layout.blocks:
                 self._position.setdefault(train, block)
         self._facing: dict[str, str] = {}
+        self._leading: dict[str, str] = {}
         # Who drives (ADR-0079): the railroad's one driving mode, which throttle
         # holds each train — what `state/taken` carries — and when each
         # throttle was last heard, on the run clock.
@@ -767,7 +775,7 @@ class LayoutInterface:
         # The last speed written on each address, a fraction, zeros at startup
         # and at a cut included, which is what says whether a train released
         # mid-move is running (ADR-0083); and the last nonzero speed written
-        # for each train, in scale km/h and signed for the train, which is
+        # for each train, in scale km/h and head first positive, which is
         # what a lever reversing it is held against until the train is stopped
         # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
@@ -1530,9 +1538,10 @@ class LayoutInterface:
         """What this move is worth on each of the train's decoders: one signed
         fraction per addressed car, `()` where the train has none, and None
         where the move cannot be acted on for want of the facts to sign it
-        (#296). Beside it, the move's speed in scale km/h signed for the
-        train, nose-first positive, which is the lever's sign and `0.0` where
-        nothing is written.
+        (#296). Beside it, the move's speed in scale km/h, head first
+        positive, and `0.0` where nothing is written. The move is signed here
+        once: every later write for it reads this speed and no facing row
+        (`_Crossing.heading`, `_Momentum`).
 
         **How fast** is the move's own speed, a magnitude in scale km/h — the
         sign is this app's to give and never the command's, so the magnitude
@@ -1540,17 +1549,20 @@ class LayoutInterface:
         *Layout interface*). Each car's fraction is read off the speed curve
         for its address (`_fractions`, rails49/.github#90).
 
-        **Which way** is two facts composed. The first is whether the move
+        **Which way** is three facts composed. The first is whether the move
         leaves the end the train faces: `near` is the end of the origin block
         this transit crosses, which is the end the train departs through, and
         facing says which end its nose points at. Equal is nose-first;
         different is **propelled** — pushed out of the end its nose points
         away from — which is an ordinary movement and not an error
-        (GLOSSARY.md, **Facing**). The second is the car's `orientation`, the
-        way round it is coupled: that is what lets a locomotive at each end of
-        a train run opposite (ADR-0045). So a car runs positive when the move
-        is nose-first and the car is `forward`, or when the move is propelled
-        and the car is `reverse`, and negative otherwise.
+        (GLOSSARY.md, **Facing**). The second is the train's leading end, held
+        beside its facing: the movement is head first where it is nose-first
+        and the leading end is `head`, or propelled and `rear` (GLOSSARY.md,
+        **Leading end**). The third is the car's `orientation`, the way round
+        it is coupled, which lets a locomotive at each end of a train run
+        opposite (ADR-0045). So a car runs positive when the movement is head
+        first and the car is `forward`, or rear first and the car is
+        `reverse`, and negative otherwise (`_fractions`).
 
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
@@ -1579,11 +1591,19 @@ class LayoutInterface:
         if facing is None or commanded.speed is None:
             return None
         nose_first = facing_ends(facing)[1] == near
+        head_first = self._head_first(commanded.train, nose_first)
         speed = abs(commanded.speed)
         return (
-            speed if nose_first else -speed,
-            self._fractions(commanded.train, nose_first, speed),
+            speed if head_first else -speed,
+            self._fractions(commanded.train, head_first, speed),
         )
+
+    def _head_first(self, train: str, nose_first: bool) -> bool:
+        """Whether a movement of the train is head first: nose-first with
+        its leading end `head`, or propelled with it `rear`. Read off the
+        leading end held now, which a train with a facing here always has
+        (`_on_facing`)."""
+        return nose_first == (self._leading.get(train) == HEAD)
 
     def _addressed(self, train: str) -> tuple[tuple[str, str], ...]:
         """Each car of the train that can be told a speed, as its address and
@@ -1615,23 +1635,22 @@ class LayoutInterface:
     def _fractions(
         self,
         train: str,
-        nose_first: bool,
+        head_first: bool,
         speed: float,
         curves: Mapping[str, SpeedCurve] | None = None,
     ) -> tuple[tuple[str, float], ...]:
         """The signed fraction each addressed car of the train is given, out
         of how fast the train is to run, `speed`, a magnitude in scale km/h,
-        whether it runs nose-first, and which way round each of its cars is
-        coupled.
+        whether it runs head first, and which way round each of its cars is
+        coupled. No facing row is read here.
 
-        The one composition, made twice: a `move` gets `nose_first` from the
-        end it departs through against the train's facing, and a person's
-        throttle gets it from the sign of the lever, a lever being stated
-        nose-first positive (SYSTEM.md, *Layout interface*). Either way a car
-        runs positive when the movement is nose-first and the car is
-        `forward`, or when the movement is propelled and the car is `reverse`
-        — which is what lets one number drive a top-and-tail set, the two
-        locomotives running opposite (ADR-0045).
+        A car runs positive when the movement is head first and the car is
+        `forward`, or when it is rear first and the car is `reverse` — which
+        is what lets one number drive a top-and-tail set, the two
+        locomotives running opposite (ADR-0045). A `move` is head first or
+        not as `_traction` composes it, once, and each step of a change of
+        speed by the sign of the speed held, head first positive (`_Momentum`).
+        A person's lever is converted at each frame (`_on_throttle_wanted`).
 
         Each car's fraction is read off the speed curve for its own address,
         on the points of the way that car runs, and rounded to six decimal
@@ -1643,7 +1662,7 @@ class LayoutInterface:
         on_track = mm_per_s(min(speed, self._top(train, curves)), scale)
         fractions: list[tuple[str, float]] = []
         for addr, orientation in self._addressed(train):
-            forward = (orientation == FORWARD) == nose_first
+            forward = (orientation == FORWARD) == head_first
             fraction = round(
                 fraction_for(
                     self._curve(addr, curves),
@@ -1722,16 +1741,16 @@ class LayoutInterface:
         )
 
     def _headed(self, train: str, heading: float) -> None:
-        """A speed written for the train, in scale km/h and signed for the
-        train: held as the last nonzero one, which a lever of the other sign
+        """A speed written for the train, in scale km/h and head first
+        positive: held as the last nonzero one, which a lever of the other sign
         is refused against (ADR-0084). A zero leaves the one held standing:
         the `0.0` a refused lever writes is not a stop the person asked for."""
         if heading != 0.0:
             self._heading[train] = heading
 
     def _ask(self, train: str, speed: float) -> None:
-        """The speed the train is to reach, in scale km/h and signed for the
-        train, its magnitude held to the train's top speed (`_top`), so a
+        """The speed the train is to reach, in scale km/h and head first
+        positive, its magnitude held to the train's top speed (`_top`), so a
         change ends at the speed the train runs at. It is reached under
         momentum, in steps (`_take_step`, rails49/.github#90).
 
@@ -1995,11 +2014,11 @@ class LayoutInterface:
         caution = self._settings.speeds["caution"]
         if not self._due(crossing) or abs(crossing.heading) <= caution:
             return crossing
-        nose_first = crossing.heading > 0.0
+        head_first = crossing.heading > 0.0
         return replace(
             crossing,
-            heading=caution if nose_first else -caution,
-            implied=self._fractions(crossing.train, nose_first, caution),
+            heading=caution if head_first else -caution,
+            implied=self._fractions(crossing.train, head_first, caution),
         )
 
     def _lower(self, block: str) -> None:
@@ -2373,13 +2392,15 @@ class LayoutInterface:
         a grant does: one signed fraction per addressed car, composed the way a
         `move`'s is (#297).
 
-        The lever is scale km/h signed for the **train** — positive nose-first
-        — and a train asked for more than its top speed runs at its top speed
-        (`_top`, rails49/.github#90). So the
-        sign is the composition's `nose_first` outright, and what the facing is
-        for here is not the number but the refusal beside it. A person pushes
-        forward and the train moves nose-first, whichever way round the
-        locomotives are wired and however many of them there are.
+        The lever is scale km/h signed for the **train** — positive is the way
+        the train faces — and a train asked for more than its top speed runs
+        at its top speed (`_top`, rails49/.github#90). So the lever's sign
+        says nose-first outright, and the train's leading end, held when the
+        frame arrives, turns it into head first or rear first (`_head_first`):
+        a train led by its rear is written the reverse speed. The facing's
+        block is not read. A person pushes forward and the train moves the
+        way it faces, whichever way round the locomotives are wired and
+        however many of them there are.
 
         **The lever's speed is reached under momentum** (`_ask`,
         rails49/.github#90): in steps from the speed the train has, the first
@@ -2409,8 +2430,9 @@ class LayoutInterface:
 
         A train with **no facing** is the `move`'s refusal, arriving here for
         the `move`'s reason: without it the lever's sign cannot be composed
-        onto each car (#296). Which block the facing names is not asked, and
-        `_faces` says why.
+        onto each car (#296). A train the facing row names with no leading
+        end has no facing here (`_on_facing`). Which block the facing names
+        is not asked, and `_faces` says why.
 
         A train that **stands nowhere**, never placed or taken off by
         `train_removed`: its decoder is in a hand, if anywhere. After a
@@ -2418,14 +2440,17 @@ class LayoutInterface:
         (#960).
 
         **A lever reversing a running train stops it instead** (ADR-0084). A
-        frame whose sign is opposite to the last nonzero speed written for the
-        train — the lever's or a grant's, signed for the train — writes `0.0`
+        frame whose speed, head first positive, is opposite to the last
+        nonzero speed written for the train — the lever's or a grant's —
+        writes `0.0`
         to each car, and so does every later frame of that sign until the
         throttle sends `0`. That `0.0` is at once and ends the change of speed
         under way, and the speed held against the lever stays. A train
         slowing to a lever's `0` is held to the way it runs until the step
         that writes its `0.0`, so a frame of the other sign in that time is
-        refused the same way. How hard a decoder reverses is its make and its
+        refused the same way. So a positive frame after the train's leading
+        end changed under a running lever is refused as a reversal, until the
+        throttle sends `0`. How hard a decoder reverses is its make and its
         momentum, which the roster does not record, and behind a long train
         cars leave the rails.
 
@@ -2461,9 +2486,11 @@ class LayoutInterface:
             return
         if self._points(train) is None:
             return
+        # Head first positive, read with the leading end held now (`_Momentum`).
+        speed = turned.speed if self._head_first(train, True) else -turned.speed
         addressed = self._addressed(train)
         if self._braking(train):
-            if turned.speed == 0.0:
+            if speed == 0.0:
                 self._wait_for_zero.discard(train)
                 held = self._momentum[train]
                 self._momentum[train] = replace(
@@ -2471,24 +2498,24 @@ class LayoutInterface:
                 )
             return
         if train in self._wait_for_zero:
-            if turned.speed != 0.0:
+            if speed != 0.0:
                 self._momentum.pop(train, None)
                 for addr, _orientation in addressed:
                     self._traction_write(addr, 0.0)
                 return
             self._wait_for_zero.discard(train)
         heading = self._heading.get(train)
-        if turned.speed == 0.0:
+        if speed == 0.0:
             if train not in self._momentum:
                 self._heading.pop(train, None)
-        elif heading is not None and (turned.speed > 0.0) != (heading > 0.0):
+        elif heading is not None and (speed > 0.0) != (heading > 0.0):
             self._momentum.pop(train, None)
             for addr, _orientation in addressed:
                 self._traction_write(addr, 0.0)
             return
-        if turned.speed != 0.0 and addressed:
+        if speed != 0.0 and addressed:
             self._driven.add(train)
-        self._ask(train, turned.speed)
+        self._ask(train, speed)
 
     # -- a train's functions ------------------------------------------------
 
@@ -2730,19 +2757,22 @@ class LayoutInterface:
         scheduler down, and stamp-guarded like every other state topic this
         app takes (#240).
 
-        The value is the whole map and is adopted as one: a state topic's last
-        value is what facing *is*, so a train missing from a value that reads
-        has no facing here and its next move is held, which is the safe
-        direction. A value that cannot be read at all is no value: the map
+        The value is the whole map and is adopted as one, the leading end of
+        each train beside its facing (`kept_leading`): a state topic's last
+        value is what facing *is*, so a train missing from a value that reads,
+        or named with no leading end, has no facing here and its next move is
+        held, which is the safe direction. A value that cannot be read at all is no value: the map
         already held stands, since forgetting every train's facing on one bad
         frame would stop the railroad on a payload.
         """
         if not self._ordering.accepts(topic, payload):
             return
         held = kept_facing(payload)
-        if held is None:
+        leading = kept_leading(payload)
+        if held is None or leading is None:
             return
         self._facing = held
+        self._leading = leading
         # Every move held for a facing meets every rule again, this value
         # included: one whose train was taken off or placed elsewhere
         # meanwhile fails the near-end check and is dropped, and one this

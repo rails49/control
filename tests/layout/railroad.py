@@ -411,6 +411,13 @@ def faces(bus: InProcessBus, **facing: str) -> None:
     bus.drain()
 
 
+def leads(bus: InProcessBus, facing: dict[str, str], leading: dict[str, str]) -> None:
+    """The scheduler's facing row with each train's leading end as stated,
+    `head` or `rear` (#1513)."""
+    bus.publish(FACING, {"facing": facing, "leading": leading})
+    bus.drain()
+
+
 def line(kmh: float) -> Points:
     """The points of a straight line to `kmh` scale km/h at fraction 1, in N."""
     return ((1.0, mm_per_s(kmh, "N")),)
