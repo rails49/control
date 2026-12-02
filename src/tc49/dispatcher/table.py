@@ -281,10 +281,10 @@ class Table:
         train (#1164, #1254); "" for `train`'s own residue; and otherwise
         whoever holds it, "" where nobody does.
 
-        A transit is also refused while `train`'s own tail is on a sensor
-        beside a transit that conflicts with it (`_tail_on`, #1504): the
-        answer is `held`, naming the block that sensor is in, with holder
-        ""."""
+        A transit that conflicts with one `train` occupies is refused while
+        the train's tail is on the sensor at that one's end in a block behind
+        it (`_tail_block`, #1504): the answer is `held`, naming that block,
+        with holder ""."""
         if self.reads_occupied(resource) or resource in self.out_of_use:
             holder = self.locks.get(resource, "")
             if (
@@ -305,14 +305,14 @@ class Table:
                     and self.layout.conflicts(resource, locked)
                 ):
                     return (Refusal.TRANSIT_CONFLICT, locked, by)
-            behind = self._tail_on(resource, train)
+            behind = self._tail_block(resource, train)
             if behind is not None:
                 return (Refusal.HELD, behind, "")
         return None
 
-    def _tail_on(self, transit: str, train: str) -> str | None:
-        """The block behind `train` whose sensor its tail is on, where
-        setting `transit` would move points under it (#1504), or None.
+    def _tail_block(self, transit: str, train: str) -> str | None:
+        """The block behind `train` that refuses it `transit` (#1504), or
+        None.
 
         It is a block B on the train's `occupied` list, other than the one
         the train stands in, with a transit T on that list that is not
@@ -321,19 +321,19 @@ class Table:
         head. None while the railroad runs without sensors."""
         if self.without_sensors:
             return None
-        on = self.occupied.get(train, ())
+        occupying = self.occupied.get(train, ())
         standing = self.block_of.get(train)
-        for other in on:
+        for entry in occupying:
             if (
-                "." not in other
-                or other == transit
-                or not self.layout.conflicts(transit, other)
+                "." not in entry
+                or entry == transit
+                or not self.layout.conflicts(transit, entry)
             ):
                 continue
-            connection, _, name = other.partition(".")
+            connection, _, name = entry.partition(".")
             for end in self.layout.connections[connection].transits[name]:
                 block = block_of(end)
-                if block != standing and block in on and self.readings.get(end):
+                if block != standing and block in occupying and self.readings.get(end):
                     return block
         return None
 

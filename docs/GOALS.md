@@ -219,11 +219,10 @@ ended, so it is never sent back over its own tail
 ([#1171](https://github.com/rails49/control/issues/1171)).
 
 A request can end with the train's tail still on the turnout it came over. So
-a train is granted no transit that conflicts with a transit it occupies while
-its tail is on a sensor beside that one: the sensor at the occupied transit's
-end in a block the train occupies, other than the block it stands in, reads
-`occupied`. The points would be set under the train. The refusal names that
-block and ends when the sensor reads `clear`
+a train is granted no transit that conflicts with one it occupies while its
+tail may be on that one: the occupied transit ends in a block the train
+occupies behind the one it stands in, and the sensor at that end reads
+`occupied`. The refusal names that block and ends when the sensor reads `clear`
 ([#1504](https://github.com/rails49/control/issues/1504)).
 
 How far ahead it has locked is exactly what the train's signal says, because
@@ -431,7 +430,7 @@ Most of it it cannot see, and none of this is guarded:
 - A train stopped by a false reading of its block's far sensor, with its tail
   past the sensor of the block it left and still on the turnout. The table and
   the readings are those of a long train standing clear of the turnout, so it
-  is granted the other leg
+  is granted a transit that conflicts with the one it stands on
   ([#1504](https://github.com/rails49/control/issues/1504)).
 
 Asking for power off with a train in hand is a user error it does not guard
