@@ -301,14 +301,23 @@ remaining route. Only a free block takes a placement
 _Avoid_: empty, clear (a sensor reading), vacant, unlocked
 
 **Facing**:
-The end a parked train's nose points at, written as the run from the end
-its tail stands at to that end, `A-to-B` or `B-to-A`: a train facing `A-to-B`
-has its nose at B. In a terminal block the nose may be at the end no
-connection holds, and the train then leaves propelled. It is the scheduler's
-state, not the dispatcher's
+The way a parked train goes next, written as the run it would make across its
+block, `A-to-B` or `B-to-A`: a train facing `A-to-B` departs through B. The
+panel's arrow shows it. A request and a throttle's Forward send the train that
+way. Turn around changes it with the train left on the track. It is the
+scheduler's state, not the dispatcher's
 ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
-_Avoid_: direction (ambiguous with travel direction), heading, orientation, the
-bare end letter (formerly)
+_Avoid_: direction (ambiguous with travel direction), logical direction,
+heading, orientation, the bare end letter (formerly)
+
+**Leading end**:
+Which end of a train goes first when it runs the way it faces: `head`, the
+first car of its roster entry, or `rear`. A positive speed moves a train head
+first, so a train led by its rear is written the reverse speed. Turn around
+changes it together with the facing. A person changes it alone for a train put
+on the track the other way round. Nose and tail name the ends as the train
+faces now, head and rear the ends as the roster lists them.
+_Avoid_: hardware direction, motor direction
 
 **Propelled**:
 Of one move: out of the end a train's nose points away from, pushed rather
