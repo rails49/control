@@ -410,6 +410,12 @@ const running = css`
     fill: var(--ink);
   }
 
+  /* The dot at the end of the block the train's head stands at, in the
+     train's colour (#1519). */
+  .head {
+    fill: var(--train);
+  }
+
   /* Request endpoints (ui/PANEL.md): a pending request is endpoints only,
      never a predicted path. Departure end filled, candidate arrival ends
      open, pruned ends dimmed, a rejection in red with its reason in words. */

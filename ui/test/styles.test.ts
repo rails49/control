@@ -156,6 +156,12 @@ describe("a train's dot", () => {
       expect(sheet.cssText).not.toContain(".swatch");
     }
   });
+
+  /** On the drawing, the dot at the end of a block a train's head stands
+   *  at (#1519). */
+  it("is filled in --train where it marks a train's head on the drawing", () => {
+    expect(rule(canvasStyles.cssText, ".head")).toMatch(/fill:\s*var\(--train\)/);
+  });
 });
 
 describe("the drawing's own rules", () => {

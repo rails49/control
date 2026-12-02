@@ -1,8 +1,9 @@
 /**
  * What the drawing alone answers: the frame a fit and an export are drawn in,
- * the pose of a direction arrow, which symbol an address is worn by, and what
- * a click on a point would ask for. Pure reading of the document — no DOM, so
- * it lives here and not in the component (README.md).
+ * the pose of a direction arrow and the place of the head's dot, which symbol
+ * an address is worn by, and what a click on a point would ask for. Pure
+ * reading of the document — no DOM, so it lives here and not in the component
+ * (README.md).
  */
 
 import type { Position } from "../symbols.generated.js";
@@ -83,6 +84,21 @@ export function arrowPose(spec: SymbolSpec, toward: string): Pose {
     y: centre.y + dy * at,
     angle: (Math.atan2(dy, dx) * 180) / Math.PI,
   };
+}
+
+/** How far along the track from a block's centre the head's dot sits: past
+ *  the arrow, so the two do not overlap on a block of the usual length. */
+const HEAD_AT = 2.0;
+
+/** Where the dot marking a train's head goes: on the track, `HEAD_AT` from
+ *  the block's centre toward the end the head stands at, or at that end
+ *  where the block is shorter. */
+export function headPlace(spec: SymbolSpec, head: string): Point {
+  const centre = centreOf(spec);
+  const end = anchorOf(spec, head);
+  const [dx, dy] = [end.x - centre.x, end.y - centre.y];
+  const at = Math.min(HEAD_AT, Math.hypot(dx, dy)) / Math.hypot(dx, dy);
+  return { x: centre.x + dx * at, y: centre.y + dy * at };
 }
 
 /** Where a block end sits on the sheet, or nothing where the drawing has no
