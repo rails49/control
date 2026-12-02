@@ -56,6 +56,7 @@ from tc49.lib.invariants import (
     adr_0002_route_is_fixed,
     adr_0006_no_conflicting_transits,
     adr_0007_route_ends_at_an_arrival,
+    adr_0019_facing_and_leading_name_the_same_trains,
     adr_0019_facing_turns_on_a_move,
     adr_0022_points_set_for_the_crossing,
     adr_0025_grant_shows_its_aspect,
@@ -286,6 +287,12 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
         started(AHEAD_TWO, dest=["east_2.A", "east_1.B"]),
     ),
     (
+        adr_0019_facing_and_leading_name_the_same_trains,
+        MEET,
+        {FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}}},
+        {FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {}}},
+    ),
+    (
         adr_0022_points_set_for_the_crossing,
         BENCH,
         CROSSING
@@ -454,6 +461,39 @@ def test_an_invariant_holds_and_is_breached(
 ) -> None:
     assert breaches(view(layout_id, holds)) == []
     assert len(breaches(view(layout_id, breached))) == 1
+
+
+@pytest.mark.parametrize(
+    ("row", "line"),
+    [
+        (
+            {"facing": {"t1": "w_main.A-to-B"}},
+            "t1 has a facing and no leading end",
+        ),
+        (
+            {"facing": {}, "leading": {"t1": "rear"}},
+            "t1 has a leading end and no facing",
+        ),
+        (
+            {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "front"}},
+            "t1 has the leading end 'front'",
+        ),
+    ],
+    ids=["in facing only", "in leading only", "a leading end of front"],
+)
+def test_a_train_the_two_maps_of_the_facing_row_disagree_on_is_a_breach(
+    row: Payload, line: str
+) -> None:
+    """The row's two maps are read as they are. `kept_facing` leaves such a
+    train out, so no other rule reads it (#1510)."""
+    found = adr_0019_facing_and_leading_name_the_same_trains(view(MEET, {FACING: row}))
+    assert found == [line]
+
+
+def test_a_facing_row_naming_no_train_and_no_facing_row_hold() -> None:
+    held = adr_0019_facing_and_leading_name_the_same_trains
+    assert held(view(MEET, {FACING: {"facing": {}, "leading": {}}})) == []
+    assert held(view(MEET, {})) == []
 
 
 def test_every_invariant_has_its_cases() -> None:
@@ -712,6 +752,7 @@ def test_an_invariant_over_one_apps_topics_is_not_cross_app() -> None:
     assert not cross_app(by_name["adr_0076_placed_holds_its_block"])
     assert cross_app(by_name["adr_0062_moving_while_crossing"])
     assert cross_app(by_name["adr_0039_unplaced_has_no_facing"])
+    assert not cross_app(by_name["adr_0019_facing_and_leading_name_the_same_trains"])
     assert cross_app(by_name["adr_0093_stop_without_power"])
     assert not cross_app(by_name["adr_0089_one_train_a_throttle"])
     assert cross_app(by_name["adr_0022_points_set_for_the_crossing"])

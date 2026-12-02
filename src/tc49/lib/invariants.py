@@ -89,6 +89,7 @@ from tc49.lib.inventory import (
 from tc49.lib.layout import (
     FACINGS,
     HEAD,
+    LEADING_ENDS,
     Layout,
     Point,
     block_of,
@@ -530,6 +531,31 @@ def adr_0007_route_ends_at_an_arrival(view: View) -> list[str]:
     return lines
 
 
+def adr_0019_facing_and_leading_name_the_same_trains(view: View) -> list[str]:
+    """In the `tc49/schedule/state/facing` row, every train `facing` names is
+    named by `leading` with `head` or `rear`, and every train `leading` names
+    is named by `facing` (#1509). Named for
+    [ADR-0019](../../../docs/adr/0019-facing-is-scheduler-state.md), as the
+    facing rule is.
+
+    The row's two maps are read as they are. `kept_facing` leaves out a train
+    they disagree on."""
+    row = _fields(view.rows.get(FACING))
+    facing, leading = _fields(row.get("facing")), _fields(row.get("leading"))
+    lines: list[str] = []
+    for train in sorted(facing, key=str):
+        if train not in leading:
+            lines.append(f"{train} has a facing and no leading end")
+        elif leading[train] not in LEADING_ENDS:
+            lines.append(f"{train} has the leading end {leading[train]!r}")
+    lines += [
+        f"{train} has a leading end and no facing"
+        for train in sorted(leading, key=str)
+        if train not in facing
+    ]
+    return lines
+
+
 def adr_0022_points_set_for_the_crossing(view: View) -> list[str]:
     """While a train crosses a transit, every addressed point that transit
     needs is wanted at the position it needs
@@ -849,6 +875,14 @@ INVARIANTS: tuple[Invariant, ...] = (
         " named.",
         (ALLOCATION,),
         adr_0007_route_ends_at_an_arrival,
+    ),
+    Invariant(
+        "0019",
+        "In the facing row, every train `facing` names is named by `leading`"
+        " with `head` or `rear`, and every train `leading` names is named by"
+        " `facing`.",
+        (FACING,),
+        adr_0019_facing_and_leading_name_the_same_trains,
     ),
     Invariant(
         "0022",
