@@ -529,13 +529,13 @@ describe("the Start column", () => {
         locks: { a: "goods" },
         requests: [],
       });
-      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.B-to-A" } });
+      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.B-to-A" }, leading: { goods: "head" } });
       expect(noted(shell)).toEqual([
         ["goods", "turned"],
         ["shunter", "missed"],
       ]);
 
-      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.A-to-B" } });
+      await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.A-to-B" }, leading: { goods: "head" } });
       expect(noted(shell)).toEqual([
         ["goods", "met"],
         ["shunter", "missed"],

@@ -90,12 +90,16 @@ function panel(): Panel {
 }
 
 /** The scheduler's facing topic, which is where every arrow comes from: one
- *  run across a block per train, `t1` first (#241). */
+ *  run across a block per train, `t1` first (#241), each led by its head
+ *  (#1510). */
 function facing(...runs: string[]): Partial<TraceEvent> {
   return {
     event: "facing",
     facing: Object.fromEntries(
       runs.map((run, at) => [`t${at + 1}`, run] as const),
+    ),
+    leading: Object.fromEntries(
+      runs.map((_, at) => [`t${at + 1}`, "head"] as const),
     ),
   };
 }
@@ -1154,7 +1158,7 @@ describe("facing", () => {
         requests: [],
       },
       facing("a.A-to-B", "c.A-to-B"),
-      { event: "facing", facing: { t1: "a.B-to-A" } },
+      { event: "facing", facing: { t1: "a.B-to-A" }, leading: { t1: "head" } },
     );
     expect(model.blocks().get("a")).toMatchObject({ train: "t1", toward: "A" });
     expect(model.blocks().get("c")?.toward).toBeUndefined();
@@ -1185,6 +1189,37 @@ describe("facing", () => {
       },
     );
     expect(model.blocks().get("b")).toMatchObject({ train: "t1", toward: "B" });
+  });
+
+  it("puts the head at the end the arrow points at, led by the head", () => {
+    const model = panel();
+    placed(model);
+    feed(model, { event: "facing", facing: { t1: "a.A-to-B" }, leading: { t1: "head" } });
+    expect(model.blocks().get("a")).toMatchObject({ toward: "B", head: "B" });
+  });
+
+  it("puts the head at the other end, led by the rear", () => {
+    const model = panel();
+    placed(model);
+    feed(model, { event: "facing", facing: { t1: "a.A-to-B" }, leading: { t1: "rear" } });
+    expect(model.blocks().get("a")).toMatchObject({ toward: "B", head: "A" });
+  });
+
+  /** A reader takes a train named in one map and not the other, or with a
+   *  leading end that is neither word, as a train with no facing (#1509). */
+  it.each([
+    ["named in facing only", { facing: { t1: "a.A-to-B" }, leading: {} }],
+    ["named in leading only", { facing: {}, leading: { t1: "head" } }],
+    ["led by neither end", { facing: { t1: "a.A-to-B" }, leading: { t1: "front" } }],
+  ])("has no facing for a train %s", (_, row) => {
+    const model = panel();
+    placed(model);
+    feed(model, { event: "facing", ...row });
+    const view = model.blocks().get("a");
+    expect(view).toMatchObject({ state: "occupied", train: "t1" });
+    expect(view?.toward).toBeUndefined();
+    expect(view?.head).toBeUndefined();
+    expect(model.noses().has("t1")).toBe(false);
   });
 
   it("forgets it on reset, as it forgets everything else", () => {
@@ -1731,7 +1766,7 @@ describe("what state/allocation says a train occupies", () => {
     const model = panel();
     feed(
       model,
-      { event: "facing", facing: { t: "b.A-to-B" } },
+      { event: "facing", facing: { t: "b.A-to-B" }, leading: { t: "head" } },
       picture({ occupied: { t: ["a", "sw.main", "b"] } }),
     );
     expect(model.blocks().get("a")?.toward).toBeUndefined();
