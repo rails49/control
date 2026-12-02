@@ -357,29 +357,22 @@ describe("the Start column", () => {
     entries: [],
   };
 
-  /** `goods` is in place, `express` is off the layout, `local` stands in
-   *  `e`, `mail` is in `d` facing the other way. */
+  /** `goods` and `mail` are in place, `express` is off the layout, `local`
+   *  stands in `e`. */
   const PLACED = [
     { train: "goods", block: "a" },
     { train: "local", block: "e" },
     { train: "mail", block: "d" },
     { train: "shunter", block: "f" },
   ];
-  const NOSES = new Map([
-    ["goods", "a.B"],
-    ["local", "e.B"],
-    ["mail", "d.A"],
-    ["shunter", "f.A"],
-  ]);
 
-  const cells = starts(EVENING, PLACED, NOSES);
+  const cells = starts(EVENING, PLACED);
 
-  it("is met for a train in its start block facing as recorded", () => {
+  /** The scheduler turns a train that stands in its start block facing the
+   *  other way than recorded (#1509), so a person has nothing to correct. */
+  it("is met for a train in its start block, whichever way it faces", () => {
     expect(cells.get("goods")).toEqual({ block: "a", state: "met" });
-  });
-
-  it("is met for a train in its start block whose facing is not said", () => {
-    expect(starts(EVENING, PLACED, new Map()).get("mail")).toEqual({ block: "d", state: "met" });
+    expect(cells.get("mail")).toEqual({ block: "d", state: "met" });
   });
 
   it("is missed for a train the timetable names and the run does not have", () => {
@@ -391,12 +384,8 @@ describe("the Start column", () => {
   });
 
   it("is missed for a train crossing a transit", () => {
-    const crossing = starts(EVENING, [{ train: "goods", block: null }], NOSES);
+    const crossing = starts(EVENING, [{ train: "goods", block: null }]);
     expect(crossing.get("goods")).toEqual({ block: "a", state: "missed" });
-  });
-
-  it("is turned for a train in its start block that points at the other end", () => {
-    expect(cells.get("mail")).toEqual({ block: "d", state: "turned" });
   });
 
   it("is not given for a train the timetable does not name", () => {
@@ -404,20 +393,18 @@ describe("the Start column", () => {
   });
 
   it("is not given with no timetable loaded", () => {
-    expect(starts(null, PLACED, NOSES).size).toBe(0);
+    expect(starts(null, PLACED).size).toBe(0);
   });
 
   /** A train leaves its start block when the timetable runs. */
   it("is not given once the timetable has started", () => {
-    expect(starts({ ...EVENING, phase: "running" }, PLACED, NOSES).size).toBe(0);
+    expect(starts({ ...EVENING, phase: "running" }, PLACED).size).toBe(0);
   });
 
-  /** `goods` met in `a`, `local` missed, `mail` turned, `shunter` not
-   *  named. */
+  /** `goods` met in `a`, `local` missed, `shunter` not named. */
   const STARTING: RosterRow[] = [
     { train: "goods", block: "a", length: 400, placed: true, locomotive: null, start: { block: "a", state: "met" } },
     { train: "local", block: "e", length: 300, placed: true, locomotive: null, start: { block: "c", state: "missed" } },
-    { train: "mail", block: "d", length: 200, placed: true, locomotive: null, start: { block: "d", state: "turned" } },
     { train: "shunter", block: "f", length: 100, placed: true, locomotive: null },
   ];
 
@@ -445,19 +432,18 @@ describe("the Start column", () => {
     expect(roster.renderRoot.querySelector(".start")).toBeNull();
   });
 
-  /** Met in the hint colour, missed and turned in red. */
-  it("reads the start block, and turned where the train faces the other way", async () => {
+  /** Met in the hint colour, missed in red: the block alone, and no other
+   *  state (#1509). */
+  it("reads the start block alone, in the hint colour where met and red where missed", async () => {
     expect(started(await pane(STARTING, true, true))).toEqual([
       ["a", "start met"],
       ["c", "start missed"],
-      ["d · turned", "start turned"],
       ["", "start"],
     ]);
     const css = rosterStyles.cssText;
     expect(/^\s*\.start \{([^}]*)\}/m.exec(css)![1]).toMatch(/color:\s*var\(--hint\)/);
-    expect(/^\s*\.start\.missed,\s*\.start\.turned \{([^}]*)\}/m.exec(css)![1]).toMatch(
-      /color:\s*var\(--red\)/,
-    );
+    expect(/^\s*\.start\.missed \{([^}]*)\}/m.exec(css)![1]).toMatch(/color:\s*var\(--red\)/);
+    expect(css).not.toContain("turned");
   });
 
   it("leaves the start cell out of where the train is", async () => {
@@ -513,9 +499,9 @@ describe("the Start column", () => {
       entries: [],
     };
 
-    /** The block is the dispatcher's allocation and the facing is the
-     *  scheduler's row. */
-    it("reads the loaded timetable against the allocation and the facing", async () => {
+    /** The block is the dispatcher's allocation. The facing does not count:
+     *  the scheduler turns a train in its start block (#1509). */
+    it("reads the loaded timetable against the allocation, whichever way the train faces", async () => {
       const shell = await joined();
       await said(shell, "tc49/schedule/state/timetable", LOADED);
       expect(noted(shell)).toEqual([
@@ -531,7 +517,7 @@ describe("the Start column", () => {
       });
       await said(shell, "tc49/schedule/state/facing", { facing: { goods: "a.B-to-A" }, leading: { goods: "head" } });
       expect(noted(shell)).toEqual([
-        ["goods", "turned"],
+        ["goods", "met"],
         ["shunter", "missed"],
       ]);
 

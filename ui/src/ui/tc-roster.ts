@@ -152,14 +152,11 @@ export class TcRoster extends LitElement {
     `;
   }
 
-  /** The start cell: the block the loaded timetable starts the train in,
-   *  with ` · turned` where it stands there facing the other way, and empty
-   *  for a train the timetable does not name (#1392). */
+  /** The start cell: the block the loaded timetable starts the train in, and
+   *  empty for a train the timetable does not name (#1392). */
   private start(start: Start | undefined) {
     if (start === undefined) return html`<td class="start"></td>`;
-    return html`<td class="start ${start.state}">
-      ${start.state === "turned" ? `${start.block} · turned` : start.block}
-    </td>`;
+    return html`<td class="start ${start.state}">${start.block}</td>`;
   }
 
   /** The photo of the train's first locomotive, as the throttle's picker
