@@ -761,9 +761,17 @@ the train's facing, where a lever states the direction outright. The lever is
 signed at each frame with the leading end held when the frame arrives, so a
 train led by its rear is written the reverse speed. A person pushes forward and
 the train moves the way it faces, whichever way round the locomotives are wired
-and however many of them there are. A positive frame after the train's leading
-end changed under a running lever reverses the train, and is refused as any
-reversing lever is, until the throttle sends `0`.
+and however many of them there are. Where a facing row changes the leading end
+of a train a throttle holds and the last speed its lever asked is not `0`, this
+app writes `0.0` to each addressed car in that turn and ends the change of speed
+under way. The train then stands until its throttle sends `0`, in the wait a
+train stopped at its far sensor has, and the frame after the `0` drives it
+signed with the leading end held then. The same events end the wait without a
+`0`. Nothing is written for a train whose lever is at `0`, for one no throttle
+holds, or for one under a move this app drives: a move is signed once, and the
+scheduler changes the facing and the leading end together at a grant. A row that
+changes a train's facing and not its leading end writes nothing
+([#1514](https://github.com/rails49/control/issues/1514)).
 
 These drop a lever, and none of them is answered:
 
