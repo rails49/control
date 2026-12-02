@@ -436,7 +436,7 @@ shrinking, in scale km/h per second."""
 
 STEP_S = 0.1
 """How long after one step of a speed changing under momentum the next is
-written, in seconds of the run clock."""
+due, in seconds of the run clock."""
 
 NO_REPORT_SINCE_START = "no report since start"
 NO_REASON_GIVEN = "no reason given"
@@ -573,9 +573,11 @@ class _Count:
 class _Momentum:
     """A train's speed under momentum (rails49/.github#90): `speed` is the
     one last written, `asked` the one the train is to reach, both in scale
-    km/h and signed for the train, nose-first positive, and `at` is the
-    reading of the run clock at the last step. The speed is changing where
-    the two differ.
+    km/h and signed for the train, nose-first positive. `at` is the reading
+    of the run clock at which the last step was due: the turn that wrote it
+    for the first step of a change, and `STEP_S` after the step before for
+    every later one, however late the turn that wrote it came. The speed is
+    changing where `speed` and `asked` differ.
 
     `braking` is the far sensor the train brakes for, and None where it does
     not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
@@ -1060,8 +1062,10 @@ class LayoutInterface:
         standing for its far sensor its speed back among them, and a report
         of `unknown` waiting out the confirm time. Both durations are the
         installation's as they stand at this call. A step is due `STEP_S`
-        after the last one of each train whose speed is changing
-        (rails49/.github#90).
+        after the last one was due, of each train whose speed is changing
+        (`_Momentum.at`, rails49/.github#90). After a call that came late
+        this is a reading already past, so the loop calls again at once and
+        the steps catch up, one a call.
 
         What else `settle` does by the clock is not counted: the sensor
         silence, the arrival allowance, the point gap and the throttle
@@ -1775,11 +1779,12 @@ class LayoutInterface:
             return
         self._momentum[train] = replace(held, asked=asked, curves=curves)
         if not changing:
-            self._take_step(train, 0.5)
+            self._take_step(train, self._clock.now, 0.5)
 
-    def _take_step(self, train: str, part: float = 1.0) -> None:
+    def _take_step(self, train: str, at: float, part: float = 1.0) -> None:
         """The next step of the train's speed towards the one asked, written
-        to each of its addressed cars: `ACCELERATION_KMH_S` × `STEP_S` where
+        to each of its addressed cars and held as due at `at`
+        (`_Momentum.at`): `ACCELERATION_KMH_S` × `STEP_S` where
         the magnitude grows and the momentum's `down` × `STEP_S` where it
         shrinks, which is `DECELERATION_KMH_S` bar a braking (`_brake`),
         times `part`, which is a half for the first step of a change. With
@@ -1809,7 +1814,7 @@ class LayoutInterface:
             del self._momentum[train]
             self._heading.pop(train, None)
         else:
-            self._momentum[train] = replace(held, speed=speed, at=self._clock.now)
+            self._momentum[train] = replace(held, speed=speed, at=at)
         self._headed(train, speed)
         if speed == 0.0:
             for addr, _orientation in self._addressed(train):
@@ -1823,13 +1828,16 @@ class LayoutInterface:
 
     def _step(self) -> None:
         """The next step of every train whose speed is changing and whose
-        last step is `STEP_S` old or older (`_take_step`). Called from
-        `settle`, after the overdue stop, so a train stopped there takes no
-        step."""
+        next step is due, `STEP_S` after the last was (`_take_step`). One
+        step a train a call, held as due when it was and not when this call
+        came: a call that comes late leaves the next step due sooner, so a
+        change of speed and a braking last as long as their rates say
+        (`due`). Called from `settle`, after the overdue stop, so a train
+        stopped there takes no step."""
         now = self._clock.now
         for train, held in list(self._momentum.items()):
             if held.speed != held.asked and held.at + STEP_S <= now:
-                self._take_step(train)
+                self._take_step(train, held.at + STEP_S)
 
     def _brake(self, train: str, far: str) -> None:
         """The train braked to rest at `far`, the far sensor of the block it
@@ -1861,7 +1869,7 @@ class LayoutInterface:
         self._momentum[train] = replace(
             held, asked=0.0, braking=far, down=speed / lasts
         )
-        self._take_step(train, 0.5)
+        self._take_step(train, self._clock.now, 0.5)
 
     def _stop(self, train: str) -> None:
         """`0.0` to each of the train's addressed cars, at once, and the sign

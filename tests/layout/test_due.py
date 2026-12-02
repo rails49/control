@@ -98,7 +98,9 @@ def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
 # -- a speed changing under momentum (rails49/.github#90) ----------------------
 
 
-def test_a_speed_changing_is_due_its_next_step_a_tenth_after_the_last() -> None:
+def test_a_speed_changing_is_due_its_next_step_a_tenth_after_the_last_was_due() -> None:
+    """The call at 2.25 comes 0.15 s late for the step due at 2.1, so the
+    next is due at 2.2, already past, and the one after at 2.3."""
     rig = Rig()
     elapse(rig.clock, 2.0)
 
@@ -106,7 +108,9 @@ def test_a_speed_changing_is_due_its_next_step_a_tenth_after_the_last() -> None:
     assert rig.app.due() == 2.1
 
     settle(rig.bus, rig.app, rig.clock, after=0.25)
-    assert rig.app.due() == 2.35
+    assert rig.app.due() == 2.2
+    settle(rig.bus, rig.app, rig.clock, after=0.0)
+    assert rig.app.due() == pytest.approx(2.3)
 
 
 def test_a_count_due_sooner_than_the_next_step_is_what_is_due() -> None:
