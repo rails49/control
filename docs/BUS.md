@@ -1238,8 +1238,12 @@ payload is read defensively, and one that fails the read is dropped.
   load is dropped unless power reads `off`, and until the scheduler has
   read an allocation row. A name the store has no document for, and a
   document that does not read, drop the gesture and leave what was
-  loaded. A load cancels no request
-  ([#1345](https://github.com/rails49/control/issues/1345), [#1352](https://github.com/rails49/control/issues/1352), [#1353](https://github.com/rails49/control/issues/1353)).
+  loaded. A load cancels no request. After the `state/timetable` row that
+  names the loaded timetable, each train its `trains` name that stands in
+  its start block facing the other run than recorded, with no request in
+  flight, is turned: one `state/facing` row changes its facing and its
+  leading end, as `reversal_wanted` does. The turn adds no entry
+  ([#1345](https://github.com/rails49/control/issues/1345), [#1352](https://github.com/rails49/control/issues/1352), [#1353](https://github.com/rails49/control/issues/1353), [#1517](https://github.com/rails49/control/issues/1517)).
 - `tc49/schedule/timetable_record_wanted` — browser-writable — `record`:
   boolean. Switches Record of the loaded timetable. Dropped where none is
   loaded ([#1345](https://github.com/rails49/control/issues/1345)).
@@ -1292,8 +1296,10 @@ payload is read defensively, and one that fails the read is dropped.
   Starts the loaded timetable while its phase is `loaded`, whatever power
   reads and whether or not a request to a start block is still out: the
   scheduler publishes `tc49/layout/clock_wanted` with the timetable's start
-  time on day 0 and the phase is `running`. Dropped in any other phase and where
-  none is loaded ([#1353](https://github.com/rails49/control/issues/1353)).
+  time on day 0 and the phase is `running`. Before that, and before any
+  entry is released, each train in its start block facing the other run
+  than recorded is turned, as at a load. Dropped in any other phase and where
+  none is loaded ([#1353](https://github.com/rails49/control/issues/1353), [#1517](https://github.com/rails49/control/issues/1517)).
 - `tc49/schedule/state/timetable` — the loaded timetable. The scheduler
   publishes it when it changes, not each second, and only where it keeps
   timetables: a run of the test harness or the bench has no such row.
@@ -1324,6 +1330,8 @@ payload is read defensively, and one that fails the read is dropped.
     ends of the block, and nothing after a second rejection. A train in
     its start block, whatever its facing, and a train off the layout get
     none. An id leaves the list when its request ends, however it ends.
+    Where the train then stands in its start block facing the other run
+    than recorded, it is turned, as at a load.
   - `entries`: the entries in order of `at`, each with the document's fields
     ([LAYOUT.md](store/LAYOUT.md#timetable-schema)): `at`, text in the time
     form, `train`, `to` or `turn`, and `dwell` and `description` where it has

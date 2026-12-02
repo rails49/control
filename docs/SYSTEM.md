@@ -998,12 +998,22 @@ It **loads** a timetable and **releases** its entries on the fast clock
   as `unreachable`, the scheduler submits one more to both ends of the
   block. A train that can leave its block only propelled, as one standing
   nose to the buffer of a terminal block does, arrives facing the other
-  way than recorded, and its entries depart by the end it then faces.
-  A train in its start block, whatever its facing, a train off the
-  layout and a train the timetable does not name get none. These requests
-  wait in the dispatcher's list until power is on, as any request does.
-  They are not entries, and the row lists their ids in `positioning`
-  until each ends.
+  way than recorded. A train in its start block, whatever its facing, a
+  train off the layout and a train the timetable does not name get none.
+  These requests wait in the dispatcher's list until power is on, as any
+  request does. They are not entries, and the row lists their ids in
+  `positioning` until each ends.
+- **Facing as recorded.** A train the timetable names that stands in its
+  start block facing the other run than recorded is turned by the
+  scheduler, as Turn around turns it: one facing row changes its facing
+  and its leading end. A train with a request in flight, or a granted
+  move not yet taken up, is not. This is asked at three times: at the
+  load, after the row that names the timetable; when a request listed in
+  `positioning` ends, however it ended; and when the timetable starts,
+  before any entry is released. At no other time, so a train a person
+  turns after the load stays turned until the start. The turn adds no
+  entry, whatever Record reads. Its entries then depart by the recorded
+  end ([#1517](https://github.com/rails49/control/issues/1517)).
 - **Start.** The timetable starts when the last of them has ended, however
   it ended, and power reads `on`, or when a person asks on
   `tc49/schedule/timetable_start_wanted`. The scheduler publishes
