@@ -1073,35 +1073,75 @@ def reversal(bus: InProcessBus, payload: object) -> None:
 
 
 def test_a_reversal_turns_the_train_around_where_it_stands() -> None:
-    """The whole of the gesture is the little arrow in the block the train
-    stands in (#124): facing becomes the other run across the same block,
-    which ADR-0019 named as the one change routes do not account for.
+    """Turn around is the little arrow in the block the train stands in
+    (#124): the facing becomes the other run across the same block, and the
+    leading end the other value, in one row (#1515). Nothing is lifted, so
+    the end the decoder's forward points at stays where it is. A second one
+    puts both back, and the other train stays.
 
     `express_2` stands in `up_e`, a through block, which is where the flip
     has two ends to choose between at all."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
 
     reversal(bus, {"train": "express_2"})
-    assert seen[-1][1]["facing"] == {
-        "express_2": "up_e.A-to-B",
-        "freight_1": "yard_w.A-to-B",
-    }
+    assert len(seen) == published + 1
+    assert facing(seen) == {"express_2": "up_e.A-to-B", "freight_1": "yard_w.A-to-B"}
+    assert leading(seen) == {"express_2": "rear", "freight_1": "head"}
+
+    reversal(bus, {"train": "express_2"})
+    assert len(seen) == published + 2
+    assert facing(seen) == {"express_2": "up_e.B-to-A", "freight_1": "yard_w.A-to-B"}
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
 
 
-def test_a_reversal_on_a_terminal_block_turns_the_train_to_the_buffer() -> None:
+def test_a_reversal_on_a_terminal_block_turns_the_train_either_way() -> None:
     """`freight_1` stands in `yard_w`, whose `A` end is the buffer. Turned
-    around, its nose points at the buffer (#1489)."""
+    around, its nose points at the buffer (#1489) and its rear leads; turned
+    again, it faces the connected end and its head leads (#1515)."""
     bus = InProcessBus(Clock())
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
 
     reversal(bus, {"train": "freight_1"})
-    assert seen[-1][1]["facing"] == {
-        "express_2": "up_e.B-to-A",
-        "freight_1": "yard_w.B-to-A",
-    }
+    assert len(seen) == published + 1
+    assert facing(seen) == {"express_2": "up_e.B-to-A", "freight_1": "yard_w.B-to-A"}
+    assert leading(seen) == {"express_2": "head", "freight_1": "rear"}
+
+    reversal(bus, {"train": "freight_1"})
+    assert len(seen) == published + 2
+    assert facing(seen) == {"express_2": "up_e.B-to-A", "freight_1": "yard_w.A-to-B"}
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
+
+
+def test_a_dropped_reversal_publishes_no_row() -> None:
+    """Dropped, with neither fact changed and no row published, for a train
+    the scheduler holds no facing for, for a train with a request in flight,
+    and for a train with a granted move it has not yet been recorded at the
+    end of (#1515)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
+
+    reversal(bus, {"train": "ghost"})
+    assert len(seen) == published
+
+    gesture(bus, {"train": "express_2", "dest": ["dn_e.A"]})
+    reversal(bus, {"train": "express_2"})
+    assert len(seen) == published
+
+    granted(bus, "freight_1", "west_ladder.to_dn", "dn_w")
+    reversal(bus, {"train": "freight_1"})
+    assert len(seen) == published
+    assert facing(seen) == {"express_2": "up_e.B-to-A", "freight_1": "yard_w.A-to-B"}
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
 
 
 def test_a_reversal_composes_no_request_and_tells_the_dispatcher_nothing() -> None:
