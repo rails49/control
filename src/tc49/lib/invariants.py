@@ -394,8 +394,8 @@ def _locked_ahead(
     the transit into them and may be entered, counted until the first that is
     not locked with its transit, whose transit is not in `listed`, or that is
     out of use or disputed, and none at all where the block at `index` is out
-    of use (#1152, #1160, #1164, #1230, #1425)."""
-    if journey.blocks[index] in out_of_use:
+    of use or disputed (#1152, #1160, #1164, #1230, #1425, #1496)."""
+    if journey.blocks[index] in out_of_use or journey.blocks[index] in disputed:
         return 0
     depth = 0
     for block, transit in zip(
@@ -3107,8 +3107,9 @@ def adr_0093_aspects_along_the_locks(
     recorded in to its last locked block shows `clear` with two or more blocks
     beyond locked, `caution` with one, `stop` with none, depth counting only up
     to a block out of use (#1152) or disputed (#1164) and only through
-    transits `state/set` lists (#1425); a train refused its next move lights
-    nothing (#1160); every other end shows `stop`
+    transits `state/set` lists (#1425), and none out of a block out of use or
+    disputed (#1496); a train refused its next move lights nothing (#1160);
+    every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and
     `adr_0048` holds the row to it. On a railroad run without sensors no block
@@ -3451,8 +3452,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " is recorded in to its last locked block shows `clear` with two or"
         " more blocks beyond locked, `caution` with one, `stop` with none,"
         " depth counting only through transits whose points are set and only"
-        " up to a block out of use or disputed, of which there is none on a"
-        " railroad run without sensors; every other end shows `stop`.",
+        " up to a block out of use or disputed, and none out of such a block,"
+        " of which there is none on a railroad run without sensors; every"
+        " other end shows `stop`.",
         (ASPECTS, ALLOCATION, POWER, UNKNOWN_SENSORS, SETTINGS, SET)
         + (EVERY_SETTLED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0093_aspects_along_the_locks,
