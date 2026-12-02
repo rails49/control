@@ -85,7 +85,7 @@
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
-import { lookTheme } from "@rails49/look";
+import { lookTheme, type LookDialog } from "@rails49/look";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
 import "@shoelace-style/shoelace/dist/components/icon/icon.js";
@@ -270,7 +270,7 @@ export class TcSettings extends LitElement {
     // one shown.
     const backup = this.tab === "backup";
     return html`
-      <look-dialog open label="Settings" size="large" @sl-after-hide=${this.close}>
+      <look-dialog open label="Settings" size="large" @sl-after-hide=${this.afterHide}>
         <sl-tab-group>
           <sl-tab slot="nav" panel="railroad" ?active=${!backup}>Railroad</sl-tab>
           <sl-tab slot="nav" panel="installation">Installation</sl-tab>
@@ -876,6 +876,13 @@ export class TcSettings extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  /** Only the dialog's own `sl-after-hide` closes it, the one that comes
+   *  once it is no longer open: a select's list sends one too, and it
+   *  bubbles here. */
+  private afterHide(event: Event): void {
+    if (!(event.currentTarget as LookDialog).open) this.close();
   }
 
   private close(): void {

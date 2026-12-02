@@ -30,6 +30,7 @@ import {
   serving,
   session,
   settings,
+  settingsHidden,
   settingsOpened,
   shows,
   settled,
@@ -826,9 +827,7 @@ describe("the app's way in", () => {
   it("shows nothing of backup once Settings is closed", async () => {
     const shell = await mounted();
     await chooseBackup(shell);
-    settings(shell)
-      .renderRoot.querySelector("look-dialog")!
-      .dispatchEvent(new Event("sl-after-hide"));
+    await settingsHidden(shell);
     await settled(shell);
 
     expect(settings(shell).open).toBe(false);
@@ -1113,9 +1112,7 @@ describe("what follows a restore", () => {
     press(surface, "Restore");
     await settled(shell);
 
-    settings(shell)
-      .renderRoot.querySelector("look-dialog")!
-      .dispatchEvent(new Event("sl-after-hide"));
+    await settingsHidden(shell);
     await settled(shell);
     await said(shell, "tc49/layout/state/power", { power: "off" });
     await settled(shell);
