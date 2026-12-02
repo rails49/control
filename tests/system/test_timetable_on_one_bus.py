@@ -265,10 +265,14 @@ def test_a_timetable_is_recorded_and_run_again() -> None:
     assert railroad.store.document("untitled") == RECORDED
 
     # 4. Record off, and the trains dragged elsewhere: the document stays.
+    # The freight ran into `yard_w` nose to the buffer, and a person turns
+    # it round there, so it reaches its start block nose-first.
     railroad.press(RECORD_WANTED, {"record": False})
     away = [railroad.drags(EXPRESS, "yard_e"), railroad.drags(FREIGHT, "yard_w")]
     railroad.runs(lambda: set(away) <= set(railroad.completed()))
     assert railroad.stand() == {EXPRESS: "yard_e", FREIGHT: "yard_w"}
+    railroad.press(REVERSAL_WANTED, {"train": FREIGHT})
+    assert railroad.bus.last_values[FACING]["facing"][FREIGHT] == "yard_w.A-to-B"
     assert railroad.row()["record"] is False
     assert railroad.store.document("untitled") == RECORDED
 
