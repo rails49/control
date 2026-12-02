@@ -31,6 +31,7 @@ from tests.harness import ASSETS, catalogued
 NAME = "crossover-yard"
 ROW = "tc49/curves/state/curve/11"
 PASS_TIMED = "tc49/layout/pass_timed"
+SETTINGS = "tc49/layout/state/settings"
 UP_S = 10.0
 
 
@@ -137,6 +138,28 @@ def test_standing_it_publishes_nothing_and_named_it_publishes_the_row(
     assert curve.measurements == 0
     late.close()
     assert app.running, "the app stopped on its own"
+
+
+def test_the_first_row_is_at_the_scale_the_broker_holds(
+    broker: Broker, store: Store, app: App
+) -> None:
+    """`layout` said H0 before the app was built: no row is published at N,
+    where the assumed 250 km/h is 434.0 mm/s, and the first is at H0's
+    798.2."""
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected(), "the hand never reached the broker"
+    hand.publish(SETTINGS, {"scale": "H0"})
+    hand.close()
+    witness, heard = watching(broker)
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+
+    assert drained(witness, lambda: rows(heard, ROW) != [], UP_S), heard
+    witness.close()
+    tops = [curve.top for row in rows(heard, ROW) if (curve := speed_curve(row))]
+    assert tops == [pytest.approx(798.2, abs=0.1)]
 
 
 def test_a_pass_reaches_the_store_and_a_new_row_is_retained(

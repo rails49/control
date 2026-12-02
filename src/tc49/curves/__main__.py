@@ -11,7 +11,9 @@ Two flags, as the dispatcher's: where the broker is and where the store is.
 It follows the row naming the railroad (ADR-0086) and stands until one is
 named that the store can give (`lib/loading.py`). The startup order is
 `lib/startup.py`'s, with no row of its own to adopt: each build publishes
-every row again. At every rebuild, the railroad built again under the same
+every row again. Before each build it waits for the broker to hand over
+`tc49/layout/state/settings`, so the first rows are at the installation's
+scale, and at `SCALE` where the broker holds no such row. At every rebuild, the railroad built again under the same
 name included, it clears the rows it owns before the next build publishes.
 
 The write of a measurement is made on the loop's thread and waited for: the
@@ -25,13 +27,19 @@ import sys
 import threading
 from collections.abc import Callable
 
-from tc49.curves.curves import Curves
+from tc49.curves.curves import SETTINGS, Curves
 from tc49.lib.decoders import Decoder
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
 from tc49.lib.mqtt import MqttBus, address
 from tc49.lib.roster import Roster
-from tc49.lib.startup import PERIOD_S, RETAINED_S, command_line, connected
+from tc49.lib.startup import (
+    PERIOD_S,
+    RETAINED_S,
+    command_line,
+    connected,
+    retained,
+)
 
 CLIENT_ID = "tc49-curves"
 """What this app calls itself to the broker, so its log names an app."""
@@ -82,6 +90,7 @@ def serve(
         return
     roster, decoders = read
     while not stop.is_set():
+        retained(bus, SETTINGS, stop, retained_s)
         Curves(bus, roster, decoders, documents, log)
         loaded.follow(bus)
         built = loaded.name

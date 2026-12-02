@@ -59,12 +59,19 @@ class Running:
     """A `Curves` on an in-process bus, and every row it published since it
     was built, in order."""
 
-    def __init__(self, store: Store, *read: Decoder) -> None:
+    def __init__(
+        self, store: Store, *read: Decoder, settings: Payload | None = None
+    ) -> None:
+        """`settings` is the row `tc49/layout/state/settings` the bus holds
+        before the app is built, none unless given."""
         self.bus = InProcessBus(Clock())
         self.store = store
         self.said: list[str] = []
         self.heard: list[tuple[str, Payload]] = []
         self.bus.subscribe(CURVES, lambda topic, p: self.heard.append((topic, p)))
+        if settings is not None:
+            self.bus.publish(SETTINGS, settings)
+            self.bus.drain()
         Curves(
             self.bus,
             roster(),
@@ -202,6 +209,16 @@ def test_a_new_scale_publishes_the_rows_again_at_it() -> None:
     running.say(SETTINGS, {"scale": 1})
     running.say(SETTINGS, {"speeds": {}})
     assert running.heard == []
+
+
+def test_the_first_rows_are_at_the_scale_the_settings_row_already_says() -> None:
+    running = Running(Store(), settings={"scale": "H0"})
+    assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "H0"))]
+
+
+def test_a_settings_row_with_no_scale_leaves_the_first_rows_at_n() -> None:
+    running = Running(Store(), settings={"speeds": {}})
+    assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "N"))]
 
 
 def test_each_direction_keeps_its_last_200_passes() -> None:
