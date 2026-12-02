@@ -4,10 +4,13 @@
  *
  * `curves` publishes a row on `tc49/curves/state/curve/<addr>` for every
  * addressed locomotive car of the loaded railroad (#1469, #1478). The page
- * reads its `addr` and its `top`, the locomotive's top speed in mm/s on the
- * track, and no other field. A train runs at most at the lowest top of its
- * locomotives, which is where `layout` holds it (#1470), so the throttle's
- * lever runs to that in scale km/h.
+ * reads its `addr`, its `top`, the locomotive's top speed in mm/s on the
+ * track, and its `measurements`, how many the curve was fitted from, and no
+ * other field. A train runs at most at the lowest top of its locomotives,
+ * which is where `layout` holds it (#1470), so the throttle's lever runs to
+ * that in scale km/h. The car editor's decoder section reads its record
+ * again when the count changes (#1481). A row `curves` cleared, an empty
+ * payload, is no row (`curveCleared`).
  *
  * No DOM: the panel holds the tops and the throttle reads them through here.
  */
@@ -38,23 +41,42 @@ export function kmhOf(mmPerS: number, scale: Scale): number {
   return (mmPerS * 3600 * SCALE_DENOMINATORS[scale]) / 1_000_000;
 }
 
-/** A `curve` event's address and top speed in mm/s: `addr` a non-empty
- *  string and `top` a finite number above 0. `null` for any other event, or
- *  a row that does not read so. */
-export function curveTop(event: TraceEvent): { addr: string; top: number } | null {
+/** A speed in mm/s on the track at `scale` in whole scale km/h, rounded
+ *  down. A hair under a whole km/h, as a mm/s printed in full makes it,
+ *  counts as that km/h. */
+export function wholeKmh(mmPerS: number, scale: Scale): number {
+  return Math.floor(kmhOf(mmPerS, scale) + 1e-6);
+}
+
+/** A `curve` event's address, top speed in mm/s and count of measurements:
+ *  `addr` a non-empty string and `top` a finite number above 0.
+ *  `measurements` is `null` where the row gives no whole number from 0.
+ *  `null` for any other event, or a row that does not read so. */
+export function curveTop(
+  event: TraceEvent,
+): { addr: string; top: number; measurements: number | null } | null {
   if (event.event !== "curve") return null;
-  const { addr, top } = event;
+  const { addr, top, measurements } = event;
   if (typeof addr !== "string" || addr === "") return null;
   if (typeof top !== "number" || !Number.isFinite(top) || top <= 0) return null;
-  return { addr, top };
+  const counted =
+    typeof measurements === "number" && Number.isInteger(measurements) && measurements >= 0;
+  return { addr, top, measurements: counted ? measurements : null };
+}
+
+/** The address of a `curve` event that says its row was cleared
+ *  (`Live.read`), `null` for any other event. */
+export function curveCleared(event: TraceEvent): string | null {
+  const { addr } = event;
+  if (event.event !== "curve" || event["cleared"] !== true) return null;
+  return typeof addr === "string" && addr !== "" ? addr : null;
 }
 
 /**
  * A train's top speed in whole scale km/h: the lowest `top` in `tops`
- * (address → mm/s) of the train's `addresses`, at `scale`, rounded down. A
- * hair under a whole km/h, as a mm/s printed in full makes it, counts as that
- * km/h. `ASSUMED_TOP_KMH` where none of the addresses has a row or `scale` is
- * `null`.
+ * (address → mm/s) of the train's `addresses`, at `scale`, rounded down
+ * (`wholeKmh`). `ASSUMED_TOP_KMH` where none of the addresses has a row or
+ * `scale` is `null`.
  */
 export function topKmh(
   addresses: readonly string[],
@@ -67,5 +89,5 @@ export function topKmh(
     return top === undefined ? [] : [top];
   });
   if (known.length === 0) return ASSUMED_TOP_KMH;
-  return Math.floor(kmhOf(Math.min(...known), scale) + 1e-6);
+  return wholeKmh(Math.min(...known), scale);
 }

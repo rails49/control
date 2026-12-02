@@ -324,7 +324,9 @@ a number of km/h above 0 and at most 500.* — the field put back and nothing
 sent. A refusal from the store shows its words under the field, and the field
 is put back. The hint under it: *Used until it is measured. Takes effect when
 a railroad is next loaded.* The section reads the record when it is shown,
-when the curve row's top changes and after its own save. Where the record
+when the curve row's top or its count of measurements changes and after its
+own save. While the record of another locomotive is being read it shows none:
+the assumed 250 km/h, no measurements and an empty field. Where the record
 cannot be read it shows the store's words and the field is disabled. It does
 not wait for power off: the assumed top speed moves nothing the apps built
 from the roster.
@@ -359,17 +361,17 @@ address**, refused in the field's words with the question left standing.
 ## A locomotive's decoder
 
 control changes a train's speed gradually itself (GLOSSARY.md, **Momentum**),
-so a decoder's own momentum is off: CV3 and CV4 at 0. A decoder whose own
-momentum is on as well runs on past where `layout` stops it, and that adds to
-every stop.
+so the decoder's own momentum is off, both its acceleration and its
+deceleration. A decoder whose own momentum is on as well runs on past where
+`layout` stops it, and that adds to every stop.
 
-A CV5 that puts the decoder's top speed a little above the fastest speed the
-railroad asks for gives finer slow speeds: every fraction `layout` writes then
-falls in the part of the range that is used.
+A decoder top speed a little above the fastest speed the railroad asks for
+gives finer slow speeds: every fraction `layout` writes then falls in the part
+of the range that is used.
 
 Each locomotive's speed curve is measured as it runs: every steady pass
 through a block with one locomotive in the train is a measurement, and there
-is no calibration run. A locomotive with no measurement runs on its assumed
+is no separate measuring run. A locomotive with no measurement runs on its assumed
 top speed, 250 km/h unless set in the car editor, so it runs slower than asked
 and its first stops fall short of the sensor. The measurements are the
 installation's, one record per address, shared by every railroad whose roster
@@ -732,8 +734,9 @@ origin.
 a component of its own because it is the one part of this view that reads and
 writes a document: `readDecoder` and `saveTopSpeed` in
 `ui/src/model/store.ts`, `GET` and `PUT /decoders/<addr>`. The view hands it
-the car's address, the curve row's top for it (`RunStatus.tops`) and the
-settings row's scale, as the app hands them to the view.
+the car's address, the curve row's top (`RunStatus.tops`) and count of
+measurements (`RunStatus.measured`) for it, and the settings row's scale, as
+the app hands them to the view.
 
 The view has no pane of the shell's width. `--pane` is the width of the
 strip beside a drawing surface — the editor's palette and the run view's

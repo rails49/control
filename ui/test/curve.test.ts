@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { curveTop, kmhOf, topKmh } from "../src/model/curve.js";
+import { curveCleared, curveTop, kmhOf, topKmh } from "../src/model/curve.js";
 
 describe("kmhOf", () => {
   /** 250 km/h in N is 434.03 mm/s on the track. */
@@ -17,11 +17,22 @@ describe("kmhOf", () => {
 describe("curveTop", () => {
   const curve = (fields: Record<string, unknown>) => ({ event: "curve", ...fields });
 
-  it("reads a row's address and top speed", () => {
-    expect(curveTop(curve({ addr: "11", top: 208.33, forward: [] }))).toEqual({
+  it("reads a row's address, top speed and count of measurements", () => {
+    expect(curveTop(curve({ addr: "11", top: 208.33, forward: [], measurements: 34 }))).toEqual({
       addr: "11",
       top: 208.33,
+      measurements: 34,
     });
+  });
+
+  it("reads a count that is not a whole number from 0 as none", () => {
+    for (const measurements of [undefined, -1, 1.5, "3", true]) {
+      expect(curveTop(curve({ addr: "11", top: 200, measurements }))).toEqual({
+        addr: "11",
+        top: 200,
+        measurements: null,
+      });
+    }
   });
 
   it("refuses a row with no address or an empty one", () => {
@@ -37,6 +48,21 @@ describe("curveTop", () => {
 
   it("reads no other event", () => {
     expect(curveTop({ event: "power", addr: "11", top: 200 })).toBeNull();
+  });
+
+  it("reads no cleared row", () => {
+    expect(curveTop(curve({ addr: "11", cleared: true }))).toBeNull();
+  });
+});
+
+describe("curveCleared", () => {
+  it("is the address of a row that was cleared", () => {
+    expect(curveCleared({ event: "curve", addr: "11", cleared: true })).toBe("11");
+  });
+
+  it("is null for a row that says a curve, and for any other event", () => {
+    expect(curveCleared({ event: "curve", addr: "11", top: 200 })).toBeNull();
+    expect(curveCleared({ event: "power", addr: "11", cleared: true })).toBeNull();
   });
 });
 

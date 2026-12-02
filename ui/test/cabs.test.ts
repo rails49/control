@@ -454,6 +454,14 @@ describe("the train's top speed", () => {
     expect(drive(model, stock, N)[0]!.top).toBe(120);
   });
 
+  it("is 250 again once its address's row is cleared", () => {
+    const model = panel();
+    standing(model);
+    feed(model, { event: "curve", addr: "47", top: TOP_120 });
+    feed(model, { event: "curve", addr: "47", cleared: true });
+    expect(drive(model, stock, N)[0]!.top).toBe(250);
+  });
+
   it("is 250 again once the panel is reset", () => {
     const model = panel();
     standing(model);

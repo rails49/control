@@ -119,9 +119,9 @@ const SWAP = svg`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h12l-3
  *  button. */
 const HOLD_KEYS: ReadonlySet<string> = new Set([" ", "Enter"]);
 
-/** A drag on the track under way: where the pointer went down, where on its
- *  travel the thumb stood then, 0 to 1, and the pixels the whole of its
- *  travel spans. */
+/** A drag on the track under way: where the pointer went down, the km/h
+ *  the thumb was drawn at then, and the pixels the whole of its travel
+ *  spans. */
 interface Drag {
   pointer: number;
   y: number;
@@ -630,16 +630,18 @@ export class TcDriving extends LitElement {
     if (span > 0 && !(event.target as Element).closest(".thumb")) {
       this.slide(cab, ((box.bottom - TRACK_PAD_PX - event.clientY) / span) * cab.top);
     }
-    const from = Math.min(1, this.slider / cab.top);
+    const from = Math.min(cab.top, this.slider);
     this.drag = { pointer: event.pointerId, y: event.clientY, from, span };
   }
 
-  /** The pointer moved over the track: the slider by the distance it went
-   *  up, over the track's usable height, times the top speed. */
+  /** The pointer moved over the track: the slider to the km/h it was
+   *  grabbed at, plus the distance the pointer went up over the track's
+   *  usable height times the top speed as it now stands. A top that changes
+   *  during the drag moves nothing until the pointer moves. */
   private dragging(cab: Cab, event: PointerEvent): void {
     const drag = this.drag;
     if (drag === null || drag.pointer !== event.pointerId || drag.span <= 0) return;
-    this.slide(cab, (drag.from + (drag.y - event.clientY) / drag.span) * cab.top);
+    this.slide(cab, drag.from + ((drag.y - event.clientY) / drag.span) * cab.top);
   }
 
   /** A key on the track: the arrows 1 km/h, PageUp and PageDown 10 km/h. */
