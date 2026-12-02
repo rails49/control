@@ -13,8 +13,7 @@ STEP_MM = 2
 LENGTH_MM = 150
 """How far past the sensor the row runs."""
 TIMEOUT_S = 3.0
-"""How long a row is waited for. The loop waits on the call, and a throttle
-silent for 5 s lets go of its train (DEPLOY.md, "A silent throttle")."""
+"""How long a row is waited for, in seconds. The loop waits on the call."""
 
 
 @dataclass(frozen=True)

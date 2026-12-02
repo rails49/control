@@ -584,6 +584,34 @@ def test_a_trains_locomotive_is_its_first_locomotives_model_head_first() -> None
     assert stock.trains["wagons_1"].locomotive is None
 
 
+def test_a_trains_locomotives_are_its_addressed_locomotives_head_first() -> None:
+    """The cars a speed curve is kept for (rails49/.github#90): a locomotive
+    with no address and an addressed car of another kind are left out, and a
+    car saying `locomotive` on a model of another kind is in."""
+    stock = roster(
+        {
+            "re460_1": {"model": "sbb-re460", "addr": "11"},
+            "re460_2": {"model": "sbb-re460"},
+            "railcar_1": {"model": "hbis", "kind": "locomotive", "addr": "7"},
+            "van_1": {"model": "hbis", "addr": "12"},
+        },
+        {
+            "set_1": {
+                "cars": [
+                    {"car": "railcar_1"},
+                    {"car": "van_1"},
+                    {"car": "re460_2"},
+                    {"car": "re460_1"},
+                ],
+                "colour": "orange",
+            },
+            "wagons_1": {"cars": [{"model": "hbis"}], "colour": "orange"},
+        },
+    )
+    assert stock.trains["set_1"].locomotives == ("7", "11")
+    assert stock.trains["wagons_1"].locomotives == ()
+
+
 def test_a_trains_functions_are_its_cars_by_name_and_each_name_once() -> None:
     """What a person driving the train can switch, in the train's frame: a set
     with a locomotive at each end has one headlight to press, and which car it

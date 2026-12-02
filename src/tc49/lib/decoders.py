@@ -16,10 +16,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
+from tc49.lib.settings import SPEED_MAX_KMH
 from tc49.lib.timetable import segment
-
-TOP_SPEED_MAX_KMH = 500.0
-"""The highest assumed top speed a person may set, in scale km/h."""
 
 KEPT_PER_DIRECTION = 200
 """How many measurements a decoder keeps of each direction. A pass beyond it
@@ -143,13 +141,13 @@ def _a_time(at: str) -> bool:
 
 def top_speed(value: object) -> float | None:
     """`value` as an assumed top speed: None for None, or a number above 0
-    and at most `TOP_SPEED_MAX_KMH`; anything else a `ValueError`."""
+    and at most `SPEED_MAX_KMH`; anything else a `ValueError`."""
     if value is None:
         return None
-    if not _number(value) or not 0 < cast(float, value) <= TOP_SPEED_MAX_KMH:
+    if not _number(value) or not 0 < cast(float, value) <= SPEED_MAX_KMH:
         raise ValueError(
             f"'top_speed' is {value!r}, not a number of km/h above 0 and at"
-            f" most {TOP_SPEED_MAX_KMH:g}"
+            f" most {SPEED_MAX_KMH:g}"
         )
     return float(cast(float, value))
 

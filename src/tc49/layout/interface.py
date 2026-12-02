@@ -183,8 +183,7 @@ sensor reported `occupied` first, and the speed written to that locomotive did
 not change between the two reports: no step under momentum, no lever change,
 no caution drop, no braking, no stop and no `state/power` reading `off`. The
 far sensor is the end the train
-leaves the block by, whichever end it came in at. Both readings come through
-the same detector, so its report delay cancels, and the block's length is the
+leaves the block by, whichever end it came in at. The block's length is the
 distance between its two sensors (GLOSSARY.md, **Block**).
 
 **A train that does not arrive stops** (ADR-0040, #1190). A move this app
@@ -347,7 +346,7 @@ from tc49.lib.payload import (
     withdrawal,
 )
 from tc49.lib.power import TrackPower
-from tc49.lib.roster import FORWARD, LOCOMOTIVE, MOMENTARY, REVERSE, Roster
+from tc49.lib.roster import FORWARD, MOMENTARY, REVERSE, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
     SPEEDS,
@@ -852,11 +851,12 @@ class LayoutInterface:
         )
         self._going_unknown: dict[str, _Count] = {}
         self._last_report: dict[str, float] = {}
-        # The trains a far sensor going unknown has just stopped, whose held
-        # moves wait for the list that says why (`_call_unknown`, #1169), and
-        # the trains a stop at once ended the braking of: each one's held
-        # moves are put back through the rules at the next `settle`.
-        self._arrived: list[str] = []
+        # The trains whose held moves are put back through the rules at the
+        # next `settle` (`_put_back`): those a far sensor going unknown has
+        # just stopped, whose moves wait for the list that says why
+        # (`_call_unknown`, #1169), and those a stop at once ended the
+        # braking of.
+        self._to_put_back: list[str] = []
         # The trains stopped for not arriving within the allowance, each with
         # the block it was crossing into and the reason for a person, which is
         # `state/overdue`, and the list as it was last published (#1190).
@@ -1047,8 +1047,8 @@ class LayoutInterface:
         self._list_unknown()
         if self._unknown != listed:
             self._publish_unknown()
-        arrived, self._arrived = self._arrived, []
-        for train in arrived:
+        owed, self._to_put_back = self._to_put_back, []
+        for train in owed:
             self._put_back(train)
         self._stop_overdue()
         self._step()
@@ -1604,17 +1604,12 @@ class LayoutInterface:
 
     def _one_locomotive(self, train: str) -> str | None:
         """The address of the train's one locomotive: its one car whose kind
-        is locomotive and that has an address. None for a train the roster
-        does not name, and for one with no such car or more than one. A
-        car's own kind is read where it states one, as `Train.locomotive`
-        reads it. Only such a train's pass is timed (`_timed`,
+        is locomotive and that has an address (`Train.locomotives`). None for
+        a train the roster does not name, and for one with no such car or
+        more than one. Only such a train's pass is timed (`_timed`,
         rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
-        addrs = [
-            coupled.car.addr
-            for coupled in (made_up.cars if made_up is not None else ())
-            if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
-        ]
+        addrs = made_up.locomotives if made_up is not None else ()
         return addrs[0] if len(addrs) == 1 else None
 
     def _fractions(
@@ -1679,9 +1674,8 @@ class LayoutInterface:
         not count here (rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
         tops = [
-            self._curve(coupled.car.addr, curves).top
-            for coupled in (made_up.cars if made_up is not None else ())
-            if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
+            self._curve(addr, curves).top
+            for addr in (made_up.locomotives if made_up is not None else ())
         ]
         if not tops:
             return ASSUMED_TOP_KMH
@@ -1790,9 +1784,7 @@ class LayoutInterface:
         (`_Momentum.at`): `ACCELERATION_KMH_S` × `STEP_S` where
         the magnitude grows and the momentum's `down` × `STEP_S` where it
         shrinks, which is `DECELERATION_KMH_S` bar a braking (`_brake`),
-        times `part`, which is a half for the first step of a change. With
-        that half step the distance covered is that of a speed changing
-        evenly from the moment it was asked.
+        times `part`, which is a half for the first step of a change.
 
         The step that would pass the speed asked writes it. A step never
         passes 0: the one that would writes `0.0`, and the next goes up the
@@ -1886,7 +1878,7 @@ class LayoutInterface:
         0 after a release and a removal without sending it (#962), and keeps
         the person's speed after a stop at the far sensor (#1421)."""
         if self._braking(train):
-            self._arrived.append(train)
+            self._to_put_back.append(train)
         self._momentum.pop(train, None)
         self._heading.pop(train, None)
         for addr, _orientation in self._addressed(train):
@@ -2065,7 +2057,7 @@ class LayoutInterface:
                 self._traction_write(split[1], 0.0)
         # Every train stopped, so no speed is changing and none is held to
         # the way it last ran (ADR-0088).
-        self._arrived += [train for train in self._momentum if self._braking(train)]
+        self._to_put_back += [train for train in self._momentum if self._braking(train)]
         self._momentum.clear()
         self._heading.clear()
 
@@ -3198,7 +3190,7 @@ class LayoutInterface:
             return
         if end == crossing.far and crossing.tail_in and crossing.outstanding:
             self._arrival(block, crossing)
-            self._arrived.append(crossing.train)
+            self._to_put_back.append(crossing.train)
         elif crossing.driving and self._blind(crossing):
             self._stop(crossing.train)
             self._crossing[block] = replace(crossing, timed=None)

@@ -21,22 +21,15 @@ from tc49.lib.clock import Clock
 from tc49.lib.documents import Documents
 from tc49.lib.loading import RAILROAD
 from tc49.lib.mqtt import MqttBus, address
-from tc49.lib.settings import scale
+from tc49.lib.settings import SPEED_MAX_KMH, scale
 from tc49.lib.startup import connected, retained
 from tc49.stop_test.occupancy import HttpRows
-from tc49.stop_test.program import (
-    READ_AT_START,
-    SETTINGS,
-    Plan,
-    StopTest,
-    refusal,
-)
+from tc49.stop_test.plan import Plan
+from tc49.stop_test.program import READ_AT_START, SETTINGS, StopTest, refusal
 from tc49.stop_test.report import csv_text, summary
 
 PERIOD_S = 0.05
 """The longest the loop waits between two turns."""
-SPEED_MAX_KMH = 500.0
-"""The highest speed the test may be asked to drive at, in scale km/h."""
 
 
 def sensor_name(drawing: dict[str, Any], end: str) -> str:

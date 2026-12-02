@@ -4,10 +4,8 @@ the research note."""
 import statistics
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from tc49.stop_test.program import Plan
+from tc49.stop_test.plan import Plan
 
 HEADER = "run,block,end,direction,speed_kmh,stop_mm,measured_kmh,stopping_mm,frame"
 NONE = "—"
@@ -48,7 +46,7 @@ def csv_text(runs: list[Run]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def summary(runs: list[Run], plan: "Plan") -> str:
+def summary(runs: list[Run], plan: Plan) -> str:
     """The railroad, the train, its address, the two blocks and the UTC date,
     then a table with a row per far end and speed asked, in the order the
     runs came."""

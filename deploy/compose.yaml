@@ -274,8 +274,8 @@ services:
        "--broker", "broker:1883"]
 
   # Each locomotive's speed curve, fitted again from each pass `layout`
-  # times and kept in the store (rails49/.github#90). In the `layout` profile,
-  # so a box with no steel runs it too: the throttle reads the rows there.
+  # times and kept in the store (rails49/.github#90). In the `layout`
+  # profile, which a box with no steel runs too.
   curves:
     build: *app
     image: *image

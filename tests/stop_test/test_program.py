@@ -33,7 +33,8 @@ from tc49.lib.settings import kmh
 from tc49.scheduler import Scheduler
 from tc49.stop_test.cli import sensor_name
 from tc49.stop_test.occupancy import Row, RowFailed, RowPoint
-from tc49.stop_test.program import ALIVE_S, RUN_LIMIT_S, Plan, StopTest, refusal
+from tc49.stop_test.plan import Plan
+from tc49.stop_test.program import ALIVE_S, RUN_LIMIT_S, StopTest, refusal
 from tests.invariants import checked
 from tests.layout.railroad import (
     DEVICE_TRACK,
