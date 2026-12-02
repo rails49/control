@@ -17,15 +17,15 @@ Terminology follows [GLOSSARY.md](../../GLOSSARY.md).
 
 The run view renders the drawing ([DRAWING.md](../store/DRAWING.md)) with live
 state on top. Blocks show colour for state, a label for the train, an arrow
-for direction. A locked but empty block gets a fill of its own, so a committed
-route reads as a lit path.
+for direction and a dot at the end the train's head stands at. A locked but
+empty block gets a fill of its own, so a committed route reads as a lit path.
 
 **It draws none of it itself.** The surface is `tc-canvas` in **run mode** —
 the same canvas the editor draws on, one of two modes of one component
 ([EDITOR.md](EDITOR.md#canvas),
 [#168](https://github.com/rails49/control/issues/168)). Everything below is
 what run mode adds over the drawing both modes paint: the state colours, the
-labels, the arrows, the aspects, the markers and the drag's shade. It arrives
+labels, the arrows and dots, the aspects, the markers and the drag's shade. It arrives
 as one overlay object worked out in `model/panel.ts`, so the component still
 computes nothing.
 
@@ -165,21 +165,20 @@ in** ([#1357](https://github.com/rails49/control/issues/1357),
 `trains` name the block each train stood in and its facing when the timetable
 was made (`tc49/schedule/state/timetable`, BUS.md). The cell reads:
 
-- the block, in the hint colour, for a train in it facing as recorded;
+- the block, in the hint colour, for a train in it;
 - the block, in red, for a train off the layout, in another block or crossing
-  a transit;
-- *B7 · turned*, in red, for a train in its start block whose facing is not
-  the one recorded.
+  a transit.
 
-A train the timetable does not name has an empty cell. The train's block is
-the one `tc49/dispatch/state/allocation` gives and its facing is
-`tc49/schedule/state/facing`; a train with no facing said is not turned. The
-column, its heading included, is drawn only while the timetable's phase is
-`loaded`: once it runs, its trains leave their start blocks. With no
-timetable loaded there is no Start column. The scheduler sends a train to its
-start block where it can (BUS.md), so a red cell that stays is one a person
-acts on: place the train, give it a request, or turn it round. The page
-corrects nothing. The cell is worked out by `starts` in
+A train in its start block is in place whichever way it faces: the scheduler
+turns a train that stands there facing the other way than recorded
+([#1509](https://github.com/rails49/control/issues/1509)). A train the
+timetable does not name has an empty cell. The train's block is the one
+`tc49/dispatch/state/allocation` gives. The column, its heading included, is
+drawn only while the timetable's phase is `loaded`: once it runs, its trains
+leave their start blocks. With no timetable loaded there is no Start column.
+The scheduler sends a train to its start block where it can (BUS.md), so a red
+cell that stays is one a person acts on: place the train or give it a
+request. The page corrects nothing. The cell is worked out by `starts` in
 `ui/src/model/timetable.ts`.
 
 **The list under the roster is headed "Timetable"**, in the same pane:
@@ -671,6 +670,22 @@ The value is the run the train would make across its block, `<block>.A-to-B`
 or `<block>.B-to-A` (GLOSSARY.md, **Facing**), and the arrow points at the end
 that run comes out at — B for `A-to-B` — which is the whole of the reading.
 
+**A dot marks the end of the block the train's head stands at**
+([#1519](https://github.com/rails49/control/issues/1519)). The same row
+carries a second map, `leading`: each train's **leading end**, `head` or
+`rear` (GLOSSARY.md, **Leading end**). The head stands at the end the arrow
+points at where the leading end is `head`, and at the block's other end where
+it is `rear`. A person compares the dot with the train on the track. Every
+train with an arrow has a dot, and a train with no arrow has none. A train
+that the row names in one map and not the other, or whose leading end is
+neither word, has neither. The dot is drawn on the track, 2 squares from the
+block's centre toward the head's end, or at that end on a shorter symbol; the
+arrow sits 1.1 squares from the centre, so the two do not overlap. It is a
+circle of radius 0.1 in the train's colour, the hint colour for a train the
+roster lacks. The arrow is 0.42 long and 0.34 wide, so the arrow stays the
+larger mark and shows where the train goes next. The dot is drawn after the
+arrow. Its place is `headPlace` in `ui/src/model/scene.ts`.
+
 **Point positions are read off `wanted/point`.** `layout` writes a retained
 `tc49/layout/state/wanted/point/<addr>` row, `addr` and `position`, for each
 point every `align` names, a route's and a person's throw alike
@@ -925,19 +940,30 @@ throttle and turning it are a person's actions on a UI like any other, and
 app's session (`ui/src/model/session.ts`): there is one connection per page,
 so the throttle asks, the app carries and the session publishes.
 
-**Right-clicking** the block a train stands in opens a menu with two items,
-**Turn around** and **Cancel request**. **Turn around** publishes
-`tc49/schedule/reversal_wanted` (`{train}`). The
+**Right-clicking** the block a train stands in opens a menu with three items,
+in this order: **Turn around**, **Front at other end** and **Cancel request**.
+**Turn around** publishes `tc49/schedule/reversal_wanted` (`{train}`). The
 scheduler flips that train's **facing** to the other run across the block —
-`A-to-B` becomes `B-to-A` — and the arrow turns. That is the whole of the feedback: nothing
-moves, no request is composed, and no `tc49/dispatch` topic carries anything.
-On a **terminal block** the arrow may then point at the buffer, and the train
-leaves propelled ([#1489](https://github.com/rails49/control/issues/1489)).
-Facing is otherwise fully determined once placed, routes being strict
-pass-throughs, and deliberate reversal at rest is the one exception
+`A-to-B` becomes `B-to-A` — and its **leading end** to the other value, in one
+message. The arrow turns, and the dot stays where it is on the track: the
+train has not moved, and its head is where it was. That is the whole of the
+feedback: nothing moves, no request is composed, and no `tc49/dispatch` topic
+carries anything. It works in every block. A train that faces the buffer of a
+**terminal block** is turned by the scheduler when a move out of it is granted
+([#1518](https://github.com/rails49/control/issues/1518)), so it can be
+dragged out with no Turn around first. Facing is otherwise fully determined
+once placed, routes being strict pass-throughs, and deliberate reversal at
+rest is the one exception a person makes
 ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)). It is what a train
 that can run either way needs, and what switching needs: the panel should read
 true before you drag anywhere.
+
+**Front at other end** publishes `tc49/schedule/leading_end_wanted`
+(`{train}`). The scheduler changes that train's leading end to the other value
+and leaves its facing. The dot moves to the block's other end, and the arrow
+stays. It is for a train put on the track the other way round than the dot
+shows: after it, the train runs the way the arrow points. It is not recorded
+in a timetable.
 
 A gesture of its own rather than a departure end named inside the drag. The
 press location is the panel's last free motion, and a drag cannot say "turn
@@ -965,9 +991,9 @@ underneath, exactly as after a first right-click. Worth saying because it is
 the *same* overlay, the two menus falling and rising too fast for the one in
 between to be drawn ([#186](https://github.com/rails49/control/issues/186)).
 
-**Turn around** is **greyed while that train has a request in flight**,
-meaning any request from submit to completion, and **Cancel request** is
-greyed while it has none. This is the panel's one pre-judgement of a
+**Turn around** and **Front at other end** are **greyed while that train has
+a request in flight**, meaning any request from submit to completion, and
+**Cancel request** is greyed while it has none. This is the panel's one pre-judgement of a
 gesture, against the filter-free drag, and it earns the exception: a disabled
 item says the train is busy, where silence says nothing. Reversing under a
 queued request would produce a lie, since the request still departs the end the
@@ -976,7 +1002,7 @@ leave the other
 ([#295](https://github.com/rails49/control/issues/295)). A **rejected**
 request leaves the train idle, its marker still on screen but nothing left to
 move it, and that is precisely when you want to turn around. The scheduler
-drops such a gesture anyway, a stale page always being able to send one.
+drops both gestures anyway, a stale page always being able to send one.
 
 An open menu outlives what it is about: the train it was greyed for can run
 its request to completion and be somewhere else by the time the item ungreys,
@@ -1285,8 +1311,8 @@ into squares in one place; composing the drop into a frame and writing it to
 the bus stays this view's, the model naming the train and the ends and nothing
 else. `tc-menu` renders the items it is given, the editor and the run view
 each working out their own list. `model/scene.ts` is what the drawing alone
-answers: the frame a fit and an export are drawn in, an arrow's pose, and
-which symbol an address is worn by. The session is `model/session.ts`, held by
+answers: the frame a fit and an export are drawn in, an arrow's pose, the
+place of the head's dot, and which symbol an address is worn by. The session is `model/session.ts`, held by
 the app ([#756](https://github.com/rails49/control/issues/756)): the page's one
 connection, the railroad the row names, the rows held until the documents
 land, the panel model it feeds, power and the driving mode, and every frame
