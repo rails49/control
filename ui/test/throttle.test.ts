@@ -1006,7 +1006,8 @@ describe("the signal", () => {
 
   it("lights Warnung for caution at Forward: the main green and both ambers", async () => {
     const shell = await driving();
-    await said(shell, FACING, { facing: { goods: "a.A-to-B" } });
+    // Led by its rear: Forward still reads the signal the arrow points at.
+    await said(shell, FACING, { facing: { goods: "a.A-to-B" }, leading: { goods: "rear" } });
     await said(shell, ASPECTS, {
       aspects: { "a.B": "caution", "a.A": "clear" },
     });
@@ -1019,7 +1020,7 @@ describe("the signal", () => {
 
   it("lights the other end at Reverse: clear is the main green and both greens", async () => {
     const shell = await driving();
-    await said(shell, FACING, { facing: { goods: "a.A-to-B" } });
+    await said(shell, FACING, { facing: { goods: "a.A-to-B" }, leading: { goods: "head" } });
     await said(shell, ASPECTS, {
       aspects: { "a.B": "caution", "a.A": "clear" },
     });
@@ -1034,7 +1035,7 @@ describe("the signal", () => {
 
   it("lights stop as the main red with the distant signal dark", async () => {
     const shell = await driving();
-    await said(shell, FACING, { facing: { goods: "a.A-to-B" } });
+    await said(shell, FACING, { facing: { goods: "a.A-to-B" }, leading: { goods: "head" } });
     await said(shell, ASPECTS, {
       aspects: { "a.B": "stop", "a.A": "clear" },
     });

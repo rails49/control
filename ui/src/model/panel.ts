@@ -205,6 +205,10 @@ export interface BlockView {
   crossing?: true;
   /** The end the occupying train faces, as the scheduler says. */
   toward?: string;
+  /** The end the occupying train's head stands at: `toward` where its
+   *  leading end is `head`, the block's other end where it is `rear`
+   *  (GLOSSARY.md, **Leading end**). Set where `toward` is. */
+  head?: string;
   /** What the detectors say about this block where the dispatcher has said
    *  that contradicts its own placement (#153): `occupied` with nothing
    *  claiming it. Absent otherwise, which covers both agreement and a block
@@ -496,12 +500,6 @@ export function endOf(end: EndRef): string {
   return end.slice(end.lastIndexOf(".") + 1);
 }
 
-/** The end of its block a facing points at: the `B` of `<block>.A-to-B`, and
- *  the end the direction arrow reads from. */
-export function noseOf(facing: FacingRef): string {
-  return endOf(facing).split("-to-")[1];
-}
-
 export class Panel {
   /** resource → holding train: blocks and transits alike, the lock ledger. */
   private locks = new Map<string, string>();
@@ -538,10 +536,11 @@ export class Panel {
    *  the run has placed is here, crossing or not, and a train it has taken off
    *  is not. */
   private stood = new Map<string, string>();
-  /** train → the block it faces out of and the end its facing runs to, as
-   *  the scheduler last said. Read, never derived: facing is scheduler state
-   *  (ADR-0019), and the topic carries it whole. */
-  private heading = new Map<string, { block: string; toward: string }>();
+  /** train → the block it faces out of, the end its facing runs to and the
+   *  end its head stands at, as the scheduler last said. Read, never
+   *  derived: facing is scheduler state (ADR-0019), and the topic carries it
+   *  whole. */
+  private heading = new Map<string, { block: string; toward: string; head: string }>();
   /** The loaded timetable, as the scheduler last said on `state/timetable`,
    *  `null` where it said none is loaded or has said nothing. Read, never
    *  derived, as facing is. */
@@ -1035,16 +1034,23 @@ export class Panel {
         // it would depart through nose-first. The panel renders that as the
         // direction arrow and derives none of it — a train that has never
         // moved has an arrow for the same reason a moved one does
-        // (ADR-0036).
-        const { facing } = event as unknown as {
+        // (ADR-0036). A train named in one map and not the other, or led by
+        // neither end, has no facing on the page (BUS.md).
+        const { facing, leading } = event as unknown as {
           facing: Record<string, FacingRef>;
+          leading?: Record<string, string>;
         };
-        this.heading = new Map(
-          Object.entries(facing).map(([train, run]) => [
-            train,
-            { block: blockOf(run), toward: noseOf(run) },
-          ]),
-        );
+        this.heading = new Map();
+        for (const [train, run] of Object.entries(facing)) {
+          const end = leading?.[train];
+          if (end !== "head" && end !== "rear") continue;
+          const [from, toward] = endOf(run).split("-to-");
+          this.heading.set(train, {
+            block: blockOf(run),
+            toward,
+            head: end === "head" ? toward : from,
+          });
+        }
         return;
       }
       case "timetable": {
@@ -1317,7 +1323,9 @@ export class Panel {
         views.set(block, {
           state: "occupied",
           train,
-          ...(heading?.block === block ? { toward: heading.toward } : {}),
+          ...(heading?.block === block
+            ? { toward: heading.toward, head: heading.head }
+            : {}),
           ...naming, ...marks,
         });
         continue;

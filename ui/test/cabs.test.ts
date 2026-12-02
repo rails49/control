@@ -58,7 +58,7 @@ function standing(model: Panel): void {
       locks: { a: "t1" },
       requests: [],
     },
-    { event: "facing", facing: { t1: "a.A-to-B" } },
+    { event: "facing", facing: { t1: "a.A-to-B" }, leading: { t1: "head" } },
   );
 }
 
