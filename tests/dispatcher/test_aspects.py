@@ -600,7 +600,9 @@ def test_a_block_the_train_occupies_and_was_not_granted_into_is_released() -> No
 
 def back_to_dn_e() -> Assembly:
     """`t1` run from yard_e toward yard_w and recorded there by an early
-    reading, before dn_e reads clear, then sent back to dn_e by up_w."""
+    reading, before dn_e reads clear, then sent back to dn_e by up_w. dn_w.A
+    reads clear first: with its tail on that sensor it is refused the other
+    leg of the west ladder (#1504)."""
     layout, roster = LAYOUTS["crossover-yard"], ROSTERS["crossover-yard"]
     assembly = assemble_live(
         layout, roster, {"t1": TrainSpec("yard_e", "B-to-A")}, Incremental
@@ -609,5 +611,6 @@ def back_to_dn_e() -> Assembly:
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A", "yard_w.B"]})
     ticks(assembly, 2)
     press(assembly, *settled("yard_w.A"))
+    press(assembly, *settled("dn_w.A", False))
     press(assembly, REQUEST_WANTED, {"train": "t1", "dest": ["dn_e.A"]})
     return assembly
