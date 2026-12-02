@@ -781,7 +781,20 @@ def tail_on_the_turnout() -> Table:
     return table
 
 
-def test_a_train_with_its_tail_on_the_sensor_of_the_block_it_left_is_refused_the_other_leg() -> (
+def long_train(standing: str, occupied: list[str], *reads_occupied: str) -> Table:
+    """A long train `l` with no run, standing in a block and occupying what
+    it stopped on, with those sensors reading occupied and `stub.B` read."""
+    return Table(
+        RAILROAD,
+        dict.fromkeys(occupied, "l"),
+        {"l": standing},
+        {},
+        occupied={"l": occupied},
+        readings={"stub.B": False, **dict.fromkeys(reads_occupied, True)},
+    )
+
+
+def test_a_train_with_its_tail_on_the_sensor_of_the_block_it_left_is_refused_a_conflicting_transit() -> (
     None
 ):
     """The points would be thrown under it. The refusal names the block the
@@ -817,20 +830,7 @@ def test_the_refusal_ends_when_the_sensor_under_the_tail_reads_clear() -> None:
     assert table.obstacle("points.to_down", "l") is None
 
 
-def long_train(standing: str, occupied: list[str], *reads_occupied: str) -> Table:
-    """A long train `l` with no run, standing in a block and occupying what
-    it stopped on, with those sensors reading occupied and `stub.B` read."""
-    return Table(
-        RAILROAD,
-        dict.fromkeys(occupied, "l"),
-        {"l": standing},
-        {},
-        occupied={"l": occupied},
-        readings={"stub.B": False, **dict.fromkeys(reads_occupied, True)},
-    )
-
-
-def test_a_train_with_its_tail_on_the_sensor_of_its_own_block_is_granted_the_other_leg() -> (
+def test_a_train_with_its_tail_on_the_sensor_of_its_own_block_is_granted_a_conflicting_transit() -> (
     None
 ):
     """A train too long to fit between its block's sensors stops with its
@@ -840,11 +840,11 @@ def test_a_train_with_its_tail_on_the_sensor_of_its_own_block_is_granted_the_oth
     assert table.obstacle("points.to_down", "l") is None
 
 
-def test_a_train_is_granted_the_leg_it_came_by_once_the_sensor_behind_it_reads_clear() -> (
+def test_a_train_is_granted_the_transit_it_came_by_once_the_sensor_behind_it_reads_clear() -> (
     None
 ):
-    """After two moves both legs are on its list, with the block between
-    them, and nothing of it is on the turnout (#1504)."""
+    """After two moves both transits of the turnout are on its list, with
+    the block between them, and nothing of it is on the turnout (#1504)."""
     table = long_train(
         "down", ["points.to_up", "stub", "points.to_down", "down"], "down.A", "down.B"
     )

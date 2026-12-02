@@ -1473,8 +1473,8 @@ payload is read defensively, and one that fails the read is dropped.
   `state/disputed` or a block out of use (either of its sensors on
   `state/unknown_sensors`), whoever holds its lock ([#1164](https://github.com/rails49/control/issues/1164), [#1254](https://github.com/rails49/control/issues/1254)),
   and for a block the asking train occupies behind it whose sensor reads
-  `occupied`, which refuses it a transit that conflicts with one it occupies
-  ([#1504](https://github.com/rails49/control/issues/1504)). It is never the
+  `occupied` ([GOALS.md](GOALS.md#dispatching),
+  [#1504](https://github.com/rails49/control/issues/1504)). It is never the
   train the refusal is for. A grant not made because power is not `on`
   is not announced here
   ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).

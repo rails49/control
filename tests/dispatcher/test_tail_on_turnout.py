@@ -1,5 +1,5 @@
 """A train whose tail is on the sensor of the block it left is not given the
-other leg of the turnout it stands on (#1504).
+other transit of the turnout it stands on (#1504).
 
 The dispatcher on a bus of its own over the railroad of `test_exhaustive`,
 with no `layout`: the test gives the readings and says which transits are
@@ -8,13 +8,12 @@ its tail still on `up.A`. `stub.A` then reads occupied with nothing there,
 which ends its move and its request, and clear.
 """
 
-import pytest
-
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import ON
+from tests.dispatcher.test_aspects import each_strategy
 from tests.dispatcher.test_exhaustive import RAILROAD
 from tests.dispatcher.test_lock_rules import REQUEST_SUBMITTED, SET, deliver
 from tests.harness import POWER, settled, stock
@@ -22,7 +21,6 @@ from tests.harness import POWER, settled, stock
 ALIGN = "tc49/layout/align"
 
 Strategy = type[Incremental | FullRoute]
-each_strategy = pytest.mark.parametrize("strategy", [Incremental, FullRoute])
 
 
 class Stopped:
@@ -82,7 +80,7 @@ def test_the_first_request_ends_with_the_train_across_the_turnout(
 
 
 @each_strategy
-def test_the_other_leg_is_refused_and_its_points_are_not_asked_for(
+def test_the_other_transit_is_refused_and_its_points_are_not_asked_for(
     strategy: Strategy,
 ) -> None:
     stopped = Stopped(strategy)

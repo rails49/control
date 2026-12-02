@@ -315,8 +315,8 @@ class Incremental:
                 # already locked; report only what is newly locked.
                 newly = [r for r in (transit, into) if state.locks.get(r) != train]
                 # Asked as if the first increment were locked, which is what
-                # it reads as: `obstacle` passes the train's own transits and
-                # `safety_view` skips the train.
+                # it reads as: `obstacle` refuses a train for no lock of its
+                # own and `safety_view` skips the train.
                 ahead = self._reach_ahead(train, i, state)
                 return Move(active.route.blocks[i], transit, into, newly, ahead)
             blocking = (
