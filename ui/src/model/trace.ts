@@ -105,6 +105,7 @@ export class Live {
  *  ([ADR-0036](../../../docs/adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md)). */
 export const REQUEST_WANTED = "tc49/schedule/request_wanted";
 export const REVERSAL_WANTED = "tc49/schedule/reversal_wanted";
+export const LEADING_END_WANTED = "tc49/schedule/leading_end_wanted";
 export const TIMETABLE_WANTED = "tc49/schedule/timetable_wanted";
 export const TIMETABLE_RECORD_WANTED = "tc49/schedule/timetable_record_wanted";
 export const TIMETABLE_RENAME_WANTED = "tc49/schedule/timetable_rename_wanted";
@@ -159,6 +160,13 @@ export function gesture(wanted: Gesture): Frame {
  *  ([ADR-0019](../../../docs/adr/0019-facing-is-scheduler-state.md)). */
 export function reversal(train: string): Frame {
   return { topic: REVERSAL_WANTED, payload: { train } };
+}
+
+/** A `leading_end_wanted` frame: Front at other end. The train's leading end
+ *  becomes the other value and its facing stays (#1511). The train is the
+ *  whole payload. */
+export function leadingEnd(train: string): Frame {
+  return { topic: LEADING_END_WANTED, payload: { train } };
 }
 
 /** An `entry_wanted` frame: change one entry of the loaded timetable, or

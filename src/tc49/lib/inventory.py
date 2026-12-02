@@ -226,6 +226,7 @@ TOPICS: dict[str, Topic] = {
     ),
     "tc49/schedule/request_wanted": Topic(("train", "dest"), browser=True),
     "tc49/schedule/reversal_wanted": Topic(("train",), browser=True),
+    "tc49/schedule/leading_end_wanted": Topic(("train",), browser=True),
     "tc49/schedule/state/exhausted": Topic((AT, "exhausted")),
     "tc49/schedule/state/facing": Topic((AT, "facing", "leading")),
     # A person asks for a timetable by name: with `new`, which is `true` or

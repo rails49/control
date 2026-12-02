@@ -23,6 +23,7 @@ from tc49.lib.speed_curve import CURVE, curve_topic
 
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
+LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 TIMETABLE_WANTED = "tc49/schedule/timetable_wanted"
 TIMETABLE_RECORD_WANTED = "tc49/schedule/timetable_record_wanted"
 TIMETABLE_RENAME_WANTED = "tc49/schedule/timetable_rename_wanted"
@@ -224,6 +225,14 @@ def test_the_facing_row_states_each_trains_leading_end_and_no_page_writes_it() -
     assert FACING not in INBOUND
 
 
+def test_a_page_changes_a_trains_leading_end_by_naming_the_train() -> None:
+    """Front at other end: an event naming the train, which a page may write
+    (#1511)."""
+    assert not is_state_topic(LEADING_END_WANTED)
+    assert TOPICS[LEADING_END_WANTED].fields == ("train",)
+    assert LEADING_END_WANTED in INBOUND
+
+
 def test_the_panel_commands_power_on_a_row_of_its_own() -> None:
     """The command direction of the one axis (#293, ADR-0051): an event row
     a page may write, carrying the one field `power` and the same closed set
@@ -319,6 +328,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
     assert INBOUND == {
         REQUEST_WANTED,
         REVERSAL_WANTED,
+        LEADING_END_WANTED,
         TIMETABLE_WANTED,
         TIMETABLE_RECORD_WANTED,
         TIMETABLE_RENAME_WANTED,
