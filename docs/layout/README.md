@@ -363,7 +363,7 @@ A held train's throttle shortens it with a `0`
 (*Who drives, and a person's throttle* below). What leaves a braking as it is
 and what ends one is under *Arrival* below.
 
-**Which way** is two facts composed:
+**Which way** is three facts composed:
 
 1. **Does this move leave the end the train faces?** The move's departure end
    is the end of the origin block the transit crosses, and facing — read from
@@ -374,14 +374,28 @@ and what ends one is under *Arrival* below.
    ordinary movement and not an error. It is said of one move and never of a
    train, since the same train is propelled over one transit and nose-first
    over the next, and a propelled train enters the next block tail-first.
-2. **Which way round is this car coupled?** The `orientation` on the car's
+2. **Which end of the train leads?** The train's leading end, `head` or
+   `rear`, read from the same row beside its facing (GLOSSARY.md, **Leading
+   end**). The movement is **head first** where it is nose-first and the
+   leading end is `head`, or propelled and `rear`, and **rear first**
+   otherwise. A positive speed moves a train head first, so a train led by
+   its rear is written the reverse speed. A train the row names with no
+   leading end has no facing here.
+3. **Which way round is this car coupled?** The `orientation` on the car's
    entry in the train, `forward` or `reverse`
    ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
    This is what lets a locomotive at each end of a train run opposite.
 
-So the sign sent to one car is **positive** when the move is nose-first and the
-car is `forward`, or when the move is propelled and the car is `reverse`, and
-negative otherwise.
+So the sign sent to one car is **positive** when the movement is head first and
+the car is `forward`, or when it is rear first and the car is `reverse`, and
+negative otherwise. Each car's fraction is read off the points of its speed
+curve for the way that car runs.
+
+**A move is signed once**, when it is acted on. Every later write for it uses
+that answer: each step of its change of speed, the `caution` drop and the
+braking for its far sensor. A facing row that arrives later does not change
+it. The speed held for a train is head first positive, so no step reads the
+row.
 
 **Which cars.** Every car of the train that has an `addr`, in the train's own
 order. A car whose `kind` is not locomotive but which carries a decoder is
@@ -739,13 +753,17 @@ and one that leaves is a reading no move explains, which is named for a person
 while the others run ([#1154](https://github.com/rails49/control/issues/1154)).
 
 **The lever** is `tc49/layout/throttle_wanted`, a speed in scale km/h signed
-for the train — positive nose-first — and the `throttle` turning it. It reaches
-the same rows a `move` does, one signed speed per addressed car composed the
-same way. The one difference is where nose-first comes from: a move states a
-destination block and the sign is composed against the train's facing, where a
-lever states the direction outright. So a person pushes forward and the train
-moves nose-first, whichever way round the locomotives are wired and however
-many of them there are.
+for the train — positive is the way the train faces — and the `throttle`
+turning it. It reaches the same rows a `move` does, one signed speed per
+addressed car composed the same way. The one difference is where nose-first
+comes from: a move states a destination block and the sign is composed against
+the train's facing, where a lever states the direction outright. The lever is
+signed at each frame with the leading end held when the frame arrives, so a
+train led by its rear is written the reverse speed. A person pushes forward and
+the train moves the way it faces, whichever way round the locomotives are wired
+and however many of them there are. A positive frame after the train's leading
+end changed under a running lever reverses the train, and is refused as any
+reversing lever is, until the throttle sends `0`.
 
 These drop a lever, and none of them is answered:
 

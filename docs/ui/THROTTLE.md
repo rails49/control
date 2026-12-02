@@ -281,8 +281,10 @@ slider stands, since the reverser moves only with the slider at 0
   through every speed between is not that.
 - **At 0**, ▶ with the reverser at Forward and ◀ at Reverse: a press flips the
   reverser (GLOSSARY.md, **Reverser**) and sends nothing; the next slider
-  input carries the new sign. Forward drives the train nose first, Reverse
-  tail first; it turns neither the facing nor any car. A flip at speed would
+  input carries the new sign. Forward drives the train the way it faces,
+  Reverse against it; it turns neither the facing nor any car. A positive
+  speed is the way the train faces, and `layout` writes the reverse speed
+  to a train led by its rear. A flip at speed would
   reverse a rolling train, and behind a long one cars can leave the rails,
   which is why it is offered only here. It is Forward on every take.
 

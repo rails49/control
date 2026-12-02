@@ -880,15 +880,16 @@ what a drop would cost:
   stops in.
 - `tc49/layout/throttle_wanted` — browser-writable — `train`; `speed`: a
   number, scale km/h, `0` being
-  stop, signed for which way the train runs along its own length — positive
-  nose-first; `throttle`: the id of the throttle turning the lever. Applied
+  stop, signed for which way the train runs — positive the way the train
+  faces; `throttle`: the id of the throttle turning the lever. Applied
   where that throttle holds the train, granted move or not, while
   `state/power` reads `on` or `draining`; dropped at `off`, for a train
   `layout` holds no facing or no position for, and from any other throttle
   ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
   [ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
   Which locomotive the speed reaches, and which way round it stands, is
-  `layout`'s, which reads the roster. `tc49.lib.payload.wanted_throttle` reads
+  `layout`'s, which reads the roster: a train led by its rear is written the
+  reverse speed. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
   one. The lever's speed is reached under momentum, `0` included: `layout`
   writes `wanted/traction` every 0.1 s while the train's speed changes, 10

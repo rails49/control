@@ -1515,13 +1515,20 @@ in the drawing
 ([ADR-0031](adr/0031-the-layout-carries-the-points-a-transit-needs.md)),
 rather than being kept by an adapter. A `move` carries a `speed` as well, and
 the interface is what gives that magnitude a sign: which way a train runs
-along the track is the transit's near end composed with the way round the
-locomotive stands, and both are facts this side of the boundary. The first of
-the two is the train's **facing**, which is the scheduler's state and the one
-thing the interface reads that is neither a command nor a device row
-([ADR-0052](adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md)):
-a `move` for a train whose facing it has not seen is held until its facing
-arrives, never guessed at
+along the track is the transit's near end composed with the train's facing,
+its leading end and the way round each locomotive stands, and all are facts
+this side of the boundary. The facing and the leading end are the scheduler's
+state, one row, and the one thing the interface reads that is neither a
+command nor a device row
+([ADR-0052](adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md)).
+A positive speed moves a train head first: the movement is head first where
+it is nose-first and the leading end is `head`, or propelled and `rear`, and
+a car runs its own forward where the movement is head first and it is
+coupled `forward`, or rear first and coupled `reverse`. A `move` is signed
+once, when it is acted on, and every step of its change of speed, its
+`caution` drop and its braking keep that sign whatever facing row arrives
+later. A `move` for a train whose facing and leading end it has not seen is
+held until they arrive, never guessed at
 ([ADR-0095](adr/0095-layout-holds-a-move-until-its-facing-names-the-block-the-train-departs.md)),
 and a train whose cars carry no address is carried out with nothing to
 publish.
@@ -1694,8 +1701,9 @@ The UI's throttle view publishes the gestures
 ([#297](https://github.com/rails49/control/issues/297)), reaching a locomotive
 through the same traction write a `move` does
 ([#296](https://github.com/rails49/control/issues/296)) — a lever states
-nose-first where a move states the block it is going into, and the sign each
-decoder is given is composed the same way from there. They are not on the
+nose-first, positive being the way the train faces, where a move states the
+block it is going into, and the sign each decoder is given is composed the
+same way from there, with the leading end held when each frame arrives. They are not on the
 *Subscribes* line above because that is the **role's** footprint and this is
 the physical binding's alone: the simulator has no person's hand on
 it, every train it runs is driven on its grant, and a railroad running under it
