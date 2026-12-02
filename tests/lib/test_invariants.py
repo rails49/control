@@ -857,6 +857,11 @@ def lies(addr: str, position: str) -> tuple[str, Payload]:
     )
 
 
+def faces(facing: str, leading: str) -> Rows:
+    """The facing row with `single` facing `facing`, led by its `leading`."""
+    return {FACING: {"facing": {"single": facing}, "leading": {"single": leading}}}
+
+
 RUNNING: Rows = STANDING | {traction("3"): {"addr": "3", "speed": 0.3}}
 STARTED: Messages = [TO_DN, ALIGNED, moved(), wrote("3", 0.3)]
 
@@ -972,9 +977,9 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
         adr_0052_sign_composed,
         BENCH,
-        STANDING,
-        STARTED,
+        STANDING | faces("up_w.A-to-B", "rear"),
         [TO_DN, ALIGNED, moved(), wrote("3", -0.3)],
+        [TO_DN, ALIGNED, moved(), wrote("3", 0.3)],
     ),
     (
         adr_0052_no_traction_without_facing,
@@ -1884,6 +1889,34 @@ def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
     assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == [
         "single's car 3 is written -0.3, the move gives it +1"
     ]
+
+
+@pytest.mark.parametrize(
+    ("facing", "leading", "speed"),
+    [
+        ("up_w.A-to-B", "head", 0.3),
+        ("up_w.B-to-A", "head", -0.3),
+        ("up_w.B-to-A", "rear", 0.3),
+    ],
+    ids=[
+        "nose-first, led by its head",
+        "propelled, led by its head",
+        "propelled, led by its rear",
+    ],
+)
+def test_the_sign_of_a_move_reads_the_leading_end(
+    facing: str, leading: str, speed: float
+) -> None:
+    """`single` leaves up_w by its B end, and its one car is `forward`. The
+    movement is head first where the move is nose-first and the train is led
+    by its head, or propelled and led by its rear, and the car is then written
+    a positive speed (#1509). The fourth combination is the case in
+    `HISTORY_CASES`."""
+    rows = STANDING | faces(facing, leading)
+    given: Messages = [TO_DN, ALIGNED, moved(), wrote("3", speed)]
+    assert breaches_over(adr_0052_sign_composed, BENCH, rows, given) == []
+    other: Messages = [TO_DN, ALIGNED, moved(), wrote("3", -speed)]
+    assert len(breaches_over(adr_0052_sign_composed, BENCH, rows, other)) == 1
 
 
 FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}}

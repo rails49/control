@@ -88,6 +88,7 @@ from tc49.lib.inventory import (
 )
 from tc49.lib.layout import (
     FACINGS,
+    HEAD,
     Layout,
     Point,
     block_of,
@@ -112,6 +113,7 @@ from tc49.lib.payload import (
     granted_aspect,
     kept_allocation,
     kept_facing,
+    kept_leading,
     link_up,
     moving,
     named_train,
@@ -1792,10 +1794,13 @@ class Record:
 
     def composed(self, train: str, near: str) -> dict[str, float] | None:
         """The sign each addressed car of `train` is given by a move departing
-        through `near`: positive where the move is nose-first and the car
-        `forward`, or propelled and `reverse` (ADR-0052). None where the
-        facing does not name the block departed (ADR-0095)."""
-        facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
+        through `near`: positive where the movement is head first and the car
+        `forward`, or rear first and `reverse` (ADR-0052). The movement is
+        head first where the move is nose-first and the train's leading end is
+        `head`, or propelled and `rear` (#1509). None where the facing does
+        not name the block departed (ADR-0095)."""
+        row = self.rows.get(FACING)
+        facing = (kept_facing(row) or {}).get(train)
         if (
             facing is None
             or end_letter(facing) not in FACINGS
@@ -1803,8 +1808,9 @@ class Record:
         ):
             return None
         nose_first = facing_ends(facing)[1] == near
+        head_first = nose_first == ((kept_leading(row) or {})[train] == HEAD)
         return {
-            addr: 1.0 if (orientation == FORWARD) == nose_first else -1.0
+            addr: 1.0 if (orientation == FORWARD) == head_first else -1.0
             for addr, orientation in _addresses(self.roster, train)
         }
 
@@ -2251,9 +2257,11 @@ def adr_0049_no_grant_after_cancel(
 def adr_0052_sign_composed(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A car's traction is positive when the move is nose-first and the car
-    is `forward`, or propelled and `reverse`, and negative otherwise
+    """A car's traction is positive when the movement is head first and the
+    car is `forward`, or rear first and `reverse`, and negative otherwise
     ([ADR-0052](../../../docs/adr/0052-layout-reads-facing-and-composes-the-sign-of-a-speed.md)).
+    The movement is head first when the move is nose-first and the train's
+    leading end is `head`, or propelled and `rear` (#1509).
 
     Read of the speeds a move gives a train no throttle holds: its start
     from rest, and each speed written before it arrives. A lever's sign is
@@ -2907,8 +2915,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0052",
-        "A car's traction is positive when the move is nose-first and the car"
-        " is `forward`, or propelled and `reverse`, and negative otherwise.",
+        "A car's traction is positive when the movement is head first and the"
+        " car is `forward`, or rear first and `reverse`, and negative"
+        " otherwise; the movement is head first when the move is nose-first"
+        " and the train's leading end is `head`, or propelled and `rear`.",
         (EVERY_TRACTION, MOVE, FACING, TAKEN, EVERY_SETTLED, TRAIN_REMOVED, SENSOR),
         adr_0052_sign_composed,
     ),
