@@ -247,9 +247,11 @@ class State:
     # is its only reader.
     overdue: frozenset[str] = frozenset()
     # The trains `layout` last named on `state/taken`: held by a throttle
-    # (#1187). No row means none. `Table.moving` is its only reader: a held train
+    # (#1187). No row means none. `Table.moving` reads it: a held train
     # is not left out for both its sensors being unknown, since `layout`
-    # stops such a train only where no throttle holds it.
+    # stops such a train only where no throttle holds it. So does
+    # `table.reading`: a held train explains both sensors of a block it
+    # occupies (#1492).
     held: frozenset[str] = frozenset()
     # Whether `layout` last said the railroad's settings let a route end in or
     # pass through a block shorter than the train (`state/settings`, #1287).
@@ -500,15 +502,12 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
 
 
 def disputed(blocks: AbstractSet[str]) -> Payload:
-    """The blocks with a sensor reading occupied and no train explaining the
-    reading (#153, #1164, #1171). Either of a block's sensors is enough. A train
-    explains the reading when any of these holds:
-
-    1. the block is on its `occupied` list;
-    2. the block is the arrival block of its outstanding move;
-    3. the block is residue of its removal (ADR-0069);
-    4. the block is at either end of the transit a restored crossing names
-       (`crossing` with no move behind it).
+    """The blocks with a sensor whose `occupied` reading no train explained
+    when it came (#153, #1164, #1492). Either of a block's sensors is enough.
+    The lock table judges each reading as it changes to `occupied` and keeps
+    the answer; what explains a reading is `table.reading`'s rule. A block
+    stays on the list until that sensor reads `clear`, or a train is placed
+    in the block. It can be a block a train occupies.
 
     **A lock held ahead explains nothing.** A hand can put a locomotive on a
     block a train holds on its way, so the block is named, and nothing is
@@ -1683,7 +1682,8 @@ class Dispatcher:
     def _on_reading(self, sensor: str, occupied: bool) -> None:
         """One sensor's settled reading, applied where it lands (ADR-0047):
         the table takes it against every move still expecting that sensor
-        (`table.reading`), and a repeat changes nothing.
+        (`table.reading`), and a repeat changes nothing. The table is told
+        which trains a throttle holds, as `state/taken` last named them.
 
         A sensor reading occupied that no train explains is named on
         `state/disputed` and **a person is told and the rest keeps running**
@@ -1702,7 +1702,7 @@ class Dispatcher:
         Every changed reading ends in a sweep, for whatever it released or
         disputed.
         """
-        self._sensed(reading(self._state.table, sensor, occupied))
+        self._sensed(reading(self._state.table, sensor, occupied, self._state.held))
 
     def _sensed(self, result: tuple[Table, list[Effect]]) -> None:
         """What a reading or a list of sensors not reporting came to, where it
@@ -1943,10 +1943,11 @@ class Dispatcher:
             self._finished[req.id] = (req.train, None)
 
     def _on_taken(self, payload: Payload) -> None:
-        """Which trains a throttle holds (#1187). Read for `state/moving`
-        alone, as `state/overdue` is: a held train between two sensors both
+        """Which trains a throttle holds (#1187). Read for `state/moving`,
+        as `state/overdue` is: a held train between two sensors both
         unknown is one a person is driving, which `layout` does not stop
-        (ADR-0081), so it counts.
+        (ADR-0081), so it counts. Read too by each reading that comes after
+        (`_on_reading`).
 
         Read an entry at a time (`lib.payload.taken`): an unreadable entry
         leaves its train held by nobody, an unreadable payload holds nothing.

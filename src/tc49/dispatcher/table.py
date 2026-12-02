@@ -3,10 +3,12 @@ it (#1315).
 
 `Table` holds where each train is recorded, what it occupies and holds, the
 route it runs, the moves whose readings are still expected, each sensor's
-latest reading and the sensors not reporting. The questions read it and write
-nothing. A transition takes a table and an event and returns a new table and
-the effects to publish, in order. A table is a value: it is frozen, none of
-its maps or lists changes in place, and equal tables compare and hash equal.
+latest reading, the sensors not reporting, the readings no train explained
+when they came and the blocks a move brought each train into. The questions
+read it and write nothing. A transition takes a table and an event and
+returns a new table and the effects to publish, in order. A table is a value:
+it is frozen, none of its maps or lists changes in place, and equal tables
+compare and hash equal.
 The dispatcher holds the current table and replaces it with each one a
 transition returns, so this module is the only code that changes it (#761);
 the locking strategies read it through `locking.ReadOnlyState`.
@@ -120,6 +122,18 @@ class Following(Seen):
     far: str
 
 
+@dataclass(frozen=True)
+class ByMove:
+    """A block a train occupies that a move brought it into: the move's
+    `entry` and `far` sensors, which name the block, and whether the train's
+    tail has been seen in, which is `entry` reading `clear` after the head
+    came in."""
+
+    entry: str
+    far: str
+    tail_in: bool = False
+
+
 def transit_blocks(layout: Layout, transit: str) -> set[str]:
     """The two blocks a transit (as 'connection.transit') joins, or none where
     the drawing has no such transit: a crossing hint is restored from a picture
@@ -152,7 +166,7 @@ def _frozen_lists[T](
 # The fields of a table that are maps, and those that are maps of lists. A
 # `Table` holds them frozen, and a `_Draft` holds its own copy of each.
 _MAPS = ("locks", "block_of", "active", "departure", "crossing", "readings")
-_LISTS = ("occupied", "following")
+_LISTS = ("occupied", "following", "by_move")
 
 
 @dataclass(frozen=True)
@@ -182,10 +196,10 @@ class Table:
     crossing: Mapping[str, str] = field(default_factory=dict[str, str])
     # sensor `<block>.<end>` -> whether it last read occupied: the level each
     # one last settled at (`state/settled/sensor`), which is what makes an
-    # at-least-once repeat a no-op (ADR-0047), and what the dispute check
-    # compares (#153). Only sensors a row has spoken for are keys — silence is
-    # not a clear reading, and a binding that reports nothing disputes nothing
-    # rather than the whole railroad.
+    # at-least-once repeat a no-op (ADR-0047), and a reading that changes it
+    # to occupied is the one judged (`reading`, #1492). Only sensors a row has
+    # spoken for are keys — silence is not a clear reading, and a binding that
+    # reports nothing disputes nothing rather than the whole railroad.
     readings: Mapping[str, bool] = field(default_factory=dict[str, bool])
     # train -> the blocks and transits it occupies, tail to head, for each
     # placed train. A lock on no list is held ahead. A placed train's list holds
@@ -214,6 +228,18 @@ class Table:
     # is out of use or disputed and none reads occupied, a launch locks its
     # whole route and no move is granted. `False` until a row says otherwise.
     without_sensors: bool = False
+    # The sensors, `<block>.<end>`, whose reading no train explained when it
+    # changed to `occupied` (`reading`). A sensor leaves when it reads
+    # `clear`, and when a train is placed in its block. Not kept across a
+    # restart.
+    unexplained: frozenset[str] = frozenset()
+    # train -> the blocks it occupies that a move brought it into, oldest
+    # first. A block it occupies with no entry here is one it was placed in:
+    # by a placement, by a restart's adoption, or left there by a change of
+    # `without_sensors`. Not kept across a restart.
+    by_move: Mapping[str, Sequence[ByMove]] = field(
+        default_factory=dict[str, Sequence[ByMove]]
+    )
 
     def __post_init__(self) -> None:
         freeze = object.__setattr__
@@ -246,26 +272,12 @@ class Table:
 
     @property
     def disputed_blocks(self) -> frozenset[str]:
-        """The blocks that read occupied with no train explaining the reading
-        (`disputed`, #1164, #1171); none while the railroad runs without
-        sensors."""
+        """The blocks of the sensors in `unexplained` (`disputed`, #1492). A
+        block a train occupies can be one. None while the railroad runs
+        without sensors."""
         if self.without_sensors:
             return frozenset()
-        explained = set(self.residue)
-        for listed in self.occupied.values():
-            explained.update(listed)
-        for active in self.active.values():
-            if active.outstanding is not None:
-                explained.add(active.outstanding.into)
-        for train, transit in self.crossing.items():
-            active = self.active.get(train)
-            if active is None or active.outstanding is None:
-                explained |= transit_blocks(self.layout, transit)
-        return frozenset(
-            block_of(sensor)
-            for sensor, occupied in self.readings.items()
-            if occupied and block_of(sensor) not in explained
-        )
+        return frozenset(block_of(sensor) for sensor in self.unexplained)
 
     def obstacle(self, resource: str, train: str) -> tuple[str, str, str] | None:
         """Why `train` cannot lock `resource`: (reason, resource, holder),
@@ -591,8 +603,8 @@ def broken(state: Table) -> list[str]:
 
 @dataclass(frozen=True)
 class Disputed:
-    """The blocks the sensors dispute once a reading is recorded and before
-    any move takes it (`Table.disputed_blocks`), for `state/disputed`."""
+    """The blocks the sensors dispute once a reading is recorded
+    (`Table.disputed_blocks`), for `state/disputed`."""
 
     blocks: frozenset[str]
 
@@ -685,7 +697,9 @@ Effect = (
 # -- the transitions ----------------------------------------------------------
 
 
-def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Effect]]:
+def reading(
+    table: Table, sensor: str, occupied: bool, held: frozenset[str] = frozenset()
+) -> tuple[Table, list[Effect]]:
     """A sensor's settled reading (ADR-0047), taken against every move still
     expecting that sensor, oldest first. A reading changes the table only for
     the move that expects it, and a person backing a train at a platform
@@ -694,16 +708,93 @@ def reading(table: Table, sensor: str, occupied: bool) -> tuple[Table, list[Effe
     A sensor reports presence, which is a level: a reading that repeats what
     `readings` holds is an at-least-once repeat, and the table comes back as
     given with no effect. A changed reading is recorded, and its first effect
-    is `Disputed`. The table given is left unchanged."""
+    is `Disputed`. The table given is left unchanged.
+
+    A reading that changes to `occupied` is judged as it comes, before any
+    move takes it, and the answer is kept (#1492): the sensor goes on
+    `unexplained` unless a train explains the reading (`_explained`). `held`
+    is the trains a throttle holds, which `state/taken` names. A reading that
+    changes to `clear` takes its sensor off `unexplained`."""
     if table.readings.get(sensor) == occupied:
         return table, []
-    recorded = replace(table, readings={**table.readings, sensor: occupied})
+    unexplained = table.unexplained - {sensor}
+    if occupied and not _explained(table, sensor, held):
+        unexplained |= {sensor}
+    recorded = replace(
+        table, readings={**table.readings, sensor: occupied}, unexplained=unexplained
+    )
     effects: list[Effect] = [Disputed(recorded.disputed_blocks)]
     new = _copied(recorded)
     for train, following in new.following.items():
         for each in list(following):
             effects += _followed(new, train, each, sensor, occupied)
     return new.table(), effects
+
+
+def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
+    """Whether a train explains `sensor`, of block B, reading `occupied`, as
+    the table stands when the reading comes (#1492). `held` is the trains a
+    throttle holds. One of these has to hold:
+
+    1. a move still followed expects the sensor: it is the move's exit, entry
+       or far sensor;
+    2. a throttle holds a train that occupies B: a person backing a train at
+       a platform;
+    3. a train occupies B, a move brought it in, and the sensor is that
+       move's far sensor: where the train stands or will stand;
+    4. a train occupies B, a move brought it in, the sensor is that move's
+       entry sensor, and the train's tail has not been seen in;
+    5. a train occupies B and no move brought it in (`Table.by_move`): it was
+       placed there and has not left since. Nothing is known about where in
+       the block it stands, so it explains both sensors;
+    6. B is residue of a removal (ADR-0069), or is at either end of the
+       transit a restored crossing names (`crossing` with no move behind it).
+
+    A lock held ahead explains nothing.
+
+    Two readings are judged by a wider rule instead, by which line 6 holds
+    and any train that occupies B, or has the move into it outstanding,
+    explains the reading: the first reading the table takes for a sensor,
+    which is the dispatcher's start, and a reading that comes while its
+    sensor is on `unknown_sensors`, which is a sensor returning."""
+    block = block_of(sensor)
+    if block in table.residue:
+        return True
+    for train, transit in table.crossing.items():
+        active = table.active.get(train)
+        if (active is None or active.outstanding is None) and block in transit_blocks(
+            table.layout, transit
+        ):
+            return True
+    occupying = [train for train, listed in table.occupied.items() if block in listed]
+    if sensor not in table.readings or sensor in table.unknown_sensors:
+        return bool(occupying) or any(
+            active.outstanding is not None and active.outstanding.into == block
+            for active in table.active.values()
+        )
+    if any(
+        sensor in (each.exit, each.entry, each.far)
+        for following in table.following.values()
+        for each in following
+    ):
+        return True
+    for train in occupying:
+        came = next(
+            (
+                each
+                for each in table.by_move.get(train, ())
+                if block_of(each.entry) == block
+            ),
+            None,
+        )
+        if (
+            train in held
+            or came is None
+            or sensor == came.far
+            or (sensor == came.entry and not came.tail_in)
+        ):
+            return True
+    return False
 
 
 def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Effect]]:
@@ -781,7 +872,11 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     block it still holds as residue of its own removal becomes its standing
     lock (ADR-0069), and a transit kept for that block alone opens after the
     placement, having nothing left to wait for. Whatever it was crossing, it
-    is not crossing it now. The table given is left unchanged."""
+    is not crossing it now.
+
+    No move brought it into the block (`Table.by_move`), and what the block's
+    sensors read is explained: they leave `unexplained` (#1492). The table
+    given is left unchanged."""
     standing = table.block_of.get(train)
     released, effects = releasing(
         table, train, (block,) if standing is None else (standing, block)
@@ -795,6 +890,10 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     new.occupied[train] = [block]
     new.following.pop(train, None)
     new.crossing.pop(train, None)
+    new.by_move.pop(train, None)
+    new.unexplained = frozenset(
+        sensor for sensor in new.unexplained if block_of(sensor) != block
+    )
     effects.append(Placed(train, block))
     effects += _open(new, train, _spent(new, train))
     return new.table(), effects
@@ -809,9 +908,11 @@ def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     (`Table.kept`), which stays locked to it as residue until it reads clear
     (`opening`, ADR-0069). A block the layout has said nothing about has
     nothing to wait for and is released. The train is no longer recorded in a
-    block, occupying, followed or crossing: a crossing hint goes with the
-    placement it belonged to. A train already off the layout is left alone,
-    and the table comes back as given. The table given is left unchanged."""
+    block, occupying, followed, crossing or brought into a block by a move:
+    a crossing hint goes with the placement it belonged to. What it left
+    unexplained stays so until the sensor reads clear or a train is placed in
+    the block. A train already off the layout is left alone, and the table
+    comes back as given. The table given is left unchanged."""
     if train not in table.block_of and train not in table.crossing:
         return table, []
     kept = table.kept(train)
@@ -822,6 +923,7 @@ def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     new.occupied.pop(train, None)
     new.following.pop(train, None)
     new.crossing.pop(train, None)
+    new.by_move.pop(train, None)
     return new.table(), [*effects, Removed(train)]
 
 
@@ -1018,7 +1120,9 @@ def arriving(table: Table, train: str) -> tuple[Table, list[Effect]]:
     """A person saying the train is in its route's last block, on a railroad
     run without sensors, where nothing else says so (#1314). It stands there
     and occupies that block alone, everything else it holds is released in
-    one `Released`, and its run has ended. The table given is left
+    one `Released`, and its run has ended. The dispatcher announces it as a
+    placement (`train_placed`), so what the block's sensors read is
+    explained: they leave `unexplained` (#1492). The table given is left
     unchanged."""
     block = table.active[train].route.arrival_block
     table = replace(table, occupied={**table.occupied, train: [block]})
@@ -1026,6 +1130,9 @@ def arriving(table: Table, train: str) -> tuple[Table, list[Effect]]:
     new = _copied(released)
     new.block_of[train] = block
     del new.active[train]
+    new.unexplained = frozenset(
+        sensor for sensor in new.unexplained if block_of(sensor) != block
+    )
     return new.table(), effects
 
 
@@ -1039,7 +1146,9 @@ def adopting(
     in its block and occupying what it occupied, tail to head, all of it
     locked to it, in one `Granted` per train in the order given; and the
     transit each train was crossing, as a placement hint with no move behind
-    it (#123, #1171). The table given is left unchanged."""
+    it (#123, #1171). Each train counts as placed in what it occupies: no
+    move is recorded as having brought it in (`Table.by_move`). The table
+    given is left unchanged."""
     new = _copied(table)
     new.crossing.update(crossing)
     effects: list[Effect] = []
@@ -1063,8 +1172,9 @@ def setting_without_sensors(
     A change either way ends every train's run (#1321): each gives up what
     it held ahead, one `Released` per train in train order, and keeps what is
     on its `occupied` list, its standing block and its place in `crossing`,
-    as after a restart; no move is followed any more and no route fixes where
-    a train leaves by. `RunsEnded` follows. Turning `true`, every train's
+    as after a restart; no move is followed any more, no route fixes where
+    a train leaves by, and every train counts as placed in what it occupies
+    (`Table.by_move`). `RunsEnded` follows. Turning `true`, every train's
     residue then opens, one `Opened` per train in train order: no block reads
     occupied any more, so none waits for a clear reading. The table given is
     left unchanged."""
@@ -1075,7 +1185,7 @@ def setting_without_sensors(
     for train in sorted(new.active):
         new, released = releasing(new, train, _on(new, train))
         effects += released
-    new = replace(new, active={}, following={}, departure={})
+    new = replace(new, active={}, following={}, departure={}, by_move={})
     effects.append(RunsEnded())
     if not without_sensors or not new.residue:
         return new, effects
@@ -1107,6 +1217,8 @@ class _Draft:
     residue: set[str]
     unknown_sensors: frozenset[str]
     without_sensors: bool
+    unexplained: frozenset[str]
+    by_move: dict[str, list[ByMove]]
 
     def table(self) -> Table:
         return Table(**vars(self))
@@ -1194,14 +1306,24 @@ def _head_in(draft: _Draft, train: str, at: int) -> list[Effect]:
     The move is no longer outstanding, and the train is no longer crossing. Y
     goes to the head of what the train occupies, from wherever a move back
     over a transit left it, and the train is recorded in Y, past the signal
-    it left by, which now shows `stop` (ADR-0093)."""
-    into = draft.following[train][at].move.into
+    it left by, which now shows `stop` (ADR-0093). Y is a block this move
+    brought the train into, its tail not yet seen in (`Table.by_move`)."""
+    followed = draft.following[train][at]
+    into = followed.move.into
     active = draft.active.get(train)
     if active is not None:
         draft.active[train] = replace(active, outstanding=None)
     draft.crossing.pop(train, None)
     _to_head(draft.occupied[train], into)
     draft.block_of[train] = into
+    draft.by_move[train] = [
+        *(
+            each
+            for each in draft.by_move.get(train, ())
+            if block_of(each.entry) != into
+        ),
+        ByMove(followed.entry, followed.far),
+    ]
     return [HeadIn(train, into)]
 
 
@@ -1239,7 +1361,8 @@ def _tail_in(draft: _Draft, train: str, at: int) -> list[Effect]:
 
     A transit a later move has taken again is not this one's to give up, nor
     is a block on the train's route ahead whose transit in is locked to it
-    (#1230). This move and any older are no longer followed."""
+    (#1230). The tail has been seen into Y (`Table.by_move`). This move and
+    any older are no longer followed."""
     following = draft.following[train]
     occupying = draft.occupied[train]
     transit = following[at].move.transit
@@ -1248,6 +1371,15 @@ def _tail_in(draft: _Draft, train: str, at: int) -> list[Effect]:
         ahead = _entered_ahead(draft, train)
         behind = occupying[: occupying.index(transit) + 1]
         effects = _give_up(draft, train, [r for r in behind if r not in ahead])
+    entry = following[at].entry
+    _brought_in(
+        draft,
+        train,
+        [
+            replace(each, tail_in=True) if each.entry == entry else each
+            for each in draft.by_move.get(train, ())
+        ],
+    )
     del following[: at + 1]
     return effects
 
@@ -1267,10 +1399,29 @@ def _entered_ahead(draft: _Draft, train: str) -> set[str]:
 
 
 def _give_up(draft: _Draft, train: str, resources: list[str]) -> list[Effect]:
-    """What a train has left behind it, off its list and released."""
+    """What a train has left behind it, off its list and released, and no
+    longer a block a move brought it into."""
     occupying = draft.occupied[train]
     for resource in resources:
         occupying.remove(resource)
         if draft.locks.get(resource) == train:
             del draft.locks[resource]
+    _brought_in(
+        draft,
+        train,
+        [
+            each
+            for each in draft.by_move.get(train, ())
+            if block_of(each.entry) not in resources
+        ],
+    )
     return [Released(train, tuple(resources))]
+
+
+def _brought_in(draft: _Draft, train: str, blocks: list[ByMove]) -> None:
+    """`blocks` as the train's entry in `by_move`, which a train with none
+    does not have."""
+    if blocks:
+        draft.by_move[train] = blocks
+    else:
+        draft.by_move.pop(train, None)

@@ -439,6 +439,23 @@ def test_arrived_releases_the_route_completes_and_places_the_train(
     assert proceed(assembly) == {}
 
 
+def test_an_arrival_ends_a_dispute_in_the_block_arrived_in() -> None:
+    """A2 reads occupied with nothing there, on a railroad run by its
+    sensors. Without them `mover` is driven into A2 and a person says it has
+    arrived, which places it there (`train_placed`): with the sensors back,
+    A2 is not disputed (#1492)."""
+    assembly = railroad(without_sensors=False)
+    press(assembly, *settled("A2.A"))
+    assert last(assembly, DISPUTED)["blocks"] == ["A2"]
+    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
+    wants(assembly, "mover", "A2.A")
+
+    press(assembly, ARRIVAL_WANTED, {"id": minted(assembly, "mover")})
+    press(assembly, SETTINGS_WANTED, {"without_sensors": False})
+
+    assert last(assembly, DISPUTED)["blocks"] == []
+
+
 @each_strategy
 @pytest.mark.parametrize("payload", [{}, {"id": 7}, {"id": "nobody"}])
 def test_an_arrival_naming_no_request_held_is_dropped(

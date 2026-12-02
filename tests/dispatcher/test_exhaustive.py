@@ -582,10 +582,10 @@ CASES = {
 @pytest.mark.parametrize(
     ("name", "visited"),
     [
-        ("a short and a long train", 59097),
-        ("two short trains", 35969),
-        ("two long trains", 60866),
-        ("a train placed beyond the sensor it leaves by", 59717),
+        ("a short and a long train", 66953),
+        ("two short trains", 38897),
+        ("two long trains", 71131),
+        ("a train placed beyond the sensor it leaves by", 67029),
     ],
 )
 def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) -> None:
