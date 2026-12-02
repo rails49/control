@@ -57,6 +57,15 @@ it nothing, and an app that will not come up tells a person even less (#277).
 Deliberate reversal at rest is the one change routes do not account for, and
 it arrives as its own gesture on `tc49/schedule/reversal_wanted` (#124).
 
+Beside each facing it holds the train's **leading end**, `head` or `rear`
+(GLOSSARY.md, **Leading end**; #1510). A train seeded by a document and a
+train placed from off the layout start with `head`. A placement of a train
+already on the layout, and a move, keep it. A train taken off loses both. A
+restart restores both from the retained row, and a train that row names in
+one map only, or with a leading end that is neither word, has no facing. One
+message on the facing topic states both maps, each sorted by train, and goes
+out when either changes.
+
 It **records** a person's drags as a timetable (#1345, #1352), where it was
 given a store client. The rule and its state are `tc49.scheduler.release`'s:
 this module tells the rule what the bus said and does what it answers, in
@@ -137,6 +146,7 @@ from collections.abc import Sequence
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.layout import (
     FACINGS,
+    HEAD,
     Layout,
     block_of,
     departure_end,
@@ -152,6 +162,7 @@ from tc49.lib.payload import (
     grant,
     kept_allocation,
     kept_facing,
+    kept_leading,
     listed_requests,
     loaded_timetable,
     named_train,
@@ -214,8 +225,13 @@ class Scheduler:
         # cold start's, and a train the retained value does not name — one
         # added since, or one it names in a spelling this build refuses — is
         # a cold start of one.
-        restored = _kept(bus.last_values.get(FACING))
+        restored, restored_leading = _kept(bus.last_values.get(FACING))
         self._facing: dict[str, str] = dict(sorted((facing or {}).items())) | restored
+        # The leading end beside each facing: `head` for a seeded train, and
+        # what the retained row says for a train it names (#1510).
+        self._leading: dict[str, str] = {
+            train: HEAD for train in facing or {}
+        } | restored_leading
         # Facing a grant has settled and the train has not yet taken up: the
         # block each move enters and the facing the train will hold there, in
         # grant order. Adopted when the allocation names the train in that
@@ -241,7 +257,7 @@ class Scheduler:
         # to let it say one — the collision the nonce prevents needs two
         # scheduler processes, and a bench run is one from start to finish.
         self._nonce = secrets.token_hex(4) if nonce is None else nonce
-        self._published: Payload = {}  # the facing last sent, so only changes go
+        self._published: Payload = {}  # the row last sent, so only changes go
         self._store = store
         # Train -> the block it stands in, as the last allocation row read
         # names it. None until one was read.
@@ -627,6 +643,7 @@ class Scheduler:
             removed = named_train(payload)
             if removed is not None:
                 self._facing.pop(removed, None)
+                self._leading.pop(removed, None)
                 self._kept.pop(removed, None)
         elif leaf == "request_submitted":
             # A request in flight, whoever submitted it. Either half
@@ -764,6 +781,7 @@ class Scheduler:
             if standing in entered:
                 arrived = entered.index(standing)
                 self._facing[train] = kept[arrived][1]
+                self._leading.setdefault(train, HEAD)
                 del kept[: arrived + 1]
             elif train not in stated.crossing:
                 kept.clear()
@@ -814,17 +832,23 @@ class Scheduler:
         A train that was **off the layout** has none to carry, so it gets
         `B-to-A` and the same correction: it is one more arbitrary choice of
         the kind the carry already is, and the dispatcher accepting the
-        placement is what says the train is known (ADR-0039).
+        placement is what says the train is known (ADR-0039). It leads with
+        its head. A train already on the layout keeps its leading end (#1510).
         """
         facing = self._facing.get(train)
         run = "B-to-A" if facing is None else end_letter(facing)
         self._facing[train] = f"{block}.{run}"
+        self._leading.setdefault(train, HEAD)
 
     def _publish_facing(self) -> None:
-        facing = {"facing": dict(sorted(self._facing.items()))}
-        if facing != self._published:
-            self._published = facing
-            self._bus.publish(FACING, facing)
+        """The facing row, both maps sorted by train, where either changed."""
+        row = {
+            "facing": dict(sorted(self._facing.items())),
+            "leading": dict(sorted(self._leading.items())),
+        }
+        if row != self._published:
+            self._published = row
+            self._bus.publish(FACING, row)
 
     # -- the timetable -----------------------------------------------------
 
@@ -992,9 +1016,9 @@ class Scheduler:
             self._bus.publish(TIMETABLE, said)
 
 
-def _kept(retained: object) -> dict[str, str]:
-    """The facing a previous session left on the state topic, **read** rather
-    than adopted whole (#123).
+def _kept(retained: object) -> tuple[dict[str, str], dict[str, str]]:
+    """The facing and the leading end a previous session left on the state
+    topic, **read** rather than adopted whole (#123, #1510).
 
     The reading is `lib.payload`'s, as every payload the scheduler takes off
     the bus is: a retained value is a payload like any other, and rule 4 does
@@ -1009,12 +1033,13 @@ def _kept(retained: object) -> dict[str, str]:
     places it where none does (#241). Guessing which way round an `A` meant is
     the one thing that must not happen: it would be the reading turned around.
     """
-    held = kept_facing(retained)
-    if held is None:
-        return {}
-    return {
+    held, leads = kept_facing(retained), kept_leading(retained)
+    if held is None or leads is None:
+        return {}, {}
+    facing = {
         train: lie for train, lie in sorted(held.items()) if end_letter(lie) in FACINGS
     }
+    return facing, {train: leads[train] for train in facing}
 
 
 def _expand(arrivals: tuple[str, ...]) -> list[str]:

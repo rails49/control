@@ -29,6 +29,8 @@ def settled(trace: str) -> list[dict[str, Any]]:
         if event == SENSOR:
             snapshot()
         elif event == "facing":
+            # Both maps of the row name the same trains (#1510).
+            assert set(line["facing"]) == set(line["leading"]), line
             now["facing"] = line["facing"]
         elif event == "aspects":
             now["aspects"] = line["aspects"]

@@ -49,8 +49,18 @@ def seeded(trains: dict[str, TrainSpec] | None = None) -> dict[str, str]:
 
 
 def collect(bus: InProcessBus, topic_filter: str) -> list[tuple[str, Payload]]:
+    """Each frame on the filter, in order. A facing row the scheduler
+    publishes is checked as it arrives: its two maps name the same trains
+    (#1510). The row a test left retained is not the scheduler's."""
     seen: list[tuple[str, Payload]] = []
-    bus.subscribe(topic_filter, lambda topic, payload: seen.append((topic, payload)))
+    retained = bus.last_values.get(FACING)
+
+    def heard(topic: str, payload: Payload) -> None:
+        if topic == FACING and payload is not retained:
+            assert set(payload["facing"]) == set(payload["leading"]), payload
+        seen.append((topic, payload))
+
+    bus.subscribe(topic_filter, heard)
     return seen
 
 
@@ -136,7 +146,14 @@ def test_a_retained_facing_is_adopted_in_place_of_the_placement() -> None:
     """A restart: the scheduler finds its own state topic already carrying
     facing, held for it by the broker, and takes it (#123). The document's
     placement is the cold start's seed and nothing more."""
-    bus = retaining({FACING: {"facing": {"freight_1": "dn_e.B-to-A"}}})
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"freight_1": "dn_e.B-to-A"},
+                "leading": {"freight_1": "head"},
+            }
+        }
+    )
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded(), REQUESTS)
     bus.drain()
@@ -155,7 +172,9 @@ def test_a_facing_that_is_a_bare_end_letter_is_refused() -> None:
     (#241). It is dropped rather than guessed at — reading it as `A-to-B`
     would turn the train round — and `freight_1` falls back to the placement
     the document gives it."""
-    bus = retaining({FACING: {"facing": {"freight_1": "dn_e.A"}}})
+    bus = retaining(
+        {FACING: {"facing": {"freight_1": "dn_e.A"}, "leading": {"freight_1": "head"}}}
+    )
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded(), REQUESTS)
     bus.drain()
@@ -197,7 +216,14 @@ def test_a_train_the_retained_map_states_unreadably_loses_only_itself() -> None:
     this one value, so dropping all of it for one entry would cold-start
     every train the good entries name (#277). `freight_1` falls back to its
     placement, and `express_2` is adopted as it always was."""
-    bus = retaining({FACING: {"facing": {"freight_1": 7, "express_2": "dn_e.A-to-B"}}})
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"freight_1": 7, "express_2": "dn_e.A-to-B"},
+                "leading": {"freight_1": "head", "express_2": "head"},
+            }
+        }
+    )
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded(), REQUESTS)
     bus.drain()
@@ -214,7 +240,9 @@ def test_a_train_only_the_old_spelling_names_comes_up_with_no_facing() -> None:
     are uncomposable until it is placed again (SYSTEM.md, ADR-0039). A
     guessed facing would send it the wrong way the first time it is asked to
     move."""
-    bus = retaining({FACING: {"facing": {"shunter": "up_w.B"}}})
+    bus = retaining(
+        {FACING: {"facing": {"shunter": "up_w.B"}, "leading": {"shunter": "head"}}}
+    )
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
     bus.drain()
@@ -530,7 +558,10 @@ def test_a_restart_reads_the_kept_facing_off_a_retained_crossing() -> None:
     is read by (#1025)."""
     bus = retaining(
         {
-            FACING: {"facing": {"freight_1": "yard_w.A-to-B"}},
+            FACING: {
+                "facing": {"freight_1": "yard_w.A-to-B"},
+                "leading": {"freight_1": "head"},
+            },
             ALLOCATION: {
                 "trains": {"freight_1": "yard_w"},
                 "crossing": {"freight_1": "west_ladder.to_dn"},
@@ -1306,6 +1337,11 @@ def facing(seen: list[tuple[str, Payload]]) -> dict[str, str]:
     return cast(dict[str, str], seen[-1][1]["facing"])
 
 
+def leading(seen: list[tuple[str, Payload]]) -> dict[str, str]:
+    """The leading ends as the scheduler last published them."""
+    return cast(dict[str, str], seen[-1][1]["leading"])
+
+
 def test_facing_follows_a_train_the_dispatcher_has_accepted_as_placed() -> None:
     """The facing is carried into the new block (#152). Arbitrary,
     because the layout is topological and there is nothing better to derive
@@ -1367,13 +1403,96 @@ def test_a_train_nothing_placed_gains_a_facing_when_it_is_placed() -> None:
     assert facing(seen)["shunter"] == "up_w.B-to-A"
 
 
+def test_a_train_placed_from_off_the_layout_leads_with_its_head() -> None:
+    """A train placed from off the layout gets `B-to-A` and `head`, stated in
+    one message (#1510)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
+
+    placed(bus, {"train": "shunter", "block": "up_w"})
+    assert len(seen) == published + 1
+    assert facing(seen)["shunter"] == "up_w.B-to-A"
+    assert leading(seen)["shunter"] == "head"
+
+
+def test_a_seeded_train_leads_with_its_head() -> None:
+    """A train the constructor's seed places starts with `head` (#1510)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
+
+
+def test_a_retained_leading_end_survives_a_move_and_a_placement() -> None:
+    """A restart takes each train's leading end off the retained row. A move
+    changes the facing and never the leading end, and a placement of a train
+    already on the layout keeps it (#1510)."""
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"freight_1": "yard_w.A-to-B"},
+                "leading": {"freight_1": "rear"},
+            }
+        }
+    )
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    assert leading(seen)["freight_1"] == "rear"
+
+    granted(bus, "freight_1", "west_ladder.to_dn", "dn_w")
+    recorded(bus, "freight_1", "dn_w")
+    assert facing(seen)["freight_1"] == "dn_w.A-to-B"
+    assert leading(seen)["freight_1"] == "rear"
+
+    placed(bus, {"train": "freight_1", "block": "up_w"})
+    assert facing(seen)["freight_1"] == "up_w.A-to-B"
+    assert leading(seen)["freight_1"] == "rear"
+
+
+def test_a_train_the_retained_row_names_in_one_map_only_has_no_facing() -> None:
+    """A train named in one map of the retained row and not the other has no
+    facing, so a drag of it has no departure end and submits nothing
+    (#1510)."""
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"shunter": "up_w.A-to-B", "freight_1": "yard_w.A-to-B"},
+                "leading": {"freight_1": "rear", "express_2": "head"},
+            }
+        }
+    )
+    seen = collect(bus, FACING)
+    submitted = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), nonce=NONCE)
+    bus.drain()
+
+    assert facing(seen) == {"freight_1": "yard_w.A-to-B"}
+    assert leading(seen) == {"freight_1": "rear"}
+    gesture(bus, {"train": "shunter", "dest": ["up_e.A", "up_e.B"]})
+    gesture(bus, {"train": "express_2", "dest": ["yard_w.B"]})
+    assert submitted == []
+
+
 def test_a_restart_keeps_the_facing_of_a_train_no_document_places() -> None:
     """A train a hand put on the rails has a facing and no placement in any
     document (ADR-0039). Dropping it on a restart would leave every drag of
     that train uncomposable — the departure end is read off facing — and the
     operator would find one train on the railroad that can be sent
     nowhere."""
-    bus = retaining({FACING: {"facing": {"shunter": "up_w.A-to-B"}}})
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"shunter": "up_w.A-to-B"},
+                "leading": {"shunter": "head"},
+            }
+        }
+    )
     seen = collect(bus, FACING)
     Scheduler(bus, yard(), seeded())
     bus.drain()
@@ -1393,6 +1512,7 @@ def test_a_train_taken_off_the_layout_loses_its_facing() -> None:
     bus.publish("tc49/dispatch/train_removed", {"train": "freight_1"})
     bus.drain()
     assert "freight_1" not in facing(seen)
+    assert "freight_1" not in leading(seen)
 
 
 # -- what the dispatcher announces, read and never trusted (#259) -----------

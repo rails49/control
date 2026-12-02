@@ -239,7 +239,10 @@ def test_the_facing_a_previous_process_left_is_adopted(
     store.start()
     left = MqttBus(port=broker.port)
     assert left.wait_connected()
-    left.publish(FACING, {"facing": {"freight_1": "yard_w.A-to-B"}})
+    left.publish(
+        FACING,
+        {"facing": {"freight_1": "yard_w.A-to-B"}, "leading": {"freight_1": "rear"}},
+    )
     assert until(lambda: FACING in left.last_values)
     left.close()
 
@@ -250,6 +253,7 @@ def test_the_facing_a_previous_process_left_is_adopted(
     # the time that arrives is this process's and not the one it adopted.
     assert drained(witness, lambda: rows(heard, EXHAUSTED) != [])
     assert rows(heard, FACING)[-1]["facing"] == {"freight_1": "yard_w.A-to-B"}
+    assert rows(heard, FACING)[-1]["leading"] == {"freight_1": "rear"}
     witness.close()
 
 
@@ -342,7 +346,10 @@ def test_it_rebuilds_on_the_railroad_the_row_names(
 
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
-    hand.publish(FACING, {"facing": {"freight_1": "yard_w.A-to-B"}})
+    hand.publish(
+        FACING,
+        {"facing": {"freight_1": "yard_w.A-to-B"}, "leading": {"freight_1": "head"}},
+    )
     assert drained(witness, lambda: rows(heard, FACING)[-1]["facing"] != {})
     hand.publish(RAILROAD_ROW, {"name": OTHER, "built": True})
 
