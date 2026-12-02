@@ -2,14 +2,16 @@
 reads occupied (#791, ADR-0077, #1171).
 
 Each test drives a dispatcher on a bus of its own over `crossover-yard/meet`,
-answering every `move_granted` with its entry sensor occupied, then its exit
-sensor occupied and clear, then its entry sensor clear, unless the case says
+answering every `move_granted` with its sensors in the order the train
+reaches them (#1492): its exit sensor occupied, its entry sensor occupied, its
+exit sensor clear, then its entry sensor clear, unless the case says
 otherwise — and the lock table breaks no rule after any delivery (ADR-0076).
 The four paths here are ones the physical railroad produces: a sensor
 stuck occupied with the power turned on again over it, a sensor dropping
 out under a standing train with the power turned on again over it, a train's own residue on its way back,
 and a clear behind before the occupied ahead, which a train shorter than the
-gap between two blocks' sensors gives in normal running.
+gap between two blocks' sensors gives in normal running, and which releases
+the block left only once the head is in the next.
 """
 
 from dataclasses import replace
@@ -52,8 +54,8 @@ class Railroad:
             self.answered += 1
             move = self.dispatcher.state.following[train][-1]
             for reading in (
-                settled(move.entry),
                 settled(move.exit),
+                settled(move.entry),
                 settled(move.exit, False),
                 settled(move.entry, False),
             ):
@@ -142,7 +144,10 @@ def test_a_train_does_not_enter_its_own_residue() -> None:
     assert "dn_w" not in state.residue
 
 
-def test_a_clear_behind_before_the_head_is_in_releases_only_the_block_left() -> None:
+def test_a_clear_behind_before_the_head_is_in_releases_nothing_until_it_is() -> None:
+    """The order of a move's sensors (#1492): the block left is released when
+    its exit sensor has read occupied and then clear and the head is in the
+    next block, at whichever comes last. Here the head in comes last."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A", answer=False)
     assert [p["into"] for p in railroad.granted()] == ["dn_w"]
@@ -152,13 +157,19 @@ def test_a_clear_behind_before_the_head_is_in_releases_only_the_block_left() -> 
     railroad.deliver(*settled("yard_w.B", False), answer=False)
 
     assert drains(railroad.said) == []
-    assert "yard_w" not in state.locks
-    assert state.block_of["freight_1"] == "dn_w"
+    assert not railroad.leaf("lock_released")
+    assert state.locks["yard_w"] == "freight_1"
+    assert state.block_of["freight_1"] == "yard_w"
     assert state.locks["west_ladder.to_dn"] == "freight_1"
     assert len(railroad.granted()) == 1
 
     railroad.deliver(*settled("dn_w.A"), answer=False)
 
+    assert railroad.leaf("lock_released") == [
+        {"train": "freight_1", "resources": ["yard_w"]}
+    ]
+    assert state.block_of["freight_1"] == "dn_w"
+    assert state.locks["west_ladder.to_dn"] == "freight_1"
     assert len(railroad.granted()) == 2
 
 

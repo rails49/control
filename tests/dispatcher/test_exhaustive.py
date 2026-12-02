@@ -221,24 +221,23 @@ def unexpected(table: Table, new: Table, sensor: str) -> list[Fault]:
     move expecting it accounts for (GOALS.md, the reading table).
 
     A move out of X over T into Y expects its exit sensor to read clear once
-    it has read occupied: X may then be released, and the train recorded in
-    Y. It expects its entry sensor to read clear once the head is in: T may
-    then be released, with what the train occupies behind it. Either may end
-    the following of that move and of older ones. Anything else is a fault: a
-    lock taken, any other lock released, the train's run or crossing changed,
-    or a move newer than those that expected the reading not followed as it
-    was."""
+    it has read occupied, and X may then be released where the head is in Y
+    (#1492). It expects its entry sensor to read clear once the head is in: T
+    may then be released, with what the train occupies behind it. Either may
+    end the following of that move and of older ones. Anything else is a
+    fault: a lock taken, any other lock released, the block the train is
+    recorded in, its run or its crossing changed, or a move newer than those
+    that expected the reading not followed as it was."""
     faults: list[Fault] = []
     for train, standing in table.block_of.items():
         following = table.following.get(train, [])
         on = table.occupied[train]
         may_release: set[str] = set()
-        may_stand = {standing}
         newer = list(following)
         for at, each in enumerate(following):
             if each.exit == sensor and each.exit_read:
-                may_release.add(each.move.from_block)
-                may_stand.add(each.move.into)
+                if each.head_in:
+                    may_release.add(each.move.from_block)
             elif each.entry == sensor and each.head_in:
                 if each.move.transit in on:
                     may_release.update(on[: on.index(each.move.transit) + 1])
@@ -251,7 +250,7 @@ def unexpected(table: Table, new: Table, sensor: str) -> list[Fault]:
             *(f"took {resource}" for resource in sorted(now - was)),
             *(f"released {resource}" for resource in sorted(was - now - may_release)),
         ]
-        if new.block_of[train] not in may_stand:
+        if new.block_of[train] != standing:
             wrong.append(f"stands in {new.block_of[train]}")
         if new.occupied[train] != [resource for resource in on if resource in now]:
             wrong.append(f"occupies {new.occupied[train]}")
@@ -582,15 +581,18 @@ CASES = {
 @pytest.mark.parametrize(
     ("name", "visited"),
     [
-        ("a short and a long train", 66953),
-        ("two short trains", 38897),
+        ("a short and a long train", 55644),
+        ("two short trains", 34766),
         ("two long trains", 71131),
-        ("a train placed beyond the sensor it leaves by", 67029),
+        ("a train placed beyond the sensor it leaves by", 55390),
     ],
 )
 def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) -> None:
     """No fault, and the count of states visited, so a change that shrinks
-    the search shows."""
+    the search shows. A short train keeps the block it leaves until its head
+    is in the next (#1492), so the other train has fewer moves to be granted
+    meanwhile than under the rule before; a long train's head is in before
+    its tail is out, and its count is as it was."""
     found = search(name)
 
     assert not found.faults, found.told(found.faults[0])
@@ -600,9 +602,10 @@ def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) 
 def test_the_search_finds_a_reading_that_releases_too_much(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A short train run out of its block against a `reading` that releases
-    T with X when the tail leaves X. The clear reading was expected by the
-    move, and did more than that move's line of the reading table says."""
+    """A long train run out of its block against a `reading` that releases
+    T with X when the tail leaves X. The train's head is in Y by then, so
+    the clear reading was expected by the move and released X (#1492), and it
+    did more than that move's line of the reading table says."""
 
     taken = reading
 
@@ -612,7 +615,7 @@ def test_the_search_finds_a_reading_that_releases_too_much(
             each.move.transit
             for following in table.following.values()
             for each in following
-            if not occupied and each.exit == sensor and each.exit_read
+            if not occupied and each.exit == sensor and each.exit_read and each.head_in
         }
         locks = {r: holder for r, holder in new.locks.items() if r not in left}
         return replace(new, locks=locks), effects
@@ -623,13 +626,17 @@ def test_the_search_finds_a_reading_that_releases_too_much(
     found: list[Found] = []
 
     for label in [
-        "s launched stub-down",
-        "s head onto stub.3",
-        "s tail off stub.2",
-        "s head onto stub.B",
-        "s tail off stub.3",
-        "s head onto stub.b",
-        "s tail off stub.B",
+        "l launched up-down",
+        "l head onto up.B",
+        "l tail off up.A",
+        "l head onto up.b",
+        "l tail off up.1",
+        "l head onto loop.join",
+        "l tail off up.2",
+        "l head onto down.b",
+        "l tail off up.3",
+        "l head onto down.B",
+        "l tail off up.B",
     ]:
         new, faults = next(
             (new, faults) for step, new, faults in steps(case, state) if step == label
@@ -638,5 +645,5 @@ def test_the_search_finds_a_reading_that_releases_too_much(
         found += [Found(fault, state, label, new) for fault in faults]
         state = new
 
-    assert {each.step for each in found} == {"s tail off stub.B"}
+    assert {each.step for each in found} == {"l tail off up.B"}
     assert {each.fault.check for each in found} == {"clear", "lock", "broken"}

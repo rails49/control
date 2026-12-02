@@ -21,7 +21,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from typing import Any, NoReturn
 
-from tc49.lib.following import Seen, follow
+from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.inventory import Refusal
 from tc49.lib.layout import (
     Layout,
@@ -114,7 +114,9 @@ class Following(Seen):
     `f`: `exit` is `X.e`, `entry` is `Y.f` and `far` is the end of Y opposite
     `f`. What has been read of it is `Seen`'s (`tc49.lib.following`);
     `exit_read` holds from the grant where `exit` read occupied then, unless
-    a move the train was still followed on entered X by `e` (#1336)."""
+    a move the train was still followed on entered X by `e` (#1336). Each
+    reading is taken in the order the train reaches the three sensors
+    (`_taken`, #1492)."""
 
     move: Move
     exit: str
@@ -125,13 +127,16 @@ class Following(Seen):
 @dataclass(frozen=True)
 class ByMove:
     """A block a train occupies that a move brought it into: the move's
-    `entry` and `far` sensors, which name the block, and whether the train's
+    `entry` and `far` sensors, which name the block; whether the train's
     tail has been seen in, which is `entry` reading `clear` after the head
-    came in."""
+    came in; and whether `far` has read `occupied` as the head came in or
+    since, whatever made the reading. Until it has, the head is known to be
+    short of `far` (`_short_of_exit`)."""
 
     entry: str
     far: str
     tail_in: bool = False
+    far_read: bool = False
 
 
 def transit_blocks(layout: Layout, transit: str) -> set[str]:
@@ -188,11 +193,11 @@ class Table:
     departure: Mapping[str, str] = field(default_factory=dict[str, str])
     # train -> the transit it is crossing: written at the grant, dropped when
     # the head is in, and so exactly the trains with an outstanding move.
-    # `block_of` goes on naming the block the train left until its tail is out
-    # of it or its head is in the next, so this is the whole of what says a
-    # train is between two blocks rather than standing in one (#123). It
-    # restores across a restart with no route behind it, which is what makes it
-    # a placement hint and not a resumed move.
+    # `block_of` goes on naming the block the train left until its head is in
+    # the next, so this is the whole of what says a train is between two
+    # blocks rather than standing in one (#123). It restores across a restart
+    # with no route behind it, which is what makes it a placement hint and not
+    # a resumed move.
     crossing: Mapping[str, str] = field(default_factory=dict[str, str])
     # sensor `<block>.<end>` -> whether it last read occupied: the level each
     # one last settled at (`state/settled/sensor`), which is what makes an
@@ -203,8 +208,8 @@ class Table:
     readings: Mapping[str, bool] = field(default_factory=dict[str, bool])
     # train -> the blocks and transits it occupies, tail to head, for each
     # placed train. A lock on no list is held ahead. A placed train's list holds
-    # `block_of[train]`, unless the train is `crossing` with the block it left
-    # already released (#1171).
+    # `block_of[train]`: the block a train leaves is released only once its
+    # head is in the next (#1492).
     occupied: Mapping[str, Sequence[str]] = field(
         default_factory=dict[str, Sequence[str]]
     )
@@ -701,7 +706,8 @@ def reading(
     table: Table, sensor: str, occupied: bool, held: frozenset[str] = frozenset()
 ) -> tuple[Table, list[Effect]]:
     """A sensor's settled reading (ADR-0047), taken against every move still
-    expecting that sensor, oldest first. A reading changes the table only for
+    expecting that sensor, oldest first, in the order the train reaches that
+    move's sensors (`_taken`, #1492). A reading changes the table only for
     the move that expects it, and a person backing a train at a platform
     changes nothing (GOALS.md).
 
@@ -714,7 +720,10 @@ def reading(
     move takes it, and the answer is kept (#1492): the sensor goes on
     `unexplained` unless a train explains the reading (`_explained`). `held`
     is the trains a throttle holds, which `state/taken` names. A reading that
-    changes to `clear` takes its sensor off `unexplained`."""
+    changes to `clear` takes its sensor off `unexplained`.
+
+    A reading that changes to `occupied` on the far sensor of a block a move
+    brought a train into is kept with that block (`ByMove.far_read`)."""
     if table.readings.get(sensor) == occupied:
         return table, []
     unexplained = table.unexplained - {sensor}
@@ -728,6 +737,12 @@ def reading(
     for train, following in new.following.items():
         for each in list(following):
             effects += _followed(new, train, each, sensor, occupied)
+    if occupied:
+        for train, blocks in new.by_move.items():
+            new.by_move[train] = [
+                replace(each, far_read=True) if each.far == sensor else each
+                for each in blocks
+            ]
     return new.table(), effects
 
 
@@ -736,8 +751,9 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
     the table stands when the reading comes (#1492). `held` is the trains a
     throttle holds. One of these has to hold:
 
-    1. a move still followed expects the sensor: it is the move's exit, entry
-       or far sensor;
+    1. a move still followed expects the sensor, as its exit, entry or far
+       sensor, and the order the train reaches them in allows it (`_taken`):
+       the reading is not out of order;
     2. a throttle holds a train that occupies B: a person backing a train at
        a platform;
     3. a train occupies B, a move brought it in, and the sensor is that
@@ -774,7 +790,8 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
         )
     if any(
         sensor in (each.exit, each.entry, each.far)
-        for following in table.following.values()
+        and not _taken(table, train, each, sensor, True)[1].out_of_order
+        for train, following in table.following.items()
         for each in following
     ):
         return True
@@ -1035,7 +1052,9 @@ def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]
     occupies, moved there on a move back over the transit it came by. The
     move's readings are expected from now on (`Following`), its exit already
     read where that sensor reads occupied, unless a move the train is still
-    followed on entered by that end (#1336). An older move that has
+    followed on entered by that end (#1336). Whether the head is known to be
+    short of that sensor is not settled here: it is asked at each reading
+    (`_short_of_exit`). An older move that has
     reached its far sensor expects nothing more: what that one left on the
     list stays until this move's tail is in (#1171). The table given is left
     unchanged."""
@@ -1258,32 +1277,62 @@ def _open(draft: _Draft, train: str, resources: list[str]) -> list[Effect]:
     return [Opened(train, tuple(sorted(resources)))] if resources else []
 
 
-def _followed(
-    draft: _Draft, train: str, each: Following, sensor: str, occupied: bool
-) -> list[Effect]:
-    """A changed reading, taken against one move that may expect it (#1171):
-    the facts it gives (`tc49.lib.following.follow`) and what each does to
-    the table. Any other reading changes nothing.
+def _short_of_exit(table: Table | _Draft, train: str, each: Following) -> bool:
+    """Whether the head of `train` is known to be short of the exit sensor of
+    `each`, its move out of block X (#1492): a move brought the train into X
+    through X's other end, so the exit sensor is that move's far sensor, and
+    that sensor has not read `occupied` since the head came into X and is
+    not on `unknown_sensors`. A train placed in X is not known to be short,
+    nor is one that has reached X's far sensor: it can stand wholly past
+    it."""
+    return each.exit not in table.unknown_sensors and any(
+        came.far == each.exit and not came.far_read
+        for came in table.by_move.get(train, ())
+    )
 
-    A request ends when the whole train is in its last block, or when the far
-    sensor reads `occupied` if the entry sensor was not seen to clear
-    (GOALS.md): the newest move ending is `MoveEnded`.
 
-    `each` is found on the train's list by identity, not by value: a train
-    can have two equal moves expecting readings."""
-    following = draft.following[train]
-    at = next(i for i, listed in enumerate(following) if listed is each)
-    newest = at == len(following) - 1
-    seen, facts = follow(
+def _taken(
+    table: Table | _Draft, train: str, each: Following, sensor: str, occupied: bool
+) -> tuple[Following, Facts]:
+    """`each`, a move of `train`, with `sensor`'s reading taken in the order
+    the train reaches the move's sensors, and the facts the reading gives
+    (`tc49.lib.following.follow`, #1492). An `occupied` reading out of that
+    order gives `Facts.out_of_order` alone: on the entry sensor while the
+    head is known to be short of the exit sensor (`_short_of_exit`), and on
+    the far sensor before the head is in, unless the entry sensor is on
+    `unknown_sensors`."""
+    return follow(
         each,
         exit=each.exit,
         entry=each.entry,
         far=each.far,
         sensor=sensor,
         occupied=occupied,
-        short_of_exit=False,
-        entry_unknown=True,
+        short_of_exit=_short_of_exit(table, train, each),
+        entry_unknown=each.entry in table.unknown_sensors,
     )
+
+
+def _followed(
+    draft: _Draft, train: str, each: Following, sensor: str, occupied: bool
+) -> list[Effect]:
+    """A changed reading, taken against one move that may expect it (#1171):
+    the facts it gives (`_taken`) and what each does to the table. Any other
+    reading changes nothing, and so does one out of order, which `reading`
+    has put on `unexplained`.
+
+    A request ends when the whole train is in its last block, or when the far
+    sensor reads `occupied` if the entry sensor was not seen to clear
+    (GOALS.md): the newest move ending is `MoveEnded`. The far sensor's
+    reading counts only once the head is in, so a reading that was there
+    before ends no move until it has read `clear` and `occupied` again.
+
+    `each` is found on the train's list by identity, not by value: a train
+    can have two equal moves expecting readings."""
+    following = draft.following[train]
+    at = next(i for i, listed in enumerate(following) if listed is each)
+    newest = at == len(following) - 1
+    seen, facts = _taken(draft, train, each, sensor, occupied)
     following[at] = seen
     effects: list[Effect] = []
     if facts.head_in:
@@ -1336,20 +1385,21 @@ def _to_head(occupying: list[str], entry: str) -> None:
 
 
 def _tail_out(draft: _Draft, train: str, at: int) -> list[Effect]:
-    """The tail has left X (`Facts.tail_out`), and X is released (GOALS.md).
+    """The tail has left X (`Facts.tail_out`), and X is released (#1492):
+    the exit sensor has read `occupied` and then `clear`, and the head is in
+    Y, at whichever came last. So a reading on the exit sensor that the
+    train did not make releases nothing while its head is in X, and a train
+    shorter than the run from the exit sensor to Y's entry sensor keeps X
+    until its head is in Y.
 
-    The train is recorded in the block it is crossing into if it was still
-    recorded in X. A move older than this one into X is dropped, so another
-    train entering X later reads nothing for this one."""
+    A move older than this one into X is dropped, so another train entering
+    X later reads nothing for this one."""
     following = draft.following[train]
-    move = following[at].move
-    left = move.from_block
+    left = following[at].move.from_block
     occupying = draft.occupied[train]
     if left not in occupying:
         return []
     effects = _give_up(draft, train, [left])
-    if draft.block_of[train] == left:
-        draft.block_of[train] = move.into
     following[:at] = [older for older in following[:at] if older.move.into != left]
     return effects
 
