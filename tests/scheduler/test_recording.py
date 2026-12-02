@@ -14,10 +14,11 @@ from typing import Any
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.fast_clock import DAY_S
+from tc49.lib.scenario import TrainSpec
 from tc49.lib.timetable import Timetable, TrainStart
 from tc49.scheduler import Scheduler
 from tests.harness import Recording, subscribed_before_publishing
-from tests.scheduler.test_scheduler import NONCE, collect, seeded, yard
+from tests.scheduler.test_scheduler import NONCE, TWO_TRAINS, collect, seeded, yard
 
 TIMETABLE = "tc49/schedule/state/timetable"
 CLOCK = "tc49/layout/state/clock"
@@ -415,6 +416,46 @@ def test_front_at_other_end_applied_is_not_recorded() -> None:
     held = store.document("untitled")
     assert held is not None
     assert held["entries"] == []
+
+
+def test_the_turn_at_a_grant_out_of_a_terminal_block_is_not_recorded() -> None:
+    """`freight_1` faces the buffer of `yard_w` and is turned when its drag
+    out is granted (#1518). The drag is an entry and the turn is none."""
+    store = Store()
+    bus = InProcessBus(Clock())
+    Scheduler(
+        bus,
+        yard(),
+        seeded(TWO_TRAINS | {"freight_1": TrainSpec("yard_w", "B-to-A")}),
+        nonce=NONCE,
+        store=store,
+    )
+    allocation(bus)
+    clock(bus, "06:00", 30)
+    power(bus, "on")
+    clock(bus, "06:10")
+    drag(bus, "freight_1", "dn_e")
+
+    say(
+        bus,
+        "tc49/dispatch/move_granted",
+        {
+            "id": f"freight_1-{NONCE}-1",
+            "train": "freight_1",
+            "transit": "west_ladder.to_dn",
+            "into": "dn_w",
+            "aspect": "clear",
+        },
+    )
+
+    facing_row = bus.last_values["tc49/schedule/state/facing"]
+    assert facing_row["facing"]["freight_1"] == "yard_w.A-to-B"
+    assert facing_row["leading"]["freight_1"] == "rear"
+    assert [one["train"] for one in entries(bus)] == ["freight_1"]
+    assert not any(one.get("turn") for one in entries(bus))
+    held = store.document("untitled")
+    assert held is not None
+    assert held["entries"] == [{"at": "06:10", "train": "freight_1", "to": ["dn_e"]}]
 
 
 def test_a_recorded_entry_follows_its_request_to_the_end() -> None:

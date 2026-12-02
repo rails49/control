@@ -839,8 +839,8 @@ def test_a_gesture_naming_a_bare_block_submits_both_of_its_ends() -> None:
 
 def test_a_drag_out_of_a_terminal_block_departs_by_its_connected_end() -> None:
     """`yard_w.B` is the one end of `yard_w` a connection holds. A train with
-    its nose at it leaves nose-first, and a train with its nose at the buffer
-    leaves propelled (#1489)."""
+    its nose at it departs by it, and so does a train with its nose at the
+    buffer (#1489), which is turned when the move out is granted (#1518)."""
     for run in FACINGS:
         bus = InProcessBus(Clock())
         seen = collect(bus, "tc49/dispatch/request_submitted")
@@ -850,6 +850,154 @@ def test_a_drag_out_of_a_terminal_block_departs_by_its_connected_end() -> None:
 
         gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"]})
         assert seen[-1][1]["depart"] == "yard_w.B", run
+
+
+def test_a_train_facing_the_buffer_is_turned_when_its_move_out_is_granted() -> None:
+    """`yard_w.A` is the buffer. A train facing it is turned at the grant of a
+    move out, its facing and its leading end in one row, and leaves
+    nose-first: in `dn_w` it faces away from `dn_w.A`, the end it came in by,
+    and keeps the leading end the turn gave (#1509)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("yard_w", "B-to-A")}))
+    gesture(bus, {"train": "shunter", "dest": ["dn_e.A"]})
+    published = len(seen)
+
+    granted(bus, "shunter", "west_ladder.to_dn", "dn_w")
+    assert len(seen) == published + 1
+    assert facing(seen) == {"shunter": "yard_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
+
+    recorded(bus, "shunter", "dn_w")
+    assert facing(seen) == {"shunter": "dn_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
+
+
+def test_a_train_facing_the_connected_end_is_not_turned_at_its_grant() -> None:
+    """A train in a terminal block whose nose is at the connected end leaves
+    nose-first as it stands: the grant publishes no row."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("yard_w", "A-to-B")}))
+    gesture(bus, {"train": "shunter", "dest": ["dn_e.A"]})
+    published = len(seen)
+
+    granted(bus, "shunter", "west_ladder.to_dn", "dn_w")
+    assert len(seen) == published
+
+
+def test_a_train_run_into_a_terminal_block_keeps_its_nose_at_the_buffer() -> None:
+    """A train is not turned on arrival. `shunter` runs nose-first from `dn_w`
+    into `yard_w` and faces the buffer there, and no row follows until a move
+    out of `yard_w` is granted."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("dn_w", "B-to-A")}), nonce=NONCE)
+    gesture(bus, {"train": "shunter", "dest": ["yard_w.B"]})
+    arrived(bus, "shunter", "west_ladder.to_dn", "yard_w")
+    assert facing(seen) == {"shunter": "yard_w.B-to-A"}
+    assert leading(seen) == {"shunter": "head"}
+    published = len(seen)
+
+    announce(bus, "request_completed", {"id": f"shunter-{NONCE}-1"})
+    gesture(bus, {"train": "shunter", "dest": ["dn_e.A"]})
+    assert len(seen) == published
+
+    granted(bus, "shunter", "west_ladder.to_dn", "dn_w")
+    assert len(seen) == published + 1
+    assert facing(seen) == {"shunter": "yard_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
+
+
+def test_a_chained_move_out_of_a_terminal_block_turns_the_train_on_arrival() -> None:
+    """A drag chained after one that ends in `yard_w`, its grant read before
+    the allocation that names the train in `yard_w`. The facing is still
+    kept, so the turn waits for it to be taken up: the first row names
+    `yard_w` with the nose at the buffer, the next turns the train, and in
+    `dn_w` it faces away from `yard_w`."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("dn_w", "B-to-A")}), nonce=NONCE)
+    gesture(bus, {"train": "shunter", "dest": ["yard_w.B"]})
+    gesture(bus, {"train": "shunter", "dest": ["dn_e.A"]})
+    published = len(seen)
+
+    granted(bus, "shunter", "west_ladder.to_dn", "yard_w")
+    granted(bus, "shunter", "west_ladder.to_dn", "dn_w")
+    assert len(seen) == published
+
+    recorded(bus, "shunter", "yard_w", crossing="west_ladder.to_dn")
+    assert [row["facing"] for _, row in seen[published:]] == [
+        {"shunter": "yard_w.B-to-A"},
+        {"shunter": "yard_w.A-to-B"},
+    ]
+    assert [row["leading"] for _, row in seen[published:]] == [
+        {"shunter": "head"},
+        {"shunter": "rear"},
+    ]
+
+    recorded(bus, "shunter", "dn_w")
+    assert facing(seen) == {"shunter": "dn_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
+
+
+def test_a_move_out_another_writer_asked_for_turns_the_train_at_its_grant() -> None:
+    """The turn reads the grant, whoever wrote the request: here a page
+    submitted it on the dispatcher's request topic (BUS.md, rule 1)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("yard_w", "B-to-A")}))
+    announce(
+        bus,
+        "request_submitted",
+        {"id": "page-7", "train": "shunter", "depart": "yard_w.B", "dest": ["dn_e.A"]},
+    )
+    published = len(seen)
+
+    granted(bus, "shunter", "west_ladder.to_dn", "dn_w")
+    assert len(seen) == published + 1
+    assert facing(seen) == {"shunter": "yard_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
+
+
+def test_a_grant_over_a_transit_this_layout_does_not_hold_turns_nothing() -> None:
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seed({"shunter": TrainSpec("yard_w", "B-to-A")}))
+    bus.drain()
+    published = len(seen)
+
+    granted(bus, "shunter", "west_ladder.to_nowhere", "dn_w")
+    granted(bus, "shunter", "crossover.up_straight", "dn_w")
+    assert len(seen) == published
+
+
+def test_a_restart_while_crossing_out_of_a_terminal_block_arrives_nose_first() -> None:
+    """The retained row holds the facing turned at the grant, and the
+    crossing is read against it: the train arrives in `dn_w` facing away
+    from the end it came in by, its rear leading."""
+    bus = retaining(
+        {
+            FACING: {
+                "facing": {"shunter": "yard_w.A-to-B"},
+                "leading": {"shunter": "rear"},
+            },
+            ALLOCATION: {
+                "trains": {"shunter": "yard_w"},
+                "crossing": {"shunter": "west_ladder.to_dn"},
+                "occupied": {},
+                "locks": {},
+                "requests": [],
+            },
+        }
+    )
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard())
+    bus.drain()
+
+    recorded(bus, "shunter", "dn_w")
+    assert facing(seen) == {"shunter": "dn_w.A-to-B"}
+    assert leading(seen) == {"shunter": "rear"}
 
 
 def test_gestures_and_the_scenarios_requests_share_one_undivided_counter() -> None:

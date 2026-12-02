@@ -44,8 +44,9 @@ subscribes `tc49/dispatch/#` (ADR-0028's growth, spent on facing). What it
 holds per train is `lib`'s facing: the run the train would make across its
 block, `<block>.A-to-B` or `<block>.B-to-A`, out of which a drag's departure
 end is read (#241). In a terminal block the nose may point at the end no
-connection holds, and a drag then departs by the other end, propelled
-(#1489). The last-value
+connection holds, and a drag then departs by the other end (#1489). The
+scheduler turns such a train when a move out of the block is granted, and it
+leaves nose-first (#1518). The last-value
 topic it publishes is what every view reads to draw a direction arrow, a train
 that has never moved having no other source for one. Where the bus binding has
 kept that topic across a restart the scheduler adopts what it finds there
@@ -246,11 +247,12 @@ class Scheduler:
             train: HEAD for train in facing or {}
         } | restored_leading
         # Facing a grant has settled and the train has not yet taken up: the
-        # block each move enters and the facing the train will hold there, in
-        # grant order. Adopted when the allocation names the train in that
-        # block (#1025). More than one only where the next grant overtakes
-        # the allocation that records the arrival before it.
-        self._kept: dict[str, list[tuple[str, str]]] = self._crossing(
+        # block each move enters, the facing the train will hold there, and
+        # whether it is turned once it holds it, in grant order. Adopted when
+        # the allocation names the train in that block (#1025). More than one
+        # only where the next grant overtakes the allocation that records the
+        # arrival before it.
+        self._kept: dict[str, list[tuple[str, str, bool]]] = self._crossing(
             bus.last_values.get(ALLOCATION)
         )
         self._train_of: dict[str, str] = {}  # request id -> the train it moves
@@ -385,8 +387,9 @@ class Scheduler:
         are the two the scheduler owns — the id it mints and the departure
         end it reads off the facing it holds (ADR-0036). The departure end is
         `lib`'s `departure_end` of the facing: the end the nose points at, or
-        a terminal block's one connected end where the nose is at the buffer,
-        and the train then leaves propelled (#1489).
+        a terminal block's one connected end where the nose is at the buffer
+        (#1489). Such a train is turned when its move out is granted
+        (`_granted`), and leaves nose-first (#1518).
 
         `arrivals` are block ends or bare blocks, as a gesture's `dest` and
         an entry's `to` write them. The request's `dest` is block ends only,
@@ -519,7 +522,8 @@ class Scheduler:
         is (`_drag`): to `<block>.A` where the train is recorded facing
         `A-to-B` and to `<block>.B` for `B-to-A`, the one arrival end a
         train run in nose-first is left facing as recorded by. A train that
-        leaves its block propelled arrives facing the other way. A train in
+        faces the buffer of a terminal block is turned when its move out is
+        granted, and leaves nose-first too (`_granted`). A train in
         its start block gets none, whatever its facing, and nor does a
         train off the layout. The requests are listed in the row's
         `positioning` until each ends, and are not entries.
@@ -596,10 +600,15 @@ class Scheduler:
         """
         if not self._at_rest(train):
             return False
-        self._facing[train] = facing_towards(facing_ends(self._facing[train])[0])
-        self._leading[train] = REAR if self._leading[train] == HEAD else HEAD
+        self._flip(train)
         self._publish_facing()
         return True
+
+    def _flip(self, train: str) -> None:
+        """The train's facing becomes the other run and its leading end the
+        other value, unpublished."""
+        self._facing[train] = _other_run(self._facing[train])
+        self._leading[train] = REAR if self._leading[train] == HEAD else HEAD
 
     def _at_rest(self, train: str) -> bool:
         """Whether a person may turn the train or change its leading end: the
@@ -786,7 +795,17 @@ class Scheduler:
         is what an arrival alone can say.
 
         A terminal block is no exception: a train run nose-first into one
-        faces its buffer (#1489).
+        faces its buffer (#1489), and is not turned on arrival. A move that
+        leaves a terminal block by its connected end, granted to a train whose
+        nose is at the buffer as the move begins, turns the train first, as
+        Turn around does, and is then read against the turned facing: the
+        train leaves nose-first (#1518). This holds for every grant, whoever
+        wrote the request and whether it was chained, and the turn is not
+        told to the release rule. Where the train holds that facing, the
+        turned row goes out with this grant. Where the facing is still kept,
+        the grant having overtaken the allocation that records the arrival in
+        the terminal block, `_recorded` makes the turn once it takes that
+        facing up.
         """
         granted = grant(payload)
         if granted is None:
@@ -797,7 +816,22 @@ class Scheduler:
         entered, left_by = ends
         kept = self._kept.setdefault(granted.train, [])
         facing = kept[-1][1] if kept else self._facing.get(granted.train)
-        kept.append((granted.into, self._across(facing, left_by, entered)))
+        if facing is not None and self._at_the_buffer(facing, left_by):
+            if kept:
+                kept[-1] = (kept[-1][0], kept[-1][1], True)
+            else:
+                self._flip(granted.train)
+            facing = _other_run(facing)
+        kept.append((granted.into, self._across(facing, left_by, entered), False))
+
+    def _at_the_buffer(self, facing: str, left_by: str) -> bool:
+        """Whether a train holding `facing` as a move out by `left_by` begins
+        is in a terminal block with its nose at the buffer: `left_by` is the
+        block's connected end, and the train's tail stands at it."""
+        return (
+            block_of(left_by) in self._layout.terminal_blocks
+            and facing_ends(facing)[0] == left_by
+        )
 
     def _across(self, facing: str | None, left_by: str, entered: str) -> str:
         """The facing a train holding `facing` has once it has left by
@@ -813,6 +847,10 @@ class Scheduler:
         by (ADR-0093) and the facing its throttle reads the signal ahead off
         has to move with it (#1025).
 
+        A kept facing marked to be turned (`_granted`) goes out in its own
+        row, and the turn follows in the next: a leading end never changes in
+        a row that moves a facing to another block (#1518).
+
         Moves kept ahead of that one stay kept. A train the allocation has
         stopped naming as crossing, and not named in any block it was kept
         for, has had its move ended by something other than its arrival and
@@ -823,19 +861,23 @@ class Scheduler:
             return
         for train in list(self._kept):
             kept = self._kept[train]
-            entered = [into for into, _ in kept]
+            entered = [into for into, _, _ in kept]
             standing = stated.trains.get(train)
             if standing in entered:
                 arrived = entered.index(standing)
-                self._facing[train] = kept[arrived][1]
-                self._leading.setdefault(train, HEAD)
+                for _, facing, turned in kept[: arrived + 1]:
+                    self._facing[train] = facing
+                    self._leading.setdefault(train, HEAD)
+                    if turned:
+                        self._publish_facing()
+                        self._flip(train)
                 del kept[: arrived + 1]
             elif train not in stated.crossing:
                 kept.clear()
             if not kept:
                 del self._kept[train]
 
-    def _crossing(self, retained: object) -> dict[str, list[tuple[str, str]]]:
+    def _crossing(self, retained: object) -> dict[str, list[tuple[str, str, bool]]]:
         """The facing kept for each train a retained allocation says was
         crossing when the last session ended (#1025).
 
@@ -853,7 +895,7 @@ class Scheduler:
         stated = kept_allocation(retained)
         if stated is None:
             return {}
-        kept: dict[str, list[tuple[str, str]]] = {}
+        kept: dict[str, list[tuple[str, str, bool]]] = {}
         for train, transit in stated.crossing.items():
             origin, facing = stated.trains.get(train), self._facing.get(train)
             if origin is None or facing is None or block_of(facing) != origin:
@@ -862,7 +904,9 @@ class Scheduler:
             if ends is None:
                 continue
             left_by, entered = ends
-            kept[train] = [(block_of(entered), self._across(facing, left_by, entered))]
+            kept[train] = [
+                (block_of(entered), self._across(facing, left_by, entered), False)
+            ]
         return kept
 
     def _placed(self, train: str, block: str) -> None:
@@ -1111,6 +1155,12 @@ def _kept(retained: object) -> tuple[dict[str, str], dict[str, str]]:
         train: lie for train, lie in sorted(held.items()) if end_letter(lie) in FACINGS
     }
     return facing, {train: leads[train] for train in facing}
+
+
+def _other_run(facing: str) -> str:
+    """The other run across the same block: `<block>.A-to-B` for
+    `<block>.B-to-A`, and the reverse."""
+    return facing_towards(facing_ends(facing)[0])
 
 
 def _expand(arrivals: tuple[str, ...]) -> list[str]:
