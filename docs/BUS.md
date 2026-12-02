@@ -345,7 +345,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, the driver's speeds, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the driver reads the speeds and the dispatcher `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, the driver's speeds, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time, the clear hold or the scale, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
-| `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands |
+| `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands: its facing becomes the other run and its leading end the other value ([#1515](https://github.com/rails49/control/issues/1515)) |
 | `tc49/schedule/leading_end_wanted` | event | any (browser) | change a train's leading end where it stands |
 | `tc49/schedule/state/exhausted` | state | scheduler | the scenario's requests have all gone out |
 | `tc49/schedule/state/facing` | state | scheduler | the run each train would make across its block, and its leading end |
@@ -1196,7 +1196,14 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/schedule/request_wanted` — browser-writable — `train`; `dest`: list,
   each entry a block or a block end, a bare block meaning either end. The
   request the scheduler submits names both ends of a bare block.
-- `tc49/schedule/reversal_wanted` — browser-writable — `train`.
+- `tc49/schedule/reversal_wanted` — browser-writable — `train`. The
+  scheduler turns that train's facing to the other run across its block and
+  changes its leading end to the other value, in one message on the facing
+  topic (GLOSSARY.md, **Facing**, **Leading end**). It applies in every
+  block, a terminal block included. Dropped for a train the scheduler holds
+  no facing for, for one with a request in flight, and for one with a
+  granted move it has not yet been recorded at the end of. One that was
+  applied is recorded in a timetable as a turn-round.
 - `tc49/schedule/leading_end_wanted` — browser-writable — `train`. The
   scheduler changes that train's leading end to the other value and leaves
   its facing (GLOSSARY.md, **Leading end**). It is for a train put on the
