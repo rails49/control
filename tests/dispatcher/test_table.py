@@ -32,6 +32,7 @@ from tc49.dispatcher.table import (
     Route,
     RunsEnded,
     Table,
+    WithdrawWanted,
     adopting,
     arriving,
     broken,
@@ -344,12 +345,12 @@ def test_the_fixture_of_a_train_running_on_breaks_no_rule() -> None:
 def test_the_entry_sensor_gives_nothing_while_the_head_is_short_of_the_exit() -> None:
     """`dn_w.B`, which `t` leaves by, has not read `occupied` since its head
     came into `dn_w`, so the reading on `dn_e.A` is not `t`: no head in, and
-    `dn_e` is disputed (#1490)."""
+    `dn_e` is disputed (#1490). The move is asked back (#1499)."""
     table = running_on()
 
     new, effects = reading(table, "dn_e.A", True)
 
-    assert effects == [Disputed(frozenset({"dn_e"}))]
+    assert effects == [Disputed(frozenset({"dn_e"})), WithdrawWanted("t", T2, "dn_e")]
     assert new.unexplained == {"dn_e.A"}
     assert new.block_of["t"] == "dn_w"
     assert new.following == table.following
@@ -455,6 +456,54 @@ def test_the_far_sensor_brings_the_head_in_where_the_entry_is_unknown() -> None:
     _, effects = reading(table, "dn_e.B", True)
 
     assert effects == [Disputed(frozenset()), HeadIn("t", "dn_e"), MoveEnded("t")]
+
+
+def test_the_far_sensor_ahead_of_a_train_short_of_its_exit_asks_the_move_back() -> None:
+    """`dn_e.B`, the far sensor of the block `t` is running towards, reads
+    `occupied` with the head known to be short of `dn_w.B` (#1499)."""
+    new, effects = reading(running_on(), "dn_e.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_e"})), WithdrawWanted("t", T2, "dn_e")]
+    assert new.unexplained == {"dn_e.B"}
+    assert new.active == running_on().active
+
+
+def test_each_unexplained_reading_ahead_asks_the_move_back_once() -> None:
+    """A repeat of a reading asks nothing, and the block's other sensor
+    reading `occupied` asks again."""
+    table = read(running_on(), ("dn_e.A", True))
+
+    assert reading(table, "dn_e.A", True) == (table, [])
+
+    _, effects = reading(table, "dn_e.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_e"})), WithdrawWanted("t", T2, "dn_e")]
+
+
+def test_no_move_is_asked_back_from_a_train_placed_in_its_block() -> None:
+    """`t` was placed in `yard_w`, so it is not known to be short of
+    `yard_w.B`. `dn_w.B` reading `occupied` before its head is in disputes
+    `dn_w` and asks nothing."""
+    table = read_clear(granted(), "yard_w.B", "dn_w.A", "dn_w.B")
+
+    _, effects = reading(table, "dn_w.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_w"}))]
+
+
+def test_no_move_is_asked_back_once_the_exit_sensor_has_read() -> None:
+    """`dn_w.B` has read `occupied` since the head came into `dn_w`."""
+    _, effects = reading(running_on(far_read=True), "dn_e.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_e"}))]
+
+
+def test_no_move_is_asked_back_where_the_exit_sensor_is_unknown() -> None:
+    table = replace(running_on(), unknown_sensors=frozenset({"dn_w.B"}))
+
+    _, effects = reading(table, "dn_e.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_e"}))]
 
 
 def test_the_exit_sensor_clearing_before_the_head_is_in_releases_nothing() -> None:
