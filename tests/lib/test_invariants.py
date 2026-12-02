@@ -51,6 +51,7 @@ from tc49.lib.invariants import (
     WANTED_POINT,
     WANTED_TRACK,
     WANTED_TRACTION,
+    WITHDRAW_WANTED,
     Record,
     View,
     adr_0001_pass_through,
@@ -2993,6 +2994,83 @@ def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
         record.observe(topic, payload)
 
     assert list(record.commanded) == ["single"]
+
+
+INTO_W_MAIN: Payload = {
+    "train": "t1",
+    "transit": "west_throat.from_1",
+    "into": "w_main",
+}
+ASKED_BACK: tuple[str, Payload] = (WITHDRAW_WANTED, INTO_W_MAIN)
+TAKEN_BACK: tuple[str, Payload] = ("tc49/layout/move_withdrawn", INTO_W_MAIN)
+"""The dispatcher's ask for the move `GRANT` grants, and `layout`'s answer."""
+
+
+def test_a_move_the_dispatcher_asked_back_ends_at_its_move_withdrawn() -> None:
+    """The request is not cancelled: the move was asked back for an
+    unexplained reading ahead of the train (#1499). Its train is no longer
+    crossing, so the move is granted again, and `moving` reads false while
+    the train waits."""
+    falls = (MOVING, {"moving": False})
+    rows = PLACED | {MOVING: {"moving": True}}
+
+    assert (
+        breaches_over(
+            adr_0047_no_grant_while_crossing,
+            MEET,
+            PLACED,
+            [GRANT, ASKED_BACK, TAKEN_BACK, GRANT],
+        )
+        == []
+    )
+    assert (
+        breaches_over(
+            adr_0062_moving_to_the_tail,
+            MEET,
+            rows,
+            [GRANT, ASKED_BACK, TAKEN_BACK, falls],
+        )
+        == []
+    )
+
+
+def test_a_move_withdrawn_that_nobody_asked_for_leaves_the_move_standing() -> None:
+    """The dispatcher drops such an answer, and so does the record: with no
+    ask, and with an ask that names another block."""
+    falls = (MOVING, {"moving": False})
+    rows = PLACED | {MOVING: {"moving": True}}
+    elsewhere = (WITHDRAW_WANTED, INTO_W_MAIN | {"into": "west_1"})
+
+    for asked in ([], [elsewhere]):
+        assert breaches_over(
+            adr_0047_no_grant_while_crossing,
+            MEET,
+            PLACED,
+            [GRANT, *asked, TAKEN_BACK, GRANT],
+        )
+        assert breaches_over(
+            adr_0062_moving_to_the_tail,
+            MEET,
+            rows,
+            [GRANT, *asked, TAKEN_BACK, falls],
+        )
+
+
+def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:
+    """Each reads what the record keeps of a train's moves, which a
+    `withdraw_wanted` and the `move_withdrawn` that answers it change."""
+    by_name = {
+        invariant.breaches.__name__: invariant for invariant in HISTORY_INVARIANTS
+    }
+    for name in (
+        "adr_0047_no_grant_while_crossing",
+        "adr_0048_disputed_lists_contradictions",
+        "adr_0062_moving_to_the_tail",
+        "adr_0077_released_on_the_tail",
+        "adr_0079_manual_untaken_stands",
+    ):
+        assert WITHDRAW_WANTED in by_name[name].reads, name
+        assert "tc49/layout/move_withdrawn" in by_name[name].reads, name
 
 
 NONE_DISPUTED: Payload = {"blocks": []}

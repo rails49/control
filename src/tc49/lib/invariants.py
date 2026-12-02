@@ -178,6 +178,7 @@ TIMETABLE = "tc49/schedule/state/timetable"
 POWER_WANTED = "tc49/layout/power_wanted"
 ALIGN = "tc49/layout/align"
 MOVE = "tc49/layout/move"
+WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 RAILROAD = "tc49/layout/state/railroad"
 DRIVING = "tc49/layout/state/driving"
@@ -1101,6 +1102,7 @@ class _Move:
     head_in: bool = False  # `entry` has read occupied, or `far` in its order
     tail_in: bool = False  # `entry` has then read clear
     at_far: bool = False  # `far` has read occupied in its order
+    asked_back: bool = False  # a `withdraw_wanted` has named it
 
     def out_of_order(
         self, sensor: str, short_of_exit: bool, entry_unknown: bool
@@ -1230,6 +1232,13 @@ class Record:
     the entry sensor is on `state/unknown_sensors`. Such a reading changes
     nothing of the move and line 1 of `explains` does not hold for it. The
     tail has left the block a move leaves only once the head is in the next.
+
+    A move `layout` takes back ends at its `move_withdrawn`: it is followed
+    no more and explains no reading, and its train is no longer crossing.
+    The record takes a `move_withdrawn` as the dispatcher does, where it
+    names the train's newest move and that move's request was cancelled
+    while it ran, or a `withdraw_wanted` has named that move (#1068, #1499).
+    Any other is dropped.
 
     What `layout` writes is followed as well. A `wanted/traction` row names
     an address and not a train, so a nonzero speed on a car at rest, of a
@@ -1538,9 +1547,27 @@ class Record:
             if topic == REQUEST_COMPLETED and self.without_sensors:
                 self._arrived(readable_id(payload))
             self._ended(readable_id(payload))
+        elif topic == WITHDRAW_WANTED:
+            # The dispatcher asks `layout` to take back the train's newest
+            # move: for a cancel, or for an unexplained reading ahead of a
+            # train whose head is short of its exit sensor (#1499).
+            withdrawn = withdrawal(payload)
+            moves = None if withdrawn is None else self.moves.get(withdrawn.train)
+            if (
+                withdrawn is not None
+                and moves
+                and moves[-1].transit == withdrawn.transit
+                and moves[-1].into == withdrawn.into
+            ):
+                self.moves[withdrawn.train] = [
+                    *moves[:-1],
+                    replace(moves[-1], asked_back=True),
+                ]
         elif topic == MOVE_WITHDRAWN:
-            # `layout` took back a cancelled request's move, so it ends on
-            # that answer and not on its readings (#1068). One taken back
+            # `layout` took back a move of a cancelled request, or one the
+            # dispatcher asked back, so it ends on that answer and not on its
+            # readings, and its train is no longer crossing (#1068, #1499).
+            # One taken back
             # before its `move` came drops that `move` when it does, as
             # `layout` drops it (#1080). One `layout` had begun was taken
             # back from a running train short of its block's far sensor: the
@@ -1554,10 +1581,11 @@ class Record:
                 and move is not None
                 and move.transit == withdrawn.transit
                 and move.into == withdrawn.into
-                and move.id in self.cancelled
+                and (move.id in self.cancelled or move.asked_back)
             ):
                 train = withdrawn.train
                 self.moves[train] = self.moves[train][:-1]
+                self.crossing.pop(train, None)
                 commanded = self.commanded.pop(train, None)
                 if commanded is None or commanded.transit_id != withdrawn.transit:
                     self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
@@ -2589,7 +2617,9 @@ def adr_0047_no_grant_while_crossing(
 ) -> list[str]:
     """No `move_granted` for a train the allocation lists as crossing
     ([ADR-0047](../../../docs/adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
-    """
+    A train whose move `layout` took back is no longer crossing from that
+    `move_withdrawn`, and its request, where it was not cancelled, is granted
+    the move again (`Record`, #1499)."""
     granted = grant(payload) if topic == MOVE_GRANTED else None
     if granted is None or granted.train not in record.crossing:
         return []
@@ -2632,6 +2662,8 @@ def adr_0048_disputed_lists_contradictions(
     that sensor reads `clear` or a train is placed in the block, at every
     power value, and the row has no `trains` (#1154, #1164, #1492, amending
     [ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md)).
+    A move `layout` took back explains no reading heard after its
+    `move_withdrawn` (#1499).
     On a railroad run without sensors that is none: readings are ignored
     (#1314)."""
     if topic != QUIET or DISPUTED not in record.rows:
@@ -2790,8 +2822,9 @@ def adr_0062_moving_to_the_tail(
     follows the sweep a reading runs. A change of `without_sensors` ends every
     move followed, and on a railroad run without sensors none is granted
     (#1314). A move taken back ends at its `move_withdrawn`, whether its train
-    stands or runs on to the far sensor of the block it is in (#1068,
-    #1495)."""
+    stands or runs on to the far sensor of the block it is in, and whether
+    its request was cancelled or the dispatcher asked the move back for an
+    unexplained reading ahead of the train (#1068, #1495, #1499)."""
     if topic != QUIET or moving(view.rows.get(MOVING)):
         return []
     listed = _listed(view)
@@ -2902,8 +2935,8 @@ def adr_0077_released_on_the_tail(
     granted before a change of `without_sensors`, which ends every move
     followed; on a railroad run without sensors none is granted (#1314). A
     move taken back leaves the train's earlier moves to their own readings,
-    its train running on to the far sensor of the block it is in or not
-    (#1495)."""
+    its train running on to the far sensor of the block it is in or not, and
+    its request cancelled or not (#1495, #1499)."""
     lines: list[str] = []
     if topic == LOCK_RELEASED:
         held = _held(payload)
@@ -3342,8 +3375,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0047",
-        "No `move_granted` for a train the allocation lists as crossing.",
-        (MOVE_GRANTED, ALLOCATION, LOCK_RELEASED, TRAIN_PLACED, TRAIN_REMOVED),
+        "No `move_granted` for a train the allocation lists as crossing, bar"
+        " one whose move `layout` has taken back since.",
+        (MOVE_GRANTED, ALLOCATION, LOCK_RELEASED, TRAIN_PLACED, TRAIN_REMOVED)
+        + (CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0047_no_grant_while_crossing,
     ),
     HistoryInvariant(
@@ -3363,7 +3398,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " lists none.",
         (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED, SETTINGS)
         + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
-        + (TAKEN, UNKNOWN_SENSORS),
+        + (TAKEN, UNKNOWN_SENSORS, CANCEL_WANTED, WITHDRAW_WANTED, MOVE_WITHDRAWN),
         adr_0048_disputed_lists_contradictions,
     ),
     HistoryInvariant(
@@ -3419,7 +3454,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " train `state/overdue` lists aside, and every move granted before the"
         " railroad was last set to run with or without sensors.",
         (MOVING, MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, OVERDUE, TAKEN)
-        + (LOCK_RELEASED, SETTINGS)
+        + (LOCK_RELEASED, SETTINGS, WITHDRAW_WANTED)
         + (MOVE_WITHDRAWN, PLACEMENT_WANTED, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0062_moving_to_the_tail,
     ),
@@ -3463,7 +3498,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " sensors is outside it.",
         (EVERY_SETTLED, MOVE_GRANTED, LOCK_RELEASED, REQUEST_COMPLETED)
         + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN, SETTINGS)
-        + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED),
+        + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED, WITHDRAW_WANTED),
         adr_0077_released_on_the_tail,
     ),
     HistoryInvariant(
@@ -3493,7 +3528,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " ended.",
         (DRIVING, TAKEN, EVERY_TRACTION, ALLOCATION, MOVE_GRANTED, EVERY_SETTLED)
         + (UNKNOWN_SENSORS, MOVE_WITHDRAWN, TRAIN_PLACED, TRAIN_REMOVED)
-        + (MOVE, SENSOR),
+        + (MOVE, SENSOR, WITHDRAW_WANTED),
         adr_0079_manual_untaken_stands,
     ),
     HistoryInvariant(
