@@ -430,7 +430,9 @@ def test_the_facing_left_on_the_topic_is_there_at_startup() -> None:
     and the scheduler need not be running for a train to move (ADR-0032)."""
     clock = Clock()
     bus = InProcessBus(clock)
-    bus.publish(FACING, {"facing": {"single": "up_w.A-to-B"}})
+    bus.publish(
+        FACING, {"facing": {"single": "up_w.A-to-B"}, "leading": {"single": "head"}}
+    )
     bus.drain()
 
     app = LayoutInterface(
@@ -477,8 +479,13 @@ def test_an_older_facing_delivered_late_does_not_turn_a_train_round() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     align(bus, "crossover", "to_dn")
-    bus.publish(FACING, {"at": 2.0, "facing": {"single": "up_w.A-to-B"}})
-    bus.publish(FACING, {"at": 1.0, "facing": {"single": "up_w.B-to-A"}})
+    head = {"single": "head"}
+    bus.publish(
+        FACING, {"at": 2.0, "facing": {"single": "up_w.A-to-B"}, "leading": head}
+    )
+    bus.publish(
+        FACING, {"at": 1.0, "facing": {"single": "up_w.B-to-A"}, "leading": head}
+    )
     bus.drain()
     written = commanded(bus)
     move(bus, "single", "crossover", "to_dn", "dn_e", 250)

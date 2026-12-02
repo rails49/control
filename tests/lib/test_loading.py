@@ -779,7 +779,7 @@ def test_a_rebuild_drops_its_rows_but_the_ones_it_keeps() -> None:
     bus = bused()
     bus.publish("tc49/dispatch/state/allocation", {"trains": {"t": "b"}})
     bus.publish("tc49/dispatch/state/moving", {"moving": False})
-    bus.publish("tc49/schedule/state/facing", {"facing": {}})
+    bus.publish("tc49/schedule/state/facing", {"facing": {}, "leading": {}})
 
     gone = dropped(
         bus,
