@@ -12,6 +12,7 @@ takes it.
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
+    ASPECTS,
     DRIVING,
     DRIVING_WANTED,
     align,
@@ -40,6 +41,9 @@ def modes(said: list[tuple[str, Payload]]) -> list[str]:
 
 
 def granted(bus: InProcessBus, train: str) -> None:
+    """The move into `dn_e`, whose far end shows `clear`, so the head coming
+    in drops no speed."""
+    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
     align(bus, "crossover", "to_dn")
     move(bus, train, "crossover", "to_dn", "dn_e", 150)
 
@@ -156,6 +160,7 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     runs(bus, app, clock, 15.0)
     assert speeds(written)[-1] == ("3", 0.6)
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     stand(bus, "single", "up_w")
@@ -180,6 +185,7 @@ def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> No
     runs(bus, app, clock, 15.0)
     assert speeds(written)[-2:] == [("8", 0.6), ("4", -0.6)]
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -210,6 +216,7 @@ def test_to_automatic_a_train_that_has_arrived_is_told_nothing() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     written = commanded(bus)

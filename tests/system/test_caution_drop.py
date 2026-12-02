@@ -70,7 +70,11 @@ def test_the_drop_is_at_the_first_report_and_a_clear_does_not_give_it_back() -> 
 def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The entry sensor unknown, so the far sensor's reading is the head in
+    (#1492)."""
     railroad = running_above_caution()
+    reads(railroad.bus, "b.A", "unknown", "a test")
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.3)
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(railroad.bus, "b.B", "occupied")

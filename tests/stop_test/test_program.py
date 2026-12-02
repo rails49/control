@@ -490,9 +490,11 @@ def test_the_next_run_waits_for_the_train_to_stand_in_the_target() -> None:
     """A far report with no entry report before it stops the train, and the
     row is read. Its tail leaves `west`, but its request stays in flight
     until the entry sensor's late reports have it wholly in `east`: only then
-    is it turned and the next request sent."""
+    is it turned and the next request sent. The entry sensor is unknown, or
+    the far report would not be the train (#1492)."""
     railroad = Railroad()
     railroad.until(railroad.lever_asked(1))
+    railroad.read("east.A", "unknown")
     railroad.step(4.0)
     railroad.read("east.B", "occupied")
     railroad.step(0.1)
@@ -650,9 +652,11 @@ def test_a_supply_the_hardware_reports_off_mid_run_ends_the_test() -> None:
 def test_a_stop_the_train_does_not_arrive_from_is_no_run() -> None:
     """A false `occupied` at the far sensor stops the train mid-block and the
     row is read, but the train never stands in `east`: the test ends at the
-    run's limit and the stop is not among its runs."""
+    run's limit and the stop is not among its runs. The entry sensor is
+    unknown, or the far report would not be the train (#1492)."""
     railroad = Railroad()
     railroad.until(railroad.lever_asked(1))
+    railroad.read("east.A", "unknown")
     railroad.step(4.0)
     railroad.read("east.B", "occupied")
     railroad.step(0.1)

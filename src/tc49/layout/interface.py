@@ -172,11 +172,28 @@ that ends a braking (`_reverses`). One received while the train stands for its
 far sensor, its braking over, is acted on at once. So is one onward while the
 train brakes, which is given that move's speed from the speed it has.
 
+**A move's sensors count in the order the train reaches them** (#1492). A
+train carried out of X into Y reaches X's far sensor, then Y's entry sensor,
+then Y's far sensor, and this app reads each report and each level as the
+dispatcher does (`tc49.lib.following`). Y's entry sensor reading `occupied`
+while the head is known to be short of X's far sensor is not the train: the
+head is short where the move before ended at that sensor and it has neither
+reported nor been on `state/unknown_sensors` since. Y's far sensor reading
+`occupied` before the head is in Y is not the train either, unless Y's entry
+sensor is on `state/unknown_sensors`: then it is the arrival, as above. A
+reading out of order writes nothing, starts no caution drop and times no pass,
+and the move stays outstanding. A train placed in X, or one stopped at X's far
+sensor, has its head past that sensor, so Y's entry sensor counts. Where the
+head comes in while Y's far sensor still reads `occupied`, the train is
+stopped at once with `0.0` (`_blocked`): that sensor will not read `occupied`
+again when the head reaches it. It then stands as for its far sensor's first
+report, and the clear hold gives a train this app drives its speed back.
+
 **A pass is timed** (`_timed`, rails49/.github#90). A train with one
 locomotive that runs through a block at one steady speed is said on
 `tc49/layout/pass_timed`: the train, the block, the end it entered by, the
-seconds from the entry sensor's first `occupied` report to the far sensor's
-first, on this app's run clock, the block's length, how many cars the train
+seconds from the entry sensor's first `occupied` report in order to the far
+sensor's first, on this app's run clock, the block's length, how many cars the train
 has, its locomotive's address and the speed last written to it, signed as
 written. It is published once per move acted on, at the far sensor's first
 `occupied` report since then and before anything that report writes, where
@@ -301,7 +318,7 @@ from tc49.layout.set_transits import SetTransits
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.clock import Clock
-from tc49.lib.following import Seen, follow
+from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.inventory import (
     AUTOMATIC,
     DRAINING,
@@ -493,8 +510,9 @@ class _Crossing(Seen):
     being in (`Facts.whole_in`). Both are kept whether or not the crossing is
     outstanding, the sensors going on saying them (#1169).
 
-    `entry_said` is whether the entry sensor has reported `occupied` since the
-    move was acted on: one report, whatever the count does afterwards. An
+    `entry_said` is whether the entry sensor has reported `occupied` in order
+    since the move was acted on (`_in_order`, #1492): one report, whatever
+    the count does afterwards. A raw report reads it as the head in. An
     action that lowers a speed reads it and does not wait for the confirm
     time (`_due`), and it is never taken back (rails49/.github#88).
 
@@ -504,8 +522,10 @@ class _Crossing(Seen):
     acted on, where the train has one locomotive (`_one_locomotive`), and
     None until then. `entry_changes` is how many times the speed written to
     that locomotive had changed at that report (`_traction_write`).
-    `far_said` is whether the far sensor has reported `occupied` since the
-    move was acted on: the first such report is the one a pass is timed at.
+    `far_said` is whether the far sensor has reported `occupied` in order
+    since the move was acted on: the first such report is the one a pass is
+    timed at. A further move out of this block reads it to tell whether the
+    head is short of this far sensor (`_short_of_exit`).
 
     `far_since_entry` is whether the far sensor has reported `occupied` since
     the head came in: since the entry sensor's first `occupied` report after
@@ -524,7 +544,9 @@ class _Crossing(Seen):
     `standing` is whether the train stands for its far sensor: this app braked
     it from that sensor's first `occupied` report, at once where the end gives
     no stopping distance, or gave it no speed with that sensor's `occupied`
-    count running. It holds from the start of a braking, the train still
+    count running, or stopped it as the head came in with that sensor already
+    reading `occupied` (`_blocked`, #1492). It holds from the start of a
+    braking, the train still
     running. While it holds, `_give` writes no speed,
     whoever calls it. It ends at the arrival, the `occupied` having stood for
     the confirm time, and when the sensor has read `clear` for the clear hold,
@@ -3091,6 +3113,11 @@ class LayoutInterface:
         starts the confirm time again, and the `clear` that stands gives a
         train this app drives its speed back (`_stood_clear`).
 
+        An `occupied` report out of the order a move's sensors are reached in
+        is not the train (`_in_order`, #1492): it starts the count like any
+        other, and it is not kept as the entry or far sensor's report, times
+        no pass and brakes nothing.
+
         `unknown` is **no information** about that end's level. It is not a
         level, it neither restarts a count nor ends one, and it
         does not discard the level held: the end goes on reading whatever it
@@ -3134,7 +3161,8 @@ class LayoutInterface:
                 )
             return
         self._going_unknown.pop(end, None)
-        if level == OCCUPIED:
+        in_order = level == OCCUPIED and self._in_order(end)
+        if in_order:
             self._entered(end)
             self._far_reported(end)
             self._timed(end)
@@ -3148,13 +3176,13 @@ class LayoutInterface:
         count = self._counts.get(end)
         if count is None or count.level != level:
             self._counts[end] = _Count(level, now)
-        if level == OCCUPIED:
+        if in_order:
             self._stand(end)
 
     def _stand(self, end: str) -> None:
-        """An `occupied` report from `end` whose count runs, where it is the
-        far sensor of an outstanding crossing this app drives or whose train a
-        throttle holds: the train brakes for `end` from this turn, over that
+        """An `occupied` report in order from `end` whose count runs, where it
+        is the far sensor of an outstanding crossing this app drives or whose
+        train a throttle holds: the train brakes for `end` from this turn, over that
         end's stopping distance and to `0.0` at once where it gives none
         (`_brake`, rails49/.github#90), and stands (`_Crossing.standing`). A
         report after a `clear` that stood finds the train standing no longer
@@ -3193,7 +3221,9 @@ class LayoutInterface:
         from the one the train has (`_ask`). A train a throttle holds is given
         nothing: one still braking brakes on to its `0.0`, and the person
         drives on, after a `0` where the train was running. The move stays
-        outstanding."""
+        outstanding. So does one stopped as its head came in with `end`
+        reading `occupied` (`_blocked`, #1492): its arrival is the next
+        `occupied` from `end` that stands."""
         if not self._stands_at(end):
             return
         block = block_of(end)
@@ -3201,11 +3231,97 @@ class LayoutInterface:
         self._crossing[block] = crossing
         self._carry_on(block, crossing)
 
+    def _follow(
+        self, block: str, crossing: _Crossing, end: str, occupied: bool
+    ) -> tuple[_Crossing, Facts]:
+        """What `end` reading `occupied` or clear says of the crossing into
+        `block`, by the shared reading function, in the order the train
+        reaches the move's sensors (`follow`, #1492)."""
+        return follow(
+            crossing,
+            exit=None,
+            entry=crossing.entry,
+            far=crossing.far,
+            sensor=end,
+            occupied=occupied,
+            short_of_exit=self._short_of_exit(block, crossing),
+            entry_unknown=crossing.entry in self._unknown,
+        )
+
+    def _short_of_exit(self, block: str, crossing: _Crossing) -> bool:
+        """Whether the head of the train crossing into `block` is known to be
+        short of the sensor it leaves its block by (#1492). It is where this
+        app still holds the crossing that brought the train into that block,
+        the move into `block` leaves by that crossing's far sensor, and that
+        sensor has had no `occupied` report since the head came in
+        (`far_said`) and is not unknown. A train placed in its block, and one
+        whose far sensor has read, is not known to be short: its crossing is
+        gone."""
+        before = self._crossing.get(crossing.origin)
+        ends = transit_ends(self._layout, block, crossing.transit)
+        return (
+            before is not None
+            and before.train == crossing.train
+            and ends is not None
+            and ends[1] == before.far
+            and not before.far_said
+            and before.far not in self._unknown
+        )
+
+    def _in_order(self, end: str) -> bool:
+        """Whether an `occupied` report from `end` can be the train crossing
+        into its block, by the order of the move's sensors (`_follow`). A
+        report from an end no crossing waits on is about no train here and
+        counts as it always has. The head counts as in from the entry sensor's
+        first `occupied` report (`entry_said`) as well as from a level that has
+        stood, as the `caution` drop counts it (`_due`): a report acts before
+        its level stands."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if crossing is None:
+            return True
+        seen = replace(crossing, head_in=crossing.head_in or crossing.entry_said)
+        _seen, facts = self._follow(block, seen, end, occupied=True)
+        return not facts.out_of_order
+
+    def _reads_occupied(self, end: str) -> bool:
+        """Whether the last level `end` reported is `occupied`: the one
+        counting, or the one held where none counts."""
+        count = self._counts.get(end)
+        level = count.level if count is not None else self._level.get(end)
+        return level == OCCUPIED
+
+    def _blocked(self, block: str) -> None:
+        """The head of the train crossing into `block` in while that block's
+        far sensor already reads `occupied`, which is not this train (#1492):
+        the train is stopped at once and stands for that sensor
+        (`_Crossing.standing`), where this app drives it or a throttle holds
+        it and its move is outstanding. A held train whose lever asked a speed
+        also stands until its throttle sends `0`, as at the far sensor
+        (`_stand`). The sensor reading `clear` for the clear hold gives a
+        train this app drives its speed back (`_stood_clear`)."""
+        crossing = self._crossing.get(block)
+        if (
+            crossing is None
+            or crossing.standing
+            or not crossing.outstanding
+            or not (crossing.driving or crossing.train in self._taken)
+            or not self._reads_occupied(crossing.far)
+        ):
+            return
+        if crossing.train in self._taken and self._asked(crossing.train):
+            self._wait_for_zero.add(crossing.train)
+        self._stop(crossing.train)
+        self._crossing[block] = replace(crossing, standing=True)
+
     def _entered(self, end: str) -> None:
-        """An `occupied` report from `end`, kept where it is the entry sensor
-        of a crossing (`entry_said`), and a check of the `caution` drop
-        (`_lower`). It is one report and has not stood: the sensor reading
-        `clear` again before the confirm time takes nothing back.
+        """An `occupied` report in order from `end` (`_in_order`, #1492),
+        kept where it is the entry sensor of a crossing (`entry_said`), and a
+        check of the `caution` drop (`_lower`). It is one report and has not
+        stood: the sensor reading `clear` again before the confirm time takes
+        nothing back. With the far sensor already reading `occupied`, the
+        head is in and that sensor will not report it: the train is stopped
+        (`_blocked`).
 
         The first such report of a train with one locomotive is where its
         pass is timed from: the crossing keeps the reading of the run clock
@@ -3232,6 +3348,7 @@ class LayoutInterface:
             crossing = replace(crossing, far_since_entry=False)
         self._crossing[block] = replace(crossing, entry_said=True)
         self._lower(block)
+        self._blocked(block)
 
     def _far_reported(self, end: str) -> None:
         """An `occupied` report from `end`, kept where it is the far sensor of
@@ -3251,8 +3368,9 @@ class LayoutInterface:
 
         A pass is said where every one of these holds:
 
-        - the entry sensor reported `occupied` first, since the move was
-          acted on, the train having one locomotive then (`entry_at`);
+        - the entry sensor reported `occupied` first, in order, since the
+          move was acted on, the train having one locomotive then
+          (`entry_at`), and this report is in order too (`_in_order`);
         - this app drives the crossing or a throttle holds the train;
         - the train has one locomotive now (`_one_locomotive`), and the
           speed written to it has not changed since the entry sensor's
@@ -3449,12 +3567,17 @@ class LayoutInterface:
         `head_in` and the far sensor unknown, the crossing staying as it does
         for any train that never reads its far sensor; and the far sensor going
         unknown with `tail_in` (`_call_unknown`). What a reading says of the
-        move is `follow`'s. The entry sensor reading occupied stops nothing,
-        and each time it does is a check of the `caution` drop.
+        move is `follow`'s, which reads the sensors in the order the train
+        reaches them (`_follow`, #1492): the far sensor occupied before the
+        head is in is no arrival, bar the entry sensor unknown. The entry
+        sensor reading occupied in order stops nothing, bar the far sensor
+        reading occupied already (`_blocked`), and each time it does is a
+        check of the `caution` drop.
 
-        A move the far sensor ends with no `occupied` report from the entry
-        sensor since it was acted on is logged once, naming that sensor, and
-        is the arrival like any other (rails49/.github#88).
+        A move the far sensor ends with no `occupied` report in order from
+        the entry sensor since it was acted on, as where that sensor is
+        unknown, is logged once, naming that sensor, and is the arrival like
+        any other (rails49/.github#88).
 
         A blind crossing is given its speed back by anything else that comes
         back: the entry sensor occupied, and then stopped when it reads clear;
@@ -3464,18 +3587,10 @@ class LayoutInterface:
         (ADR-0081, decision 6). One accepted case: the entry sensor goes unknown
         as the train passes it, the far sensor then goes too, and the entry
         sensor returns clear having never read the train. It is given its speed
-        back and nothing stops it unless the far sensor returns.
+        back, and the far sensor returning does not stop it, the head not being
+        in (#1492): the overdue stop does.
         """
-        crossing, facts = follow(
-            crossing,
-            exit=None,
-            entry=crossing.entry,
-            far=crossing.far,
-            sensor=end,
-            occupied=level == OCCUPIED,
-            short_of_exit=False,
-            entry_unknown=True,
-        )
+        crossing, facts = self._follow(block, crossing, end, level == OCCUPIED)
         if facts.at_far:
             if crossing.outstanding:
                 if not crossing.entry_said:
@@ -3492,8 +3607,9 @@ class LayoutInterface:
         if facts.whole_in:
             crossing = replace(crossing, tail_in=True, reported=())
         self._crossing[block] = crossing
-        if end == crossing.entry and level == OCCUPIED:
+        if end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
             self._lower(block)
+            self._blocked(block)
         elif facts.whole_in and crossing.outstanding and crossing.far in self._unknown:
             self._arrival(block, crossing)
             self._put_back(crossing.train)

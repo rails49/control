@@ -28,6 +28,7 @@ from tests.layout.test_arrival import (
     FAR,
     STARTED,
     Rig,
+    between_sensors,
     crossing,
     given,
     onward,
@@ -41,8 +42,9 @@ def passes(rig: Rig, seconds: float) -> None:
 
 def standing() -> Rig:
     """A train stopped in `x` by its far sensor's first `occupied` report, the
-    stop taken out."""
-    rig = crossing()
+    stop taken out. Its head is in first: a far sensor's report before that is
+    not the train (#1492)."""
+    rig = between_sensors()
     reads(rig.bus, FAR, "occupied")
     assert rig.takes_out() == stopped()
     return rig
@@ -148,6 +150,7 @@ def test_a_far_sensor_listed_unknown_comes_off_the_list_by_the_clear_that_stands
 def test_a_train_nobody_drives_is_written_nothing_on_the_first_report() -> None:
     rig = Rig(driving=MANUAL)
     rig.crosses()
+    reads(rig.bus, ENTRY, "occupied")
 
     reads(rig.bus, FAR, "occupied")
 
@@ -155,7 +158,7 @@ def test_a_train_nobody_drives_is_written_nothing_on_the_first_report() -> None:
 
 
 def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_too() -> None:
-    rig = crossing()
+    rig = between_sensors()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 100)
     rig.takes_out()
@@ -195,7 +198,10 @@ def test_that_train_starts_when_the_clear_has_stood() -> None:
     assert rig.reaches() == given()
 
 
-def test_that_move_ends_when_the_occupied_has_stood() -> None:
+def test_that_move_does_not_end_when_the_occupied_has_stood() -> None:
+    """The head is not in, so the reading is not the train's and ends nothing
+    (#1492): the `clear` that stands still gives the speed back. Until #1492
+    this `occupied` standing was the arrival."""
     rig = Rig()
     settled = levels(rig.bus)
     reads(rig.bus, FAR, "occupied")
@@ -203,12 +209,10 @@ def test_that_move_ends_when_the_occupied_has_stood() -> None:
 
     passes(rig, 0.3)
     assert settled == [(FAR, "occupied")]
-
-    # The move is over: nothing is given back, and nothing takes the train up.
-    rig.read(FAR, "clear")
-    switches(rig.bus, MANUAL)
-    switches(rig.bus, AUTOMATIC)
     assert rig.wrote() == []
+
+    rig.read(FAR, "clear")
+    assert rig.wrote() == given(STARTED)
 
 
 def test_a_train_taken_up_while_the_far_count_runs_is_given_no_speed() -> None:

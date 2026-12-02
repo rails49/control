@@ -452,6 +452,9 @@ def test_a_far_sensor_report_mid_period_stops_the_train_and_stands_on_time(
         assert drained(witness, lambda: rows(heard, TAKEN) != []), "it never came up"
         hand = crossing_into_up_e(broker, witness, heard)
         settled = f"{SETTLED_SENSOR}/{FAR}"
+        # The head in first: a far sensor's report before it is not the train
+        # (#1492).
+        hand.publish(SENSOR, {"addr": "up_e.A", "occupancy": "occupied"})
         # Mid-period: nothing has been said for a quarter of one.
         settle(witness, 0.5)
 

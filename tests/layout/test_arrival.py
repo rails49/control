@@ -231,6 +231,7 @@ def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
     """The stop is at the first report (`test_standing.py`). The arrival is
     what lets a move held for it go."""
     rig, every = reversing()
+    rig.read(ENTRY)
 
     reads(rig.bus, FAR, "occupied")
     settle(rig.bus, rig.app, rig.clock, after=0.25)
@@ -243,7 +244,10 @@ def test_the_arrival_by_the_far_sensor_is_at_the_confirm_time() -> None:
 def test_a_far_occupied_with_no_entry_report_is_the_arrival_and_is_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The entry sensor unknown, so the far sensor's report is the head in
+    (#1492)."""
     rig = crossing()
+    rig.unknown(ENTRY)
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         reads(rig.bus, FAR, "occupied")
@@ -275,6 +279,7 @@ def test_an_entry_report_from_before_the_move_does_not_spare_the_log_line(
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, ENTRY, "clear")
     rig.crosses()
+    rig.unknown(ENTRY)
 
     with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
         rig.read(FAR)
@@ -299,6 +304,7 @@ def test_a_move_that_was_not_acted_on_leaves_no_crossing_behind() -> None:
 def test_the_far_sensor_deletes_the_crossing() -> None:
     """Its reading a second time, after a clear, is about nothing."""
     rig = crossing()
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.takes_out()
     rig.read(FAR, "clear")
@@ -437,8 +443,9 @@ def test_blind_then_the_entry_sensor_clear_with_no_head_in_gives_the_speed() -> 
 def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     """The entry sensor goes unknown as the train passes it, the far sensor
     then goes too, and the entry sensor returns clear having never read it: the
-    speed is given back, and nothing stops the train unless the far sensor
-    returns."""
+    speed is given back, and nothing stops the train. The far sensor returning
+    does not either: with the entry sensor known, its report before the head is
+    in is not the train (#1492). Until #1492 it stopped the train."""
     rig = crossing()
     rig.unknown(ENTRY)
     rig.unknown(FAR)
@@ -448,7 +455,7 @@ def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     assert rig.reaches() == given()
 
     rig.read(FAR)
-    assert rig.wrote() == stopped()
+    assert rig.wrote() == []
 
 
 def test_blind_then_the_far_sensor_occupied_is_the_arrival() -> None:
@@ -509,6 +516,7 @@ def test_a_further_move_runs_through_with_no_stop_and_still_deletes_the_crossing
 
 def test_after_a_further_move_the_later_far_sensor_stops_the_train() -> None:
     rig = crossing()
+    rig.read(ENTRY)
     onward(rig)
     rig.takes_out()
     rig.read(FAR)
@@ -525,6 +533,7 @@ def test_a_further_move_a_throttle_holds_stops_at_no_far_sensor() -> None:
     onward(rig)
     assert rig.reaches(4.0) == given(0.4)
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert rig.wrote() == []
@@ -536,6 +545,7 @@ def test_a_further_move_in_manual_is_nobodys_and_the_old_far_sensor_still_stops(
     """Without this a train nobody is driving runs on through the next block at
     its last speed (ADR-0079)."""
     rig = crossing()
+    rig.read(ENTRY)
     switches(rig.bus, MANUAL)
     onward(rig)
     assert rig.wrote() == []
@@ -553,6 +563,7 @@ def test_a_later_crossing_reached_by_a_switch_carries_the_earlier_through() -> N
     # Given the speed it already runs at, it is written nothing.
     assert rig.wrote() == []
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert rig.wrote() == []
@@ -564,6 +575,7 @@ def test_a_later_crossing_reached_by_a_take_carries_the_earlier_through() -> Non
     onward(rig)
     takes(rig.bus, "single")
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert rig.wrote() == []
@@ -688,6 +700,7 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
     `0.0`, and `_cross` drops the held move, its near block being behind the
     train. The next far sensor stops the train and starts nothing."""
     rig, every = reversing()
+    rig.read(ENTRY)
     onward(rig)
     # The further move asks the speed the train runs at, and writes nothing.
     assert speeds(every) == [("3", CLEAR)]
@@ -696,6 +709,7 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
     assert speeds(every) == [("3", CLEAR)]
     assert rig.app.position["single"] == "y"
 
+    rig.read("y.A")
     rig.read("y.B")
     assert speeds(every) == [("3", CLEAR), ("3", 0.0)]
     assert rig.app.position["single"] == "y"
@@ -704,6 +718,7 @@ def test_a_further_move_through_the_far_end_takes_the_held_move_with_it() -> Non
 def test_a_second_move_for_the_transit_replaces_the_one_held() -> None:
     rig, every = reversing()
     rig.backs(speed=CAUTION_KMH)
+    rig.read(ENTRY)
     rig.read(FAR)
     assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     rig.runs(3.0)
@@ -719,6 +734,7 @@ def test_a_move_held_under_a_cut_is_kept_and_judged_again_on_on() -> None:
     faces(rig.bus, single="x.A-to-B")
     rig.backs()
     assert rig.app.position["single"] == "x"
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.takes_out()
 
@@ -749,6 +765,7 @@ def test_a_move_kept_under_a_cut_is_held_on_on_with_the_train_still_going() -> N
     assert rig.wrote() == given(STARTED)
     assert rig.reaches() == given()
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert rig.takes_out() == [("3", 0.0), ("3", -STARTED)]
@@ -857,6 +874,7 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
     assert rig.reaches(4.0) == given(0.4)
     assert answered == []
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert {speed for _addr, speed in rig.takes_out()} == {0.0}
@@ -881,6 +899,7 @@ def test_a_withdrawal_across_a_cut_answers_at_the_far_sensor() -> None:
     assert speeds(every)[-1] == ("3", CLEAR)
     every.clear()
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
@@ -919,6 +938,7 @@ def test_a_placement_leaves_no_withdrawal_for_the_same_move_granted_later() -> N
     faces(rig.bus, single="x.A-to-B")
     rig.backs()
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert answered == []
@@ -931,6 +951,7 @@ def test_a_withdrawal_naming_another_into_is_not_kept() -> None:
     rig, every = reversing()
     answered = asks_back(rig, into="z")
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert answered == []
@@ -950,6 +971,7 @@ def test_a_second_move_naming_another_into_leaves_the_withdrawal_standing() -> N
     assert answered == []
     assert speeds(every) == given()
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
@@ -966,6 +988,7 @@ def test_a_running_train_whose_move_is_not_held_gets_no_answer() -> None:
     assert answered == []
     assert rig.wrote() == []
 
+    rig.read(ENTRY)
     rig.read(FAR)
 
     assert answered == []

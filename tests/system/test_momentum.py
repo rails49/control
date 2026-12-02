@@ -126,6 +126,7 @@ def test_the_far_sensor_while_the_speed_goes_up_stops_the_train_at_once() -> Non
     railroad.requests("b.A")
     passes(railroad, 1.0)
     assert kmh(railroad) == UP_TO_30[:11]
+    reads(railroad.bus, "b.A", "occupied")
 
     reads(railroad.bus, "b.B", "occupied")
     assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
@@ -144,6 +145,7 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back_from_rest()
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 3.0)
+    reads(railroad.bus, "b.A", "occupied")
     reads(railroad.bus, "b.B", "occupied")
     assert kmh(railroad) == [*UP_TO_30, 0.0]
     passes(railroad, 0.2)

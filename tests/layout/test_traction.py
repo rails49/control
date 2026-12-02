@@ -29,6 +29,7 @@ from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
 from tests.layout.railroad import (
+    ASPECTS,
     FACING,
     NEVER_SILENT_S,
     POWER_WANTED,
@@ -192,9 +193,11 @@ def test_the_arrival_writes_zero_to_exactly_the_addresses_commanded() -> None:
     faces(bus, topped="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
+    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
     move(bus, "topped", "crossover", "to_dn", "dn_e", 250)
     runs(bus, app, clock, 25.0)
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -875,8 +878,10 @@ def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
+    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
     move(bus, "single", "crossover", "to_dn", "dn_e", 60)
     runs(bus, app, clock, 6.0)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     assert speeds(written)[-2:] == [("3", 0.24), ("3", 0.0)]
 

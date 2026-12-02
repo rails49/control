@@ -233,6 +233,7 @@ def arrived() -> Rig:
     runs(bus, app, clock, 10.0)
     assert speeds(written)[-1:] == [("3", 0.4)]
     written.clear()
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     assert speeds(written) == [("3", 0.0)]
@@ -266,6 +267,7 @@ def test_the_far_sensors_first_occupied_report_stops_a_held_train_in_that_turn()
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
 
     assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
@@ -279,6 +281,7 @@ def test_a_train_stopped_on_the_first_report_stands_until_the_lever_sends_zero()
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
     written.clear()
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     for speed in (100, 0, 100):
         turns(bus, "single", speed)
@@ -294,9 +297,11 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
     who drives on after a `0`. The move is still outstanding, so the far
     sensor stops the train again."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
-    settled = levels(bus)
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
+    reads(bus, "dn_e.A", "occupied")
+    settle(bus, app, clock)
+    settled = levels(bus)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock, after=0.2)
     reads(bus, "dn_e.B", "clear")
@@ -311,6 +316,7 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
     assert speeds(written)[-1:] == [("3", 0.3)]
     assert all(speed != 0.0 for _addr, speed in speeds(written))
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     assert speeds(written)[-1:] == [("3", 0.0)]
 
@@ -319,9 +325,11 @@ def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -
     """The train is at `0` already and is written no second `0.0`. The move
     over, the far sensor stops the person no more."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
-    settled = levels(bus)
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
+    reads(bus, "dn_e.A", "occupied")
+    settle(bus, app, clock)
+    settled = levels(bus)
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock, after=0.25)
     assert settled == []
@@ -336,6 +344,7 @@ def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -
     runs(bus, app, clock, 7.5)
     reads(bus, "dn_e.B", "clear")
     settle(bus, app, clock)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -354,6 +363,7 @@ def test_a_held_train_standing_at_zero_on_the_first_report_waits_for_no_zero() -
     assert speeds(written)[-1:] == [("3", 0.0)]
     written.clear()
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     turns(bus, "single", 100)
 
@@ -426,6 +436,7 @@ def test_a_train_coasting_on_a_zero_drives_on_after_its_far_sensor() -> None:
     runs(bus, app, clock, 6.7)
     assert speeds(written)[-1:] == [("3", 0.0)]
     written.clear()
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", 100)
@@ -502,6 +513,7 @@ def test_an_arrival_lets_the_lever_drive_the_other_way() -> None:
     assert speeds(written)[-1:] == [("3", 0.4)]
     written.clear()
     turns(bus, "single", -100)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     turns(bus, "single", -100)
@@ -579,6 +591,7 @@ def test_the_next_grant_brings_the_lever_back() -> None:
     """A train that has arrived and been granted the next move is the
     throttle's to drive again."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     stand(bus, "single", "up_w")

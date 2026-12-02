@@ -88,6 +88,7 @@ def test_a_train_with_a_move_in_flight_is_stopped_and_its_move_forgotten() -> No
     written.clear()
     reads(bus, "dn_e.A", "occupied")
     settle(bus, app, clock)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -140,6 +141,7 @@ def test_another_trains_move_is_left_alone() -> None:
     written = told(bus)
 
     removed(bus, "freight_1")
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
