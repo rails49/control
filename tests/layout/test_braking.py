@@ -34,6 +34,7 @@ from tests.layout.railroad import (
     turns,
 )
 from tests.layout.test_arrival import (
+    ENTRY,
     FAR,
     MOVE_WITHDRAWN,
     THE_MOVE_BACK,
@@ -75,6 +76,7 @@ def braking(driving: str = AUTOMATIC) -> Rig:
         takes(rig.bus, rig.train)
         turns(rig.bus, rig.train, KMH)
     running(rig)
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     assert kmh(rig) == [pytest.approx(29.609, abs=ROUNDED)]
     rig.takes_out()
@@ -113,6 +115,7 @@ def test_the_brakings_length_follows_the_scale(
     rig.bus.drain()
     rig.crosses("x", KMH)
     running(rig)
+    reads(rig.bus, ENTRY, "occupied")
 
     reads(rig.bus, FAR, "occupied")
     rig.runs(5.0)
@@ -173,6 +176,7 @@ def test_a_braking_is_read_off_the_curve_its_train_ran_on() -> None:
     running(rig)
     fitted(rig.bus, "3", line(100))
     assert rig.wrote() == []
+    reads(rig.bus, ENTRY, "occupied")
 
     reads(rig.bus, FAR, "occupied")
     assert kmh(rig) == [pytest.approx(29.609, abs=ROUNDED)]
@@ -203,6 +207,7 @@ def test_a_train_entering_by_a_brakes_over_the_stopping_distance_of_b() -> None:
     rig = Rig(stopping=BOTH)
     rig.crosses("x", KMH)
     running(rig)
+    reads(rig.bus, "x.A", "occupied")
 
     reads(rig.bus, "x.B", "occupied")
     rig.runs(5.0)
@@ -272,6 +277,7 @@ def test_a_levers_0_leaves_a_braking_that_falls_faster_as_it_is() -> None:
     turns(rig.bus, rig.train, 60)
     rig.runs(6.0)
     assert kmh(rig)[-1] == 60
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     rig.takes_out()
 
@@ -293,6 +299,7 @@ def test_a_release_in_automatic_writes_nothing_to_a_train_braking() -> None:
     rig.crosses("x", KMH)
     turns(rig.bus, rig.train, KMH)
     running(rig)
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     rig.takes_out()
 
@@ -308,6 +315,7 @@ def test_a_switch_to_automatic_writes_nothing_to_a_train_braking() -> None:
     rig.crosses("x", KMH)
     switches(rig.bus, MANUAL)
     running(rig)
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     rig.takes_out()
 
@@ -362,6 +370,7 @@ def test_the_overdue_stop_ends_a_braking_at_once() -> None:
     rig.crosses("x", KMH)
     rig.runs(4.5)
     rig.takes_out()
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     rig.runs(0.2)
     reads(rig.bus, FAR, "clear")

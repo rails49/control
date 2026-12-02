@@ -29,6 +29,7 @@ from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
 from tests.layout.railroad import (
+    ASPECTS,
     DEVICE_LINK,
     DEVICE_TRACK,
     DRIVING,
@@ -610,7 +611,10 @@ def test_a_drain_leaves_the_rows_where_they_stand() -> None:
 
 
 def crossing(bus: InProcessBus) -> None:
-    """`single` under way on a grant the driver drives, in `automatic`."""
+    """`single` under way on a grant the driver drives, in `automatic`, into
+    `dn_e`, whose far end shows `clear`, so the head coming in drops no
+    speed."""
+    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
@@ -645,6 +649,7 @@ def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
     written = commanded(bus)
     crossing(bus)
     runs(bus, app, clock, 15.0)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     commands(bus, "off")()

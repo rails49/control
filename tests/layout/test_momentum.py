@@ -226,6 +226,7 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
     assert kmh(rig)[-1] == 16.25
     rig.takes_out()
 
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     assert kmh(rig) == [0.0]
 

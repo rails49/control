@@ -28,6 +28,7 @@ from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
+    ASPECTS,
     DEVICE_TRACK,
     NEVER_SILENT_S,
     POWER_WANTED,
@@ -89,6 +90,9 @@ def live(
 
 
 def granted(bus: InProcessBus, train: str) -> None:
+    """The move into `dn_e`, whose far end shows `clear`, so the head coming
+    in drops no speed."""
+    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
     align(bus, "crossover", "to_dn")
     move(bus, train, "crossover", "to_dn", "dn_e", 150)
 
@@ -170,6 +174,7 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
     assert held_by(said) == [{"single": "t-1"}, {}, {"lit": "t-1"}]
     assert speeds(written) == []
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -263,6 +268,7 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
     assert speeds(written)[-1:] == [("3", 0.3)]
     written.clear()
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -285,6 +291,7 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     granted(bus, "single")
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
     written.clear()
@@ -406,6 +413,7 @@ def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -417,6 +425,7 @@ def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -443,6 +452,7 @@ def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
     `manual` lets the train finish its move and the arrival writes `0.0`."""
     bus, app, clock, written = released_running()
     switches(bus, MANUAL)
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 
@@ -481,6 +491,7 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
     gives(bus, "single")
     runs(bus, app, clock, 15.0)
 
+    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
 

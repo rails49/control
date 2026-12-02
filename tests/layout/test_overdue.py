@@ -272,6 +272,7 @@ def test_the_far_sensor_before_the_allowance_lists_nothing() -> None:
     rig = Rig()
     rig.crosses()
     rig.to(30.0)
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.to(3 * ALLOWANCE)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
@@ -283,6 +284,7 @@ def test_the_far_sensor_standing_at_the_deadline_is_the_arrival() -> None:
     rig = Rig()
     rig.crosses()
     rig.to(ALLOWANCE - STANDS)
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.to(ALLOWANCE)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
@@ -313,6 +315,7 @@ def test_the_allowance_runs_on_while_a_train_stands_for_its_far_sensor() -> None
     rig = Rig(allowance=2.5)
     rig.crosses()
     rig.to(2.0)
+    rig.read(ENTRY)
     reads(rig.bus, FAR, "occupied")
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0)]
     # The sensor says `clear` again, which has not stood by the deadline.
@@ -329,6 +332,7 @@ def test_a_switch_while_it_stands_neither_stops_nor_restarts_the_allowance() -> 
     rig = Rig(allowance=2.5)
     rig.crosses()
     rig.to(2.0)
+    rig.read(ENTRY)
     reads(rig.bus, FAR, "occupied")
     switches(rig.bus, MANUAL)
     switches(rig.bus, AUTOMATIC)
@@ -342,6 +346,7 @@ def test_a_speed_given_back_starts_the_allowance_again_in_full() -> None:
     rig = Rig(allowance=2.5)
     rig.crosses()
     rig.to(1.0)
+    rig.read(ENTRY)
     reads(rig.bus, FAR, "occupied")
     rig.to(1.4)
     rig.to(1.9)
@@ -601,6 +606,7 @@ def test_new_aspects_give_a_listed_train_no_speed() -> None:
 
 def test_the_far_sensor_takes_a_listed_train_off() -> None:
     rig = overdue()
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.to(ALLOWANCE + 1.0)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", 0.0)]
@@ -644,6 +650,7 @@ def test_a_take_takes_it_off_and_the_lever_drives_on() -> None:
     assert rig.listed() == []
     turns(rig.bus, "single", GRANTED_KMH)
     assert rig.wrote() == [("3", GRANTED), ("3", 0.0), ("3", GRANTED)]
+    rig.read(ENTRY)
     rig.read(FAR)
     rig.to(ALLOWANCE + 1.0)
     assert rig.wrote()[-1] == ("3", 0.0)

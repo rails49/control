@@ -471,6 +471,7 @@ def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
     rig.crosses("x", CAUTION)
     turns(rig.bus, rig.train, CAUTION)
     rig.runs(STARTED_S)
+    reads(rig.bus, "x.A", "occupied")
     seen = heard(rig.bus, PASS_TIMED)
     reads(rig.bus, "x.B", "occupied")
     faces(rig.bus, **{rig.train: "x.A-to-B"})

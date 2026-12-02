@@ -380,11 +380,15 @@ def test_the_speed_given_back_is_at_caution_where_the_drop_is_due() -> None:
 
 
 def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
-    """No report from the entry sensor, so the head does not count as in."""
+    """No report from the entry sensor, so the head does not count as in for
+    the drop. The entry sensor is unknown, so the far sensor's report counts
+    (#1492)."""
     railroad = Railroad()
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
+    reads(railroad.bus, "b.A", "unknown", "a test")
+    railroad.settle()
     reads(railroad.bus, "b.B", "occupied")
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})

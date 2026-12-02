@@ -83,6 +83,8 @@ def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
     back once it has stood (rails49/control#1459), and the next step of that
     speed is due a tenth of a second later."""
     rig = crossing()
+    rig.read(ENTRY)
+    rig.clock.now = 0.0
     reads(rig.bus, FAR, "occupied")
     elapse(rig.clock, 0.1)
 
