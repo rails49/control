@@ -70,6 +70,7 @@ import {
   cancellation,
   entryWanted,
   gesture,
+  leadingEnd,
   placement,
   pointWanted,
   reorderWanted,
@@ -101,6 +102,7 @@ interface Clicked {
 /** The actions the panel's menu offers, named once so the items and the
  *  handler cannot drift apart. */
 const TURN_AROUND = "turn-around";
+const FRONT_AT_OTHER_END = "front-at-other-end";
 const CANCEL_REQUEST = "cancel-request";
 
 @customElement("tc-panel")
@@ -352,11 +354,11 @@ export class TcPanel extends LitElement {
   }
 
   /**
-   * The two items the panel offers, each greyed by whether that train has a
-   * request in flight: the panel's only pre-judgement of a gesture, against
+   * The three items the panel offers, each greyed by whether that train has
+   * a request in flight: the panel's only pre-judgement of a gesture, against
    * the filter-free drag where every drop submits (ui/PANEL.md). "Turn
-   * around" is greyed while it has one and "Cancel request" while it has
-   * none (ADR-0049).
+   * around" and "Front at other end" are greyed while it has one and "Cancel
+   * request" while it has none (ADR-0049).
    * "Turn around" and not "Reverse", which is the throttle's word, this
    * moving nothing.
    *
@@ -369,19 +371,22 @@ export class TcPanel extends LitElement {
     const busy = this.panel.inFlight(at.train);
     return [
       { label: "Turn around", action: TURN_AROUND, disabled: busy },
+      { label: "Front at other end", action: FRONT_AT_OTHER_END, disabled: busy },
       { label: "Cancel request", action: CANCEL_REQUEST, disabled: !busy },
     ];
   }
 
   /** Chosen: one `reversal_wanted` naming the train, the scheduler flipping
-   *  its facing and the arrow following, or one `cancel_wanted` naming the
-   *  train's first request, the lit route going out when the dispatcher's
-   *  picture drops it and those chained after it. */
+   *  its facing and the arrow following; one `leading_end_wanted` naming the
+   *  train, the scheduler changing its leading end and the dot following; or
+   *  one `cancel_wanted` naming the train's first request, the lit route going
+   *  out when the dispatcher's picture drops it and those chained after it. */
   private chose(event: CustomEvent<string>): void {
     const train = this.menu?.train;
     this.menu = null;
     if (train === undefined) return;
     if (event.detail === TURN_AROUND) this.session?.send(reversal(train));
+    if (event.detail === FRONT_AT_OTHER_END) this.session?.send(leadingEnd(train));
     if (event.detail === CANCEL_REQUEST) {
       const id = this.panel?.firstRequest(train) ?? null;
       if (id !== null) this.session?.send(cancellation(id));

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
 /**
- * Turning a train around and cancelling its request: the right-click over the
- * block it stands in, and the one frame choosing *Turn around* or *Cancel
- * request* writes
+ * Turning a train around, moving its front and cancelling its request: the
+ * right-click over the block it stands in, and the one frame choosing *Turn
+ * around*, *Front at other end* or *Cancel request* writes
  * ([#124](https://github.com/rails49/control/issues/124),
  * [#660](https://github.com/rails49/control/issues/660),
+ * [#1519](https://github.com/rails49/control/issues/1519),
  * [ui/PANEL.md](../../docs/ui/PANEL.md)).
  *
  * A DOM suite because none of it is a model's. `Drag.trainAt` answers which
@@ -92,6 +93,7 @@ describe("what the right-click offers", () => {
     expect(await clicked(shell, MIDDLE.a)).toEqual({ native: false });
     expect(offered(shell)).toEqual([
       { label: "Turn around", greyed: false },
+      { label: "Front at other end", greyed: false },
       { label: "Cancel request", greyed: true },
     ]);
   });
@@ -125,15 +127,31 @@ describe("what the right-click offers", () => {
    *  (ui/PANEL.md): turning a train around while a request of its own is
    *  queued would flip the arrow under it. Greyed rather than absent, a still
    *  row saying *this train is busy* where silence says nothing. */
-  it("greys it while that train has a request in flight", async () => {
+  it("greys Turn around and Front at other end while that train has a request in flight", async () => {
     const shell = await standing([
       { id: "r1", train: "goods", depart: "a.B", dest: ["b.A"] },
     ]);
     await clicked(shell, MIDDLE.a);
     expect(offered(shell)).toEqual([
       { label: "Turn around", greyed: true },
+      { label: "Front at other end", greyed: true },
       { label: "Cancel request", greyed: false },
     ]);
+  });
+});
+
+/** Front at other end: the leading end becomes the other value and the
+ *  facing stays, for a train put on the track the other way round (#1509). */
+describe("choosing Front at other end", () => {
+  it("writes one leading_end_wanted naming the train, and no more", async () => {
+    const shell = await standing();
+    await clicked(shell, MIDDLE.a);
+    await chose(shell, "Front at other end");
+
+    expect(written()).toEqual([
+      { topic: "tc49/schedule/leading_end_wanted", payload: { train: "goods" } },
+    ]);
+    expect(offered(shell)).toEqual([]);
   });
 });
 
@@ -177,7 +195,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the train leaves the block it was opened over", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(2);
+    expect(offered(shell)).toHaveLength(3);
 
     await said(shell, ALLOCATION, {
       trains: { goods: "b" },
@@ -197,7 +215,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the session goes", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(2);
+    expect(offered(shell)).toHaveLength(3);
 
     Broker.last!.closes();
     await settled(shell);
@@ -211,7 +229,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the app loads another railroad", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(2);
+    expect(offered(shell)).toHaveLength(3);
 
     await loads(shell, "other");
 
