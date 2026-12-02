@@ -127,6 +127,13 @@ It **loads** a timetable and **releases** its entries on the fast clock
   train in its start block, whatever its facing, and a train off the
   layout get none. The row's `positioning` lists these requests until each
   ends. They are not entries.
+- A train its `trains` name that stands in its start block facing the
+  other run than recorded, with no request in flight and no granted move
+  not yet taken up, is turned as Turn around turns it (#1517). This is
+  asked at the load, after the row that names the timetable, when a request
+  listed in `positioning` ends, and when the timetable starts, before any
+  entry is released. At no other time: a train a person turns after the
+  load stays turned until the start. The turn adds no entry.
 - It starts when the last of them has ended and power reads `on`, or when a
   person asks on `tc49/schedule/timetable_start_wanted`: the scheduler
   publishes `tc49/layout/clock_wanted` with the start time on day 0, and
@@ -517,6 +524,10 @@ class Scheduler:
         train off the layout. The requests are listed in the row's
         `positioning` until each ends, and are not entries.
 
+        Then the row that names the timetable is published, and each train
+        in its start block that faces the other run than recorded is turned
+        (`_face_as_recorded`).
+
         The requests in flight are left alone, those the timetable loaded
         before sent to start blocks among them.
         """
@@ -539,6 +550,9 @@ class Scheduler:
             if request is not None:
                 self._to_start[request] = start.at
                 self._state = release.positioned(self._state, request)
+        self._settle()  # the row that names the timetable, ahead of a turn
+        for train in timetable.trains:
+            self._face_as_recorded(train)
 
     def _turn(self, train: str) -> bool:
         """Turning a train around at rest: the little arrow in the block it
@@ -697,16 +711,19 @@ class Scheduler:
                 if leaf == "request_completed" and route and train is not None:
                     self._ran(train, route)
                 block = self._to_start.pop(answered, None)
+                positioning = answered in self._state.positioning
                 if (
                     block is not None
                     and train is not None
-                    and answered in self._state.positioning
+                    and positioning
                     and rejected_for(payload) == Reason.UNREACHABLE
                 ):
                     self._either_way(train, block)
                 self._state = release.ended(
                     self._state, answered, leaf.removeprefix("request_")
                 )
+                if positioning and train is not None:
+                    self._face_as_recorded(train)
         self._publish_facing()
         self._settle()
 
@@ -973,14 +990,38 @@ class Scheduler:
             self._start()
 
     def _start(self) -> None:
-        """The loaded timetable started (#1353): the clock is asked to be
-        set to the timetable's start time, on `tc49/layout/clock_wanted`
+        """The loaded timetable started (#1353): each train its `trains`
+        name is turned where `_face_as_recorded` says, the clock is asked to
+        be set to the timetable's start time, on `tc49/layout/clock_wanted`
         with no `speed_up`, and the phase is `running`. The caller asked
-        `release.starts` first."""
+        `release.starts` first, and releases no entry before this."""
         timetable = self._state.timetable
         assert timetable is not None
+        for train in timetable.trains:
+            self._face_as_recorded(train)
         self._bus.publish(CLOCK_WANTED, {"time": timetable.start})
         self._state = release.started(self._state)
+
+    def _face_as_recorded(self, train: str) -> None:
+        """`train` turned, as `_turn` turns it, where the loaded timetable's
+        `trains` names it, it stands in its start block and faces the other
+        run than recorded there (#1517). `_turn` drops it where the train has
+        a request in flight or a granted move not yet taken up. The turn is
+        not told to the release rule, so it adds no entry.
+
+        Asked at a load, when a request that sent the train to its start
+        block ends, and when the timetable is started, and at no other
+        time."""
+        timetable = self._state.timetable
+        start = None if timetable is None else timetable.trains.get(train)
+        stands = self._stands().get(train)
+        if (
+            start is not None
+            and stands is not None
+            and stands.at == start.at
+            and stands.facing != start.facing
+        ):
+            self._turn(train)
 
     def _release(self) -> None:
         """Each entry the release rule says is due, released (#1353).

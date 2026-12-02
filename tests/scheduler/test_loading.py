@@ -793,3 +793,185 @@ def test_a_scheduler_given_no_store_takes_the_two_gestures_and_does_nothing() ->
     say(bus, START_WANTED, {})
 
     assert [topic for topic, _ in seen] == [TIMETABLE_WANTED, START_WANTED]
+
+
+# -- a train in its start block facing the other way is turned (#1517) --------
+
+STATE = "tc49/schedule/state/#"
+REVERSAL = "tc49/schedule/reversal_wanted"
+
+
+def heard(bus: InProcessBus, topic_filter: str) -> list[tuple[str, Payload]]:
+    """Each frame on the filter from now on, the rows the bus holds left
+    out."""
+    seen = collect(bus, topic_filter)
+    bus.drain()
+    seen.clear()
+    return seen
+
+
+def lie(bus: InProcessBus, train: str) -> tuple[str, str]:
+    """The train's facing and leading end as the bus holds them."""
+    held = bus.last_values[FACING]
+    return held["facing"][train], held["leading"][train]
+
+
+def test_at_a_load_a_train_in_its_start_block_facing_the_other_way_is_turned() -> None:
+    """`freight_1` stands in `yard_w` facing `A-to-B` and is recorded
+    `B-to-A`. One facing row turns it, as Turn around does, after the row
+    that names `evening`."""
+    trains = {"freight_1": TrainStart("yard_w", "B-to-A")}
+    bus = standing(Store(evening(trains=trains)))
+    seen = heard(bus, STATE)
+
+    load(bus)
+
+    assert [topic for topic, _ in seen] == [TIMETABLE, FACING]
+    assert seen[0][1]["timetable"] == "evening"
+    assert {key: seen[1][1][key] for key in ("facing", "leading")} == {
+        "facing": {"express_2": "up_e.B-to-A", "freight_1": "yard_w.B-to-A"},
+        "leading": {"express_2": "head", "freight_1": "rear"},
+    }
+
+
+def test_at_a_load_no_other_train_is_turned() -> None:
+    """`freight_1` faces as recorded, `express_2` faces the other run than
+    recorded and stands in another block than `dn_w`, and `local_3` is off
+    the layout. Then `express_2` is left out of the timetable's `trains`."""
+    express = {"express_2": TrainStart("dn_w", "A-to-B")}
+    for named in ({**TRAINS, **express}, {"freight_1": TRAINS["freight_1"]}):
+        bus = standing(Store(evening(trains=named)))
+        seen = heard(bus, FACING)
+
+        load(bus)
+
+        assert seen == []
+
+
+def test_at_a_load_a_train_with_a_request_in_flight_is_not_turned() -> None:
+    trains = {"freight_1": TrainStart("yard_w", "B-to-A")}
+    bus = standing(Store(evening(trains=trains)))
+    drag(bus, "freight_1", "dn_e")
+    seen = heard(bus, FACING)
+
+    load(bus)
+
+    assert seen == []
+
+
+ARRIVED = {"freight_1": "yard_w", "express_2": "up_w"}
+"""Where the trains stand once `express_2` has reached `up_w`."""
+
+
+def arrive(bus: InProcessBus) -> None:
+    """`express_2` run nose-first from `up_e` into `up_w`, where it faces
+    `B-to-A`: the grant, and the allocation that records it there."""
+    say(
+        bus,
+        "tc49/dispatch/move_granted",
+        {
+            "id": TO_START,
+            "train": "express_2",
+            "transit": "crossover.up_straight",
+            "into": "up_w",
+            "aspect": "clear",
+        },
+    )
+    allocation(bus, ARRIVED)
+
+
+AT_UP_W = {"express_2": TrainStart("up_w", "A-to-B")}
+"""`express_2` recorded in `up_w` facing the other way than it arrives."""
+
+
+def test_a_train_sent_to_its_start_block_arriving_the_other_way_is_turned() -> None:
+    """When the request ends, and not before."""
+    bus = standing(Store(evening(trains=AT_UP_W)))
+    load(bus)
+
+    arrive(bus)
+
+    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
+
+    say(bus, COMPLETED, {"id": TO_START})
+
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+
+
+def test_a_train_the_second_request_sends_to_its_start_block_is_turned() -> None:
+    bus = standing(Store(evening(trains=AT_UP_W)))
+    load(bus)
+    reject(bus, TO_START)
+    arrive(bus)
+
+    say(bus, COMPLETED, {"id": AGAIN})
+
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+
+
+def test_a_train_whose_request_to_its_start_block_ends_elsewhere_is_not_turned() -> (
+    None
+):
+    """The request is rejected, and `express_2` stays in `up_e`."""
+    bus = standing(Store(evening(trains=AT_UP_W)))
+    load(bus)
+    seen = heard(bus, FACING)
+
+    reject(bus, TO_START, "no_fit")
+
+    assert seen == []
+
+
+def test_a_train_a_person_turns_after_the_load_is_turned_back_at_the_start() -> None:
+    """It keeps the facing the person gave it until the timetable starts,
+    and is turned back before its first entry is released, which departs
+    by the recorded end, `yard_w.B`."""
+    entry = Entry(at("06:00"), "freight_1", ("dn_e",))
+    bus = standing(Store(evening(entry, trains=IN_PLACE)))
+    load(bus)
+    say(bus, REVERSAL, {"train": "freight_1"})
+    clock(bus, "05:41")
+
+    assert lie(bus, "freight_1") == ("yard_w.B-to-A", "rear")
+
+    seen = heard(bus, "tc49/#")
+    power(bus, "on")
+
+    said = [(topic, payload) for topic, payload in seen if topic in (FACING, SUBMITTED)]
+    assert [topic for topic, _ in said] == [FACING, SUBMITTED]
+    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
+    assert said[1][1]["depart"] == "yard_w.B"
+
+
+def test_a_train_turned_by_a_person_is_turned_back_at_a_start_asked_for() -> None:
+    bus = standing(Store(evening(trains=IN_PLACE)))
+    load(bus)
+    say(bus, REVERSAL, {"train": "freight_1"})
+
+    say(bus, START_WANTED, {})
+
+    assert row(bus)["phase"] == "running"
+    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
+
+
+def test_with_record_on_the_schedulers_turns_add_no_entry() -> None:
+    """At the end of the request to the start block, and at the start."""
+    trains = {**AT_UP_W, "freight_1": TRAINS["freight_1"]}
+    store = Store(evening(trains=trains))
+    bus = standing(store)
+    load(bus)
+    say(bus, RECORD_WANTED, {"record": True})
+    arrive(bus)
+    say(bus, COMPLETED, {"id": TO_START})
+    say(bus, REVERSAL, {"train": "freight_1"})
+
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+
+    power(bus, "on")
+
+    assert row(bus)["phase"] == "running"
+    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
+    assert entries(bus) == []
+    held = store.document("evening")
+    assert held is not None
+    assert held["entries"] == []
