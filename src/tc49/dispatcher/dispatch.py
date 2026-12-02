@@ -78,6 +78,7 @@ from tc49.dispatcher.table import (
     Route,
     RunsEnded,
     Table,
+    WithdrawWanted,
     adopting,
     arriving,
     broken,
@@ -145,7 +146,9 @@ TAKEN = "tc49/layout/state/taken"
 SETTINGS = "tc49/layout/state/settings"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
-"""Where a deferred cancel asks `layout` to take its move back (#1068)."""
+"""Where the dispatcher asks `layout` to take a move back: for a deferred
+cancel (#1068), and for an unexplained reading ahead of a train whose head is
+short of its exit sensor (#1499)."""
 POWER_WANTED = "tc49/layout/power_wanted"
 """Where a fault asks `layout` for a drain, as a person's press would
 (ADR-0078)."""
@@ -190,6 +193,10 @@ class Request:
     # The id of the train's request this one follows, which it starts where
     # that one ends (ADR-0080).
     after: str | None = None
+    # The move the dispatcher last asked `layout` to take back for an
+    # unexplained reading ahead of the train (`WithdrawWanted`), until
+    # `layout` answers. A `move_withdrawn` naming it is taken (#1499).
+    asked_back: Move | None = None
 
     @property
     def cancelled(self) -> bool:
@@ -1491,38 +1498,50 @@ class Dispatcher:
         self._sweep()
 
     def _withdrawn(self, payload: Payload) -> None:
-        """`layout` took back the move a cancelled request had outstanding,
-        so the train is still in its block: nothing had driven it since
-        `layout` acted on the move (#1068), or it runs on short of its
-        block's far sensor and `layout` stops it there (#1495).
+        """`layout` took back the move a train had outstanding, so the train
+        is still in its block: nothing had driven it since `layout` acted on
+        the move (#1068), or it runs on short of its block's far sensor and
+        `layout` stops it there (#1495). The train is put back where it was
+        before the grant, the move's transit no longer among what it is on
+        (`table.withdrawing`).
 
-        The request retires as the move's end would have retired it
-        (`_request_over`), `revoked`, keeping what the train is on, the move's
-        transit no longer among it: the train is put back where it was before
-        the grant, so a request chained after it departs from there. Anything
-        else is dropped — a request not cancelled, a move not outstanding, a
-        transit other than the one it crosses or a block other than the one
-        it enters (#1080) — the answer being about a move this dispatcher no
-        longer holds."""
+        A cancelled request retires as the move's end would have retired it
+        (`_request_over`), `revoked`, keeping what the train is on, so a
+        request chained after it departs from there.
+
+        A request not cancelled, whose move the dispatcher asked back for an
+        unexplained reading ahead of the train (`WithdrawWanted`), stays
+        underway and keeps its locks (#1499). The sweep grants the move again
+        once the block it enters is no longer disputed.
+
+        Anything else is dropped — a move of a request not cancelled that
+        the dispatcher did not ask back, a move not outstanding, a transit
+        other than the one it crosses or a block other than the one it enters
+        (#1080) — the answer being about a move this dispatcher no longer
+        holds."""
         withdrawn = withdrawal(payload)
         if withdrawn is None:
             return
         active = self._state.active.get(withdrawn.train)
-        if active is None or not self._request(active).cancelled:
+        if active is None:
             return
+        req = self._request(active)
         move = active.outstanding
         if (
             move is None
             or move.transit != withdrawn.transit
             or move.into != withdrawn.into
+            or not (req.cancelled or req.asked_back == move)
         ):
             return
+        req.asked_back = None
         self._take(withdrawing(self._state.table, withdrawn.train))
-        self._retire(
-            self._state.active[withdrawn.train],
-            Cancellation.REVOKED,
-            retiring(self._state.table, withdrawn.train),
-        )
+        if req.cancelled:
+            self._retire(
+                self._state.active[withdrawn.train],
+                Cancellation.REVOKED,
+                retiring(self._state.table, withdrawn.train),
+            )
         self._sweep()
 
     def _reorder(self, payload: Payload) -> None:
@@ -1699,6 +1718,12 @@ class Dispatcher:
         train to place, and a person walks to what the set names and places
         what they find.
 
+        Where the unexplained reading is on the entry or far sensor of the
+        block a train's outstanding move enters, and that train's head is
+        known to be short of the sensor it leaves its block by, `layout` is
+        asked for the move back on `withdraw_wanted`, once for each such
+        reading (`WithdrawWanted`, #1499). With no answer the move stands.
+
         Every changed reading ends in a sweep, for whatever it released or
         disputed.
         """
@@ -1719,6 +1744,13 @@ class Dispatcher:
             match effect:
                 case Disputed(blocks):
                     self._publish_disputed(blocks)
+                case WithdrawWanted(train, transit, into):
+                    active = self._state.active[train]
+                    self._request(active).asked_back = active.outstanding
+                    self._bus.publish(
+                        WITHDRAW_WANTED,
+                        {"train": train, "transit": transit, "into": into},
+                    )
                 case Granted(train, resources):
                     self._publish(
                         "lock_granted", {"train": train, "resources": list(resources)}

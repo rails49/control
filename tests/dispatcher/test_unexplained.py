@@ -38,6 +38,8 @@ REQUEST_WANTED = "tc49/schedule/request_wanted"
 DISPUTED = "tc49/dispatch/state/disputed"
 TAKEN = "tc49/layout/state/taken"
 ASPECTS = "tc49/dispatch/state/aspects"
+ALLOCATION = "tc49/dispatch/state/allocation"
+MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 STOP = "stop"
 
 STOOD = {
@@ -367,10 +369,13 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     leaves its own block by (#1490). The train is not recorded in that block,
     the block is disputed, and nothing is released behind the train. When the
     sensor reads clear the dispute ends, and the train's own arrival counts
-    once the sensor it leaves by has read."""
+    once the sensor it leaves by has read. `layout` does not answer the ask
+    for the move back, so the move stays outstanding throughout (#1499)."""
     assembly = running_on()
     state = assembly.dispatcher.state
     held = dict(state.locks)
+    move = state.active["freight_1"].outstanding
+    assert move is not None
 
     press(assembly, *settled("dn_e.A"))
 
@@ -378,18 +383,175 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_is_not_the_train() 
     assert state.block_of["freight_1"] == "dn_w"
     assert state.locks == held
     assert drains(assembly) == []
+    assert state.active["freight_1"].outstanding == move
 
     press(assembly, *settled("dn_e.A", False))
 
     assert disputed(assembly) == {"blocks": []}
     assert state.block_of["freight_1"] == "dn_w"
     assert state.locks == held
+    assert state.active["freight_1"].outstanding == move
+    assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
 
     press(assembly, *settled("dn_w.B"))
     press(assembly, *settled("dn_e.A"))
 
     assert disputed(assembly) == {"blocks": []}
     assert state.block_of["freight_1"] == "dn_e"
+
+
+def asked_back(assembly: Assembly) -> list[Payload]:
+    """Each `withdraw_wanted` so far: the train, the transit and the block."""
+    return [
+        {key: line[key] for key in ("train", "transit", "into")}
+        for line in events(assembly.trace, "withdraw_wanted")
+    ]
+
+
+INTO_DN_E: Payload = {
+    "train": "freight_1",
+    "transit": "crossover.dn_straight",
+    "into": "dn_e",
+}
+"""The move `running_on` leaves `freight_1` with, as `withdraw_wanted` and
+`move_withdrawn` name it."""
+
+
+def allocated(assembly: Assembly) -> Payload:
+    return assembly.bus.last_values[ALLOCATION]
+
+
+def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_asks_its_move_back() -> (
+    None
+):
+    """`dn_e.A`, the entry sensor of the block `freight_1` is running
+    towards, reads occupied with its head short of `dn_w.B`: the dispatcher
+    asks `layout` for the move back, once. `dn_e.B`, the far sensor, reading
+    occupied too asks a second time (#1499)."""
+    assembly = running_on()
+
+    press(assembly, *settled("dn_e.A"))
+
+    assert asked_back(assembly) == [INTO_DN_E]
+
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, *settled("dn_e.B"))
+
+    assert asked_back(assembly) == [INTO_DN_E, INTO_DN_E]
+
+
+def test_no_move_is_asked_back_once_the_exit_sensor_has_read() -> None:
+    """The head is not known to be short of `dn_w.B`, so a hand over the far
+    sensor ahead disputes the block and asks nothing."""
+    assembly = running_on()
+    press(assembly, *settled("dn_w.B"))
+
+    press(assembly, *settled("dn_e.B"))
+
+    assert disputed(assembly) == {"blocks": ["dn_e"]}
+    assert asked_back(assembly) == []
+
+
+def test_a_move_taken_back_leaves_the_train_in_its_block_with_its_run() -> None:
+    """`layout` answers the ask: `freight_1` is recorded in `dn_w` with no
+    move, its request still listed with its route and not cancelled, and
+    every lock it held still held (#1499)."""
+    assembly = running_on()
+    request = events(assembly.trace, "move_granted")[-1]["id"]
+    press(assembly, *settled("dn_e.A"))
+    held = dict(allocated(assembly)["locks"])
+
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+
+    picture = allocated(assembly)
+    assert picture["trains"]["freight_1"] == "dn_w"
+    assert "freight_1" not in picture["crossing"]
+    assert picture["occupied"]["freight_1"][-1] == "dn_w"
+    assert picture["locks"] == held
+    [listed] = [each for each in picture["requests"] if each["id"] == request]
+    assert listed["route"][-1] == "yard_e"
+    assert "cancelling" not in listed
+    assert events(assembly.trace, "request_cancelled") == []
+    state = assembly.dispatcher.state
+    assert state.active["freight_1"].outstanding is None
+
+
+def test_a_move_taken_back_is_granted_again_when_the_sensor_reads_clear() -> None:
+    """No move is granted into `dn_e` while it is disputed. The sweep that
+    follows the sensor reading clear grants the move again, with no press
+    (#1499)."""
+    assembly = running_on()
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+
+    assert granted(assembly) == [("freight_1", "dn_w"), ("freight_1", "dn_e")]
+    assert events(assembly.trace, "grant_refused")[-1]["obstacles"] == [
+        {"resource": "dn_e", "holder": ""}
+    ]
+    assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == STOP
+
+    press(assembly, *settled("dn_e.A", False))
+
+    assert granted(assembly) == [
+        ("freight_1", "dn_w"),
+        ("freight_1", "dn_e"),
+        ("freight_1", "dn_e"),
+    ]
+    assert disputed(assembly) == {"blocks": []}
+
+    press(assembly, *settled("dn_w.B"))
+    press(assembly, *settled("dn_e.A"))
+
+    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+
+
+def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
+    """`freight_1` kept every lock, the increment it held ahead among them,
+    so the second grant publishes no `lock_granted`."""
+    assembly = running_on()
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+    before = len(assembly.trace.splitlines())
+
+    press(assembly, *settled("dn_e.A", False))
+
+    after = events(assembly.trace)[before:]
+    assert [line["event"] for line in after if line["event"] == "move_granted"]
+    assert [line for line in after if line["event"] == "lock_granted"] == []
+    assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == "clear"
+
+
+def test_an_answer_that_comes_after_the_dispute_ended_is_taken() -> None:
+    """The sensor reads clear before `layout`'s answer arrives. `layout` has
+    dropped the move, so the dispatcher takes it back and grants it again at
+    once."""
+    assembly = running_on()
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, *settled("dn_e.A", False))
+
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+
+    assert granted(assembly) == [
+        ("freight_1", "dn_w"),
+        ("freight_1", "dn_e"),
+        ("freight_1", "dn_e"),
+    ]
+
+
+def test_a_second_answer_for_a_move_asked_back_once_is_dropped() -> None:
+    """The move granted again was not asked back."""
+    assembly = running_on()
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+    press(assembly, *settled("dn_e.A", False))
+    before = len(assembly.trace.splitlines())
+
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+
+    assert [line["event"] for line in events(assembly.trace)[before:]] == [
+        "move_withdrawn"
+    ]
+    assert assembly.dispatcher.state.active["freight_1"].outstanding is not None
 
 
 def test_a_reading_on_the_far_sensor_ahead_of_a_train_is_not_the_train() -> None:
