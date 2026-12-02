@@ -1,14 +1,18 @@
 """A sensor reading no granted move accounts for (ADR-0048, #260, #1154).
 
 Occupancy is anonymous, so the dispatcher recovers the train from its own lock
-table: what each train occupies, and the move it has outstanding. A reading
-the table does not explain — a hand putting a locomotive on a detected block,
-a detector asserting on dirt — is a failure where it happens, and **the rest
-keeps running**: the reading is named on `state/disputed` for a person and no
-train is sent into a block that reads occupied. A clear reading disputes
-nothing, since a short train stands between its block's two sensors (#1164). It
-does not raise: the frame is well formed, and a handler that raised would take
-the app off the bus for an ordinary act of a person's hand (BUS.md, rule 4).
+table. It judges each reading as it changes to `occupied`, by the six lines of
+the rule for what explains a reading (`tc49.dispatcher.table.reading`, #1492),
+and keeps the answer until the sensor reads `clear` or a train is placed in
+the block. The tests below name the line each asserts. A reading the table
+does not explain — a hand putting a locomotive on a detected block, a train
+driven into a block behind the one standing there, a detector asserting on
+dirt — is a failure where it happens, and **the rest keeps running**: the
+reading is named on `state/disputed` for a person and no train is sent into a
+block that reads occupied. A clear reading disputes nothing, since a short
+train stands between its block's two sensors (#1164). It does not raise: the
+frame is well formed, and a handler that raised would take the app off the
+bus for an ordinary act of a person's hand (BUS.md, rule 4).
 
 Driven at the bus, on a railroad standing still with no requests from a
 scenario at all — which is exactly the railroad a hand reaches onto.
@@ -22,12 +26,14 @@ from tc49.lib.bus import Payload
 from tc49.lib.inventory import AT, DRAINING, OFF, ON
 from tc49.lib.scenario import TrainSpec
 from tests.harness import POWER, drains, events, load, power, press, run, settled
+from tests.invariants import check
 
 OCCUPIED = True
 VACATED = False
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
 DISPUTED = "tc49/dispatch/state/disputed"
+TAKEN = "tc49/layout/state/taken"
 ASPECTS = "tc49/dispatch/state/aspects"
 STOP = "stop"
 
@@ -79,9 +85,10 @@ def granted(assembly: Assembly) -> list[tuple[str, str]]:
 def test_a_block_no_grant_accounts_for_is_named_and_others_run(
     standing: Assembly,
 ) -> None:
-    """A hand puts a locomotive on a detected block with the power on. No
-    drain is asked and a person is told. A train elsewhere is granted, and a
-    train whose way lies through that block is not sent into it."""
+    """A hand puts a locomotive on a detected block with the power on: no
+    line of the rule holds. No drain is asked and a person is told. A train
+    elsewhere is granted, and a train whose way lies through that block is
+    not sent into it."""
     reading(standing, OCCUPIED, "up_w")
 
     assert drains(standing) == []
@@ -149,9 +156,9 @@ def test_a_short_train_passing_its_exit_sensor_ends_the_move_when_it_clears(
     standing: Assembly,
 ) -> None:
     """On the way out the short train crosses the sensor at its block's far end:
-    occupied, which its move explains, and still occupied as the nose reaches
-    the next block. The tail is still on the sensor, so the origin stays held
-    until it clears (ADR-0077, #1164)."""
+    occupied, which its move explains as its exit sensor (line 1), and still
+    occupied as the nose reaches the next block. The tail is still on the
+    sensor, so the origin stays held until it clears (ADR-0077, #1164)."""
     press(standing, *settled("yard_w.B", False))
     ask(standing, "freight_1", "dn_w.A")
 
@@ -184,8 +191,9 @@ def test_a_placement_leaves_a_clear_reading_where_it_is(standing: Assembly) -> N
 
 def test_a_placement_on_the_stray_block_resolves_it(standing: Assembly) -> None:
     """The person walks to the block, sees the locomotive somebody put there,
-    and says so. The dispatcher places nothing itself: occupancy is anonymous,
-    so it has no train to place (#153)."""
+    and says so: a dispute ends when a train is placed in the block. The
+    dispatcher places nothing itself: occupancy is anonymous, so it has no
+    train to place (#153)."""
     reading(standing, OCCUPIED, "up_w")
 
     press(standing, PLACEMENT_WANTED, {"train": "shunter", "block": "up_w"})
@@ -221,9 +229,9 @@ def test_a_block_held_ahead_reading_occupied_is_disputed(
     strategy: type[Incremental | FullRoute],
 ) -> None:
     """A hand puts a locomotive on a block `freight_1` holds ahead. A lock
-    explains nothing, so the block is named, its holder is told nobody's train
-    stands there, and its signal shows `stop`. It goes when the block reads
-    clear (#1164)."""
+    explains nothing and no line of the rule holds, so the block is named, its
+    holder is told nobody's train stands there, and its signal shows `stop`.
+    It goes when the block reads clear (#1164)."""
     layout, roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, roster, STOOD, strategy)
     ask(assembly, "freight_1", "yard_e.A")
@@ -253,7 +261,10 @@ def test_the_origin_and_the_arrival_of_a_move_are_explained(
     standing: Assembly,
 ) -> None:
     """Both blocks of the move outstanding read occupied, and neither is
-    disputed, with the train recorded in either (#1164)."""
+    disputed. `yard_w.A` is explained by line 5: the train was placed in
+    `yard_w` and occupies it still. `dn_w.A` is explained by line 1: it is the
+    move's entry sensor."""
+    reading(standing, VACATED, "dn_w")
     ask(standing, "freight_1", "dn_w.A")
     reading(standing, VACATED, "yard_w")
     reading(standing, OCCUPIED, "yard_w")
@@ -265,10 +276,109 @@ def test_the_origin_and_the_arrival_of_a_move_are_explained(
     assert disputed(standing) == {"blocks": []}
 
 
-def test_a_train_recorded_in_a_block_explains_it(standing: Assembly) -> None:
+@pytest.mark.parametrize("end", ["A", "B"])
+def test_a_train_placed_in_a_block_explains_both_its_sensors(
+    standing: Assembly, end: str
+) -> None:
+    """Line 5: nothing is known about where in the block it stands."""
+    press(standing, *settled(f"yard_w.{end}", False))
+
+    press(standing, *settled(f"yard_w.{end}"))
+
+    assert disputed(standing) == {"blocks": []}
+
+
+def test_a_sensors_first_reading_is_explained_by_any_train_in_its_block(
+    standing: Assembly,
+) -> None:
+    """The dispatcher's start: `yard_w.A` has not read before."""
     reading(standing, OCCUPIED, "yard_w")
 
     assert disputed(standing) == {"blocks": []}
+
+
+def run_in() -> Assembly:
+    """`freight_1` run from `yard_w` into `dn_w` on a granted move, by
+    `dn_w.A`, its tail seen in, with the invariants checked from the start.
+    `dn_w.B`, its far sensor, has read clear."""
+    layout, roster, _ = load("crossover-yard/meet")
+    assembly = assemble_live(layout, roster, STOOD)
+    check(assembly)
+    press(assembly, *settled("dn_w.B", False))
+    ask(assembly, "freight_1", "dn_w.A")
+    press(assembly, *settled("dn_w.A"))
+    press(assembly, *settled("dn_w.A", False))
+    assert assembly.dispatcher.state.occupied["freight_1"] == ["dn_w"]
+    return assembly
+
+
+def test_a_train_driven_in_behind_a_standing_train_disputes_its_block() -> None:
+    """`freight_1` stands in `dn_w` with its tail seen in, and its entry
+    sensor reads occupied again: another train was driven in from the end
+    away from it, and no line of the rule holds (#1441). The dispute ends
+    when that sensor reads clear."""
+    assembly = run_in()
+
+    press(assembly, *settled("dn_w.A"))
+
+    assert disputed(assembly) == {"blocks": ["dn_w"]}
+    assert drains(assembly) == []
+
+    press(assembly, *settled("dn_w.A", False))
+
+    assert disputed(assembly) == {"blocks": []}
+
+
+def test_a_train_at_its_far_sensor_whose_reading_comes_and_goes_disputes_nothing() -> (
+    None
+):
+    """Line 3: the far sensor of the move that brought it in is where the
+    train stands."""
+    assembly = run_in()
+
+    for occupied in (True, False, True):
+        press(assembly, *settled("dn_w.B", occupied))
+
+        assert disputed(assembly) == {"blocks": []}
+
+
+@pytest.mark.parametrize("end", ["A", "B"])
+def test_a_train_a_throttle_holds_disputes_nothing_in_its_block(end: str) -> None:
+    """Line 2: a person backing a train at a platform. The dispatcher tells
+    the table who `state/taken` names."""
+    assembly = run_in()
+    press(assembly, TAKEN, {"taken": {"freight_1": "a-throttle"}})
+
+    press(assembly, *settled(f"dn_w.{end}"))
+
+    assert disputed(assembly) == {"blocks": []}
+
+
+def test_a_train_let_go_of_no_longer_explains_its_entry_sensor() -> None:
+    """Who holds a train is read as each reading comes."""
+    assembly = run_in()
+    press(assembly, TAKEN, {"taken": {"freight_1": "a-throttle"}})
+    press(assembly, TAKEN, {"taken": {}})
+
+    press(assembly, *settled("dn_w.A"))
+
+    assert disputed(assembly) == {"blocks": ["dn_w"]}
+
+
+def test_a_dispute_under_a_train_ends_when_the_train_is_placed_again() -> None:
+    """The train was pushed by hand onto the sensor behind it. A placement in
+    the block it stands in is refused, so the person takes it off and places
+    it: the removal leaves the block disputed, and the placement ends it."""
+    assembly = run_in()
+    press(assembly, *settled("dn_w.A"))
+    assert disputed(assembly) == {"blocks": ["dn_w"]}
+
+    press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
+    assert disputed(assembly) == {"blocks": ["dn_w"]}
+    press(assembly, PLACEMENT_WANTED, {"train": "freight_1", "block": "dn_w"})
+
+    assert disputed(assembly) == {"blocks": []}
+    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_w"
 
 
 def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
@@ -285,12 +395,18 @@ def test_a_block_a_train_explains_keeps_its_holder_in_a_refusal(
 
 def test_residue_of_a_removal_is_explained(standing: Assembly) -> None:
     """The block a removed train still holds reads occupied until the hand has
-    lifted it (ADR-0069, #1164)."""
+    lifted it (ADR-0069, #1164). Its other sensor reading occupied then is
+    explained by line 6."""
+    press(standing, *settled("yard_w.B", False))
     reading(standing, OCCUPIED, "yard_w")
 
     press(standing, PLACEMENT_WANTED, {"train": "freight_1", "block": None})
 
     assert standing.dispatcher.state.residue == {"yard_w"}
+    assert disputed(standing) == {"blocks": []}
+
+    press(standing, *settled("yard_w.B"))
+
     assert disputed(standing) == {"blocks": []}
 
 

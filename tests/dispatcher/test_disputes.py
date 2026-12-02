@@ -7,6 +7,12 @@ train to have been lifted out of a tunnel by hand (GLOSSARY.md, recovery). So
 the dispatcher names each block that reads occupied with no train explaining it,
 at every power value (#1154, #1164). A clear reading disputes nothing.
 
+Every reading here is the first the dispatcher takes for its sensor, and every
+train is one a restart adopted. Such a reading is explained by any train that
+occupies the block, and by line 6 of the rule for what explains a reading
+(`tc49.dispatcher.table.reading`, #1492): residue of a removal, and either end
+of the transit a restored crossing names.
+
 It resolves nothing: occupancy is anonymous, so the check only points and a
 person ends every entry with a `placement_wanted`. And **silence is not a
 clear reading** — a block the layout has said nothing about takes no part,
@@ -154,8 +160,8 @@ def test_a_block_the_layout_has_not_reported_takes_no_part() -> None:
 
 def test_placing_the_train_resolves_the_entry() -> None:
     """The set empties as the railroad is walked: a person who has looked
-    says where the train stands, and the block it now stands in is the block
-    that reads occupied."""
+    says where the train stands, and a dispute ends when a train is placed in
+    the block (#1492)."""
     bus, _ = restored(MOVED)
     reports(bus, occupied=("dn_w",), clear=("dn_e",))
 
@@ -223,7 +229,7 @@ def test_a_crossing_train_leaves_no_dispute_behind_it() -> None:
 def test_a_restored_crossing_explains_either_end_of_its_transit(block: str) -> None:
     """`freight_1` came back up crossing from `dn_e` to `dn_w`, with no move
     behind the hint. The picture says it is on that transit, so a reading at
-    either end is that train (#1164)."""
+    either end is that train: line 6 of the rule (#1164, #1492)."""
     crossing = {**MOVED, "crossing": {"freight_1": "crossover.dn_straight"}}
     bus, _ = restored(crossing)
 
