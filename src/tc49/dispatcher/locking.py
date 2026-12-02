@@ -320,8 +320,14 @@ class Incremental:
                 newly = [r for r in (transit, into) if state.locks.get(r) != train]
                 # Asked as if the first increment were locked, which is what
                 # it reads as: `obstacle` refuses a train for no lock of its
-                # own and `safety_view` skips the train.
-                ahead = self._reach_ahead(train, i, state)
+                # own and `safety_view` skips the train. A move granted again
+                # after `layout` took it back still holds that increment, and
+                # reports none of it (#1499).
+                ahead = [
+                    resource
+                    for resource in self._reach_ahead(train, i, state)
+                    if state.locks.get(resource) != train
+                ]
                 return Move(active.route.blocks[i], transit, into, newly, ahead)
             blocking = (
                 Refusal.UNSAFE,
