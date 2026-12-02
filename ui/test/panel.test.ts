@@ -2756,8 +2756,8 @@ describe("the detectors' dispute", () => {
     const model = panel();
     feed(model, STANDING, { event: "disputed", blocks: ["b", "c"] });
     expect(model.disputeFaults()).toEqual([
-      "b: a sensor reads occupied and no train is there",
-      "c: a sensor reads occupied and no train is there",
+      "b: a sensor reads occupied and no train explains it",
+      "c: a sensor reads occupied and no train explains it",
     ]);
   });
 
@@ -2932,7 +2932,7 @@ describe("the band's faults", () => {
     expect(model.faults()).toEqual([
       "district B tripped",
       "dispatcher: a locked twice",
-      "b: a sensor reads occupied and no train is there",
+      "b: a sensor reads occupied and no train explains it",
       "a.A: no report for 3 s",
       "t1: no arrival for 60 s",
     ]);
@@ -2956,7 +2956,7 @@ describe("the band's faults", () => {
       },
     );
     expect(model.faults()).toEqual([
-      "b: a sensor reads occupied and no train is there",
+      "b: a sensor reads occupied and no train explains it",
       "without sensors: trains are driven by throttle",
       "t1: no arrival for 60 s",
     ]);

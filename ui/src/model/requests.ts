@@ -108,8 +108,9 @@ export function requestRows(
  *
  * - a train with a request of its own will pass by itself;
  * - a train with none never moves, so a person has to give it a request;
- * - a block held by no train, holder `""`, waits for a sensor of it to read
- *   clear, whoever holds its lock where it is disputed (#1164);
+ * - a disputed block, holder `""`, waits for a sensor of it to read clear,
+ *   whoever holds its lock, the refused train's own block included (#1164,
+ *   #1492);
  * - a block out of use, holder `""` too, waits for a sensor of it to report
  *   (#1254).
  */
