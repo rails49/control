@@ -102,6 +102,20 @@ describe("Live", () => {
     ).toBe("curve");
   });
 
+  /** `curves` clears its rows at a rebuild with an empty payload (#1478):
+   *  read as the row of that address gone. Any other empty payload is
+   *  dropped. */
+  it("reads an empty payload on a speed curve as its row cleared", () => {
+    const live = new Live();
+    expect(live.read("tc49/curves/state/curve/11", "")).toEqual({
+      event: "curve",
+      addr: "11",
+      cleared: true,
+    });
+    expect(live.read("tc49/curves/state/curve/", "")).toBeNull();
+    expect(live.read("tc49/layout/state/power", "")).toBeNull();
+  });
+
   /** Only the device vocabulary is named that way. Everything else under the
    *  layout interface is one level and reads as its leaf. */
   it("reads the layout's own state rows as leaves", () => {

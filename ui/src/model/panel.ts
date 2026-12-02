@@ -23,7 +23,7 @@ import type { TrainColour } from "../colour.generated.js";
 import type { PlacementRefusal, Reason } from "../rejection.generated.js";
 import type { Aspect, Reading } from "../render/artwork.js";
 import type { Position } from "../symbols.generated.js";
-import { curveTop } from "./curve.js";
+import { curveCleared, curveTop } from "./curve.js";
 import type { Wire } from "./drawing.js";
 import { WHOLE, wiresOn } from "./inspect.js";
 import { requestRows, type Refused, type RequestRow } from "./requests.js";
@@ -602,6 +602,9 @@ export class Panel {
   /** address → its locomotive's top speed in mm/s, as `curves` last said on
    *  `tc49/curves/state/curve/<addr>` (#1469, #1480). */
   private curveTops = new Map<string, number>();
+  /** address → how many measurements its curve row last said it was fitted
+   *  from, where it said (#1481). */
+  private curveCounts = new Map<string, number>();
   private requests = new Map<string, Request>();
   /** train → its last refused placement in words, as `placement_refused`
    *  said, until `train_placed` or `train_removed` answers for it or its row
@@ -708,6 +711,7 @@ export class Panel {
     this.holders.clear();
     this.switched.clear();
     this.curveTops.clear();
+    this.curveCounts.clear();
     this.requests.clear();
     this.refusals.clear();
     this.started = false;
@@ -960,9 +964,19 @@ export class Panel {
       }
       case "curve": {
         // One locomotive's speed curve, of which the page reads the top
-        // speed alone (#1480). A row that does not read leaves the one held.
+        // speed and the count of measurements (#1480, #1481). A row that
+        // was cleared is no row. One that does not read leaves the one held.
+        const gone = curveCleared(event);
+        if (gone !== null) {
+          this.curveTops.delete(gone);
+          this.curveCounts.delete(gone);
+          return;
+        }
         const read = curveTop(event);
-        if (read !== null) this.curveTops.set(read.addr, read.top);
+        if (read === null) return;
+        this.curveTops.set(read.addr, read.top);
+        if (read.measurements === null) this.curveCounts.delete(read.addr);
+        else this.curveCounts.set(read.addr, read.measurements);
         return;
       }
       case "disputed": {
@@ -1572,6 +1586,15 @@ export class Panel {
    */
   tops(): ReadonlyMap<string, number> {
     return this.curveTops;
+  }
+
+  /**
+   * How many measurements each locomotive's speed curve was fitted from, by
+   * address, as its curve row last said. An address the map does not give
+   * has no row, or one that gave no count (#1481).
+   */
+  measured(): ReadonlyMap<string, number> {
+    return this.curveCounts;
   }
 
   /**

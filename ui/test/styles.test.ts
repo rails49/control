@@ -40,6 +40,7 @@ import { palette, symbols } from "../src/ui/shared.styles.js";
 import { appStyles } from "../src/ui/tc-app.styles.js";
 import { backupStyles } from "../src/ui/tc-backup.styles.js";
 import { canvasStyles, exportStyles } from "../src/ui/tc-canvas.styles.js";
+import { decoderStyles } from "../src/ui/tc-decoder.styles.js";
 import { drivingStyles } from "../src/ui/tc-driving.styles.js";
 import { editorStyles } from "../src/ui/tc-editor.styles.js";
 import { menuStyles } from "../src/ui/tc-menu.styles.js";
@@ -60,6 +61,7 @@ const sheets: Record<string, CSSResult> = {
   appStyles,
   backupStyles,
   canvasStyles,
+  decoderStyles,
   drivingStyles,
   editorStyles,
   exportStyles,
@@ -84,13 +86,14 @@ function rule(sheet: string, selector: string): string {
  * The limit, executable (#132): a block only one component wears is that
  * component's own and does not belong in the shared module. Mechanical and
  * over every export, because the point is to catch the block nobody thought
- * to write an assertion for.
+ * to write an assertion for. The stock view's sheet is counted here beside
+ * `sheets`.
  */
 describe("everything the shared module holds", () => {
   it.each(Object.entries(shared))(
     "%s is worn by at least two component stylesheets",
     (name, block) => {
-      const wearers = Object.entries(sheets)
+      const wearers = Object.entries({ ...sheets, stockStyles })
         .filter(([, sheet]) => sheet.cssText.includes(block.cssText))
         .map(([sheet]) => sheet);
       expect(

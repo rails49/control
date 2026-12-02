@@ -156,6 +156,11 @@ export class TcStock extends LitElement {
    *  (`RunStatus.tops`): a locomotive's decoder section shows its own. */
   @property({ attribute: false }) tops: ReadonlyMap<string, number> = new Map();
 
+  /** Each address's count of measurements, as the curve rows say
+   *  (`RunStatus.measured`): a locomotive's decoder section reads its record
+   *  again when its own changes. */
+  @property({ attribute: false }) measured: ReadonlyMap<string, number> = new Map();
+
   /** The installation's scale, as the settings row says it, `null` while it
    *  has not been said: the decoder section shows a top speed in km/h at it. */
   @property({ attribute: false }) scale: Scale | null = null;
@@ -1235,6 +1240,7 @@ export class TcStock extends LitElement {
               ? html`<tc-decoder
                   .addr=${car.addr}
                   .top=${this.tops.get(car.addr) ?? null}
+                  .measured=${this.measured.get(car.addr) ?? null}
                   .scale=${this.scale}
                 ></tc-decoder>`
               : nothing

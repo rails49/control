@@ -251,7 +251,9 @@ distance the finger travels** over the track's usable height, so a touch on
 the handle moves nothing. **A press anywhere else on the grey puts the handle
 under the finger** and publishes that value, and a drag from there follows
 the finger (#996); a press above or below the handle's travel is the top
-speed or 0. No drag scrolls the page. The arrow keys move it 1 km/h, PageUp
+speed or 0. A drag keeps the km/h the handle was grabbed at and adds the
+finger's travel as its share of the top speed, so a top speed that changes
+during a drag moves nothing until the finger moves. No drag scrolls the page. The arrow keys move it 1 km/h, PageUp
 and PageDown 10 km/h. Leaving the block is the person's responsibility;
 nothing stops a held train at its block's ends.
 
@@ -262,7 +264,9 @@ km/h; the assumed 250 km/h where none of its addresses has a row or the scale
 is not said (#1480). The trains route does not say which addresses are
 locomotives, and `curves` publishes a row for every addressed locomotive car
 and no other, so this is the top speed `layout` holds the train to whatever
-the slider sends. A row that lowers the top below where the slider stands
+the slider sends. A row `curves` clears, as it does for every address when a
+railroad is built again, is no row from then on. A row that lowers the top
+below where the slider stands
 moves nothing and sends nothing: the reading keeps the km/h last sent, the
 handle is drawn at the top of its travel, and the next input sends a value
 within the new range.
@@ -286,7 +290,12 @@ slider stands, since the reverser moves only with the slider at 0
 one `tc49/layout/throttle_wanted` `{train, speed}`: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
-curve. `+` is the way the train points, not a locomotive's own
+curve. The train reaches the speed sent under momentum (GLOSSARY.md,
+**Momentum**): `layout` changes its speed by 10 km/h per second up and 15
+down, the slider's `0` and the stop included, so the reading above the slider
+is the speed asked and the train follows it
+([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
+the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
 direction the speed states and the way round that car is coupled
 ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)),
@@ -303,7 +312,11 @@ the slider here is at 0 because the panel's throttle no longer drives it.
 
 A move ending moves nothing here. Where `layout` stops a held train at its far
 sensor, the slider shows the speed the person left and the button under it is
-the stop; the train stands until the throttle sends `0` (#1421).
+the stop; the train stands until the throttle sends `0` (#1421). Where that
+end of the block gives a stopping distance the train brakes over it, and a
+slider input above 0 moves nothing until it stands. The stop pressed during
+the braking slows the train at the lever's 15 km/h per second where that is
+faster than the braking.
 
 What is on screen is what went on the bus: the slider publishes the value it
 is now showing, and the km/h above it is that value.

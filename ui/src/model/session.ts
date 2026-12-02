@@ -119,6 +119,10 @@ export interface RunStatus {
    *  (`Panel.tops()`, #1469), empty with no panel. The car editor's decoder
    *  section shows a locomotive's own (#1481). */
   tops: ReadonlyMap<string, number>;
+  /** Each address's count of measurements, as the curve rows say
+   *  (`Panel.measured()`), empty with no panel. The decoder section reads
+   *  its record again when its own changes (#1481). */
+  measured: ReadonlyMap<string, number>;
 }
 
 /** What the session says about itself before it has said anything. */
@@ -135,6 +139,7 @@ export const QUIET: RunStatus = {
   faults: [],
   placed: [],
   tops: new Map(),
+  measured: new Map(),
 };
 
 /**
@@ -1009,6 +1014,7 @@ export class Session {
       // A copy: the panel model keeps its map and sets it in place, and the
       // status held is compared with the next.
       tops: new Map(model?.tops() ?? []),
+      measured: new Map(model?.measured() ?? []),
     };
     if (!sameStatus(this.status, now)) this.status = now;
     const clock = joined && this.connected ? this.ticked : null;
@@ -1102,11 +1108,13 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     was.trouble === now.trouble &&
     same(was.faults, now.faults) &&
     same(was.placed, now.placed) &&
-    sameTops(was.tops, now.tops)
+    sameTops(was.tops, now.tops) &&
+    sameTops(was.measured, now.measured)
   );
 }
 
-/** Whether two maps of top speeds say the same thing, entry by entry. */
+/** Whether two maps of a number an address say the same thing, entry by
+ *  entry: the top speeds, and the counts of measurements. */
 function sameTops(was: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): boolean {
   return was.size === now.size && [...was].every(([addr, top]) => now.get(addr) === top);
 }

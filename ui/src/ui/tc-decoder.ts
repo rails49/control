@@ -6,19 +6,19 @@
  * The one concern of a decoder's record (GLOSSARY.md, **Decoder**): the stock
  * view reads no document, and this reads and writes the one it shows,
  * `GET` and `PUT /decoders/<addr>` (#1476). It reads the record when it is
- * shown, when the address changes, when the curve row's top changes — a pass
- * has been measured — and after its own save.
+ * shown, when the address changes, when the curve row's top or its count of
+ * measurements changes, and after its own save. While the record of a new
+ * address is being read it shows none.
  *
- * It does not wait for power off: the assumed top speed moves nothing the
- * apps built from the roster, and the `curves` app reads the records when a
- * railroad is next loaded (#1478).
+ * It puts the assumed top speed at any power. The `curves` app reads the
+ * records when a railroad is next loaded (#1478).
  */
 
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { lookTheme } from "@rails49/look";
 
-import { ASSUMED_TOP_KMH, kmhOf } from "../model/curve.js";
+import { ASSUMED_TOP_KMH, wholeKmh } from "../model/curve.js";
 import { SPEED_MAX_KMH, type Scale } from "../model/settings.js";
 import { readDecoder, said, saveTopSpeed, type DecoderDoc } from "../model/store.js";
 import { decoderStyles } from "./tc-decoder.styles.js";
@@ -36,6 +36,12 @@ export class TcDecoder extends LitElement {
   /** The curve row's top speed for the address, mm/s on the track, `null`
    *  where `curves` has published none (`RunStatus.tops`). */
   @property({ attribute: false }) top: number | null = null;
+
+  /** How many measurements the curve row for the address says its curve was
+   *  fitted from, `null` where there is no row or it gives no count
+   *  (`RunStatus.measured`). Read for its changes only: the count shown is
+   *  the record's. */
+  @property({ attribute: false }) measured: number | null = null;
 
   /** The installation's scale, as the settings row says it, `null` while it
    *  has not been said. */
@@ -57,11 +63,14 @@ export class TcDecoder extends LitElement {
   private reads = 0;
 
   override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("addr")) this.refused = null;
+    if (!changed.has("addr")) return;
+    this.refused = null;
+    this.record = null;
+    this.unread = null;
   }
 
   override updated(changed: PropertyValues<this>): void {
-    if (changed.has("addr") || changed.has("top")) void this.read();
+    if (changed.has("addr") || changed.has("top") || changed.has("measured")) void this.read();
   }
 
   override render() {
@@ -111,7 +120,7 @@ export class TcDecoder extends LitElement {
 
   /** The top speed in whole km/h, measured where the record has a
    *  measurement, the row a top and the scale is said, rounded down as the
-   *  throttle's lever rounds it (`topKmh`); otherwise the record's assumed
+   *  throttle's lever rounds it (`wholeKmh`); otherwise the record's assumed
    *  top speed, or `ASSUMED_TOP_KMH`. */
   private topSpeed(): string {
     const record = this.record;
@@ -121,7 +130,7 @@ export class TcDecoder extends LitElement {
       this.top !== null &&
       this.scale !== null
     ) {
-      return `${Math.floor(kmhOf(this.top, this.scale) + 1e-6)} km/h, measured`;
+      return `${wholeKmh(this.top, this.scale)} km/h, measured`;
     }
     return `${record?.top_speed ?? ASSUMED_TOP_KMH} km/h, assumed`;
   }

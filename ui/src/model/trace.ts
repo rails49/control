@@ -72,10 +72,17 @@ function named(topic: string): string {
  *
  * A payload that is not a JSON object is dropped rather than thrown — an
  * empty payload is how a retained row is cleared, and a page must not go dark
- * because something published a stray one under `tc49/`.
+ * because something published a stray one under `tc49/`. An empty payload on
+ * a speed curve's topic is read as that address's row cleared, `{event:
+ * "curve", addr, cleared: true}`: `curves` clears its rows at a rebuild, and
+ * an address that is no longer a locomotive's gets no new one (#1478).
  */
 export class Live {
   read(topic: string, payload: string): TraceEvent | null {
+    if (payload === "" && named(topic) === "curve") {
+      const addr = topic.slice(CURVE.length);
+      return addr === "" ? null : { event: "curve", addr, cleared: true };
+    }
     let body: unknown;
     try {
       body = JSON.parse(payload) as unknown;
@@ -327,8 +334,8 @@ export function settingsWanted(change: SettingsChange): Frame {
   return { topic: SETTINGS_WANTED, payload: { ...change } };
 }
 
-/** A `throttle_wanted` frame: how fast a person is driving a train, `-1.0`
- *  … `1.0` as a fraction of that train's maximum, `0.0` being stop.
+/** A `throttle_wanted` frame: how fast a person is driving a train, in
+ *  signed scale km/h, `0` being stop.
  *
  *  **Signed for the train and not for a locomotive**: positive is the way the
  *  train points, so one lever drives a top-and-tail set and `layout` composes

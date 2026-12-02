@@ -756,6 +756,38 @@ describe("the layout's settings", () => {
     expect(stood.session.status.tops).toEqual(new Map([["460", 190]]));
   });
 
+  /** A pass at a fraction below the highest measured leaves the top as it
+   *  was and raises the count (#1481). */
+  it("takes a row's count of measurements that differs as a change", () => {
+    const CURVE = "tc49/curves/state/curve/460";
+    const stood = joined();
+    expect(stood.session.status.measured).toEqual(new Map());
+
+    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
+    const heard = stood.session.status;
+    expect(heard.measured).toEqual(new Map([["460", 34]]));
+
+    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
+    expect(stood.session.status).toBe(heard);
+
+    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 35 });
+    expect(stood.session.status).not.toBe(heard);
+    expect(stood.session.status.measured).toEqual(new Map([["460", 35]]));
+  });
+
+  /** `curves` clears its rows at a rebuild with empty payloads (#1478). */
+  it("has no top and no count for an address whose row is cleared", () => {
+    const CURVE = "tc49/curves/state/curve/460";
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
+    stood.broker.says("tc49/curves/state/curve/461", { addr: "461", top: 190, measurements: 2 });
+
+    stood.broker.saysRaw(CURVE, "");
+
+    expect(stood.session.status.tops).toEqual(new Map([["461", 190]]));
+    expect(stood.session.status.measured).toEqual(new Map([["461", 2]]));
+  });
+
   it("has none again after a reconnect, until the row comes again", () => {
     const stood = joined();
     stood.broker.says(STATE_SETTINGS, ROW);

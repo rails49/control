@@ -159,6 +159,72 @@ export const dot = css`
 `;
 
 /**
+ * Whole rule set. A labelled field of an editor in the stock view, in
+ * `tc-stock` and in the decoder section it shows (`tc-decoder`): the label
+ * small and upper-case in the hint colour, as a section's heading and
+ * eyebrow are, the control 44 px high under it, the hint and what was
+ * refused under that. `.wide` spans the editor's grid.
+ */
+export const fields = css`
+  .eyebrow,
+  .label,
+  h3 {
+    margin: 0;
+    color: var(--hint);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .field input,
+  .field select,
+  .field textarea,
+  li.function input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    font-size: 15px;
+  }
+
+  input:disabled {
+    color: var(--hint);
+    border-style: dashed;
+    cursor: not-allowed;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--hint);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  /* What the store refused, or what this refused before the store had to. */
+  .trouble {
+    margin: 0;
+    color: var(--wrong);
+    font-size: 13px;
+    font-weight: 600;
+  }
+`;
+
+/**
  * Whole rule sets. The symbols themselves, drawn the same on the canvas and
  * on a palette tile: both are the symbol's own coordinates, one grid square to
  * one user unit, so one set of rules serves both and a tile shows what will be

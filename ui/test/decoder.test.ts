@@ -282,6 +282,42 @@ describe("reading the record", () => {
     expect(text(shell, ".top")).toBe("115 km/h, measured");
   });
 
+  /** A pass at a fraction below the highest measured: the row's top stays
+   *  and its count goes up. */
+  it("reads it again when the row's count of measurements changes and its top does not", async () => {
+    store.decoders = { "460": measured(34) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: TOP_120, measurements: 34 });
+    expect(text(shell, ".count")).toBe("34 measurements");
+
+    store.decoders = { "460": measured(35) };
+    await said(shell, curve("460"), { addr: "460", top: TOP_120, measurements: 35 });
+
+    expect(text(shell, ".count")).toBe("35 measurements");
+  });
+
+  it("shows nothing of the last locomotive's record while the next one's is read", async () => {
+    store.decoders = { "460": measured(34, 120), "461": { ...measured(2), addr: "461" } };
+    const shell = await opened();
+    expect(text(shell, ".count")).toBe("34 measurements");
+    const served = globalThis.fetch;
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    globalThis.fetch = ((path: string, init?: RequestInit) =>
+      path === "/decoders/461"
+        ? held.then(() => served(path, init))
+        : served(path, init)) as typeof fetch;
+
+    await chosen(shell, "Re 460 003");
+    expect(text(shell, ".count")).toBe("No measurements yet");
+    expect(field(shell).value).toBe("");
+
+    answer();
+    await settled(shell);
+    expect(text(shell, ".count")).toBe("2 measurements");
+  });
+
   it("shows the store's words and disables the field where the record cannot be read", async () => {
     store.intercepted = (path) =>
       path === "/decoders/460" ? { status: 502, statusText: "Bad Gateway" } : null;

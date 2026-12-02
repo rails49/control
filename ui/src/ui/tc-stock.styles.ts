@@ -1,7 +1,7 @@
 import { css } from "lit";
 
 import { LIMITS, SPACE } from "../model/divider.js";
-import { dot } from "./shared.styles.js";
+import { dot, fields } from "./shared.styles.js";
 
 /**
  * The stock view (`tc-stock`), as
@@ -359,17 +359,6 @@ export const stockStyles = css`
     min-width: 0;
   }
 
-  .eyebrow,
-  .label,
-  h3 {
-    margin: 0;
-    color: var(--hint);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
-
   button.back {
     flex: none;
     width: 40px;
@@ -505,30 +494,7 @@ export const stockStyles = css`
     gap: 14px 16px;
   }
 
-  .wide {
-    grid-column: 1 / -1;
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .field input,
-  .field select,
-  .field textarea,
-  li.function input {
-    width: 100%;
-    box-sizing: border-box;
-    height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    background: var(--paper);
-    font-size: 15px;
-  }
+  ${fields}
 
   .field input.name {
     font-size: 18px;
@@ -541,12 +507,6 @@ export const stockStyles = css`
     padding: 10px 12px;
     line-height: 1.45;
     resize: vertical;
-  }
-
-  input:disabled {
-    color: var(--hint);
-    border-style: dashed;
-    cursor: not-allowed;
   }
 
   input.length,
@@ -706,25 +666,10 @@ export const stockStyles = css`
     font-size: 14px;
   }
 
-  .hint {
-    margin: 0;
-    color: var(--hint);
-    font-size: 12.5px;
-    line-height: 1.4;
-  }
-
   /* Why a control is dead, said where the control is. */
   .why {
     color: var(--hint);
     font-size: 12px;
-  }
-
-  /* What the store refused, or what this refused before the store had to. */
-  .trouble {
-    margin: 0;
-    color: var(--wrong);
-    font-size: 13px;
-    font-weight: 600;
   }
 
   /* --- the car editor --- */

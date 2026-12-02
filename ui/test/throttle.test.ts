@@ -854,6 +854,35 @@ describe("the slider", () => {
     expect(reverser(shell)).toBe("reverse");
   });
 
+  /** A drag keeps the km/h the thumb was grabbed at, and the pointer's
+   *  travel is worth its share of the top as it now stands: a row that
+   *  changes the top under a held thumb moves nothing. */
+  it("sends nothing when a row changes the top during a drag, until the pointer moves", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await moved(shell, 100);
+    const before = written().length;
+    const track = lever(shell)!;
+    const at = TRACK_PAD_PX + (1 - 100 / 250) * TRACK;
+    const pointer = { pointerId: 1, bubbles: true };
+    track
+      .querySelector(".thumb")!
+      .dispatchEvent(new PointerEvent("pointerdown", { clientY: at, ...pointer }));
+
+    await said(shell, curve("12"), { addr: "12", top: TOP_120 });
+    expect(top(track)).toBe(120);
+    track.dispatchEvent(new PointerEvent("pointermove", { clientY: at, ...pointer }));
+    await settled(shell);
+    expect(written().length).toBe(before);
+
+    // A tenth of the travel up is a tenth of the 120 km/h.
+    track.dispatchEvent(new PointerEvent("pointermove", { clientY: at - TRACK / 10, ...pointer }));
+    track.dispatchEvent(new PointerEvent("pointerup", { clientY: at - TRACK / 10, ...pointer }));
+    await settled(shell);
+    expect(written().slice(before)).toMatchObject([{ payload: { speed: 112 } }]);
+  });
+
   /** A curve row arriving can lower the top below where the slider stands:
    *  nothing moves and nothing is sent, the thumb is drawn at the top, and
    *  the next input sends a speed within the new range. */
