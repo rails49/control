@@ -804,19 +804,27 @@ def test_a_held_train_brakes_and_then_stands_until_its_throttle_sends_0() -> Non
     assert railroad.stops() == 3
 
 
-def test_a_0_sent_during_the_braking_ends_the_wait_and_leaves_the_braking() -> None:
+def test_a_0_sent_during_the_braking_ends_the_wait_and_stops_the_train_sooner() -> None:
+    """The braking falls at 7.81 km/h per second. A second into it the lever
+    goes to `0`, and from the next step the speed falls at the lever's 15
+    km/h per second, 0.006 a step: the `0.0` comes 1.5 s after the frame and
+    not 2.8 s after it."""
     railroad, ran = held_and_braking()
 
     steps(railroad, 1.0)
     turns(railroad.bus, TRAIN, 0.0)
-    steps(railroad, 2.7)
+    steps(railroad, 1.4)
     alive(railroad.bus)
     written = speeds(railroad.written)[ran - 1 :]
-    assert len(written) == 2 + 37
-    assert falls(written)[1:] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 37
+    assert len(written) == 2 + 10 + 14
+    assert falls(written)[1:11] == [pytest.approx(BRAKING_STEP, abs=ROUNDED)] * 10
+    assert falls(written)[11:] == [pytest.approx(0.006, abs=ROUNDED)] * 14
+    assert railroad.stops() == 0
 
     steps(railroad, 0.1)
     assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.stops() == 1
+    steps(railroad, 1.0)
     assert railroad.stops() == 1
 
     # The train waits for no further `0`: the next frame drives it.

@@ -232,6 +232,58 @@ def test_a_train_entering_by_b_brakes_over_the_stopping_distance_of_a() -> None:
     assert KMH / ((written[1] - written[2]) / 0.1) == pytest.approx(1.92, abs=0.01)
 
 
+# -- a lever's 0 during a braking -------------------------------------------------
+
+
+def test_a_levers_0_during_a_braking_slows_the_train_at_the_levers_rate() -> None:
+    """The braking over 100 mm falls at 7.81 km/h per second and would last
+    3.84 s. A second into it the train is at 21.8 km/h and its throttle sends
+    `0`: from the next step the speed falls at the lever's 15 km/h per
+    second, 1.5 km/h a step, and the `0.0` is written 1.5 s after the
+    frame."""
+    rig = braking(MANUAL)
+    rig.runs(1.0)
+    assert kmh(rig)[-1] == pytest.approx(21.797, abs=ROUNDED)
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 0)
+    assert kmh(rig) == []
+    rig.runs(1.4)
+    written = kmh(rig)
+    assert len(written) == 14
+    assert falls([21.797, *written]) == [pytest.approx(1.5, abs=ROUNDED)] * 14
+    rig.runs(0.1)
+    assert kmh(rig)[-1] == 0.0
+
+    # The train waits for no further `0`, and nothing follows the `0.0`.
+    rig.takes_out()
+    rig.runs(1.0)
+    assert kmh(rig) == []
+    turns(rig.bus, rig.train, 10)
+    assert kmh(rig) == [0.5]
+
+
+def test_a_levers_0_leaves_a_braking_that_falls_faster_as_it_is() -> None:
+    """From 60 km/h over 100 mm the braking lasts 1.92 s, at 31.25 km/h per
+    second: a first step and 19 more, the last writing `0.0`."""
+    rig = Rig(MANUAL, stopping=X_100)
+    rig.crosses("x", 60)
+    takes(rig.bus, rig.train)
+    turns(rig.bus, rig.train, 60)
+    rig.runs(6.0)
+    assert kmh(rig)[-1] == 60
+    reads(rig.bus, FAR, "occupied")
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 0)
+    rig.runs(3.0)
+
+    written = kmh(rig)
+    assert len(written) == 19
+    assert written[-1] == 0.0
+    assert falls(written)[:-1] == [pytest.approx(3.125, abs=ROUNDED)] * 17
+
+
 # -- what leaves a braking as it is ----------------------------------------------
 
 

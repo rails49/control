@@ -357,8 +357,11 @@ The first step is written in the turn of the far sensor's first `occupied`
 report, half a step, whatever the train's speed was doing. Each later step
 comes 0.1 s after the last, and the last writes `0.0`: in N above, at the step
 3.8 s after the report. With a distance of 0, or a train already at 0, the
-`0.0` is written at once. What leaves a braking as it is and what ends one is
-under *Arrival* below.
+`0.0` is written at once. A braking has no longest time: a slow train over a
+long stopping distance brakes for long, 34.6 s from 10 km/h over 300 mm in N.
+A held train's throttle shortens it with a `0`
+(*Who drives, and a person's throttle* below). What leaves a braking as it is
+and what ends one is under *Arrival* below.
 
 **Which way** is two facts composed:
 
@@ -719,7 +722,10 @@ lever frame writes nothing, one of the other sign included. A held train that
 was running at that report then stands
 until its throttle sends `0`: until then each nonzero lever frame writes `0.0`,
 and the frame after the `0` drives the train either way. A `0` sent during the
-braking ends that wait and leaves the braking as it is. This app gives a held
+braking ends that wait. From the braking's next step the speed then falls at
+the higher of the braking's own rate and the lever's 15 km/h per second, so
+the train stops no later than the lever's `0` asks, and inside its stopping
+distance. This app gives a held
 train nothing back. Where the reading does not stand, the move stays outstanding
 and the person drives on. Where it stands, the move ends at the confirm time and
 the wait for a `0` carries on. A take, a release, `train_placed` or
