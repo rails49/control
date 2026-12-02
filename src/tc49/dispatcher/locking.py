@@ -76,6 +76,9 @@ class ReadOnlyState(Protocol):
     def out_of_use(self) -> AbstractSet[str]: ...
 
     @property
+    def disputed_blocks(self) -> AbstractSet[str]: ...
+
+    @property
     def short_blocks(self) -> bool: ...
 
     @property
@@ -142,9 +145,9 @@ def _launchable(
     None is unreachable, which the request is rejected for, and it is asked
     with the blocks out of use left in: a request a failed sensor stands in the
     way of has to wait, and not be rejected (#1152). So a train standing in a
-    block out of use, and one every route of which crosses such a block, is
-    refused `held`, naming the block, the first on the first route, and no
-    holder (#1254).
+    block out of use or disputed, and one every route of which crosses a block
+    out of use, is refused `held`, naming the block, the first on the first
+    route, and no holder (#1254, #1496).
     """
     length = state.roster[req.train]
     busy = congested(state, req.train)
@@ -153,24 +156,25 @@ def _launchable(
     routes = candidates(
         layout, origin, depart, req.arrivals, length, k, busy, out, short_blocks=short
     )
-    if routes and origin not in out:
+    stuck = out | ({origin} & state.disputed_blocks)
+    if routes and origin not in stuck:
         return routes
     every = candidates(
         layout, origin, depart, req.arrivals, length, k, busy, short_blocks=short
     )
     if not every:
         return None
-    block = next(b for b in every[0].blocks if b in out)
+    block = next(b for b in every[0].blocks if b in stuck)
     return Refused(Refusal.HELD, [{"resource": block, "holder": ""}])
 
 
 def _standing_refusal(train: str, state: ReadOnlyState) -> Refused | None:
     """Why an active train may not leave the block it stands in, where it is out
-    of use: refused `held`, naming that block and no holder, whatever it holds
-    beyond (#1152, #1254)."""
+    of use or disputed: refused `held`, naming that block and no holder,
+    whatever it holds beyond (#1152, #1254, #1496)."""
     active = state.active[train]
     block = active.route.blocks[active.cur_index]
-    if block not in state.out_of_use:
+    if block not in state.out_of_use and block not in state.disputed_blocks:
         return None
     return Refused(Refusal.HELD, [{"resource": block, "holder": ""}])
 
@@ -360,9 +364,10 @@ def state_view(
     asked for it. A block that reads occupied with nobody standing in it is
     an idle obstacle beside the idle trains' blocks, each block on an idle train's
     `occupied` list as well as the one it stands in (ADR-0077, #1171), and so is
-    a block out of use. An active train standing in one is frozen where it stands, with
-    what it holds: its route ahead may be free, and it goes nowhere until its
-    sensor returns (#1152), so it is no train a finishing order can count on."""
+    a block out of use. An active train standing in one, or in a disputed block,
+    is frozen where it stands, with what it holds: its route ahead may be free,
+    and it goes nowhere until its sensor returns or reads clear (#1152, #1496),
+    so it is no train a finishing order can count on."""
     cur: dict[str, str] = {}
     rem: dict[str, list[str]] = {}
     held: dict[str, list[str]] = {}
@@ -372,7 +377,7 @@ def state_view(
             at = active.route.blocks[active.cur_index]
             ahead = list(active.route.blocks[active.cur_index + 1 :])
             holding = [b for b in ahead if state.locks.get(b) == train]
-            if at in state.out_of_use:
+            if at in state.out_of_use or at in state.disputed_blocks:
                 frozen += [at, *holding]
             else:
                 cur[train], rem[train], held[train] = at, ahead, holding

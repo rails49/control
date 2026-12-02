@@ -395,7 +395,7 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
 
     **Nor is a train let into or out of a block out of use**, so a signal over
     such a move shows `stop` and depth counts only up to that block
-    (`locked_ahead`, #1152).
+    (`locked_ahead`, #1152). Nor out of a disputed block (#1496).
 
     **A reading that refuses the next move shows the same** (#1160). A train
     refused its next move has just been told so, so every end along its route
