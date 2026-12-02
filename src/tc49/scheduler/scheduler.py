@@ -56,6 +56,9 @@ start rather than a refusal to start: a value the scheduler cannot read tells
 it nothing, and an app that will not come up tells a person even less (#277).
 Deliberate reversal at rest is the one change routes do not account for, and
 it arrives as its own gesture on `tc49/schedule/reversal_wanted` (#124).
+Front at other end arrives beside it on `tc49/schedule/leading_end_wanted`
+(#1511): the train's leading end becomes the other value and its facing
+stays. It is dropped where `reversal_wanted` is, and it is not recorded.
 
 Beside each facing it holds the train's **leading end**, `head` or `rear`
 (GLOSSARY.md, **Leading end**; #1510). A train seeded by a document and a
@@ -147,6 +150,7 @@ from tc49.lib.bus import Bus, Payload
 from tc49.lib.layout import (
     FACINGS,
     HEAD,
+    REAR,
     Layout,
     block_of,
     departure_end,
@@ -327,6 +331,8 @@ class Scheduler:
             self._compose(payload)
         elif leaf == "reversal_wanted":
             self._reverse(payload)
+        elif leaf == "leading_end_wanted":
+            self._front_at_other_end(payload)
         elif leaf == "timetable_wanted":
             self._wanted(payload)
         elif leaf == "timetable_record_wanted":
@@ -426,6 +432,18 @@ class Scheduler:
         train = named_train(payload)
         if train is not None and self._turn(train):
             self._state = release.turned_round(self._state, train)
+
+    def _front_at_other_end(self, payload: Payload) -> None:
+        """A `leading_end_wanted` gesture: the train it names gets the other
+        leading end, and its facing stays (#1511). It is for a train put on
+        the track the other way round. Dropped where `_turn` drops, and the
+        release rule is not told: a correction of a placement is not
+        replayed."""
+        train = named_train(payload)
+        if train is None or not self._at_rest(train):
+            return
+        self._leading[train] = REAR if self._leading[train] == HEAD else HEAD
+        self._publish_facing()
 
     def _wanted(self, payload: Payload) -> None:
         """A `timetable_wanted` gesture. With `new` it makes a timetable of
@@ -556,16 +574,21 @@ class Scheduler:
         terminal block too, where its nose may then point at the buffer
         (#1489).
         """
-        facing = self._facing.get(train)
-        if facing is None:  # a train this session does not hold
+        if not self._at_rest(train):
+            return False
+        self._facing[train] = facing_towards(facing_ends(self._facing[train])[0])
+        self._publish_facing()
+        return True
+
+    def _at_rest(self, train: str) -> bool:
+        """Whether a person may turn the train or change its leading end: the
+        scheduler holds a facing for it, and it has no request in flight and
+        no granted move not yet taken up (`_turn`)."""
+        if train not in self._facing:  # a train this session does not hold
             return False
         if train in self._train_of.values():  # a request in flight
             return False
-        if train in self._kept:  # a move not yet taken up (#1025)
-            return False
-        self._facing[train] = facing_towards(facing_ends(facing)[0])
-        self._publish_facing()
-        return True
+        return train not in self._kept  # a move not yet taken up (#1025)
 
     # -- facing ------------------------------------------------------------
 

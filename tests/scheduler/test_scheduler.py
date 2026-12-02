@@ -1206,6 +1206,90 @@ def test_a_reversal_lands_once_the_foreign_request_is_answered() -> None:
     assert seen[-1][1]["facing"]["express_2"] == "up_e.A-to-B"
 
 
+LEADING_END = "tc49/schedule/leading_end_wanted"
+
+
+def leading_end(bus: InProcessBus, payload: object) -> None:
+    bus.publish(LEADING_END, cast(Payload, payload))
+    bus.drain()
+
+
+def test_front_at_other_end_changes_the_leading_end_and_leaves_the_facing() -> None:
+    """`leading_end_wanted` is for a train put on the track the other way
+    round (#1511): its leading end becomes the other value, in one row, and
+    its facing and every other train stay. A second one puts it back."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    before = facing(seen)
+    published = len(seen)
+
+    leading_end(bus, {"train": "freight_1"})
+    assert len(seen) == published + 1
+    assert facing(seen) == before
+    assert leading(seen) == {"express_2": "head", "freight_1": "rear"}
+
+    leading_end(bus, {"train": "freight_1"})
+    assert len(seen) == published + 2
+    assert facing(seen) == before
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
+
+
+def test_front_at_other_end_is_dropped_where_a_reversal_is() -> None:
+    """Dropped, with no row published, for a payload that names no train, for
+    a train the scheduler holds no facing for, for a train with a request in
+    flight, and for a train with a granted move it has not yet been recorded
+    at the end of (#1511)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
+
+    for payload in ["freight_1", {}, {"train": 7}, {"train": "ghost"}]:
+        leading_end(bus, payload)
+    assert len(seen) == published
+
+    gesture(bus, {"train": "express_2", "dest": ["dn_e.A"]})
+    leading_end(bus, {"train": "express_2"})
+    assert len(seen) == published
+
+    granted(bus, "freight_1", "west_ladder.to_dn", "dn_w")
+    leading_end(bus, {"train": "freight_1"})
+    assert len(seen) == published
+    assert leading(seen) == {"express_2": "head", "freight_1": "head"}
+
+
+def test_front_at_other_end_is_dropped_under_a_request_somebody_else_submitted() -> (
+    None
+):
+    """The request in flight may be one a page submitted, and the gesture
+    lands once the dispatcher has answered it (#439)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(bus, yard(), seeded())
+    bus.drain()
+    published = len(seen)
+
+    announce(
+        bus,
+        "request_submitted",
+        {
+            "id": "panel-7",
+            "train": "express_2",
+            "depart": "up_e.A",
+            "dest": ["dn_e.A"],
+        },
+    )
+    leading_end(bus, {"train": "express_2"})
+    assert len(seen) == published
+
+    announce(bus, "request_completed", {"id": "panel-7"})
+    leading_end(bus, {"train": "express_2"})
+    assert leading(seen) == {"express_2": "rear", "freight_1": "head"}
+
+
 def test_a_submission_that_cannot_be_read_is_dropped() -> None:
     """A frame with no readable id could never be answered and so never
     dropped again, and one naming no train says nothing about the train the

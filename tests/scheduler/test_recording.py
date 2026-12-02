@@ -100,6 +100,7 @@ def allocation(
 
 WANTED = "tc49/schedule/request_wanted"
 REVERSAL = "tc49/schedule/reversal_wanted"
+LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 TIMETABLE_WANTED = "tc49/schedule/timetable_wanted"
 RECORD_WANTED = "tc49/schedule/timetable_record_wanted"
 
@@ -397,6 +398,23 @@ def test_a_turn_round_dropped_for_a_request_in_flight_is_not_recorded() -> None:
 
     assert [one["train"] for one in entries(bus) if one.get("turn")] == []
     assert len(entries(bus)) == 1
+
+
+def test_front_at_other_end_applied_is_not_recorded() -> None:
+    """A correction of a placement is not replayed (#1511)."""
+    store = Store()
+    bus = recording(store)
+    clock(bus, "06:10")
+
+    say(bus, LEADING_END_WANTED, {"train": "express_2"})
+
+    assert bus.last_values["tc49/schedule/state/facing"]["leading"]["express_2"] == (
+        "rear"
+    )
+    assert entries(bus) == []
+    held = store.document("untitled")
+    assert held is not None
+    assert held["entries"] == []
 
 
 def test_a_recorded_entry_follows_its_request_to_the_end() -> None:
