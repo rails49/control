@@ -867,7 +867,8 @@ what a drop would cost:
   before anything that report writes, where the train is on a move `layout`
   drives or whose train a throttle holds, the train has exactly one car of kind
   `locomotive` with an address, the entry sensor reported `occupied` first, and
-  the speed written to that locomotive did not change between the two reports.
+  the speed written to that locomotive did not change between the two reports
+  and `state/power` did not read `off` between them.
   Both readings come through the same detector, so its report delay cancels,
   and the block's length is the distance between its two sensors (GLOSSARY.md,
   **Block**). The simulator publishes none: it ignores speeds.

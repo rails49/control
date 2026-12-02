@@ -557,7 +557,10 @@ braking or the `0.0`. All of these hold:
 - the speed written to that locomotive did not change between the two
   reports: no step under momentum, no lever change, no caution drop, no
   braking and no stop. A caution drop the entry report itself causes is a
-  change. A speed that changed and came back to the same value is one too;
+  change. A speed that changed and came back to the same value is one too.
+  So is `state/power` reading `off` between the two reports, a short or a
+  link down included, where nothing is written and the train stands until
+  the supply is back;
 - that speed is not `0.0`, and time passed between the two reports.
 
 The far sensor is the end the train leaves the block by, whichever end it

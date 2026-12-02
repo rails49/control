@@ -181,7 +181,8 @@ the train is on a move this app drives or whose train a throttle holds, the
 train has exactly one car of kind `locomotive` with an address, the entry
 sensor reported `occupied` first, and the speed written to that locomotive did
 not change between the two reports: no step under momentum, no lever change,
-no caution drop, no braking and no stop. The far sensor is the end the train
+no caution drop, no braking, no stop and no `state/power` reading `off`. The
+far sensor is the end the train
 leaves the block by, whichever end it came in at. Both readings come through
 the same detector, so its report delay cancels, and the block's length is the
 distance between its two sensors (GLOSSARY.md, **Block**).
@@ -767,9 +768,9 @@ class LayoutInterface:
         # (ADR-0084, ADR-0088).
         self._wrote: dict[str, float] = {}
         self._heading: dict[str, float] = {}
-        # How many times the speed written on each address has changed, which
-        # is what says a pass was run at one steady speed (`_timed`,
-        # rails49/.github#90).
+        # How many times the speed written on each address has changed, each
+        # `state/power` reading `off` counted as one, which is what says a
+        # pass was run at one steady speed (`_timed`, rails49/.github#90).
         self._changes: dict[str, int] = {}
         # Each train's speed under momentum, the one last written and the one
         # asked: a train with no entry stands at 0 and is asked 0, and a train
@@ -1661,9 +1662,7 @@ class LayoutInterface:
         held = self._curves if curves is None else curves
         return held.get(addr) or assumed(addr, self._installation.scale)
 
-    def _top(
-        self, train: str, curves: Mapping[str, SpeedCurve] | None = None
-    ) -> float:
+    def _top(self, train: str, curves: Mapping[str, SpeedCurve] | None = None) -> float:
         """The train's top speed, in scale km/h: the lowest `top` among the
         speed curves of its cars whose kind is locomotive and that have an
         address, and `ASSUMED_TOP_KMH` for a train with no such car. The
@@ -3098,7 +3097,8 @@ class LayoutInterface:
         - the train has one locomotive now (`_one_locomotive`), and the
           speed written to it has not changed since the entry sensor's
           report (`_changes`): no step under momentum, no lever change, no
-          caution drop, no braking and no stop;
+          caution drop, no braking and no stop, and `state/power` has not
+          read `off`, whatever turned it off;
         - that speed is not `0.0`;
         - time has passed between the two reports;
         - the block's length is known.
@@ -3455,6 +3455,10 @@ class LayoutInterface:
         fold's, unchanged, and the fold answers again on `on` — what the
         hardware said meanwhile is what the row then reads, rather than an
         `on` this app has taken its own word for.
+
+        `off` counts as a change of the speed on every address written
+        (`_changes`), whatever turned it off: a train stands while the supply
+        is off, so no pass under way is timed across it (`_timed`).
         """
         stated = self._track_power.stated(self._folded())
         if stated != self._power:
@@ -3462,6 +3466,8 @@ class LayoutInterface:
             self._time_from_power(stated)
             if stated == OFF:
                 self._wait_for_zero.clear()
+                for addr in self._wrote:
+                    self._changes[addr] = self._changes.get(addr, 0) + 1
             self._bus.publish(POWER, {"power": stated})
             if stated == ON:
                 self._carry_out_kept()
