@@ -523,6 +523,19 @@ export async function settingsOpened(shell: TcApp): Promise<TcSettings> {
   return settings(shell);
 }
 
+/** The Settings dialog hidden, as a person's Escape hides it: no longer
+ *  open, and its `sl-after-hide` sent. happy-dom has no Web Animations,
+ *  which the dialog runs on hiding, so each finishes at once. */
+export async function settingsHidden(shell: TcApp): Promise<void> {
+  Element.prototype.getAnimations = () => [];
+  Element.prototype.animate = function () {
+    const animation = new EventTarget();
+    queueMicrotask(() => animation.dispatchEvent(new Event("finish")));
+    return animation as Animation;
+  };
+  await settings(shell).renderRoot.querySelector("look-dialog")!.hide();
+}
+
 /** The names of the settings dialog's sections on `tab`, each a box, in
  *  order (#1238, #1246). */
 export function sections(dialog: TcSettings, tab: string): string[] {

@@ -90,6 +90,14 @@ describe("the Scale section", () => {
     expect(written()).toEqual([]);
   });
 
+  it("leaves the dialog open when its list closes", async () => {
+    const { shell, dialog } = await heard();
+    select(dialog).dispatchEvent(new Event("sl-after-hide", { bubbles: true, composed: true }));
+    await settled(shell);
+    expect(dialog.open).toBe(true);
+    expect(select(dialog)).not.toBeNull();
+  });
+
   it("is dead with a hint while the row carries no scale it can read", async () => {
     const { scale: _, ...missing } = ROW;
     for (const row of [missing, { ...ROW, scale: "HO" }]) {
