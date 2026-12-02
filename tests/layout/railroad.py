@@ -403,8 +403,11 @@ def removed(bus: InProcessBus, train: str) -> None:
 def faces(bus: InProcessBus, **facing: str) -> None:
     """The scheduler saying which way each train points, as it holds it: the
     run each would make across its block (ADR-0019). The whole map, since that
-    is what the state topic carries."""
-    bus.publish(FACING, {"facing": dict(facing)})
+    is what the state topic carries, and each train leading with its head
+    (#1510)."""
+    bus.publish(
+        FACING, {"facing": dict(facing), "leading": dict.fromkeys(facing, "head")}
+    )
     bus.drain()
 
 

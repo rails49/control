@@ -316,9 +316,12 @@ CASES: list[tuple[Callable[[View], list[str]], str, Rows, Rows]] = [
         MEET,
         {
             ALLOCATION: allocation({"t1": "w_main"}),
-            FACING: {"facing": {"t1": "w_main.A-to-B"}},
+            FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}},
         },
-        {ALLOCATION: allocation(), FACING: {"facing": {"t1": "w_main.A-to-B"}}},
+        {
+            ALLOCATION: allocation(),
+            FACING: {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}},
+        },
     ),
     (
         adr_0062_moving_while_crossing,
@@ -785,7 +788,7 @@ def placed(train: str, block: str) -> tuple[str, Payload]:
 
 STANDING: Rows = {
     ALLOCATION: allocation({"single": "up_w"}, locks={"up_w": "single"}),
-    FACING: {"facing": {"single": "up_w.A-to-B"}},
+    FACING: {"facing": {"single": "up_w.A-to-B"}, "leading": {"single": "head"}},
     POWER: {"power": "on"},
     DRIVING: {"driving": "automatic"},
     TAKEN: {"taken": {}},
@@ -886,9 +889,15 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
     (
         adr_0019_facing_turns_on_a_move,
         MEET,
-        {FACING: {"facing": {"t1": "west_1.A-to-B"}}},
-        [GRANT, (FACING, {"facing": {"t1": "w_main.A-to-B"}})],
-        [CHOSEN, (FACING, {"facing": {"t1": "w_main.A-to-B"}})],
+        {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}},
+        [
+            GRANT,
+            (FACING, {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}}),
+        ],
+        [
+            CHOSEN,
+            (FACING, {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}}),
+        ],
     ),
     (
         adr_0025_grant_shows_its_aspect,
@@ -972,7 +981,13 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         BENCH,
         STANDING,
         STARTED,
-        [(FACING, {"facing": {"single": "dn_e.A-to-B"}}), *STARTED],
+        [
+            (
+                FACING,
+                {"facing": {"single": "dn_e.A-to-B"}, "leading": {"single": "head"}},
+            ),
+            *STARTED,
+        ],
     ),
     (
         adr_0054_traction_zeroed_at_start,
@@ -1793,7 +1808,7 @@ IN_DN: Messages = [
     ALIGNED,
     moved(),
     wrote("3", 0.3),
-    (FACING, {"facing": {"single": "dn_e.A-to-B"}}),
+    (FACING, {"facing": {"single": "dn_e.A-to-B"}, "leading": {"single": "head"}}),
     sensor("dn_e.A"),
 ]
 """From `STANDING`: `layout` has driven `single` into dn_e, its head past the
@@ -1871,8 +1886,11 @@ def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
     ]
 
 
-FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}}}
-TURNED: tuple[str, Payload] = (FACING, {"facing": {"t1": "west_1.B-to-A"}})
+FACES: Rows = {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}}
+TURNED: tuple[str, Payload] = (
+    FACING,
+    {"facing": {"t1": "west_1.B-to-A"}, "leading": {"t1": "head"}},
+)
 WITH_NO_MOVE = ["t1 turned from west_1.A-to-B to west_1.B-to-A with no move"]
 
 
@@ -2126,7 +2144,7 @@ def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
     owes no stop; the block it now enters does (#1169)."""
     rows: Rows = {
         ALLOCATION: allocation({"single": "west_1"}),
-        FACING: {"facing": {"single": "west_1.A-to-B"}},
+        FACING: {"facing": {"single": "west_1.A-to-B"}, "leading": {"single": "head"}},
     }
     record = Record(RAILROADS[MEET], rows, STOCK[BENCH])
     onward: Messages = [
@@ -2141,7 +2159,10 @@ def test_a_further_move_owes_nothing_for_the_block_it_passed() -> None:
             },
         ),
         wrote("3", 0.3),
-        (FACING, {"facing": {"single": "w_main.A-to-B"}}),
+        (
+            FACING,
+            {"facing": {"single": "w_main.A-to-B"}, "leading": {"single": "head"}},
+        ),
         (
             MOVE,
             {

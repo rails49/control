@@ -354,7 +354,7 @@ def test_the_scheduler_clears_the_facing_it_held_and_rebuilds(
         writing = hand(broker)
         writing.publish(
             "tc49/schedule/state/facing",
-            {"facing": {WAS_TRAIN: "yard_w.A-to-B"}},
+            {"facing": {WAS_TRAIN: "yard_w.A-to-B"}, "leading": {WAS_TRAIN: "head"}},
         )
         assert until(lambda: "tc49/schedule/state/facing" in writing.last_values)
 

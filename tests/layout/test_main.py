@@ -411,7 +411,10 @@ def crossing_into_up_e(
     hand.publish(DEVICE_TRACK, {"power": "on"})
     hand.publish(DRIVING_WANTED, {"driving": "automatic"})
     hand.publish(PLACED, {"train": "railcar", "block": BLOCK})
-    hand.publish(FACING, {"facing": {"railcar": f"{BLOCK}.A-to-B"}})
+    hand.publish(
+        FACING,
+        {"facing": {"railcar": f"{BLOCK}.A-to-B"}, "leading": {"railcar": "head"}},
+    )
     hand.publish(
         ALIGN, {"connection": "crossover", "transit": "up_straight", "points": []}
     )
