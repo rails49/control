@@ -32,11 +32,14 @@ whether the names name anything here is `lib.layout`'s.
 **A move is given back only if nothing drove the train.** A train is driven
 if it was running when its move was acted on — the last speed written on some
 addressed car not `0.0`, a decoder keeping what it was last told — or if a
-non-zero speed has been written to any of its addressed cars since. No
-withdrawal is taken while the train is running, except of a move held for that
-train's arrival: the ask is kept and answered at the far sensor, where the
-train stops and the move never starts (#1176). Otherwise none is taken of a
-move acted on and driven (#1068, #1076).
+non-zero speed has been written to any of its addressed cars since. A running
+train gives a move back in two cases. A move held for that train's arrival:
+the ask is kept and answered at the far sensor, where the train stops and the
+move never starts (#1176). And a move carrying the train on out of a block
+this app brought it into, while that block's far sensor has had no `occupied`
+report since the head came in and is not `unknown`: the train is answered at
+once and stops at that far sensor, nothing being written at the take-back
+(#1495). Otherwise none is taken of a move acted on and driven (#1068, #1076).
 
 Three rules govern the two commands, and each exists because the bus promises
 less than it looks like it does. A fourth thing stops a `move`, and it is a
@@ -504,6 +507,13 @@ class _Crossing(Seen):
     `far_said` is whether the far sensor has reported `occupied` since the
     move was acted on: the first such report is the one a pass is timed at.
 
+    `far_since_entry` is whether the far sensor has reported `occupied` since
+    the head came in: since the entry sensor's first `occupied` report after
+    the move was acted on, or since the move was acted on where there has been
+    no such report. While it is false and the far sensor is not `unknown`, the
+    move carrying the train on out of the block can be taken back
+    (`_take_back`, #1495).
+
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
     holds, and moved by a take, a release in `automatic` and a change of
@@ -556,6 +566,7 @@ class _Crossing(Seen):
     entry_at: float | None = None
     entry_changes: int = 0
     far_said: bool = False
+    far_since_entry: bool = False
 
     @property
     def entry(self) -> str:
@@ -1200,7 +1211,8 @@ class LayoutInterface:
     def _on_withdraw_wanted(self, topic: str, payload: Payload) -> None:
         """The dispatcher asking for the move a cancelled request has
         outstanding back, which is given where nothing has driven the train
-        since this app acted on it (#1068).
+        since this app acted on it (#1068), and from a running train whose
+        head is short of its own block's far sensor (`_take_back`, #1495).
 
         A turnout usually has no detector, so the dispatcher cannot tell a
         train that never left its block from one stopped halfway across the
@@ -1212,12 +1224,14 @@ class LayoutInterface:
         speed has been written to any of its addressed cars since; one
         reading `0.0` now may still have moved (#1076).
 
-        No withdrawal is taken while the train is running, whatever state its
-        move is in: a train rolling under a throttle may be on the points
-        whether its move was acted on, held or not yet here. The one exception
-        is a move held for its train's arrival: that train stops at its far
-        sensor anyway, so the ask is kept with nothing written, and `_put_back`
-        answers it there instead of acting on the move (#1176). Otherwise a move
+        A running train gives a move back in two cases only, since one rolling
+        under a throttle may be on the points whether its move was acted on,
+        held or not yet here. A move held for its train's arrival: that train
+        stops at its far sensor anyway, so the ask is kept with nothing
+        written, and `_put_back` answers it there instead of acting on the
+        move (#1176). And a move carrying the train on out of a block this app
+        brought it into, while its head is short of that block's far sensor
+        (`_take_back`). Otherwise a move
         held for its `align`, a facing, the power or the arrival before it has
         not been acted on, so it is never driven. Taken back, it is dropped as `_forget` drops it,
         the train given `0.0` unless a throttle holds it, and
@@ -1243,6 +1257,8 @@ class LayoutInterface:
                 and reversing.into == into
             ):
                 self._unwanted[transit] = wanted
+            else:
+                self._take_back(wanted)
             return
         for waiting in (self._held, self._unfaced, self._kept, self._reversing):
             held = waiting.get(transit)
@@ -1269,11 +1285,56 @@ class LayoutInterface:
         self._withdrawing[train] = (transit, into)
         self._withdraw(wanted)
 
+    def _take_back(self, wanted: Withdrawal) -> None:
+        """The move a running train has outstanding taken back, where it
+        carries the train on out of block X and this app brought the train
+        into X: the crossing into X is held, its far sensor has had no
+        `occupied` report since the head came in (`far_since_entry`), and it
+        is not `unknown` (#1495).
+
+        The crossing into the next block goes, and the one into X is the
+        train's outstanding one again, so the train is handled as one with no
+        further grant: the `caution` drop where it is due (`_lower`) and the
+        stop at X's far sensor (`_stand`). It takes the speed, the driving and
+        the arrival allowance of the move taken back, which are what the train
+        runs on now. Nothing is written here, so a train a throttle holds
+        keeps the person's speed. Any other move gets no answer."""
+        flight = self._outstanding(wanted.train)
+        if flight is None:
+            return
+        into, onward = flight
+        if into != wanted.into or onward.transit != wanted.transit:
+            return
+        brought = self._crossing.get(onward.origin)
+        if (
+            brought is None
+            or brought.train != wanted.train
+            or brought.far_since_entry
+            or brought.far in self._unknown
+        ):
+            return
+        del self._crossing[into]
+        self._crossing[onward.origin] = replace(
+            brought,
+            outstanding=True,
+            implied=onward.implied,
+            heading=onward.heading,
+            driving=onward.driving,
+            timed=onward.timed,
+        )
+        self._position[wanted.train] = onward.origin
+        self._withdrawn(wanted)
+
     def _withdraw(self, withdrawn: Withdrawal) -> None:
-        """A move taken back: the train told to stand, unless the speed is a
-        throttle's, and the dispatcher told the train never left."""
+        """A move taken back from a train that stands: told to stand, unless
+        the speed is a throttle's, and the dispatcher told (`_withdrawn`)."""
         if withdrawn.train not in self._taken:
             self._stop(withdrawn.train)
+        self._withdrawn(withdrawn)
+
+    def _withdrawn(self, withdrawn: Withdrawal) -> None:
+        """`move_withdrawn`: the dispatcher told the train is still in its
+        block."""
         self._bus.publish(
             MOVE_WITHDRAWN,
             {
@@ -3041,7 +3102,8 @@ class LayoutInterface:
 
         An `occupied` report for the entry sensor of a crossing is kept on it
         at once, whatever the count does afterwards, and is a check of the
-        `caution` drop (`_entered`). One whose count runs, for the far sensor
+        `caution` drop (`_entered`). One for the far sensor of a crossing is
+        kept on it too (`_far_reported`). One whose count runs, for the far sensor
         of a crossing this app drives or whose train a throttle holds, brakes
         the train from this turn (`_stand`).
 
@@ -3071,6 +3133,7 @@ class LayoutInterface:
         self._going_unknown.pop(end, None)
         if level == OCCUPIED:
             self._entered(end)
+            self._far_reported(end)
             self._timed(end)
         if (
             level == self._level.get(end)
@@ -3146,7 +3209,11 @@ class LayoutInterface:
         and how many times the speed written to that locomotive had changed
         (`entry_at`, `entry_changes`). They are kept before the drop is
         checked, so a drop this report causes is a change within the pass
-        (`_timed`, rails49/.github#90)."""
+        (`_timed`, rails49/.github#90).
+
+        The first such report is where the head came in, so a far sensor's
+        report before it is not counted against a take-back
+        (`far_since_entry`, #1495)."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if crossing is None or end != crossing.entry:
@@ -3158,8 +3225,18 @@ class LayoutInterface:
                 entry_at=self._clock.now,
                 entry_changes=self._changes.get(addr, 0),
             )
+        if not crossing.entry_said:
+            crossing = replace(crossing, far_since_entry=False)
         self._crossing[block] = replace(crossing, entry_said=True)
         self._lower(block)
+
+    def _far_reported(self, end: str) -> None:
+        """An `occupied` report from `end`, kept where it is the far sensor of
+        a crossing (`far_since_entry`, #1495)."""
+        block = block_of(end)
+        crossing = self._crossing.get(block)
+        if crossing is not None and end == crossing.far:
+            self._crossing[block] = replace(crossing, far_since_entry=True)
 
     def _timed(self, end: str) -> None:
         """An `occupied` report from `end`, where it is the far sensor of a
