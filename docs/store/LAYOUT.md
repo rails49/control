@@ -586,9 +586,11 @@ requests:
 - **`facing` is declared, then derived.** It is the run the train would make
   across `at` ([GLOSSARY.md](../../GLOSSARY.md#stock)) — `A-to-B` or `B-to-A`,
   required at placement, `A-to-B` meaning its nose is at that block's `B`
-  end. In a terminal block that may be the end no connection holds, and the
-  train then leaves propelled. Refused at load where it is anything but those
-  two values, a bare end letter included. Routes are
+  end. In a terminal block that may be the end no connection holds. The
+  train then departs by the connected end, and the scheduler turns it when
+  that move is granted, so it leaves nose-first
+  ([#1518](https://github.com/rails49/control/issues/1518)). Refused at load
+  where it is anything but those two values, a bare end letter included. Routes are
   strict pass-throughs
   ([ADR-0001](../adr/0001-no-reversal-within-a-route.md)), so after placement
   facing follows from the routes run and only a scheduler tracks it: the

@@ -389,9 +389,10 @@ def connected_end(layout: Layout, candidate: str) -> str:
     block** is defined as a block with only one connected end. A terminal
     block is the only block where the candidate can be a wall and a connected
     end still exists, and it has exactly one of those, so the answer is never
-    a second wall. A train whose nose points at a stub's buffer leaves by the
-    one connected end, propelled (#1489). Both the scheduler, which composes a
-    drag from facing, and the dispatcher, which supplies a departure end for a
+    a second wall. A train whose nose points at a stub's buffer departs by
+    the one connected end (#1489), and the scheduler turns it when that move
+    is granted, so it leaves nose-first (#1518). Both the scheduler, which
+    composes a drag from facing, and the dispatcher, which supplies a departure end for a
     request queued behind a route it has yet to choose (#135), ask the same
     question, so it is answered once here.
     """
@@ -407,8 +408,9 @@ def departure_end(layout: Layout, lie: str) -> str:
     The two are one trajectory: a train that came in at A nose-first and a
     train facing A-to-B both leave by B. The dispatcher holds the entered
     end and the scheduler the facing (#241). A facing whose nose is at a
-    terminal block's buffer gives the connected end, where its tail is, and
-    the train leaves propelled (#1489).
+    terminal block's buffer gives the connected end, where its tail is
+    (#1489). The scheduler turns such a train when the move out is granted,
+    so it leaves nose-first (#1518).
 
     The composed rule — `connected_end` applied to the far side of the end
     the train came in through — and the whole of what a strict pass-through

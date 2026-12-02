@@ -333,7 +333,7 @@ def test_a_facing_in_a_terminal_block_departs_by_its_connected_end(
     store: AssetStore,
 ) -> None:
     """A train with its nose at the buffer leaves by the end its tail stands
-    at, propelled (#1489)."""
+    at (#1489). The scheduler turns it at the grant (#1518)."""
     layout = store.get("crossover-yard")
     assert isinstance(layout, Layout)
     assert departure_end(layout, "yard_w.B-to-A") == "yard_w.B"
