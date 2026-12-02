@@ -10,9 +10,10 @@ loop is run with its waits not slept.
 
 A person records three drags and a turn-round, moves the trains away with
 Record off, and loads the recording with power off. With power on the trains
-are driven to their start blocks, a train that arrives facing the other way
-than recorded is turned by the scheduler (#1517), the clock is set to the
-start time and each entry goes out at its time.
+are driven to their start blocks, a train that faces the buffer of a
+terminal block is turned by the scheduler when its move out is granted
+(#1518), the clock is set to the start time and each entry goes out at its
+time.
 
 A timetable that repeats every ten minutes runs across midnight and on into
 its second round (#1367).
@@ -301,15 +302,15 @@ def test_a_timetable_is_recorded_and_run_again() -> None:
     }
     railroad.press(POWER_WANTED, {"power": "on"})
 
-    # 7. Each train is driven to its start block. The freight leaves the
-    # buffer propelled and arrives facing the other way than recorded, so
-    # the scheduler turns it as its request ends. Then the clock is asked
-    # for the start time and the timetable runs.
+    # 7. Each train is driven to its start block. The freight faces the
+    # buffer, so the scheduler turns it when its move out of `yard_w` is
+    # granted (#1518), and it arrives facing as recorded. Then the clock is
+    # asked for the start time and the timetable runs.
     railroad.runs(lambda: railroad.row()["phase"] == "running")
     assert sorted(railroad.completed(loaded)) == sorted(to_start)
     assert railroad.stand() == {EXPRESS: "up_e", FREIGHT: "dn_w"}
     assert [lie for _minute, lie in railroad.faced(FREIGHT, loaded)] == [
-        "dn_w.B-to-A",
+        "yard_w.A-to-B",
         "dn_w.A-to-B",
     ]
     assert railroad.bus.last_values[FACING] | {"at": None} == {
