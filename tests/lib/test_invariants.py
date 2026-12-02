@@ -25,6 +25,7 @@ from tc49.lib.invariants import (
     FACING,
     HISTORY_INVARIANTS,
     INVARIANTS,
+    LEADING_END_WANTED,
     LOCK_GRANTED,
     LOCK_RELEASED,
     MOVE,
@@ -58,6 +59,7 @@ from tc49.lib.invariants import (
     adr_0007_route_ends_at_an_arrival,
     adr_0019_facing_and_leading_name_the_same_trains,
     adr_0019_facing_turns_on_a_move,
+    adr_0019_leading_end_changes_only_with_a_turn,
     adr_0022_points_set_for_the_crossing,
     adr_0025_grant_shows_its_aspect,
     adr_0025_move_at_the_aspects_speed,
@@ -791,6 +793,12 @@ LEFT: tuple[str, Payload] = (
     {"train": "t1", "resources": ["west_1", "west_throat.from_1"]},
 )
 CHOSEN: tuple[str, Payload] = (ROUTE_CHOSEN, {"id": "r1", "route": ROUTE})
+FRONT_AT_OTHER_END: tuple[str, Payload] = (LEADING_END_WANTED, {"train": "t1"})
+
+
+def faced(run: str, leading: str) -> tuple[str, Payload]:
+    """A facing row naming t1 alone, facing `run` and led by its `leading`."""
+    return (FACING, {"facing": {"t1": run}, "leading": {"t1": leading}})
 
 
 def sensor(end: str, occupied: bool = True) -> tuple[str, Payload]:
@@ -943,6 +951,17 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [
             CHOSEN,
             (FACING, {"facing": {"t1": "w_main.A-to-B"}, "leading": {"t1": "head"}}),
+        ],
+    ),
+    (
+        adr_0019_leading_end_changes_only_with_a_turn,
+        MEET,
+        {FACING: {"facing": {"t1": "west_1.A-to-B"}, "leading": {"t1": "head"}}},
+        [FRONT_AT_OTHER_END, faced("west_1.A-to-B", "rear")],
+        [
+            FRONT_AT_OTHER_END,
+            faced("west_1.A-to-B", "rear"),
+            faced("west_1.A-to-B", "head"),
         ],
     ),
     (
@@ -2040,11 +2059,6 @@ def test_the_facing_invariant_reads_state_timetable() -> None:
     assert cross_app(facing)
 
 
-def faced(run: str, leading: str) -> tuple[str, Payload]:
-    """A facing row naming t1 alone, facing `run` and led by its `leading`."""
-    return (FACING, {"facing": {"t1": run}, "leading": {"t1": leading}})
-
-
 AT_THE_BUFFER: Rows = {FACING: faced("west_1.B-to-A", "head")[1]}
 """t1 in the terminal block west_1 with its nose at the buffer, west_1.A."""
 
@@ -2158,6 +2172,68 @@ def test_a_turn_the_recorded_start_does_not_allow_is_reported(
     retained = FACES | {TIMETABLE: row}
     found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, retained, [turn])
     assert found == WITH_NO_MOVE
+
+
+def test_a_leading_end_changes_in_a_turn_at_rest() -> None:
+    """The facing names the same block and the other run in the same message.
+    Whether the turn is allowed is the facing rule's question."""
+    turn: Messages = [faced("west_1.B-to-A", "rear")]
+    found = breaches_over(
+        adr_0019_leading_end_changes_only_with_a_turn, MEET, FACES, turn
+    )
+    assert found == []
+
+
+def test_a_leading_end_changed_with_no_turn_and_no_gesture_is_reported() -> None:
+    changed: Messages = [faced("west_1.A-to-B", "rear")]
+    found = breaches_over(
+        adr_0019_leading_end_changes_only_with_a_turn, MEET, FACES, changed
+    )
+    assert found == [
+        (
+            "t1's leading end changed from head to rear with no turn at rest and"
+            " no leading_end_wanted"
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "heard", [[], [FRONT_AT_OTHER_END]], ids=["no gesture", "a leading_end_wanted"]
+)
+def test_a_leading_end_never_changes_on_a_move(heard: Messages) -> None:
+    """A message that moves the facing to another block and changes the
+    leading end is a breach, whatever was heard."""
+    moved_on: Messages = [*heard, GRANT, faced("w_main.A-to-B", "rear")]
+    found = breaches_over(
+        adr_0019_leading_end_changes_only_with_a_turn, MEET, FACES, moved_on
+    )
+    assert found == [
+        (
+            "t1's leading end changed from head to rear as its facing moved from"
+            " west_1.A-to-B to w_main.A-to-B"
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {},
+        {FACING: {"facing": {}, "leading": {}}},
+        {FACING: {"facing": {"t1": "west_1.A-to-B"}}},
+    ],
+    ids=["no facing row", "a row naming no train", "a row with no leading end for it"],
+)
+def test_a_train_the_facing_row_did_not_name_gains_a_leading_end_unjudged(
+    rows: Rows,
+) -> None:
+    """A train placed from off the layout, or given a facing as its granted
+    move is recorded, gains both facts. That is no change of a leading end."""
+    gained: Messages = [faced("west_1.A-to-B", "rear")]
+    found = breaches_over(
+        adr_0019_leading_end_changes_only_with_a_turn, MEET, rows, gained
+    )
+    assert found == []
 
 
 def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
@@ -2661,6 +2737,7 @@ def test_which_history_invariants_are_cross_app() -> None:
     assert not cross_app(by_name["adr_0080_placed_into_a_free_block"])
     assert cross_app(by_name["adr_0048_disputed_lists_contradictions"])
     assert cross_app(by_name["adr_0019_facing_turns_on_a_move"])
+    assert not cross_app(by_name["adr_0019_leading_end_changes_only_with_a_turn"])
     assert not cross_app(by_name["adr_0084_sign_changes_through_zero"])
     assert not cross_app(by_name["adr_0078_cut_leaves_the_railroad_at_rest"])
     assert cross_app(by_name["adr_0069_removed_is_stopped"])

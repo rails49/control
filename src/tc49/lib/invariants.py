@@ -62,6 +62,15 @@ stamp of the last `wanted/point` that changed the position, and the
 `point_gap` `state/settings` last said. Both read `wanted/point` and
 `device/point`, not `layout`'s word on which transits are set.
 
+Two state how a train's leading end is kept beside its facing (#1509), named
+for ADR-0019 as the facing rule is.
+`adr_0019_facing_and_leading_name_the_same_trains`: the two maps of the facing
+row name the same trains, each leading end `head` or `rear`.
+`adr_0019_leading_end_changes_only_with_a_turn`: a leading end changes only in
+a facing row that also turns the train at rest, or after a
+`leading_end_wanted` naming the train, and never on a move. The `Record`
+counts each `leading_end_wanted` per train until a change spends it.
+
 `ADR-0026` holds only where the dispatcher locks `Incremental`. The strategy
 is not on the bus, so the `View` carries no field for it and the caller that
 knows it leaves that invariant out.
@@ -163,6 +172,7 @@ CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 PLACEMENT_REFUSED = "tc49/dispatch/placement_refused"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
+LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
 POWER_WANTED = "tc49/layout/power_wanted"
 ALIGN = "tc49/layout/align"
@@ -1100,18 +1110,26 @@ def _disputed(payload: object) -> list[str] | None:
     return list(blocks)
 
 
+def _leading_changed(before: object, after: object) -> frozenset[str]:
+    """The trains whose leading end a `state/facing` value changes, `before`
+    being the row it replaces: each train both name, with the other leading
+    end."""
+    led, leads = kept_leading(before) or {}, kept_leading(after) or {}
+    return frozenset(
+        train for train in led.keys() & leads.keys() if led[train] != leads[train]
+    )
+
+
 def _turned_at_rest(before: object, after: object) -> frozenset[str]:
     """The trains a `state/facing` value turns at rest, `before` being the
     row it replaces: the train's facing names the same block and the other
     run, and its leading end changes to the other value (#1509)."""
     old, new = kept_facing(before) or {}, kept_facing(after) or {}
-    led, leads = kept_leading(before) or {}, kept_leading(after) or {}
     return frozenset(
         train
-        for train in old.keys() & new.keys()
+        for train in _leading_changed(before, after)
         if block_of(old[train]) == block_of(new[train])
         and {end_letter(old[train]), end_letter(new[train])} == set(FACINGS)
-        and led[train] != leads[train]
     )
 
 
@@ -1184,6 +1202,9 @@ class Record:
         self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
         self.cancelled: set[str] = set()  # ids cancelled while a move ran
         self.turns: Counter[str] = Counter()  # facing changes a train is owed
+        # `leading_end_wanted` heard for a train, each until a leading end
+        # change spends it
+        self.fronts: Counter[str] = Counter()
         self.heard_occupied: set[str] = set()  # read so at the last quiet, and since
         self.overrun: set[str] = set()  # trains a reading crossed the grant of
         self.placed_over: dict[str, str] = {}  # a block left, to its holder
@@ -1365,10 +1386,18 @@ class Record:
             train = named_train(payload)
             if train is not None:
                 self.turns[train] += 1
+        elif topic == LEADING_END_WANTED:
+            train = named_train(payload)
+            if train is not None:
+                self.fronts[train] += 1
         elif topic == FACING:
-            old = kept_facing(self.rows.get(FACING)) or {}
+            before = self.rows.get(FACING)
+            old = kept_facing(before) or {}
             new = kept_facing(payload) or {}
-            turned = _turned_at_rest(self.rows.get(FACING), payload)
+            turned = _turned_at_rest(before, payload)
+            for train in _leading_changed(before, payload) - turned:
+                if self.fronts[train] > 0:
+                    self.fronts[train] -= 1
             for train in old.keys() & new.keys():
                 if train in turned and self.turns_out(train):
                     # The grant still owes the facing change of the arrival.
@@ -2158,6 +2187,40 @@ def adr_0019_facing_turns_on_a_move(
     ]
 
 
+def adr_0019_leading_end_changes_only_with_a_turn(
+    record: Record, view: View, topic: str, payload: Payload
+) -> list[str]:
+    """A train's leading end changes only in a `state/facing` message that
+    also turns the train at rest, or after a `leading_end_wanted` naming the
+    train. It never changes on a move (#1509). Named for
+    [ADR-0019](../../../docs/adr/0019-facing-is-scheduler-state.md), as the
+    facing rule is.
+
+    Read of each train the row named before the message and names after it.
+    A train the row did not name before gains a leading end with its facing,
+    and is not judged. A turn at rest is a message in which the train's facing
+    names the same block and the other run. Each `leading_end_wanted` allows
+    one change (`Record.fronts`). A message that moves the train's facing to
+    another block and changes its leading end is a breach, whatever was heard.
+    """
+    if topic != FACING:
+        return []
+    before = record.rows.get(FACING)
+    old, new = kept_facing(before) or {}, kept_facing(payload) or {}
+    led, leads = kept_leading(before) or {}, kept_leading(payload) or {}
+    turned = _turned_at_rest(before, payload)
+    lines: list[str] = []
+    for train in sorted(_leading_changed(before, payload) - turned):
+        changed = f"{train}'s leading end changed from {led[train]} to {leads[train]}"
+        if block_of(old[train]) != block_of(new[train]):
+            lines.append(
+                f"{changed} as its facing moved from {old[train]} to {new[train]}"
+            )
+        elif record.fronts[train] == 0:
+            lines.append(f"{changed} with no turn at rest and no leading_end_wanted")
+    return lines
+
+
 def adr_0025_grant_shows_its_aspect(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -2936,6 +2999,14 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
             TRAIN_REMOVED,
         ),
         adr_0019_facing_turns_on_a_move,
+    ),
+    HistoryInvariant(
+        "0019",
+        "A train's leading end changes only in a facing row that also turns"
+        " the train at rest, or after a `leading_end_wanted` naming the train,"
+        " and never on a move.",
+        (FACING, LEADING_END_WANTED),
+        adr_0019_leading_end_changes_only_with_a_turn,
     ),
     HistoryInvariant(
         "0025",
