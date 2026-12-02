@@ -8,10 +8,31 @@ grants at `caution`, 30 km/h, which is fraction 0.12 on the assumed curve and
 0.25 on a straight line to 120 km/h at full.
 """
 
+from itertools import pairwise
+
 import pytest
 
-from tests.layout.railroad import SETTINGS_WANTED, fitted, line, reads, speeds
-from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
+from tc49.curves import Curves
+from tc49.lib.roster import Colour, Coupled, Roster, Train
+from tc49.lib.speed_curve import CURVE, speed_curve
+from tests.curves.test_curves import Store
+from tests.layout.railroad import (
+    SETTINGS_WANTED,
+    fitted,
+    heard,
+    line,
+    loco,
+    reads,
+    speeds,
+)
+from tests.system.test_far_sensor_stop import (
+    B_100,
+    GRANTED,
+    TO_GRANTED_S,
+    TRAIN,
+    Railroad,
+    steps,
+)
 
 
 def test_a_train_starts_at_the_fraction_its_curve_gives_for_the_grant() -> None:
@@ -24,7 +45,7 @@ def test_a_train_starts_at_the_fraction_its_curve_gives_for_the_grant() -> None:
     assert speeds(railroad.written)[-1] == ("3", 0.25)
 
 
-def test_a_curve_row_changes_the_fraction_at_the_next_speed_change() -> None:
+def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
     railroad = Railroad()
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
@@ -36,8 +57,8 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_change() -> None:
     steps(railroad, 1.0)
     assert speeds(railroad.written) == [("3", 0.12)]
 
-    # The `caution` drop is the next speed change, and its first step is on
-    # the new curve: 29.25 km/h, then down to 20.
+    # The `caution` drop is the next speed asked of the train, and its first
+    # step is on the new curve: 29.25 km/h, then down to 20.
     railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
     railroad.bus.drain()
     reads(railroad.bus, "b.A", "occupied")
@@ -47,3 +68,44 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_change() -> None:
     ]
     steps(railroad, 1.0)
     assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.1667, abs=1e-4))
+
+
+def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() -> None:
+    """`curves` is on the bus with a store that keeps what it is handed. The
+    train runs through `b`, 1000 mm, in 40 s at fraction 0.12: 25 mm/s, so
+    its curve is a straight line to 208.33 mm/s at full, 120 km/h in N. The
+    far sensor's report publishes the pass and starts the braking over 100
+    mm, and the row comes in that turn. The braking goes on along the curve
+    it started on, and the next start runs on the new one."""
+    railroad = Railroad(B_100)
+    roster = Roster("line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)})
+    store = Store()
+    Curves(railroad.bus, roster, {}, store, lambda _line: None)
+    rows = heard(railroad.bus, f"{CURVE}/3")
+    railroad.requests("b.A")
+    steps(railroad, TO_GRANTED_S)
+    reads(railroad.bus, "b.A", "occupied")
+    steps(railroad, 40.0)
+    reads(railroad.bus, "a.B", "clear")
+    railroad.bus.drain()
+    del railroad.written[:-1]
+    assert speeds(railroad.written) == [("3", GRANTED)]
+
+    reads(railroad.bus, "b.B", "occupied")
+
+    assert len(store.added) == 1
+    fitted_to = speed_curve(rows[-1][1])
+    assert fitted_to is not None
+    assert fitted_to.top == pytest.approx(208.33, abs=0.01)
+    steps(railroad, 5.0)
+    braked = [speed for _addr, speed in speeds(railroad.written)]
+    assert braked[-1] == 0.0
+    assert all(after < before for before, after in pairwise(braked))
+
+    # The next start is on the new curve: 0.5 km/h is 0.868 mm/s, a 240th of
+    # its top, and 30 km/h a quarter of it.
+    del railroad.written[:]
+    railroad.requests("c.A")
+    assert speeds(railroad.written)[0] == ("3", pytest.approx(0.004167, abs=1e-6))
+    steps(railroad, TO_GRANTED_S)
+    assert speeds(railroad.written)[-1] == ("3", 0.25)

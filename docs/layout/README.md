@@ -308,9 +308,13 @@ through the speed curve for its address, `tc49/curves/state/curve/<addr>`, on
 the points of the way that car runs, and through the assumed curve where no
 row has come: a straight line from 0 to 250 km/h at full. A train runs at most
 at its **top speed**, the lowest `top` of its locomotives' curves, and one
-asked for more runs at that. A fraction is written to six decimal places. The
-curves held and the installation's scale are read at each write, so a row that
-arrives writes nothing and holds from the train's next speed change.
+asked for more runs at that. A fraction is written to six decimal places. A
+row that arrives writes nothing. It takes effect on a train at the next speed
+asked of it while the train stands or runs at the speed last asked: a grant's
+start, the `caution` drop, a speed given back or a lever's speed. A change of
+speed under way, and a braking, go on along the rows held when the change
+began, to their last step, so a row that comes as a train brakes raises no
+speed. The installation's scale is read at each write.
 
 **How soon** is momentum
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). This app

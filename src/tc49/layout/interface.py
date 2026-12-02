@@ -213,7 +213,10 @@ turned into each car's fraction of its maximum through the speed curve for
 its address (`tc49/curves/state/curve/<addr>`), and through the assumed curve
 where no row has come: a straight line from 0 to 250 km/h at full. A train
 runs at most at its top speed, the lowest of its locomotives' curves, and one
-asked for more runs at that (`_fractions`, `_top`, rails49/.github#90).
+asked for more runs at that (`_fractions`, `_top`, rails49/.github#90). A
+curve row takes effect on a train at the next speed asked of it while it
+stands or runs at the speed last asked, never at a step of a change or of a
+braking under way (`_ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, 10 km/h per second where the magnitude grows and 15 where it
@@ -285,7 +288,7 @@ interface (ADR-0030).
 import logging
 from collections import deque
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from tc49.layout.set_transits import SetTransits
 from tc49.lib import settings
@@ -465,7 +468,8 @@ class _Crossing(Seen):
     driving mid-transit: released standing in `automatic`, the railroad
     switched to `automatic` under it, or `on` after a cut. The fractions in it
     are those of when it was set: each write computes them again from
-    `heading` and the speed curves then held (`_give`). `heading` is the
+    `heading` and the speed curves its change of speed began with (`_ask`).
+    `heading` is the
     same speed in scale km/h, signed for the train, nose-first positive,
     before it is composed onto the cars: what a lever reversing the train is
     compared against (ADR-0084) and what the `caution` drop reads
@@ -576,13 +580,19 @@ class _Momentum:
     not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
     speed falls at, in scale km/h per second: `DECELERATION_KMH_S`, bar a
     braking, whose rate brings the train to rest over that end's stopping
-    distance (`_brake`). A speed asked sets both back (`_ask`)."""
+    distance (`_brake`). A speed asked sets both back (`_ask`).
+
+    `curves` is the speed curve row held for each of the train's addresses
+    when the change of speed began, an address with no row left out: every
+    step of the change and of a braking that follows it is read off these
+    (`_take_step`)."""
 
     speed: float
     asked: float
     at: float
     braking: str | None = None
     down: float = DECELERATION_KMH_S
+    curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
 
 
 class LayoutInterface:
@@ -659,8 +669,8 @@ class LayoutInterface:
         `SCALE_RATIOS`. `__main__` reads it off `installation.yaml` beside the
         silences, it is said on `state/settings` and a person changes it on
         `settings_wanted`. It is what turns scale km/h into mm/s on the
-        track, read at each write of a speed, so a change holds from a
-        train's next speed change (`_fractions`, rails49/.github#90).
+        track, read at each write of a speed, so a change holds from the
+        next speed written (`_fractions`, rails49/.github#90).
 
         `position`: where each train stands as this app comes up, train to
         block. None from a process starting, which knows of no train until
@@ -765,8 +775,9 @@ class LayoutInterface:
         # asked: a train with no entry stands at 0 and is asked 0, and a train
         # with no addressed car has none (rails49/.github#90).
         self._momentum: dict[str, _Momentum] = {}
-        # The speed curve `curves` last said for each address, read at each
-        # write of a speed other than `0.0` (rails49/.github#90).
+        # The speed curve `curves` last said for each address, read when a
+        # speed is asked of a train that stands or runs at a steady speed
+        # (`_ask`, rails49/.github#90).
         self._curves: dict[str, SpeedCurve] = {}
         # The held trains stopped running at their far sensor, each standing
         # until its throttle sends `0` (#1421).
@@ -1599,7 +1610,11 @@ class LayoutInterface:
         return addrs[0] if len(addrs) == 1 else None
 
     def _fractions(
-        self, train: str, nose_first: bool, speed: float
+        self,
+        train: str,
+        nose_first: bool,
+        speed: float,
+        curves: Mapping[str, SpeedCurve] | None = None,
     ) -> tuple[tuple[str, float], ...]:
         """The signed fraction each addressed car of the train is given, out
         of how fast the train is to run, `speed`, a magnitude in scale km/h,
@@ -1618,38 +1633,47 @@ class LayoutInterface:
         Each car's fraction is read off the speed curve for its own address,
         on the points of the way that car runs, and rounded to six decimal
         places. A train asked for more than its top speed runs at it (`_top`).
-        The curves and the installation's scale are read at each call, so a
-        new row and a person's change of scale hold from the train's next
-        speed change (rails49/.github#90)."""
+        The curves are `curves`, the rows a change of speed began with
+        (`_Momentum.curves`), or the rows now held where none is given. The
+        installation's scale is read at each call (rails49/.github#90)."""
         scale = self._installation.scale
-        on_track = mm_per_s(min(speed, self._top(train)), scale)
+        on_track = mm_per_s(min(speed, self._top(train, curves)), scale)
         fractions: list[tuple[str, float]] = []
         for addr, orientation in self._addressed(train):
             forward = (orientation == FORWARD) == nose_first
             fraction = round(
                 fraction_for(
-                    self._curve(addr), on_track, FORWARD if forward else REVERSE
+                    self._curve(addr, curves),
+                    on_track,
+                    FORWARD if forward else REVERSE,
                 ),
                 6,
             )
             fractions.append((addr, fraction if forward else -fraction))
         return tuple(fractions)
 
-    def _curve(self, addr: str) -> SpeedCurve:
-        """The speed curve for the address: the one its row last said, or the
-        assumed curve at the installation's scale where no row has come."""
-        return self._curves.get(addr) or assumed(addr, self._installation.scale)
+    def _curve(
+        self, addr: str, curves: Mapping[str, SpeedCurve] | None = None
+    ) -> SpeedCurve:
+        """The speed curve for the address: the one `curves` holds for it,
+        which is the rows last said where none is given, or the assumed curve
+        at the installation's scale where it holds none."""
+        held = self._curves if curves is None else curves
+        return held.get(addr) or assumed(addr, self._installation.scale)
 
-    def _top(self, train: str) -> float:
+    def _top(
+        self, train: str, curves: Mapping[str, SpeedCurve] | None = None
+    ) -> float:
         """The train's top speed, in scale km/h: the lowest `top` among the
         speed curves of its cars whose kind is locomotive and that have an
-        address, and `ASSUMED_TOP_KMH` for a train with no such car. One of
+        address, and `ASSUMED_TOP_KMH` for a train with no such car. The
+        curves are read as `_curve` reads them. One of
         the two places a car's kind is read, `_one_locomotive` being the
         other: an addressed car of another kind is written a speed and does
         not count here (rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
         tops = [
-            self._curve(coupled.car.addr).top
+            self._curve(coupled.car.addr, curves).top
             for coupled in (made_up.cars if made_up is not None else ())
             if coupled.car.kind == LOCOMOTIVE and coupled.car.addr is not None
         ]
@@ -1719,12 +1743,29 @@ class LayoutInterface:
         addressed car has nothing to write and gets no entry.
 
         A speed asked ends a braking (`_brake`): the train goes on from the
-        speed it has, at the rates of any other change."""
-        if not self._addressed(train):
+        speed it has, at the rates of any other change.
+
+        **Which curves.** A speed asked of a train that stands, or that runs
+        at the speed last asked of it, is read off the speed curve rows held
+        now, its top speed included, and so is every step of the change it
+        starts and of a braking that follows. A speed asked while a change or
+        a braking is under way goes on with the rows that change began with.
+        So a row takes effect on a train at the next speed asked of it, never
+        at a step of a change or a braking under way."""
+        addressed = self._addressed(train)
+        if not addressed:
             return
-        top = self._top(train)
-        asked = max(-top, min(top, speed))
         held = self._momentum.get(train, _Momentum(0.0, 0.0, self._clock.now))
+        changing = held.speed != held.asked
+        curves = held.curves
+        if not changing:
+            curves = {
+                addr: self._curves[addr]
+                for addr, _orientation in addressed
+                if addr in self._curves
+            }
+        top = self._top(train, curves)
+        asked = max(-top, min(top, speed))
         held = replace(held, braking=None, down=DECELERATION_KMH_S)
         if asked == held.speed:
             if asked == 0.0:
@@ -1733,8 +1774,7 @@ class LayoutInterface:
             else:
                 self._momentum[train] = replace(held, asked=asked)
             return
-        changing = held.speed != held.asked
-        self._momentum[train] = replace(held, asked=asked)
+        self._momentum[train] = replace(held, asked=asked, curves=curves)
         if not changing:
             self._take_step(train, 0.5)
 
@@ -1778,7 +1818,8 @@ class LayoutInterface:
             if held.braking is not None:
                 self._put_back(train)
             return
-        for addr, fraction in self._fractions(train, speed > 0.0, abs(speed)):
+        fractions = self._fractions(train, speed > 0.0, abs(speed), held.curves)
+        for addr, fraction in fractions:
             self._traction_write(addr, fraction)
 
     def _step(self) -> None:
@@ -1862,8 +1903,10 @@ class LayoutInterface:
         (`_ask`): it is reached in steps from the speed the train has, the
         first of them written here, and a train already running at it is
         written nothing. Each car's fraction is computed at each step, from
-        the speed curves held then, so a curve row that came since the move
-        was acted on holds from here (rails49/.github#90).
+        the speed curves held when the speed was asked of a train standing or
+        at a steady speed, so a curve row that came since the move was acted
+        on holds from here, and one that comes during the change does not
+        (`_ask`, rails49/.github#90).
 
         A speed other than `0.0` starts the arrival allowance again, in full,
         and a `_give` that asks none leaves the crossing untimed (#1190),
@@ -2520,8 +2563,9 @@ class LayoutInterface:
 
     def _on_curve(self, topic: str, payload: Payload) -> None:
         """A locomotive's speed curve, `curves`' row for one address, held for
-        that address until the next one. It writes nothing: the train runs on
-        it from its next speed change (`_fractions`). A row that cannot be
+        that address until the next one. It writes nothing: it takes effect
+        on a train at the next speed asked of it, never at a step of a change
+        or of a braking under way (`_ask`). A row that cannot be
         read, or whose `addr` is not the topic's address, is dropped and the
         curve held stands. Stamp-guarded as every state row this app reads is
         (#240, rails49/.github#90)."""
