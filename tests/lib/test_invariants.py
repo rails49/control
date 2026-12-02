@@ -2291,36 +2291,88 @@ def test_a_train_the_facing_row_did_not_name_gains_a_leading_end_unjudged(
 
 def test_a_reading_crossing_a_grant_counts_for_its_move() -> None:
     """The readings on the bus when the grant was made: the dispatcher hears
-    them after it, so they are the ones the move ends on (#1154)."""
+    them after it, so they are the ones the move ends on (#1154). The exit
+    sensor's clear among them releases the block once the head is in
+    (#1492)."""
     crossed = [sensor("w_main.A"), sensor("w_main.A", False), GRANT, LEFT]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, crossed) == []
-    out = [sensor("west_1.B", False), GRANT, (LOCK_RELEASED, ONLY_THE_BLOCK)]
+    released = (LOCK_RELEASED, ONLY_THE_BLOCK)
+    out = [sensor("west_1.B", False), GRANT, sensor("w_main.A"), released]
     assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, out) == []
+    both = [sensor("west_1.B", False), sensor("w_main.A"), GRANT, released]
+    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, both) == []
+    short = [sensor("west_1.B", False), GRANT, released]
+    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, short)
 
 
 ONLY_THE_BLOCK: Payload = {"train": "t1", "resources": ["west_1"]}
 ONLY_THE_TRANSIT: Payload = {"train": "t1", "resources": ["west_throat.from_1"]}
 
 
-def test_a_block_is_released_after_its_exit_reads_occupied_then_clear() -> None:
+OUT = [sensor("west_1.B"), sensor("west_1.B", False)]
+"""The exit sensor of `GRANT` reading occupied and then clear."""
+
+
+@pytest.mark.parametrize(
+    "readings",
+    [
+        [*OUT, sensor("w_main.A")],
+        [sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
+        [*OUT, sensor("west_1.B"), sensor("w_main.A"), sensor("west_1.B", False)],
+    ],
+    ids=[
+        "the head in comes last",
+        "the exit sensor's clear comes last",
+        "the exit sensor reads occupied again as the head comes in, then clear",
+    ],
+)
+def test_a_block_is_released_once_its_exit_has_cleared_and_the_head_is_in(
+    readings: Messages,
+) -> None:
+    """The order of a move's sensors (#1492): at whichever comes last."""
     released = (LOCK_RELEASED, ONLY_THE_BLOCK)
-    tail = [sensor("west_1.B"), sensor("west_1.B", False)]
     assert (
         breaches_over(
-            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *tail, released]
+            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
         )
         == []
     )
+
+
+@pytest.mark.parametrize(
+    "readings",
+    [
+        OUT,
+        [sensor("west_1.B"), sensor("w_main.A")],
+        [*OUT, sensor("west_1.B"), sensor("w_main.A")],
+        [sensor("west_1.B", False), sensor("w_main.A")],
+    ],
+    ids=[
+        "the head not in: the rule before #1492",
+        "the exit sensor still occupied",
+        "the exit sensor occupied again as the head comes in",
+        "the exit sensor never occupied",
+    ],
+)
+def test_a_block_released_before_that_is_a_breach(readings: Messages) -> None:
+    """A dispatcher that releases the block at its exit sensor's clear alone
+    releases it under a train whose head is still in it."""
+    released = (LOCK_RELEASED, ONLY_THE_BLOCK)
     assert breaches_over(
-        adr_0077_released_on_the_tail,
-        MEET,
-        PLACED,
-        [GRANT, sensor("west_1.B"), sensor("w_main.A"), released],
-    )
+        adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *readings, released]
+    ) == ["t1 gave up west_1 before west_1.B cleared with its head in w_main"]
 
 
 def test_a_block_left_by_an_older_move_goes_at_a_later_moves_entry_clear() -> None:
-    later = [GRANT, sensor("w_main.A"), ONWARD, sensor("loop_up.A")]
+    """The later move's sensors read in the order the train reaches them:
+    w_main.B, which it leaves by, then loop_up.A (#1492)."""
+    later = [
+        GRANT,
+        sensor("w_main.A"),
+        ONWARD,
+        sensor("w_main.B"),
+        sensor("loop_up.A"),
+    ]
     released = (
         LOCK_RELEASED,
         {"train": "t1", "resources": ["west_1", "west_throat.from_1"]},
@@ -2361,23 +2413,31 @@ def test_a_transit_is_not_released_at_a_later_moves_exit_clear() -> None:
 
 
 def test_a_request_completes_at_its_entry_clear_or_its_far_sensor() -> None:
+    """The far sensor's reading counts in its order (#1492): once the head is
+    in, or with the entry sensor on `state/unknown_sensors`. A reading there
+    that came before the head was in completes nothing, and it does not
+    count once the head is in under it."""
     completed = (REQUEST_COMPLETED, {"id": "r1"})
-    for end in (
-        [sensor("w_main.A"), sensor("w_main.A", False)],
-        [sensor("w_main.B")],
+    listed = PLACED | {UNKNOWN_SENSORS: {"sensors": [{"sensor": "w_main.A"}]}}
+    for rows, end in (
+        (PLACED, [sensor("w_main.A"), sensor("w_main.A", False)]),
+        (PLACED, [sensor("w_main.A"), sensor("w_main.B")]),
+        (listed, [sensor("w_main.B")]),
     ):
         assert (
             breaches_over(
-                adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *end, completed]
+                adr_0077_released_on_the_tail, MEET, rows, [GRANT, *end, completed]
             )
             == []
         )
-    assert breaches_over(
-        adr_0077_released_on_the_tail,
-        MEET,
-        PLACED,
-        [GRANT, sensor("w_main.A"), completed],
-    )
+    for end in (
+        [sensor("w_main.A")],
+        [sensor("w_main.B")],
+        [sensor("w_main.B"), sensor("w_main.A")],
+    ):
+        assert breaches_over(
+            adr_0077_released_on_the_tail, MEET, PLACED, [GRANT, *end, completed]
+        ) == ["r1 of t1 completed before w_main.A cleared or w_main.B read occupied"]
 
 
 def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
@@ -2408,11 +2468,15 @@ def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
 
 
 def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
+    """The far sensor ends the move in its order (#1492): once the head is
+    in, or with the entry sensor listed. Its reading alone, the entry sensor
+    known, is not the train, and the move is still under way."""
     falls = (MOVING, {"moving": False})
     rows = PLACED | {MOVING: {"moving": True}}
     for end in (
         [sensor("w_main.A"), sensor("w_main.A", False)],
-        [sensor("w_main.B")],
+        [sensor("w_main.A"), sensor("w_main.B")],
+        [listing("w_main.A"), sensor("w_main.B")],
         [listing("w_main.A", "w_main.B")],
     ):
         assert (
@@ -2421,6 +2485,9 @@ def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
         )
     assert breaches_over(
         adr_0062_moving_to_the_tail, MEET, rows, [GRANT, listing("w_main.A"), falls]
+    )
+    assert breaches_over(
+        adr_0062_moving_to_the_tail, MEET, rows, [GRANT, sensor("w_main.B"), falls]
     )
 
 
@@ -2998,8 +3065,23 @@ def test_a_block_held_ahead_is_named_and_missing_it_is_a_breach() -> None:
         ),
         pytest.param(
             DISPUTES,
-            [sensor("w_main.B", False), GRANT, AT_QUIET, sensor("w_main.B")],
-            id="line 1: the far sensor of a followed move",
+            [GRANT, AT_QUIET, sensor("w_main.A"), sensor("w_main.B")],
+            id="line 1: the far sensor of a followed move, the head in",
+        ),
+        pytest.param(
+            DISPUTES,
+            [listing("w_main.A"), GRANT, AT_QUIET, sensor("w_main.B")],
+            id="line 1: the far sensor of a followed move, the entry unknown",
+        ),
+        pytest.param(
+            DISPUTES,
+            [*RUN_IN, ONWARD, AT_QUIET, sensor("w_main.B"), sensor("loop_up.A")],
+            id="line 1: the entry sensor, the exit sensor read since the head came in",
+        ),
+        pytest.param(
+            DISPUTES,
+            [*RUN_IN, listing("w_main.B"), ONWARD, AT_QUIET, sensor("loop_up.A")],
+            id="line 1: the entry sensor, the exit sensor unknown",
         ),
         pytest.param(
             {
@@ -3108,6 +3190,116 @@ def test_the_entry_sensor_of_a_train_whose_tail_is_in_is_a_dispute() -> None:
         )
         == []
     )
+
+
+def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> None:
+    """Line 1, the order (#1492): t1 came into w_main by its move and was
+    granted on into loop_up. w_main.B, which it leaves by, has not read
+    since its head came in, so loop_up.A reading occupied is not t1 (#1490).
+    By the rule before #1497 the move explained the reading, and a dispatcher
+    that lists nothing by that rule is breached. The dispute ends when the
+    sensor reads clear, and its next reading, after w_main.B has read, is
+    the train."""
+    ahead = [
+        sensor("loop_up.A", False),
+        *RUN_IN,
+        ONWARD,
+        AT_QUIET,
+        sensor("loop_up.A"),
+    ]
+    named = (DISPUTED, {"blocks": ["loop_up"]})
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead
+    ) == ["disputed lists [], not ['loop_up']"]
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions, MEET, DISPUTES, [*ahead, named]
+        )
+        == []
+    )
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            DISPUTES,
+            [
+                *ahead,
+                sensor("loop_up.A", False),
+                sensor("w_main.B"),
+                sensor("loop_up.A"),
+            ],
+        )
+        == []
+    )
+
+
+def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> None:
+    """Line 1, the order (#1492): w_main.B reads occupied before t1's head is
+    in w_main, with w_main.A known. A dispatcher that lists nothing, by the
+    rule before #1497, is breached. The reading stays unexplained when the
+    head comes in under it, until the sensor reads clear."""
+    ahead = [sensor("w_main.B", False), GRANT, AT_QUIET, sensor("w_main.B")]
+    named = (DISPUTED, {"blocks": ["w_main"]})
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, ahead
+    ) == ["disputed lists [], not ['w_main']"]
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            DISPUTES,
+            [*ahead, named, sensor("w_main.A")],
+        )
+        == []
+    )
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            DISPUTES,
+            [*ahead, sensor("w_main.A"), sensor("w_main.B", False)],
+        )
+        == []
+    )
+
+
+def test_a_reading_out_of_order_heard_before_its_grant_stays_a_dispute() -> None:
+    """A reading heard before a grant with no quiet between is one the
+    dispatcher took after the grant (#1154), in the order of that move's
+    sensors: the far sensor with the head not in is not the train."""
+    crossed = [sensor("w_main.B", False), AT_QUIET, sensor("w_main.B"), GRANT]
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, crossed
+    ) == ["disputed lists [], not ['w_main']"]
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        pytest.param([GRANT, AT_QUIET, sensor("w_main.B")], id="after the grant"),
+        pytest.param([sensor("w_main.B"), GRANT], id="crossing the grant"),
+    ],
+)
+def test_a_sensors_first_reading_is_explained_by_the_move_into_its_block(
+    first: Messages,
+) -> None:
+    """The wider rule (#1492): the first reading heard for a sensor is judged
+    as one already there at the dispatcher's start, so the move into w_main
+    explains w_main.B out of the order of its sensors too. A dispatcher that
+    lists the block is breached."""
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, first)
+        == []
+    )
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions,
+        MEET,
+        DISPUTES,
+        [*first, (DISPUTED, {"blocks": ["w_main"]})],
+    ) == ["disputed lists ['w_main'], not []"]
 
 
 def test_a_block_a_train_was_moved_out_of_by_hand_is_no_dispute() -> None:

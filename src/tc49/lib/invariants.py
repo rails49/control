@@ -1080,7 +1080,11 @@ class _Started:
 @dataclass(frozen=True)
 class _Move:
     """A move granted whose readings are still expected (#1171). Its sensors are
-    `""` where the drawing has no such transit, and no reading names those."""
+    `""` where the drawing has no such transit, and no reading names those.
+
+    The train reaches them in order: `exit`, then `entry`, then `far`
+    (#1492). An `occupied` reading out of that order is not the train and
+    changes nothing here (`out_of_order`)."""
 
     id: str
     transit: str
@@ -1090,23 +1094,46 @@ class _Move:
     entry: str = ""
     far: str = ""
     exit_read: bool = False  # `exit` has read occupied
-    left: bool = False  # `exit` has read occupied then clear
-    head_in: bool = False  # `entry` or `far` has read occupied
+    exit_clear: bool = False  # and then clear, and not occupied since
+    # the tail has left: `exit` clear after occupied and the head in, at
+    # whichever came last
+    left: bool = False
+    head_in: bool = False  # `entry` has read occupied, or `far` in its order
     tail_in: bool = False  # `entry` has then read clear
-    at_far: bool = False  # `far` has read occupied
+    at_far: bool = False  # `far` has read occupied in its order
 
-    def read(self, sensor: str, occupied: bool) -> "_Move":
+    def out_of_order(
+        self, sensor: str, short_of_exit: bool, entry_unknown: bool
+    ) -> bool:
+        """Whether `sensor` reading `occupied` comes out of the order the
+        train reaches this move's sensors: `entry` while the head is known to
+        be short of `exit`, or `far` before the head is in, unless `entry`
+        is on `state/unknown_sensors`."""
+        return (sensor == self.entry and short_of_exit) or (
+            sensor == self.far and not self.head_in and not entry_unknown
+        )
+
+    def read(
+        self, sensor: str, occupied: bool, short_of_exit: bool, entry_unknown: bool
+    ) -> "_Move":
         """This, with one sensor's changed level heard."""
         if sensor == self.exit:
             if occupied:
-                return replace(self, exit_read=True)
-            return replace(self, left=self.left or self.exit_read)
+                return replace(self, exit_read=True, exit_clear=False)
+            return replace(
+                self,
+                exit_clear=self.exit_read,
+                left=self.left or (self.exit_read and self.head_in),
+            )
+        if occupied and self.out_of_order(sensor, short_of_exit, entry_unknown):
+            return self
+        left = self.left or (self.exit_clear and not self.head_in)
         if sensor == self.entry:
             if occupied:
-                return replace(self, head_in=True)
+                return replace(self, head_in=True, left=left)
             return replace(self, tail_in=self.tail_in or self.head_in)
         if sensor == self.far and occupied:
-            return replace(self, head_in=True, at_far=True)
+            return replace(self, head_in=True, at_far=True, left=left)
         return self
 
     def between(self, listed: frozenset[str]) -> bool:
@@ -1121,12 +1148,14 @@ class _Move:
 @dataclass(frozen=True)
 class _Came:
     """A block a move brought a train into (#1492): the move's entry and far
-    sensors, and whether the entry sensor has read clear since the head came
-    in, which is the tail seen in."""
+    sensors; whether the entry sensor has read clear since the head came
+    in, which is the tail seen in; and whether the far sensor has read
+    occupied as the head came in or since."""
 
     entry: str
     far: str
     tail_in: bool = False
+    far_read: bool = False
 
 
 def _held(payload: object) -> tuple[str, list[str]] | None:
@@ -1191,7 +1220,16 @@ class Record:
     removed, or `without_sensors` changes. A train counts as placed in every
     other block it occupies. A reading heard before a `move_granted` and
     since the last quiet is one the dispatcher took after that grant, so the
-    move explains it where it expects the sensor.
+    move explains it where it expects the sensor and its order allows the
+    reading.
+
+    A move takes a reading in the order its train reaches its sensors, as
+    the lock table does (#1492). An `occupied` reading on the entry sensor is
+    not the train while its head is known to be short of the exit sensor
+    (`_short`), nor is one on the far sensor before the head is in, unless
+    the entry sensor is on `state/unknown_sensors`. Such a reading changes
+    nothing of the move and line 1 of `explains` does not hold for it. The
+    tail has left the block a move leaves only once the head is in the next.
 
     What `layout` writes is followed as well. A `wanted/traction` row names
     an address and not a train, so a nonzero speed on a car at rest, of a
@@ -1242,6 +1280,8 @@ class Record:
         # sensor and level, each changed reading since the last quiet: one a
         # grant could have crossed (#1154)
         self.since: set[tuple[str, bool]] = set()
+        # sensors whose first reading was heard since the last quiet
+        self.first: set[str] = set()
         self.trains: dict[str, str] = {}
         self.occupied: dict[str, tuple[str, ...]] = {}  # the allocation's lists
         self.crossing: dict[str, str] = {}
@@ -1339,7 +1379,8 @@ class Record:
         has to hold:
 
         1. a move still followed expects the sensor, as its exit, entry or
-           far sensor;
+           far sensor, and the order the train reaches them in allows the
+           reading (`_Move.out_of_order`);
         2. `state/taken` names a train that occupies B;
         3. a train occupies B, a move brought it in, and the sensor is that
            move's far sensor;
@@ -1350,13 +1391,11 @@ class Record:
         6. B is left held by a removal, or is at either end of the transit a
            restored crossing names.
 
-        A reading heard while `state/unknown_sensors` lists the sensor is
-        judged by a wider rule: line 6 holds, and any train that occupies B,
-        or is followed on a move into it, explains the reading. The lock
-        table judges the first reading it takes for a sensor by that rule
-        too. The record needs no case for it: the two rules differ only at
-        the entry sensor of a train whose tail has been seen in, and that
-        sensor has read `clear`."""
+        Two readings are judged by a wider rule, as the lock table judges
+        them: the first one heard for a sensor, and one heard while
+        `state/unknown_sensors` lists the sensor. By it line 6 holds, and any
+        train that occupies B, or is followed on a move into it, explains the
+        reading, whatever the order of that move's sensors."""
         block = block_of(sensor)
         if block in self.residue:
             return True
@@ -1376,13 +1415,16 @@ class Record:
             or block in self.came.get(train, {})
         ]
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
-        if sensor in listed:
+        if sensor in listed or sensor not in self.readings:
             return bool(occupying) or any(
                 move.into == block for moves in self.moves.values() for move in moves
             )
         if any(
             sensor in (move.exit, move.entry, move.far)
-            for moves in self.moves.values()
+            and not move.out_of_order(
+                sensor, self._short(train, move), move.entry in listed
+            )
+            for train, moves in self.moves.items()
             for move in _still_followed(moves)
         ):
             return True
@@ -1397,6 +1439,21 @@ class Record:
             ):
                 return True
         return False
+
+    def _short(self, train: str, move: _Move) -> bool:
+        """Whether the head of `train` is known to be short of the exit
+        sensor of `move` (#1492): a move brought the train into the block
+        `move` leaves through that block's other end, and that move's far
+        sensor, which is this one's exit sensor, has not read occupied
+        since the head came in and is not on `state/unknown_sensors`."""
+        came = self.came.get(train, {}).get(move.origin or "")
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
+        return (
+            came is not None
+            and came.far == move.exit
+            and not came.far_read
+            and move.exit not in listed
+        )
 
     def _brought(self, train: str, before: _Move, now: _Move) -> None:
         """What one move's progress says of the block it brought `train`
@@ -1422,6 +1479,7 @@ class Record:
         if topic == QUIET:
             self.heard_occupied = set(self._reading_occupied())
             self.since.clear()
+            self.first.clear()
             self.left_stop.clear()
         elif topic == ALLOCATION:
             self._allocation(payload)
@@ -1661,20 +1719,35 @@ class Record:
     def _read(self, sensor: str, occupied: bool) -> None:
         """A reading, which changes something only where it changes the level
         (BUS.md, a consumer treats an equal level as a repeat). One that
-        changes to `occupied` is judged before any move takes it."""
+        changes to `occupied` is judged before any move takes it, and is kept
+        with each block a move brought a train into whose far sensor it is
+        on."""
         if self.readings.get(sensor) == occupied:
             return
         self.unexplained.discard(sensor)
         if occupied and not self.explains(sensor):
             self.unexplained.add(sensor)
+        if sensor not in self.readings:
+            self.first.add(sensor)
         self.readings[sensor] = occupied
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         for train, moves in self.moves.items():
-            heard = [move.read(sensor, occupied) for move in moves]
+            heard = [
+                move.read(
+                    sensor, occupied, self._short(train, move), move.entry in listed
+                )
+                for move in moves
+            ]
             for before, now in zip(moves, heard):
                 self._brought(train, before, now)
             self.moves[train] = heard
+        if occupied:
+            for blocks in self.came.values():
+                for block, came in blocks.items():
+                    if came.far == sensor:
+                        blocks[block] = replace(came, far_read=True)
 
     def _sensor(self, end: str, payload: object) -> None:
         """A sensor's settled level (#1168): how far each move has come, and
@@ -1834,10 +1907,18 @@ class Record:
         self._brought(
             granted.train, _Move(rid, granted.transit, granted.into, None), move
         )
+        # What the move explains of the readings it crossed: its exit sensor,
+        # its entry sensor unless the head is known to be short of the exit
+        # sensor, and its far sensor where the head is in. A sensor's first
+        # reading is explained whatever the order (`explains`).
         self.unexplained -= {
             sensor
-            for sensor in (move.exit, move.entry, move.far)
-            if (sensor, True) in self.since
+            for sensor, in_order in (
+                (move.exit, True),
+                (move.entry, not self._short(granted.train, move)),
+                (move.far, move.head_in),
+            )
+            if (in_order or sensor in self.first) and (sensor, True) in self.since
         }
         if crossed:
             self.overrun.add(granted.train)
@@ -1864,7 +1945,9 @@ class Record:
     ) -> _Move:
         """The move a grant starts, with what the dispatcher may yet hear of the
         readings already heard: each one since the last quiet could have crossed
-        this grant (#1154)."""
+        this grant (#1154). They are taken in the order the train reaches the
+        move's sensors: the exit sensor's clear, then the entry sensor, then
+        the far sensor."""
         move = _Move(rid, granted.transit, granted.into, None)
         if ends is None:
             return move
@@ -1876,12 +1959,16 @@ class Record:
             entry=entry,
             far=opposite_end(entry),
             exit_read=self.readings.get(leaving) is True,
-            left=(leaving, False) in self.since,
+            exit_clear=(leaving, False) in self.since,
         )
+        short = self._short(granted.train, move)
+        listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         for sensor in (entry, move.far):
             if self.readings.get(sensor) is True or (sensor, True) in self.since:
-                move = move.read(sensor, True)
-        return move.read(entry, False) if (entry, False) in self.since else move
+                move = move.read(sensor, True, short, entry in listed)
+        if (entry, False) in self.since:
+            move = move.read(entry, False, short, entry in listed)
+        return move
 
     def _released(self, payload: object) -> None:
         held = _held(payload)
@@ -2539,7 +2626,9 @@ def adr_0048_disputed_lists_contradictions(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """`disputed` lists exactly the blocks with a sensor whose `occupied`
-    reading no train explained when it came (`Record.explains`), each until
+    reading no train explained when it came (`Record.explains`), a move
+    explaining a reading only in the order its train reaches its sensors,
+    each until
     that sensor reads `clear` or a train is placed in the block, at every
     power value, and the row has no `trains` (#1154, #1164, #1492, amending
     [ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md)).
@@ -2694,7 +2783,9 @@ def adr_0062_moving_to_the_tail(
     train `state/taken` does not name, and every move of a train
     `state/overdue` lists aside
     ([ADR-0062](../../../docs/adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md),
-    #1171, #1191, #1187). A train a throttle holds runs on between two unknown
+    #1171, #1191, #1187). `far` occupied counts in the order of the move's
+    sensors: once the head is in, or with `entry` listed (#1492). A train a
+    throttle holds runs on between two unknown
     sensors, so its move is owed `moving`. Once the bus is quiet: the row
     follows the sweep a reading runs. A change of `without_sensors` ends every
     move followed, and on a railroad run without sensors none is granted
@@ -2799,10 +2890,14 @@ def adr_0077_released_on_the_tail(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """A block leaves a train's move only after its `exit` read occupied then
-    clear, or at a later `entry` clear; a transit only at its own `entry` clear or
-    a later one; a request completes only at `entry` clear or `far` occupied (#1165,
-    #1171, amending
+    clear and the head is in the block entered, at whichever comes last, or
+    at a later `entry` clear; a transit only at its own `entry` clear or a
+    later one; a request completes only at `entry` clear, or at `far`
+    occupied once the head is in or with `entry` on `state/unknown_sensors`
+    (#1165, #1171, #1492, amending
     [ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
+    The head is in at `entry` occupied, bar a reading that comes while the
+    head is known to be short of `exit` (`Record._short`).
     A placement, a removal and a cancel are outside it, and so is a move
     granted before a change of `without_sensors`, which ends every move
     followed; on a railroad run without sensors none is granted (#1314). A
@@ -2823,6 +2918,7 @@ def adr_0077_released_on_the_tail(
             if move.origin in resources and not (move.left or tail_in):
                 lines.append(
                     f"{train} gave up {move.origin} before {move.exit} cleared"
+                    f" with its head in {move.into}"
                 )
     elif topic == REQUEST_COMPLETED:
         rid = readable_id(payload)
@@ -3260,9 +3356,11 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0048",
         "`disputed` lists exactly the blocks with a sensor whose `occupied`"
-        " reading no train explained when it came, until that sensor reads"
-        " `clear` or a train is placed in the block, at every power value, and"
-        " has no `trains`; on a railroad run without sensors it lists none.",
+        " reading no train explained when it came, a move explaining a reading"
+        " only in the order its train reaches its sensors, until that sensor"
+        " reads `clear` or a train is placed in the block, at every power"
+        " value, and has no `trains`; on a railroad run without sensors it"
+        " lists none.",
         (DISPUTED, ALLOCATION, POWER, EVERY_SETTLED, SETTINGS)
         + (LOCK_GRANTED, LOCK_RELEASED, MOVE_GRANTED, TRAIN_PLACED, TRAIN_REMOVED)
         + (TAKEN, UNKNOWN_SENSORS),
@@ -3357,12 +3455,15 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0077",
         "A block leaves a train's move only after its `exit` read occupied then"
-        " clear, or at a later `entry` clear; a transit only at its own `entry`"
-        " clear or a later one; a request completes only at `entry` clear or"
-        " `far` occupied; a move granted before the railroad was last set to"
-        " run with or without sensors is outside it.",
+        " clear and the head is in the block entered, at whichever comes last,"
+        " or at a later `entry` clear; a transit only at its own `entry` clear"
+        " or a later one; a request completes only at `entry` clear, or at"
+        " `far` occupied once the head is in or with `entry` not reporting; a"
+        " move granted before the railroad was last set to run with or without"
+        " sensors is outside it.",
         (EVERY_SETTLED, MOVE_GRANTED, LOCK_RELEASED, REQUEST_COMPLETED)
-        + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN, SETTINGS),
+        + (PLACEMENT_WANTED, PLACEMENT_REFUSED, MOVE_WITHDRAWN, SETTINGS)
+        + (UNKNOWN_SENSORS, TRAIN_PLACED, TRAIN_REMOVED),
         adr_0077_released_on_the_tail,
     ),
     HistoryInvariant(
