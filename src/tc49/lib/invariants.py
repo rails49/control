@@ -1238,6 +1238,9 @@ class Record:
         # sensor counting, with no nonzero speed written to the train since,
         # bar its throttle's and a braking step
         self.stands: set[str] = set()
+        # trains whose `move`, heard and not yet driven, goes back out while
+        # their move under way ran: `layout` holds it until the arrival
+        self.held_back: set[str] = set()
         # addrs at 0 at an `occupied` report from their train's far sensor, or
         # written 0 since, until `layout` gives the train a speed or its move
         # ends
@@ -1876,13 +1879,14 @@ class Record:
     def _reverses(self, train: str, commanded: Command) -> bool:
         """Whether this move goes back out by the end the train's move still
         under way came in at, which `layout` holds until that one arrives. Bar
-        a train standing at its far sensor (`at_far`): it has stopped, and the
-        move is acted on at once."""
+        a train standing at its far sensor (`at_far`) as the move is heard: it
+        has stopped, and the move is acted on at once. One heard while the
+        train ran stays held after a stop at that sensor (`held_back`)."""
         started = self.started.get(train)
         ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
         return (
             started is not None
-            and not self._stands(started)
+            and (train in self.held_back or not self._stands(started))
             and ends is not None
             and ends[1] == opposite_end(started.far)
         )
@@ -1928,6 +1932,9 @@ class Record:
         ):
             self.priced.setdefault(granted[1], commanded.speed)
         self.commanded[commanded.train] = commanded
+        self.held_back.discard(commanded.train)
+        if self._reverses(commanded.train, commanded):
+            self.held_back.add(commanded.train)
         if self._far(commanded) in self.counting:
             self.stands.add(commanded.train)
             self._at_0(commanded.train)

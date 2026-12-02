@@ -1951,6 +1951,22 @@ def test_a_move_back_out_is_held_for_a_train_with_no_far_report() -> None:
     ]
 
 
+def test_a_move_back_out_heard_while_the_train_ran_stays_held_after_a_stop() -> None:
+    """`layout` holds a move back out heard while the train ran until the
+    arrival. The far sensor's `occupied` stops the train and does not stand,
+    and the speed given back is the move under way's, not the start of the
+    one held (#1515)."""
+    back: Messages = [
+        *IN_DN,
+        *BACK_OUT,
+        reported("dn_e.B"),
+        wrote("3", 0.0),
+        reported("dn_e.B", occupied=False),
+        wrote("3", 0.3),
+    ]
+    assert breaches_over(adr_0052_sign_composed, BENCH, STANDING, back) == []
+
+
 @pytest.mark.parametrize(
     ("facing", "leading", "speed"),
     [
