@@ -839,9 +839,9 @@ what a drop would cost:
   ([#1499](https://github.com/rails49/control/issues/1499)). A train is driven if it was running when the move
   was acted on — the last speed `layout` wrote on some addressed car not
   `0.0`, which a decoder keeps — or if `layout` has written a non-zero speed
-  to any of its addressed cars since, from the move or from a throttle. No
-  withdrawal is taken while the train is running, whatever state the move is
-  in, except a move held for that train's arrival: the ask is kept, and at the
+  to any of its addressed cars since, from the move or from a throttle. A
+  running train gives a move back in two cases. One is a move held for that
+  train's arrival: the ask is kept, and at the
   arrival the train is told `0.0`, the move never starts and `move_withdrawn`
   answers ([#1176](https://github.com/rails49/control/issues/1176)). Where the
   train still brakes at its arrival, that is at the `0.0` its braking ends
