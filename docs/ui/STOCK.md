@@ -374,25 +374,26 @@ of the range that is used.
 
 Each locomotive's speed curve is measured as it runs: every steady pass
 through a block with one locomotive in the train is a measurement, and there
-is no separate measuring run. A pass under 1 s is not counted: its timing is
-too coarse. A speed not yet measured is approached from below. Above the
-highest speed measured the curve is assumed, and assumed fast, so the
-locomotive runs slower than asked there and never faster, and its stops fall
-short of the sensor. Each pass moves the measured part up. A locomotive with
-no measurement runs on its assumed top speed, 250 km/h unless set in the car
-editor. The assumed top speed stays the top of the curve until a pass at full
-speed measures it, so it must not be set below the locomotive's real top
-speed: the locomotive would then run faster than asked. The measurements are
-the installation's, one record per address, shared by every railroad whose
-roster has a car at that address, and backed up with the store.
+is no separate measuring run. A pass under 1 s is not counted. A speed not yet
+measured is approached from below. Above the highest speed measured the curve
+is assumed, and assumed fast, so the locomotive runs slower than asked there
+and never faster, and its stops fall short of the sensor. Each pass moves the
+measured part up. A locomotive with no measurement runs on its assumed top
+speed, 250 km/h unless set in the car editor. The assumed top speed stays the
+top of the curve until a pass at full speed measures it. Set below the
+locomotive's real top speed, it makes the locomotive run faster than asked.
+The measurements are the installation's, one record per address, shared by
+every railroad whose roster has a car at that address, and backed up with the
+store.
 
-**The first drive** measures a new locomotive over its whole range in a few
-minutes. Take it on a throttle and, on a granted move, run it through a few
-blocks at a slow, a medium and a near-full lever, each held steady through a
-whole block. The car editor's **Measured** line then reads up to the fastest
-of them. The first drive is a choice: a locomotive that skips it measures
-itself in `automatic`, coming up to `caution` and `clear` over its first
-passes.
+### Measuring a new locomotive
+
+A new locomotive can be measured over its whole range in a few minutes. Take
+it on a throttle and, on a granted move, run it through a few blocks at a
+slow, a medium and a near-full lever, each held steady through a whole block.
+The car editor's **Measured** line then reads up to the fastest of them. This
+is a choice: a locomotive not driven so measures itself in `automatic`,
+coming up to `caution` and `clear` over its first passes.
 
 ## The train editor
 

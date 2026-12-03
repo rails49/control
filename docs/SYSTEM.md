@@ -148,7 +148,7 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
     GET  /decoders/<addr>       one decoder, whole
     PUT  /decoders/<addr>       set its assumed top speed, or remove it
     POST /decoders/<addr>/measurements add one measurement, keeping the
-                                newest 50 of its bin of fraction
+                                newest of its bin of fraction (LAYOUT.md)
     GET  /scripts/<railroad>    the translator script that railroad carries
     PUT  /scripts/<railroad>    create or replace it
     GET  /clocks/<railroad>     the start time and speed-up that railroad keeps
@@ -1475,8 +1475,9 @@ decoder's record (GLOSSARY.md, **Speed curve**). Each `pass_timed` becomes a
 measurement: the magnitude and direction of the fraction written, the speed
 in mm/s, the block, the end entered by, the seconds and the length, and the
 train's cars. It is added to the decoder's record in the store, which keeps
-the last 50 in each bin of fraction, and the row for that
-address is fitted again from the record the store answers and published. The
+the newest in each bin of fraction
+([LAYOUT.md](store/LAYOUT.md#decoder-schema)), and the row for that address
+is fitted again from the record the store answers and published. The
 write is made on the loop's thread and waited for, so a store that does not
 answer holds the passes on the bus in order. A write the store refuses is
 logged and publishes nothing. A curve with no measurements is the assumed
