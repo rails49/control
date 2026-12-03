@@ -541,3 +541,25 @@ def test_no_take_back_with_the_head_in_the_next_block() -> None:
 
     assert answered == []
     assert rig.app.position["single"] == "y"
+
+
+def test_no_take_back_of_a_move_out_by_the_end_the_train_came_in_at() -> None:
+    """Turned round in `x` and driven back into `w`: its head is not known to
+    be short of `x.A`, and `x.B` is not where it stops."""
+    rig = crossing()
+    rig.read(ENTRY)
+    takes(rig.bus, "single")
+    turns(rig.bus, "single", 100)
+    rig.runs(4.0)
+    faces(rig.bus, single="x.B-to-A")
+    rig.backs()
+    rig.bus.drain()
+    answered = answers(rig.bus)
+
+    rig.bus.publish(
+        WITHDRAW_WANTED, {"train": "single", "transit": "wx.t", "into": "w"}
+    )
+    rig.bus.drain()
+
+    assert answered == []
+    assert rig.app.position["single"] == "w"
