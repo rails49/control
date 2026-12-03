@@ -427,7 +427,7 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_asks_its_move_back(
     """`dn_e.A`, the entry sensor of the block `freight_1` is running
     towards, reads occupied with its head short of `dn_w.B`: the dispatcher
     asks `layout` for the move back, once. `dn_e.B`, the far sensor, reading
-    occupied too asks a second time (#1499)."""
+    occupied before `layout` answers asks nothing more (#1499)."""
     assembly = running_on()
 
     press(assembly, *settled("dn_e.A"))
@@ -437,7 +437,7 @@ def test_a_reading_ahead_of_a_train_short_of_its_exit_sensor_asks_its_move_back(
     press(assembly, *settled("dn_e.A"))
     press(assembly, *settled("dn_e.B"))
 
-    assert asked_back(assembly) == [INTO_DN_E, INTO_DN_E]
+    assert asked_back(assembly) == [INTO_DN_E]
 
 
 def test_no_move_is_asked_back_once_the_exit_sensor_has_read() -> None:

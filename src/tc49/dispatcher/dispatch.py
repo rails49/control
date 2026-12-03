@@ -1728,8 +1728,9 @@ class Dispatcher:
         Where the unexplained reading is on the entry or far sensor of the
         block a train's outstanding move enters, and that train's head is
         known to be short of the sensor it leaves its block by, `layout` is
-        asked for the move back on `withdraw_wanted`, once for each such
-        reading (`WithdrawWanted`, #1499). With no answer the move stands.
+        asked for the move back on `withdraw_wanted` (`WithdrawWanted`,
+        #1499). It is asked once: a further such reading before `layout`
+        answers asks nothing more. With no answer the move stands.
 
         Every changed reading ends in a sweep, for whatever it released or
         disputed.
@@ -1753,7 +1754,10 @@ class Dispatcher:
                     self._publish_disputed(blocks)
                 case WithdrawWanted(train, transit, into):
                     active = self._state.active[train]
-                    self._request(active).asked_back = active.outstanding
+                    req = self._request(active)
+                    if req.asked_back == active.outstanding:
+                        continue
+                    req.asked_back = active.outstanding
                     self._bus.publish(
                         WITHDRAW_WANTED,
                         {"train": train, "transit": transit, "into": into},
