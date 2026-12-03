@@ -703,9 +703,10 @@ class LayoutInterface:
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
         traction write carries (ADR-0045). A car's kind is read for the
-        train's top speed (`_top`), for its rates and maximum speed
-        (`_rates`) and for whether it has one locomotive, whose pass is timed
-        (`_one_locomotive`), and for nothing else.
+        train's top speed (`_top`), for its starting speed (`_starting`), for
+        its rates and maximum speed (`_rates`) and for whether it has one
+        locomotive, whose pass is timed (`_one_locomotive`), and for nothing
+        else.
 
         `clock`: the run clock, read and never advanced here — the one thing
         the confirm time and the clear hold are measured against. Required
@@ -1702,8 +1703,9 @@ class LayoutInterface:
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
         says a car can be told a speed. A kind counts only for the train's
-        top speed (`_top`), its rates and maximum speed (`_rates`) and for
-        whether it has one locomotive (`_one_locomotive`).
+        top speed (`_top`), its starting speed (`_starting`), its rates and
+        maximum speed (`_rates`) and for whether it has one locomotive
+        (`_one_locomotive`).
 
         **No address, no command**, and it is not a failure: a train whose
         cars carry no address at all — the simulator's trains are like this,
@@ -1748,8 +1750,8 @@ class LayoutInterface:
         no address, which are the same answer arrived at a step apart: either
         way there are no wheels here to turn. No `kind` is read — a powered
         van is a real thing, and the address is what says a car can be told
-        anything (ADR-0045). A kind is read in three places, `_top`, `_rates`
-        and `_one_locomotive`."""
+        anything (ADR-0045). A kind is read in four places, `_top`,
+        `_starting`, `_rates` and `_one_locomotive`."""
         made_up = self._roster.trains.get(train)
         return tuple(
             (coupled.car.addr, coupled.orientation)
@@ -1815,9 +1817,9 @@ class LayoutInterface:
         """The train's top speed, in scale km/h: the lowest `top` among the
         speed curves of its cars whose kind is locomotive and that have an
         address, and `ASSUMED_TOP_KMH` for a train with no such car. The
-        curves are read as `_curve` reads them. One of
-        the three places a car's kind is read, `_rates` and `_one_locomotive`
-        being the others: an addressed car of another kind is written a speed
+        curves are read as `_curve` reads them. One of the four places a
+        car's kind is read, `_starting`, `_rates` and `_one_locomotive` being
+        the others: an addressed car of another kind is written a speed
         and does not count here (rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
         tops = [
@@ -1860,17 +1862,20 @@ class LayoutInterface:
             min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH),
         )
 
-    def _starting(self, curves: Mapping[str, SpeedCurve]) -> float | None:
-        """The train's starting speed, in scale km/h: the highest among
-        `curves` of the speed at a curve's first point, counting only a
-        curve that has `measured`, so every motor turns. None where no curve
-        has one (#1563)."""
+    def _starting(self, train: str, curves: Mapping[str, SpeedCurve]) -> float | None:
+        """The train's starting speed, in scale km/h: the highest among the
+        `curves` of its addressed locomotives of the speed at a curve's first
+        point, counting only a curve that has `measured`, so every motor
+        turns. None where no curve has one (#1563). An addressed car of
+        another kind does not count, as in `_top`."""
+        made_up = self._roster.trains.get(train)
         scale = self._installation.scale
         return max(
             (
                 kmh(curve.points[0][1], scale)
-                for curve in curves.values()
-                if curve.measured is not None
+                for addr in (made_up.locomotives if made_up is not None else ())
+                if (curve := curves.get(addr)) is not None
+                and curve.measured is not None
             ),
             default=None,
         )
@@ -1994,7 +1999,7 @@ class LayoutInterface:
         speed, asked = held.speed, held.asked
         rates = self._rates(train)
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
-            starting = self._starting(held.curves) if speed == 0.0 else None
+            starting = self._starting(train, held.curves) if speed == 0.0 else None
             if starting is None:
                 reached = abs(speed) + rates.up * STEP_S * part
             else:

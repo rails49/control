@@ -336,6 +336,22 @@ def test_a_train_whose_row_has_no_measured_starts_with_a_half_step() -> None:
     assert on_curve(rig, starts_at(20)) == [0.5]
 
 
+def test_a_measured_curve_on_a_car_that_is_no_locomotive_does_not_raise_the_start() -> (
+    None
+):
+    """Car 4 is an addressed passenger car. Its curve's 20 km/h counts for
+    nothing, and locomotive 3 starts with a half step of the default 30 km/h
+    per second."""
+    rig = rated(car("3"), car("4", "passenger"))
+    has_curve(rig.bus, "4", starts_at(20))
+
+    turns(rig.bus, rig.train, 60)
+
+    assert [round(speed * 250, 6) for addr, speed in rig.wrote() if addr == "3"] == [
+        1.5
+    ]
+
+
 def test_a_lever_from_0_goes_first_to_the_lowest_speed_measured() -> None:
     rig = Rig(MANUAL)
     has_curve(rig.bus, "3", starts_at(20))
