@@ -632,8 +632,8 @@ class _Rates:
     """A train's acceleration and deceleration, in scale km/h per second, and
     its maximum speed, in scale km/h (`LayoutInterface._rates`, #1564)."""
 
-    up: float
-    down: float
+    acceleration: float
+    deceleration: float
     maximum: float
 
 
@@ -2003,7 +2003,7 @@ class LayoutInterface:
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
             starting = self._starting(train, held.curves) if speed == 0.0 else None
             if starting is None:
-                reached = abs(speed) + rates.up * STEP_S * part
+                reached = abs(speed) + rates.acceleration * STEP_S * part
             else:
                 reached = starting
             reached = min(reached, abs(asked))
@@ -2011,7 +2011,7 @@ class LayoutInterface:
         else:
             # Down to the speed asked, or to 0 where that lies the other way.
             floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
-            down = rates.down
+            down = rates.deceleration
             if held.down is not None:
                 down = max(held.down, down) if held.zeroed else held.down
             reached = abs(speed) - down * STEP_S * part
@@ -3672,8 +3672,8 @@ class LayoutInterface:
                 # `+ 0.0` turns a -0.0 into 0.0.
                 "speed": round(speed, 1) + 0.0,
                 "maximum": rates.maximum,
-                "acceleration": rates.up,
-                "deceleration": rates.down,
+                "acceleration": rates.acceleration,
+                "deceleration": rates.deceleration,
             }
         if speeds == self._speeds_said:
             return
