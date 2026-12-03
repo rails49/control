@@ -909,14 +909,23 @@ describe("the slider", () => {
 });
 
 const SPEEDS = "tc49/layout/state/speeds";
+
+/** The tuning fields by class: *Up*, *Down* and *Full power %*. */
+type Tuning = "up" | "down" | "full-power";
 const MOMENTUM_WANTED = "tc49/layout/momentum_wanted";
 
 /** `layout`'s row for `goods` running at 41.6 km/h backwards towards a
- *  speed asked, with a maximum speed of 80 km/h and the rates 30 up and 45
- *  down (#1565). */
+ *  speed asked, with a maximum speed of 80 km/h, the rates 30 up and 45
+ *  down, and a full-power speed of 20 km/h (#1565, #1576). */
 const RUNNING = {
   speeds: {
-    goods: { speed: -41.6, maximum: 80, acceleration: 30, deceleration: 45 },
+    goods: {
+      speed: -41.6,
+      maximum: 80,
+      acceleration: 30,
+      deceleration: 45,
+      full_power_speed: 20,
+    },
   },
 };
 
@@ -925,14 +934,14 @@ function reads(shell: TcApp, selector: string): string | null {
   return part(shell, selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
 }
 
-/** One of the first panel's two tuning fields. */
-function tuning(shell: TcApp, which: "up" | "down"): HTMLInputElement {
+/** One of the first panel's three tuning fields. */
+function tuning(shell: TcApp, which: Tuning): HTMLInputElement {
   return part<HTMLInputElement>(shell, `input.${which}`)!;
 }
 
 /** Type `value` into a tuning field and commit it, as Enter or leaving the
  *  field does. */
-async function committed(shell: TcApp, which: "up" | "down", value: string): Promise<void> {
+async function committed(shell: TcApp, which: Tuning, value: string): Promise<void> {
   const field = tuning(shell, which);
   field.value = value;
   field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -952,6 +961,11 @@ describe("the speeds", () => {
 
     await said(shell, SPEEDS, RUNNING);
     expect(reads(shell, ".now")).toBe("now 42 km/h");
+    expect(reads(shell, ".maximum")).toBe("max 80 km/h");
+
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 79.6 } },
+    });
     expect(reads(shell, ".maximum")).toBe("max 80 km/h");
 
     await said(shell, SPEEDS, { speeds: {} });
@@ -986,7 +1000,27 @@ describe("the speeds", () => {
     expect(tuning(shell, "up").type).toBe("number");
   });
 
-  it("publishes momentum_wanted with both rates and this throttle on a commit of Up", async () => {
+  /** 20 km/h of 80 is 25 %; 100.3 km/h of 80 is 125 %, a train whose
+   *  full-power speed is above its maximum speed (#1578). */
+  it("shows the full-power speed as a whole % of the maximum speed, and nothing without a row", async () => {
+    const shell = await driving();
+    await held(shell);
+    expect(tuning(shell, "full-power").value).toBe("");
+
+    await said(shell, SPEEDS, RUNNING);
+    expect(tuning(shell, "full-power").value).toBe("25");
+    expect(tuning(shell, "full-power").type).toBe("number");
+
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 100.3 } },
+    });
+    expect(tuning(shell, "full-power").value).toBe("125");
+
+    await said(shell, SPEEDS, { speeds: {} });
+    expect(tuning(shell, "full-power").value).toBe("");
+  });
+
+  it("publishes momentum_wanted with all three values and this throttle on a commit of Up", async () => {
     const shell = await driving();
     await held(shell);
     await said(shell, SPEEDS, RUNNING);
@@ -997,7 +1031,36 @@ describe("the speeds", () => {
     expect(written().slice(before)).toEqual([
       {
         topic: MOMENTUM_WANTED,
-        payload: { train: "goods", throttle: mine(), acceleration: 12.5, deceleration: 45 },
+        payload: {
+          train: "goods",
+          throttle: mine(),
+          acceleration: 12.5,
+          deceleration: 45,
+          full_power_speed: 20,
+        },
+      },
+    ]);
+  });
+
+  /** 50 % of a maximum speed of 80 km/h is 40 km/h. */
+  it("publishes Full power % as km/h of the maximum speed, with both rates", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SPEEDS, RUNNING);
+    const before = written().length;
+
+    await committed(shell, "full-power", "50");
+
+    expect(written().slice(before)).toEqual([
+      {
+        topic: MOMENTUM_WANTED,
+        payload: {
+          train: "goods",
+          throttle: mine(),
+          acceleration: 30,
+          deceleration: 45,
+          full_power_speed: 40,
+        },
       },
     ]);
   });
@@ -1014,6 +1077,22 @@ describe("the speeds", () => {
 
       expect(written().length).toBe(before);
       expect(tuning(shell, "down").value).toBe("45");
+    },
+  );
+
+  /** 626 % of 80 km/h is 500.8 km/h, over 500. */
+  it.each(["0", "626", "-3", "", "x"])(
+    "publishes nothing for Full power %j and shows the value in force again",
+    async (value) => {
+      const shell = await driving();
+      await held(shell);
+      await said(shell, SPEEDS, RUNNING);
+      const before = written().length;
+
+      await committed(shell, "full-power", value);
+
+      expect(written().length).toBe(before);
+      expect(tuning(shell, "full-power").value).toBe("25");
     },
   );
 });

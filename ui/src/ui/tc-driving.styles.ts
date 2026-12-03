@@ -346,7 +346,8 @@ export const drivingStyles = css`
     font-style: italic;
   }
 
-  /* Up and Down, the two fields that tune the train's momentum. */
+  /* Up, Down and Full power %, the three fields that tune the train's
+     momentum. */
   .tuning {
     display: flex;
     flex-wrap: wrap;

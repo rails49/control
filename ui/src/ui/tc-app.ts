@@ -400,6 +400,7 @@ export class TcApp extends LitElement {
             event.detail.throttle,
             event.detail.acceleration,
             event.detail.deceleration,
+            event.detail.fullPowerSpeed,
           )}
         @function-wanted=${(event: CustomEvent<FunctionWanted>) =>
           this.session?.pressFunction(

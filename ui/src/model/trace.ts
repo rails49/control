@@ -373,10 +373,11 @@ export function momentumWanted(
   throttle: string,
   acceleration: number,
   deceleration: number,
+  fullPowerSpeed: number,
 ): Frame {
   return {
     topic: MOMENTUM_WANTED,
-    payload: { train, throttle, acceleration, deceleration },
+    payload: { train, throttle, acceleration, deceleration, full_power_speed: fullPowerSpeed },
   };
 }
 

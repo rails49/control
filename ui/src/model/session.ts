@@ -888,16 +888,17 @@ export class Session {
     this.send(throttleWanted(train, speed, throttle));
   }
 
-  /** A tuning field committed: one `momentum_wanted` carrying both rates and
-   *  the panel's throttle id. `layout` answers on `state/speeds`, which the
-   *  fields read (#1569). */
+  /** A tuning field committed: one `momentum_wanted` carrying both rates,
+   *  the full-power speed and the panel's throttle id. `layout` answers on
+   *  `state/speeds`, which the fields read (#1569, #1578). */
   pressMomentum(
     train: string,
     throttle: string,
     acceleration: number,
     deceleration: number,
+    fullPowerSpeed: number,
   ): void {
-    this.send(momentumWanted(train, throttle, acceleration, deceleration));
+    this.send(momentumWanted(train, throttle, acceleration, deceleration, fullPowerSpeed));
   }
 
   /** One frame, published on its own topic: the presses above, and the

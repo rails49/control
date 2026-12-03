@@ -85,13 +85,15 @@ export interface Ahead {
 
 /** One train's row on `tc49/layout/state/speeds` (#1565): the speed
  *  `layout` last wrote for it in scale km/h, signed positive the way it
- *  faces, its maximum speed in scale km/h, and the acceleration and
- *  deceleration in force in scale km/h per second. */
+ *  faces, its maximum speed in scale km/h, the acceleration and
+ *  deceleration in force in scale km/h per second, and the full-power speed
+ *  in force in scale km/h (#1576). */
 export interface Speeds {
   speed: number;
   maximum: number;
   acceleration: number;
   deceleration: number;
+  full_power_speed: number;
 }
 
 /** A claim on a leg or a wire and the train holding it: the lock holder for
@@ -981,21 +983,27 @@ export class Panel {
         return;
       }
       case "speeds": {
-        // Each train's speed now, maximum speed and rates, whole from the
-        // topic as `state/taken` is (#1565). An entry whose four values are
-        // not all finite numbers is no row, and a payload whose `speeds` is
-        // not a map has none.
+        // Each train's speed now, maximum speed, rates and full-power speed,
+        // whole from the topic as `state/taken` is (#1565). An entry whose
+        // five values are not all finite numbers is no row, and a payload
+        // whose `speeds` is not a map has none.
         const { speeds } = event as unknown as { speeds?: unknown };
         const read = new Map<string, Speeds>();
         if (mapping(speeds)) {
           for (const [train, row] of Object.entries(speeds)) {
             if (!mapping(row)) continue;
-            const { speed, maximum, acceleration, deceleration } = row;
-            const values = [speed, maximum, acceleration, deceleration];
+            const { speed, maximum, acceleration, deceleration, full_power_speed } = row;
+            const values = [speed, maximum, acceleration, deceleration, full_power_speed];
             if (!values.every((one) => typeof one === "number" && Number.isFinite(one))) {
               continue;
             }
-            read.set(train, { speed, maximum, acceleration, deceleration } as Speeds);
+            read.set(train, {
+              speed,
+              maximum,
+              acceleration,
+              deceleration,
+              full_power_speed,
+            } as Speeds);
           }
         }
         this.running = read;
