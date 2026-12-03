@@ -325,16 +325,28 @@ def test_a_record_with_no_measurements_says_no_measured() -> None:
     assert curve.measured is None
 
 
+BIASES = {
+    "b1": 0.043,
+    "b2": 0.041,
+    "b3": 0.010,
+    "b4": -0.020,
+    "b5": -0.049,
+    "b6": -0.050,
+    "b7": -0.051,
+}
+"""Seven blocks, each with the bias its timing puts on every pass through it."""
+
+
 def a_new_locomotive(trial: int) -> list[tuple[float, float]]:
     """One trial of a made-up locomotive's first 40 passes, each asked for 40
     or 60 km/h in N: the speed asked and the speed it ran, in mm/s.
 
     It runs at 170 f + 128 f² mm/s at fraction f, 298 mm/s at full. Each pass
-    is through one of seven blocks, each with its own bias, and measured with
-    noise drawn evenly from ±2 %. The fraction for the speed asked is read off
-    the newest row, either way at random, as `layout` reads it."""
+    is through one of seven blocks at random, `BIASES`, each timing every pass
+    with its own bias, and measured with noise drawn evenly from ±2 %. The
+    fraction for the speed asked is read off the newest row, either way at
+    random, as `layout` reads it."""
     draw = random.Random(trial)
-    biases = (0.043, 0.041, 0.010, -0.020, -0.049, -0.050, -0.051)
     running = Running(Store())
     ran: list[tuple[float, float]] = []
     for _ in range(40):
@@ -343,11 +355,18 @@ def a_new_locomotive(trial: int) -> list[tuple[float, float]]:
         assert curve is not None
         fraction = fraction_for(curve, asked)
         speed = 170 * fraction + 128 * fraction**2
-        timed_at = speed * (1 + draw.choice(biases)) * (1 + draw.uniform(-0.02, 0.02))
+        block = draw.choice(sorted(BIASES))
+        timed_at = speed * (1 + BIASES[block]) * (1 + draw.uniform(-0.02, 0.02))
         sign = draw.choice((1, -1))
         running.say(
             PASS_TIMED,
-            timed(fraction=sign * fraction, seconds=2.0, length=round(2 * timed_at)),
+            timed(
+                fraction=sign * fraction,
+                block=block,
+                entry=f"{block}.A",
+                seconds=2.0,
+                length=round(2 * timed_at),
+            ),
         )
         ran.append((asked, speed))
     return ran
