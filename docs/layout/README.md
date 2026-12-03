@@ -767,10 +767,12 @@ app writes `0.0` to each addressed car in that turn and ends the change of speed
 under way. The train then stands until its throttle sends `0`, in the wait a
 train stopped at its far sensor has, and the frame after the `0` drives it
 signed with the leading end held then. The same events end the wait without a
-`0`. Nothing is written for a train whose lever is at `0`, for one no throttle
-holds, or for one under a move this app drives: a move is signed once, and the
-scheduler changes the facing and the leading end together at a grant. A row that
-changes a train's facing and not its leading end writes nothing
+`0`. A train whose lever was refused as a reversal (below) and has not sent
+`0` since is written nothing and waits for that `0` the same way. Nothing is
+written for a train whose lever is at `0`, for one no throttle holds, or for one
+under a move this app drives: a move is signed once, and the scheduler changes
+the facing and the leading end together at a grant. A row that changes a
+train's facing and not its leading end writes nothing
 ([#1514](https://github.com/rails49/control/issues/1514)).
 
 These drop a lever, and none of them is answered:

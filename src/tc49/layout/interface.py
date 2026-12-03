@@ -2474,9 +2474,10 @@ class LayoutInterface:
         until its throttle sends `0`** (#1514). A Turn around or a Front at
         other end made on the panel changes the sign the lever's frames are
         written with, so the facing row that carries it stops the train and
-        puts it in the same wait as the far sensor's (`_on_facing`). The frame
-        after the `0` drives the train either way, signed with the leading end
-        held then.
+        puts it in the same wait as the far sensor's (`_on_facing`). A train a
+        refused reversal stopped, its lever not yet at `0`, is put in that wait
+        too. The frame after the `0` drives the train either way, signed with
+        the leading end held then.
 
         A nonzero speed written here leaves the train standing for its far
         sensor (`_Crossing.standing`): a further `occupied` report in the same
@@ -2777,6 +2778,9 @@ class LayoutInterface:
         addressed car is written `0.0` in this turn and the change of speed
         under way ends (`_stop`). The train then waits for its throttle's `0`
         as one stopped at its far sensor does (`_on_throttle_wanted`, #1421).
+        A train its lever's reversal stopped (ADR-0084), its lever not yet
+        sent `0`, is written nothing and waits for that `0` the same way: the
+        other sign the row gives its lever does not drive it.
         Nothing is written for a train whose lever is at `0`, standing or
         slowing to it, for one no throttle holds, or for one that runs under
         a move this app drives: a move is signed once, and the scheduler's turn
@@ -2798,9 +2802,13 @@ class LayoutInterface:
         self._facing = held
         self._leading = leading
         for train in changed:
-            if train in self._taken and self._asked(train):
+            if train not in self._taken:
+                continue
+            if self._asked(train):
                 self._wait_for_zero.add(train)
                 self._stop(train)
+            elif train in self._heading and train not in self._momentum:
+                self._wait_for_zero.add(train)  # a lever refused as a reversal
         # Every move held for a facing meets every rule again, this value
         # included: one whose train was taken off or placed elsewhere
         # meanwhile fails the near-end check and is dropped, and one this
