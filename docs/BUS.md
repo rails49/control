@@ -832,7 +832,8 @@ what a drop would cost:
   outstanding. Two: a reading on the entry sensor or the far sensor of the
   block an outstanding move enters is unexplained, and the train's nose is
   known to be short of the sensor it leaves its own block by. It is published
-  once for each such reading. The nose is known to be short where a move
+  once for the move: a further such reading before `layout` answers publishes
+  nothing. The nose is known to be short where a move
   brought the train into its block through the other end, and the sensor it
   leaves by has not read `occupied` since the nose came in and is not on
   `state/unknown_sensors`
