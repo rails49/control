@@ -543,7 +543,8 @@ export type Added =
  * ([ADR-0021](../../../docs/adr/0021-a-bad-request-is-answered-not-raised.md)).
  *
  * **An edit to a field the apps built from waits for power off**
- * (ui/STOCK.md#edits-that-wait-for-power-off): a length, the entries of a
+ * (ui/STOCK.md#edits-that-wait-for-power-off): a length, an acceleration, a
+ * deceleration and a maximum speed, the entries of a
  * train and which way round each stands, an address, functions and a
  * decoder, and a priority. While track power is on or draining, or the row
  * naming the railroad is not heard (`setPower`), each such edit to a car, a

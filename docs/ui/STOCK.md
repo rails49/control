@@ -258,6 +258,16 @@ the hint *On every item of this product.*, under
 the decoder and its functions. **Notes**: a textarea; emptied, the key goes
 from the document.
 
+**Acceleration** and **Deceleration**, in km/h per second, and **Maximum
+speed**, in km/h, on a locomotive only, in a row below the length
+([#1567](https://github.com/rails49/control/issues/1567)). Each is empty
+where the model gives none, with the default as its placeholder: 30, 45 and
+60. Emptied, the key goes from the document (`acceleration`, `deceleration`,
+`max_speed`, [store/LAYOUT.md](../store/LAYOUT.md)). A value that is not a
+number above 0 and at most 500 is refused, the field named — *Maximum speed
+must be a number above 0 and at most 500.* — and the field is put back. They
+wait for power off, as the length does.
+
 **Decoder**: a switch. Turning it on with no functions adds F0 *Headlights*;
 turning it off drops the functions, a function being a bit on a decoder and
 the store refusing functions on a model without one (`lib/stock.py`).
@@ -328,7 +338,11 @@ the car carries no camera.
 
 **Different from the model.** *Length over buffers*, empty meaning the
 model's, with the model's length as its placeholder and waiting for power off
-like the address and the functions. **Functions**, where the model has a
+like the address and the functions. On a car of a locomotive, *Acceleration*,
+*Deceleration* and *Maximum speed*, as the model editor's: empty meaning the
+model's, with the model's value as the placeholder, or the default where the
+model gives none, refused the same way and waiting for power off.
+**Functions**, where the model has a
 decoder or the car an address: the model's shown as chips — number, name, *hold* on a momentary one — and *This
 car's decoder is different: give it its own functions*, which copies them onto
 the car as function rows edited as the model editor's are, the save refused the
@@ -548,6 +562,7 @@ These are the fields:
 | Field | Read by | Kept from the build |
 |---|---|---|
 | a car's or a model's length | dispatcher | the train's length it fits into blocks |
+| a car's or a model's acceleration, deceleration or maximum speed | `layout` | the train's momentum and its maximum speed |
 | a train's cars: added, removed, moved, or a model entry given a car | dispatcher, `layout` | the train's length; the cars driven |
 | a car's Forward / Reversed in a train | `layout` | the direction each car is told |
 | a car's address | `layout` | the address each car is told |
@@ -568,7 +583,8 @@ draining**, with the reason drawn beside the control: the field or button
 keeps its box and takes the hint colour, and `track power is on — turn it off
 to change this` is drawn beside it, once for the function rows and once for
 a train's tiles. A control that vanished would leave a person looking for it.
-That covers the length fields, the address field, the priority field, the
+That covers the length fields, the acceleration, deceleration and maximum
+speed fields, the address field, the priority field, the
 decoder switch, the function rows with their add and remove buttons, *This car's decoder is different* and *Use the
 model's functions again*, and on a train the Add tile, each tile's Forward /
 Reversed, ×, and *Give it an address*, and dragging a tile. With power off,
@@ -769,7 +785,8 @@ list, the derived length, kind and functions, what holds a car or a
 model, the edits that wait for power off, and the model editor's rules: New model's names, the
 key minted from a name and kept, a name refused, the decoder and its function
 rows with their mode, a number listed twice stopping the save, a photo held
-for the save; and the car editor's: an address out of 1 to 10239 or another
+for the save, a locomotive's acceleration, deceleration and maximum speed
+written, emptied and refused out of range; and the car editor's: an address out of 1 to 10239 or another
 car's refused, a car's own notes, and its own functions copied from the model,
 stopping the save while one has no name, and taken off again.
 `ui/test/railroad.test.ts` has a save write a model made here, its photo and
@@ -781,13 +798,17 @@ saves first, naming the railroad once.
 `ui/test/making.test.ts` mounts the app in this view against a store with no
 `catalogue/` and no roster, and drives the controls: the bar's words and no
 Save in it, a model written when the view is left and not before, a model named `Ae 6/6` saved under
-`ae-6-6`, a duplicate name refused and put back, the decoder switch and the
+`ae-6-6`, a duplicate name refused and put back, a locomotive's acceleration,
+deceleration and maximum speed shown with the defaults as placeholders, on no
+coach, written, emptied and refused naming the field, the decoder switch and the
 function rows reaching the document with `mode`, a duplicate function number
 refusing the save, Delete disabled while the model is used, asking and sending
 `DELETE` where it is not, and the store's refusal under it; the car editor —
 a second car of a decoder model asked for its address and refusing the first
 car's, an address refused and put back, a camera URL set, a bare host
-refused and the URL emptied, a length override written and removed by emptying it, the car's own
+refused and the URL emptied, a length override written and removed by emptying it, a
+locomotive's three with its model's values or the defaults as placeholders and
+a maximum speed of its own written, refused and removed, the car's own
 functions written and removed, its notes reaching the roster document, Remove
 disabled while a train holds the car, and its links to its model and its trains;
 the train editor — New train and New train (2) with the picker open, a name
