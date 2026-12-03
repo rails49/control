@@ -41,7 +41,7 @@ from tests.layout.test_arrival import (
     WITHDRAW_WANTED,
     Rig,
 )
-from tests.layout.test_momentum import kmh
+from tests.layout.test_momentum import car, kmh, rated_roster
 
 KMH = 30
 X_100 = {"x": {"B": 100}}
@@ -242,10 +242,10 @@ def test_a_train_entering_by_b_brakes_over_the_stopping_distance_of_a() -> None:
 # -- a lever's 0 during a braking -------------------------------------------------
 
 
-def test_a_levers_0_during_a_braking_slows_the_train_at_the_levers_rate() -> None:
+def test_a_levers_0_during_a_braking_slows_the_train_at_its_deceleration() -> None:
     """The braking over 100 mm falls at 7.81 km/h per second and would last
     3.84 s. A second into it the train is at 21.8 km/h and its throttle sends
-    `0`: from the next step the speed falls at the lever's 15 km/h per
+    `0`: from the next step the speed falls at the train's 15 km/h per
     second, 1.5 km/h a step, and the `0.0` is written 1.5 s after the
     frame."""
     rig = braking(MANUAL)
@@ -290,6 +290,36 @@ def test_a_levers_0_leaves_a_braking_that_falls_faster_as_it_is() -> None:
     assert len(written) == 19
     assert written[-1] == 0.0
     assert falls(written)[:-1] == [pytest.approx(3.125, abs=ROUNDED)] * 17
+
+
+def test_a_levers_0_during_a_braking_falls_at_the_trains_deceleration_above_it() -> (
+    None
+):
+    """The same braking from 60 km/h at 31.25 km/h per second, of a train
+    whose locomotive states 40 down: from the next step the speed falls at
+    its 40 km/h per second, 4 km/h a step."""
+    rig = Rig(
+        MANUAL,
+        train="rated",
+        stopping=X_100,
+        roster=rated_roster(car("3", up=30, down=40)),
+    )
+    rig.crosses("x", 60)
+    takes(rig.bus, rig.train)
+    turns(rig.bus, rig.train, 60)
+    rig.runs(3.0)
+    assert kmh(rig)[-1] == 60
+    reads(rig.bus, ENTRY, "occupied")
+    reads(rig.bus, FAR, "occupied")
+    assert kmh(rig)[-1] == pytest.approx(58.438, abs=ROUNDED)
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 0)
+    rig.runs(2.0)
+
+    written = kmh(rig)
+    assert written[-1] == 0.0
+    assert falls([58.4375, *written])[:-1] == [pytest.approx(4.0, abs=ROUNDED)] * 14
 
 
 # -- what leaves a braking as it is ----------------------------------------------

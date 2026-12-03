@@ -816,7 +816,7 @@ def test_a_held_train_brakes_and_then_stands_until_its_throttle_sends_0() -> Non
 
 def test_a_0_sent_during_the_braking_ends_the_wait_and_stops_the_train_sooner() -> None:
     """The braking falls at 7.81 km/h per second. A second into it the lever
-    goes to `0`, and from the next step the speed falls at the lever's 15
+    goes to `0`, and from the next step the speed falls at the train's 15
     km/h per second, 0.006 a step: the `0.0` comes 1.5 s after the frame and
     not 2.8 s after it."""
     railroad, ran = held_and_braking()

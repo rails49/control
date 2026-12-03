@@ -3,7 +3,8 @@ on one bus (rails49/.github#90).
 
 `layout`, the scheduler, the dispatcher and the driver on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. A speed
-goes up at 10 km/h per second and down at 15, in steps 0.1 s apart, the first
+goes up at the bench locomotive's 10 km/h per second and down at its 15, in
+steps 0.1 s apart, the first
 step of a change half a step. No curve row is published, so each row is the
 km/h over the 250 km/h assumed at full.
 """
