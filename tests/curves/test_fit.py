@@ -79,3 +79,14 @@ def test_with_no_measurements_the_curve_is_the_assumed_line() -> None:
 def test_the_count_is_every_measurement() -> None:
     curve = fitted("11", [(0.5, 100.0)] * 7 + [(0.8, 150.0)] * 5, None, "N")
     assert curve.measurements == 12
+
+
+@pytest.mark.parametrize(
+    "bin_mates", [(0.95, 1.0), (0.15, 0.199), (0.35, 0.36), (0.6, 0.64), (0.7, 0.74)]
+)
+def test_measurements_in_one_bin_of_the_store_give_one_point(
+    bin_mates: tuple[float, float],
+) -> None:
+    """The store keeps measurements by the same bins (#1536)."""
+    low, high = bin_mates
+    assert points([(low, 100.0), (high, 200.0)]) == (((low + high) / 2, 150.0),)
