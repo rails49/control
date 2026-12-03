@@ -1872,16 +1872,13 @@ class LayoutInterface:
         acceleration = min(
             (car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S
         )
-        full_power = (
-            min(
-                (car.acceleration * car.full_power / 100 * car.max_speed for car in cars),
-                default=rosters.ACCELERATION_KMH_S
-                * rosters.FULL_POWER_PERCENT
-                / 100
-                * rosters.MAX_SPEED_KMH,
+        if cars:
+            pull = min(
+                car.acceleration * car.full_power / 100 * car.max_speed for car in cars
             )
-            / acceleration
-        )
+            full_power = pull / acceleration
+        else:
+            full_power = rosters.FULL_POWER_PERCENT / 100 * rosters.MAX_SPEED_KMH
         tuned = self._tuned.get(train)
         if tuned is not None:
             return _Rates(tuned.acceleration, tuned.deceleration, maximum, full_power)

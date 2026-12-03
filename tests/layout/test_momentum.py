@@ -588,9 +588,7 @@ def test_a_train_of_two_locomotives_gains_speed_at_the_lower_rate_at_each_speed(
     turns(rig.bus, rig.train, 60)
     passes(rig, 1.6)
 
-    assert on_3(rig) == near(
-        [*(1.0 + 2.0 * step for step in range(16)), 32.935484]
-    )
+    assert on_3(rig) == near([*(1.0 + 2.0 * step for step in range(16)), 32.935484])
 
 
 def test_a_full_power_of_100_gains_speed_at_one_rate_up_to_the_maximum() -> None:
