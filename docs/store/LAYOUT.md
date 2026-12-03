@@ -294,8 +294,9 @@ measurements:             # newest last
 - **At most 200 measurements per direction.** A new one drops the oldest of
   its direction beyond that.
 - **The `curves` app fits each locomotive's speed curve from it**
-  (GLOSSARY.md, **Speed curve**), and uses the top speed only while the
-  decoder has no measurement.
+  (GLOSSARY.md, **Speed curve**), and takes the top speed as the curve's
+  speed at full, or the line through its highest measured point where that
+  runs faster there.
 
 | Route | Answer |
 | --- | --- |

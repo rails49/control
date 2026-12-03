@@ -305,9 +305,11 @@ running slower. A `caution` a person changes is used from the next check.
 is this app's to give and never the command's, so what is taken is the
 magnitude and a frame that signed one anyway does not get to reverse a
 locomotive by it. The km/h is turned into each car's fraction of its maximum
-through the speed curve for its address, `tc49/curves/state/curve/<addr>`, on
-the points of the way that car runs, and through the assumed curve where no
-row has come: a straight line from 0 to 250 km/h at full. A train runs at most
+through the speed curve for its address, `tc49/curves/state/curve/<addr>`,
+one curve for both ways the car runs, and through the assumed curve where no
+row has come: a straight line from 0 to 250 km/h at full. A curve's last
+point is at full, so no rule is read above it
+([#1534](https://github.com/rails49/control/issues/1534)). A train runs at most
 at its **top speed**, the lowest `top` of its locomotives' curves, and one
 asked for more runs at that. A fraction is written to six decimal places. A
 row that arrives writes nothing. It takes effect on a train at the next speed
@@ -389,8 +391,8 @@ and what ends one is under *Arrival* below.
 
 So the sign sent to one car is **positive** when the movement is head first and
 the car is `forward`, or when it is rear first and the car is `reverse`, and
-negative otherwise. Each car's fraction is read off the points of its speed
-curve for the way that car runs.
+negative otherwise. Each car's fraction is read off its speed curve, the same
+whichever way that car runs.
 
 **A move is signed once**, when it is acted on. Every later write for it uses
 that answer: each step of its change of speed, the `caution` drop and the

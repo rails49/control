@@ -380,7 +380,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explained when it came ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
-| `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, each way, and its top speed ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
+| `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534)) |
 | `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/button/<name>` | event | any (browser) | a button was pressed ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
@@ -1654,27 +1654,32 @@ payload is read defensively, and one that fails the read is dropped.
 #### `curves`
 
 - `tc49/curves/state/curve/<addr>` — the speed curve of the locomotive at one
-  decoder address (GLOSSARY.md, **Speed curve**). Retained. `addr`: the
-  address, as the topic's last level gives it. `forward` and `reverse`: the
-  curve each way, each a list of at least one `[fraction, speed]` point,
-  `fraction` above 0 and at most 1, `speed` in mm/s above 0, both rising from
-  each point to the next. `forward` is the way a positive `wanted/traction`
-  speed runs the decoder, `reverse` the way a negative one does. Fraction 0 is
-  speed 0; between two points, and between the origin and the first point, the
-  speed is on the straight line joining them, and above the last point on the
-  line from the origin through it. `measurements`: a whole number from 0, how
-  many measurements the curve was fitted from, both ways together. `top`: mm/s
-  at fraction 1, the lower of the two ways. An address with no row reads as
-  the assumed curve: one point each way at fraction 1 and 250 km/h at the
-  installation's scale, and `measurements` 0. A row that cannot be read is
-  dropped, and the row read last for that address stands. `layout` turns a
-  speed in km/h into each car's fraction through the curve for its address.
+  decoder address, one curve for both ways the decoder runs (GLOSSARY.md,
+  **Speed curve**). Retained. `addr`: the address, as the topic's last level
+  gives it. `points`: a list of `[fraction, speed]` points, `fraction` above 0
+  and at most 1, `speed` in mm/s above 0, both rising strictly from each point
+  to the next, and the last point at fraction 1. `measured`: the speed in mm/s
+  of the highest point fitted from measurements, above 0 and at most `top`;
+  absent where the decoder has no measurement. Above it the curve is assumed,
+  and assumed fast, so a locomotive asked for a speed there runs slower than
+  asked and never faster. `measurements`: a whole number from 0, how many
+  measurements the curve was fitted from. `top`: mm/s at fraction 1. Fraction
+  0 is speed 0; between two points, and between the origin and the first
+  point, the speed is on the straight line joining them. Nothing is read above
+  the last point, since it is at fraction 1. A payload whose points do not end
+  at fraction 1 is no row. An address with no row reads as the assumed curve:
+  one point at fraction 1 and 250 km/h at the installation's scale, and
+  `measurements` 0. A row that cannot be read is dropped, and the row read
+  last for that address stands. `layout` turns a speed in km/h into each
+  car's fraction through the curve for its address, whichever way the car
+  runs, and the way it runs sets only the sign.
   A row takes effect on a train at the next speed asked of it, never at a
   step of a change of speed or of a braking under way
   ([layout/README.md](layout/README.md#the-traction-write)). The throttle
   runs its lever to the train's top speed, the lowest `top` of its
   locomotives
-  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
+  [#1534](https://github.com/rails49/control/issues/1534)).
   `tc49.lib.speed_curve` reads it.
 
 #### `ui`
