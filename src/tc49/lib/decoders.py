@@ -5,9 +5,13 @@ and a person's assumed top speed (#1476).
 The store checks each document with it, and the store's client reads the
 store's answers with it, so the shape is here and not in either (ADR-0013).
 A measurement is one timed pass: the magnitude of the fraction written, the
-direction it was written in, and the speed the train ran at, in mm/s on the
-track. The assumed top speed is in scale km/h and is used only while a
-decoder has no measurement (GLOSSARY.md, **Speed curve**).
+direction it was written in, the speed the train ran at, in mm/s on the
+track, and where and how it was timed: the block, the end entered by, the
+seconds and the length the speed comes from, and the train's cars (#1536).
+A record keeps the newest `KEPT_PER_BIN` measurements in each bin of
+fraction, whatever their direction. The assumed top speed is in scale km/h
+and is the top of the speed curve until a pass at full speed measures it
+(GLOSSARY.md, **Speed curve**).
 """
 
 import math
@@ -19,9 +23,12 @@ from typing import Any, cast
 from tc49.lib.settings import SPEED_MAX_KMH
 from tc49.lib.timetable import segment
 
-KEPT_PER_DIRECTION = 200
-"""How many measurements a decoder keeps of each direction. A pass beyond it
-drops the oldest of its direction."""
+BINS = 20
+"""How many bins of fraction there are, each 0.05 wide."""
+
+KEPT_PER_BIN = 50
+"""How many measurements a decoder keeps in each bin of fraction. A pass
+beyond it drops the oldest of its bin."""
 
 DIRECTIONS = ("forward", "reverse")
 """The direction a fraction was written in: `forward` for a positive one,
@@ -29,20 +36,41 @@ DIRECTIONS = ("forward", "reverse")
 
 _AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
-_MEASUREMENT_FIELDS = ("at", "fraction", "direction", "speed", "block", "cars")
+_MEASUREMENT_FIELDS = (
+    "at",
+    "fraction",
+    "direction",
+    "speed",
+    "block",
+    "entry",
+    "seconds",
+    "length",
+    "cars",
+)
+
+
+def fraction_bin(fraction: float) -> int:
+    """The bin of a fraction's magnitude, from 0 to `BINS - 1`: its
+    twentieth, with fraction 1 in the last bin. The store keeps measurements
+    by it and the fit pools them by it."""
+    return min(int(fraction * BINS), BINS - 1)
 
 
 @dataclass(frozen=True)
 class Measurement:
     """One timed pass: when, the fraction's magnitude and direction, the
-    speed in mm/s on the track, the block it was timed in, and the train's
-    cars."""
+    speed in mm/s on the track, the block it was timed in and the end it
+    entered by, the seconds and the length in mm the speed comes from, and
+    the train's cars."""
 
     at: str
     fraction: float
     direction: str
     speed: float
     block: str
+    entry: str
+    seconds: float
+    length: int
     cars: int
 
     def document(self) -> dict[str, object]:
@@ -53,6 +81,9 @@ class Measurement:
             "direction": self.direction,
             "speed": self.speed,
             "block": self.block,
+            "entry": self.entry,
+            "seconds": self.seconds,
+            "length": self.length,
             "cars": self.cars,
         }
 
@@ -87,7 +118,8 @@ def _number(value: object) -> bool:
 def measurement(doc: object) -> Measurement:
     """The `Measurement` a document says, or `ValueError` or `TypeError`
     naming the field: exactly `at`, `fraction`, `direction`, `speed`,
-    `block` and `cars`, each as the contract has it."""
+    `block`, `entry`, `seconds`, `length` and `cars`, each as the contract
+    has it."""
     if not isinstance(doc, dict):
         raise TypeError(
             "a measurement is a document of "
@@ -124,10 +156,39 @@ def measurement(doc: object) -> Measurement:
     block = fields["block"]
     if not isinstance(block, str) or not block:
         raise ValueError(f"measurement 'block' is {block!r}, not a block's name")
+    entry = fields["entry"]
+    if entry not in (f"{block}.A", f"{block}.B"):
+        raise ValueError(
+            f"measurement 'entry' is {entry!r}, not '{block}.A' or '{block}.B'"
+        )
+    seconds = fields["seconds"]
+    if not _number(seconds) or not seconds > 0:
+        raise ValueError(f"measurement 'seconds' is {seconds!r}, not a number above 0")
+    length = fields["length"]
+    if not _whole(length):
+        raise ValueError(
+            f"measurement 'length' is {length!r}, not a whole number of mm from 1"
+        )
     cars = fields["cars"]
-    if isinstance(cars, bool) or not isinstance(cars, int) or cars < 1:
+    if not _whole(cars):
         raise ValueError(f"measurement 'cars' is {cars!r}, not a whole number from 1")
-    return Measurement(at, float(fraction), direction, float(speed), block, cars)
+    return Measurement(
+        at,
+        float(fraction),
+        direction,
+        float(speed),
+        block,
+        entry,
+        float(seconds),
+        length,
+        cars,
+    )
+
+
+def _whole(value: object) -> bool:
+    """Whether `value` is a whole number from 1. A bool is not one, nor a
+    whole number written `2.0`."""
+    return not isinstance(value, bool) and isinstance(value, int) and value >= 1
 
 
 def _a_time(at: str) -> bool:
@@ -156,7 +217,7 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
     """The `Decoder` a store document filed under `addr` says, or
     `ValueError` or `TypeError` naming what is wrong: `addr` that is `addr`,
     `top_speed` where given, `measurements` each as `measurement` reads it
-    and at most `KEPT_PER_DIRECTION` of each direction, and nothing else."""
+    and at most `KEPT_PER_BIN` in each bin of fraction, and nothing else."""
     if not isinstance(doc, dict):
         raise TypeError(
             f"decoder '{addr}': a document of 'addr', 'top_speed' and 'measurements'"
@@ -183,24 +244,25 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
     if not isinstance(listed, list):
         raise TypeError(f"decoder '{addr}': 'measurements' is a list")
     measurements = tuple(measurement(one) for one in cast(list[object], listed))
-    for direction in DIRECTIONS:
-        count = sum(one.direction == direction for one in measurements)
-        if count > KEPT_PER_DIRECTION:
+    for each in range(BINS):
+        count = sum(fraction_bin(one.fraction) == each for one in measurements)
+        if count > KEPT_PER_BIN:
             raise ValueError(
-                f"decoder '{addr}': {count} {direction} measurements, more"
-                f" than {KEPT_PER_DIRECTION}"
+                f"decoder '{addr}': {count} measurements in the bin of fraction"
+                f" {each / BINS:g} to {(each + 1) / BINS:g}, more than {KEPT_PER_BIN}"
             )
     return Decoder(addr, top_speed(fields.get("top_speed")), measurements)
 
 
 def appended(decoder: Decoder, one: Measurement) -> Decoder:
-    """`decoder` with `one` added last, and the oldest of its direction
-    dropped while that direction holds more than `KEPT_PER_DIRECTION`."""
+    """`decoder` with `one` added last, and the oldest of its bin dropped,
+    whatever its direction, while that bin holds more than `KEPT_PER_BIN`."""
     measurements = [*decoder.measurements, one]
-    over = sum(m.direction == one.direction for m in measurements) - KEPT_PER_DIRECTION
+    its = fraction_bin(one.fraction)
+    over = sum(fraction_bin(m.fraction) == its for m in measurements) - KEPT_PER_BIN
     kept: list[Measurement] = []
     for m in measurements:
-        if over > 0 and m.direction == one.direction:
+        if over > 0 and fraction_bin(m.fraction) == its:
             over -= 1
             continue
         kept.append(m)

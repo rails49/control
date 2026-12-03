@@ -27,7 +27,7 @@ rather than to an app of its own — a `ui` package could not import
     GET  /decoders/<addr>       one decoder, as the document it is
     PUT  /decoders/<addr>       set its assumed top speed, or remove it
     POST /decoders/<addr>/measurements add one measurement, keeping the
-                                newest 200 of its direction
+                                newest 50 of its bin of fraction
     GET  /scripts/<railroad>    the translator script that railroad carries
     PUT  /scripts/<railroad>    save it, as the text it is
     GET  /clocks/<railroad>     the start time and speed-up that railroad keeps
@@ -200,9 +200,13 @@ store root, one per address (#1476). `GET /decoders` answers `{"decoders":
 /decoders/<addr>` the one document, a 404 where there is none. `PUT` takes
 `{"top_speed": <km/h> | null}` and nothing else, sets or removes the
 assumed top speed and keeps the measurements, and answers `{"saved":
-<addr>}`. `POST .../measurements` takes one measurement, appends it, drops
-the oldest of its direction beyond 200, and answers the document written.
-Either makes the file where there is none. An address that is empty or
+<addr>}`. `POST .../measurements` takes one measurement, exactly `at`,
+`fraction`, `direction`, `speed`, `block`, `entry`, `seconds`, `length` and
+`cars`, appends it, drops the oldest of its bin while that bin holds more
+than 50, whatever their directions, and answers the document written. A bin
+is 0.05 of fraction wide, 20 in all, and fraction 1 falls in the last. A
+record with more than 50 in one bin does not read. Either makes the file
+where there is none. An address that is empty or
 starts with `.` is a 400, and one holding `/` is no route, a 404. A file
 that does not read is a 400 at its own route and is left out of `GET
 /decoders` with a line on the log, so the others are still answered. The

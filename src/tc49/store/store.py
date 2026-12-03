@@ -742,7 +742,7 @@ class AssetStore:
 
     def add_measurement(self, addr: str, doc: object) -> dict[str, Any]:
         """Append one measurement to the decoder at `addr`, dropping the
-        oldest of its direction beyond `KEPT_PER_DIRECTION`, and answer the
+        oldest of its bin beyond `KEPT_PER_BIN`, and answer the
         document written. A decoder with no file gets one. Checked before
         anything is written."""
         one = measurement(doc)

@@ -111,8 +111,12 @@ def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
         "11",
         None,
         (
-            Measurement("2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", 1),
-            Measurement("2026-12-01T10:01:00Z", 0.3, "reverse", 50.0, "b", 1),
+            Measurement(
+                "2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", "b.A", 2.0, 200, 1
+            ),
+            Measurement(
+                "2026-12-01T10:01:00Z", 0.3, "reverse", 50.0, "b", "b.B", 4.0, 200, 1
+            ),
         ),
     )
     running = Running(Store(), read)
@@ -142,7 +146,12 @@ def test_a_pass_is_added_in_the_store_and_its_row_published_again() -> None:
     running.say(PASS_TIMED, timed())
 
     assert running.store.added == [
-        ("11", Measurement("2026-12-02T20:14:05Z", 0.3, "reverse", 250.0, "b", 3))
+        (
+            "11",
+            Measurement(
+                "2026-12-02T20:14:05Z", 0.3, "reverse", 250.0, "b", "b.A", 4.0, 1000, 3
+            ),
+        )
     ]
     [(topic, curve)] = running.curves()
     assert topic == "tc49/curves/state/curve/11"
@@ -150,6 +159,17 @@ def test_a_pass_is_added_in_the_store_and_its_row_published_again() -> None:
     assert curve.measurements == 1
     assert curve.points[0] == (0.3, 250.0)
     assert curve.measured == 250.0
+
+
+def test_the_measurement_carries_the_passs_entry_seconds_and_length() -> None:
+    """1700 mm in 2.40237 s: the seconds rounded to 0.001, the speed to 0.1."""
+    running = Running(Store())
+
+    running.say(PASS_TIMED, timed(entry="b.B", seconds=2.40237, length=1700))
+
+    [(_addr, one)] = running.store.added
+    assert (one.entry, one.seconds, one.length) == ("b.B", 2.402, 1700)
+    assert one.speed == 707.6
 
 
 def test_a_pass_for_an_address_with_no_row_publishes_one() -> None:
@@ -166,7 +186,9 @@ def test_a_pass_for_an_address_with_no_row_publishes_one() -> None:
 
 def test_the_row_after_a_pass_is_fitted_from_the_stores_answer() -> None:
     """The store holds one measurement the build did not read."""
-    earlier = Measurement("2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", 1)
+    earlier = Measurement(
+        "2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", "b.A", 2.0, 200, 1
+    )
     running = Running(Store(Decoder("11", None, (earlier,))))
     running.heard.clear()
 
@@ -246,14 +268,14 @@ def test_a_settings_row_with_no_scale_leaves_the_first_rows_at_n() -> None:
     assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "N"))]
 
 
-def test_each_direction_keeps_its_last_200_passes() -> None:
+def test_a_bin_keeps_its_last_50_passes_whatever_their_direction() -> None:
     running = Running(Store())
-    for _ in range(201):
-        running.say(PASS_TIMED, timed(fraction=0.3))
+    for each in range(51):
+        running.say(PASS_TIMED, timed(fraction=0.3 if each % 2 else -0.3))
 
     curve = running.curves()[-1][1]
     assert curve is not None
-    assert curve.measurements == 200
+    assert curve.measurements == 50
 
 
 def test_passes_of_both_directions_give_one_curve() -> None:

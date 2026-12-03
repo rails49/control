@@ -1651,8 +1651,11 @@ PASS = {
     "at": "2026-12-02T20:14:05Z",
     "fraction": 0.3,
     "direction": "forward",
-    "speed": 70.8,
+    "speed": 707.7,
     "block": "up_w",
+    "entry": "up_w.A",
+    "seconds": 2.402,
+    "length": 1700,
     "cars": 4,
 }
 """The example measurement of `decoders/<addr>.yaml` (#1476)."""
@@ -1734,35 +1737,47 @@ def test_a_measurement_makes_the_file_and_is_answered_the_document(
     assert handle(store, backup, "GET", "/decoders/11", None) == (200, body)
 
 
-def test_a_direction_keeps_its_newest_200_measurements(
+def at(second: int) -> str:
+    return f"2026-12-02T20:{second // 60:02d}:{second % 60:02d}Z"
+
+
+def test_a_bin_keeps_its_newest_50_measurements_whatever_their_direction(
     store: AssetStore, backup: Backup, tmp_path: Path
 ) -> None:
-    """The first 200 written by hand, since posting each reads and writes
-    the whole file."""
+    """The first 50 written by hand, since posting each reads and writes
+    the whole file. The bin of 0.30 to 0.35 is full, with both directions;
+    the bin of 0.90 to 0.95 holds three."""
+    full = [
+        {**PASS, "at": at(second), "direction": ("forward", "reverse")[second % 2]}
+        for second in range(50)
+    ]
+    other = [{**PASS, "at": at(100 + second), "fraction": 0.9} for second in range(3)]
+    (tmp_path / "decoders").mkdir()
+    (tmp_path / "decoders" / "11.yaml").write_text(
+        yaml.safe_dump({"addr": "11", "measurements": other + full})
+    )
+    one = {**PASS, "at": at(200), "fraction": 0.34, "direction": "reverse"}
+    assert handle(store, backup, "POST", "/decoders/11/measurements", one)[0] == 200
 
-    def at(second: int) -> str:
-        return f"2026-12-02T20:{second // 60:02d}:{second % 60:02d}Z"
+    kept = handle(store, backup, "GET", "/decoders/11", None)[1]["measurements"]
+    assert kept == other + full[1:] + [one]
 
+
+def test_a_record_with_51_measurements_in_one_bin_does_not_read(
+    tmp_path: Path, backup: Backup
+) -> None:
     (tmp_path / "decoders").mkdir()
     (tmp_path / "decoders" / "11.yaml").write_text(
         yaml.safe_dump(
             {
                 "addr": "11",
-                "measurements": [{**PASS, "at": at(second)} for second in range(200)],
+                "measurements": [{**PASS, "at": at(second)} for second in range(51)],
             }
         )
     )
-    one = {**PASS, "at": at(200)}
-    assert handle(store, backup, "POST", "/decoders/11/measurements", one)[0] == 200
-    for second in range(3):
-        one = {**PASS, "at": at(1000 + second), "direction": "reverse"}
-        handle(store, backup, "POST", "/decoders/11/measurements", one)
-
-    kept = handle(store, backup, "GET", "/decoders/11", None)[1]["measurements"]
-    forward = [m["at"] for m in kept if m["direction"] == "forward"]
-    reverse = [m["at"] for m in kept if m["direction"] == "reverse"]
-    assert forward == [at(second) for second in range(1, 201)]
-    assert reverse == [at(1000 + second) for second in range(3)]
+    status, body = handle(AssetStore(tmp_path), backup, "GET", "/decoders/11", None)
+    assert status == 400
+    assert "51" in body["error"]
 
 
 @pytest.mark.parametrize(
@@ -1776,6 +1791,12 @@ def test_a_direction_keeps_its_newest_200_measurements(
         {**PASS, "speed": 0},
         {**PASS, "cars": 0},
         {**PASS, "cars": 2.0},
+        {**PASS, "entry": "up_e.A"},
+        {**PASS, "seconds": 0},
+        {**PASS, "seconds": True},
+        {**PASS, "length": 0},
+        {**PASS, "length": 1700.0},
+        {**PASS, "length": True},
         {**PASS, "at": "yesterday"},
         "fast",
     ],
@@ -1879,9 +1900,11 @@ def test_a_decoders_file_has_one_line_per_measurement(
         "top_speed: 120.0\n"
         "measurements:\n"
         "- {at: '2026-12-02T20:14:05Z', fraction: 0.3, direction: forward,"
-        " speed: 70.8, block: up_w, cars: 4}\n"
+        " speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700,"
+        " cars: 4}\n"
         "- {at: '2026-12-02T20:15:00Z', fraction: 0.3, direction: reverse,"
-        " speed: 70.8, block: up_w, cars: 4}\n"
+        " speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700,"
+        " cars: 4}\n"
     )
 
 
