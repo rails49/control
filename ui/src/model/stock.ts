@@ -75,9 +75,10 @@ export const TOP_FUNCTION = 68;
 export const TOP_ADDRESS = 10239;
 
 /** A locomotive's acceleration and deceleration, in scale km/h per second,
- *  and its maximum speed, in scale km/h: the keys a model gives them under
- *  and a car overrides them under (`tc49.lib.stock.MOTION`). */
-export const MOTION = ["acceleration", "deceleration", "max_speed"] as const;
+ *  its maximum speed, in scale km/h, and its full-power speed, as a
+ *  percentage of its maximum speed: the keys a model gives them under and a
+ *  car overrides them under (`tc49.lib.stock.MOTION`, `full_power`). */
+export const MOTION = ["acceleration", "deceleration", "max_speed", "full_power"] as const;
 export type Motion = (typeof MOTION)[number];
 
 /** What each reads as where neither the car nor its model gives one
@@ -85,10 +86,12 @@ export type Motion = (typeof MOTION)[number];
 export const ACCELERATION = 30;
 export const DECELERATION = 45;
 export const MAX_SPEED = 60;
+export const FULL_POWER = 33;
 export const MOTION_DEFAULTS: Record<Motion, number> = {
   acceleration: ACCELERATION,
   deceleration: DECELERATION,
   max_speed: MAX_SPEED,
+  full_power: FULL_POWER,
 };
 
 /** What a person reads each as, in a refusal and over its field. */
@@ -96,17 +99,21 @@ export const MOTION_NAMES: Record<Motion, string> = {
   acceleration: "Acceleration",
   deceleration: "Deceleration",
   max_speed: "Maximum speed",
+  full_power: "Full power",
 };
 
-/** Why a value will not do for one of the three, `null` for one that will:
- *  each is above 0 and at most `SPEED_MAX_KMH` (`withinSpeedMax`). */
+/** Why a value will not do for one of the four, `null` for one that will:
+ *  full power is above 0 and at most 100, each of the others above 0 and at
+ *  most `SPEED_MAX_KMH` (`withinSpeedMax`). */
 function motionTrouble(field: Motion, value: number): string | null {
-  return withinSpeedMax(value)
+  const top = field === "full_power" ? 100 : SPEED_MAX_KMH;
+  const within = field === "full_power" ? value > 0 && value <= top : withinSpeedMax(value);
+  return within
     ? null
-    : `${MOTION_NAMES[field]} must be a number above 0 and at most ${SPEED_MAX_KMH}.`;
+    : `${MOTION_NAMES[field]} must be a number above 0 and at most ${top}.`;
 }
 
-/** The three as one document gives them, `null` where it gives none. */
+/** The four as one document gives them, `null` where it gives none. */
 function ownMotion(doc: ModelDoc | CarDoc): Record<Motion, number | null> {
   return Object.fromEntries(
     MOTION.map((field) => [field, doc[field] ?? null]),
@@ -450,7 +457,7 @@ export interface CarRow {
   /** The model's length, which an empty length field reads as; `null` where
    *  the catalogue has no such model. */
   modelLength: number | null;
-  /** Its own acceleration, deceleration and maximum speed, `null` where it
+  /** Its own acceleration, deceleration, maximum speed and full power, `null` where it
    *  reads its model's, and what it reads: the model's, else the default. */
   motion: Record<Motion, number | null>;
   modelMotion: Record<Motion, number>;
@@ -476,7 +483,7 @@ export interface ModelRow {
   kind: string;
   scale: string | null;
   length: number;
-  /** Its own acceleration, deceleration and maximum speed, `null` where it
+  /** Its own acceleration, deceleration, maximum speed and full power, `null` where it
    *  gives none and reads as the default. */
   motion: Record<Motion, number | null>;
   decoder: boolean;
@@ -555,7 +562,7 @@ export type Added =
  *
  * **An edit to a field the apps built from waits for power off**
  * (ui/STOCK.md#edits-that-wait-for-power-off): a length, an acceleration, a
- * deceleration and a maximum speed, the entries of a
+ * deceleration, a maximum speed and a full power, the entries of a
  * train and which way round each stands, an address, functions and a
  * decoder, and a priority. While track power is on or draining, or the row
  * naming the railroad is not heard (`setPower`), each such edit to a car, a
@@ -1254,7 +1261,7 @@ export class Stock {
   }
 
   /**
-   * A locomotive's acceleration, deceleration or maximum speed corrected on
+   * A locomotive's acceleration, deceleration, maximum speed or full power corrected on
    * this item and not on the product. `null` takes the override off, and the
    * car reads its model's again. Waits for power off: `layout` drives the
    * train at what it read at the build.
@@ -1442,7 +1449,7 @@ export class Stock {
     });
   }
 
-  /** A product's acceleration, deceleration or maximum speed, on every item
+  /** A product's acceleration, deceleration, maximum speed or full power, on every item
    *  of it that does not override it. `null` takes the key off, and the
    *  model reads the default again. Waits for power off, as a length does. */
   setModelMotion(key: string, field: Motion, value: number | null): string | null {

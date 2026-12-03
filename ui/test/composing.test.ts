@@ -1454,6 +1454,7 @@ describe("a locomotive's momentum and maximum speed", () => {
       acceleration: null,
       deceleration: null,
       max_speed: 75,
+      full_power: null,
     });
   });
 
@@ -1493,7 +1494,7 @@ describe("a locomotive's momentum and maximum speed", () => {
     screen.carMotion("krokodil-a", "acceleration", 12);
     expect(screen.cars()[0]).toMatchObject({
       motion: { acceleration: 12, deceleration: null, max_speed: null },
-      modelMotion: { acceleration: 30, deceleration: 20, max_speed: 60 },
+      modelMotion: { acceleration: 30, deceleration: 20, max_speed: 60, full_power: 33 },
     });
   });
 });

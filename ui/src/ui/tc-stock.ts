@@ -689,8 +689,8 @@ export class TcStock extends LitElement {
 
   /**
    * The model editor, from the top as the mockup draws it: the photo, name,
-   * kind, scale, length, a locomotive's acceleration, deceleration and
-   * maximum speed, notes, the decoder and its functions, and what uses
+   * kind, scale, length, a locomotive's acceleration, deceleration,
+   * maximum speed and full power, notes, the decoder and its functions, and what uses
    * the model with the Delete beside it. Every edit is the document's to
    * hold and the save's to write; only Delete goes to the store at once.
    */
@@ -1206,7 +1206,7 @@ export class TcStock extends LitElement {
   }
 
   /**
-   * A locomotive's acceleration, deceleration and maximum speed, in a row:
+   * A locomotive's acceleration, deceleration, maximum speed and full power, in a row:
    * each its own value or empty, with what empty reads as for its
    * placeholder, and waiting for power off as a length does (#1567).
    */
@@ -1217,7 +1217,12 @@ export class TcStock extends LitElement {
     held: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
-    const unit = (field: Motion) => (field === "max_speed" ? "km/h" : "km/h per second");
+    const unit = (field: Motion) =>
+      field === "max_speed"
+        ? "km/h"
+        : field === "full_power"
+          ? "% of maximum speed"
+          : "km/h per second";
     return html`
       <div class="motion">
         ${MOTION.map(
@@ -1249,8 +1254,8 @@ export class TcStock extends LitElement {
   /**
    * The car editor, from the top as the mockup draws it: its model's photo,
    * its name, its model, its address and camera, what is different from the
-   * model — length, a locomotive's acceleration, deceleration and maximum
-   * speed, functions, notes — and the trains holding it, with Remove
+   * model — length, a locomotive's acceleration, deceleration, maximum
+   * speed and full power, functions, notes — and the trains holding it, with Remove
    * at the top right, dead while a train does. Every edit is the roster's to
    * hold and the save's to write.
    */
