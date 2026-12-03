@@ -35,6 +35,7 @@ from tc49.layout.interface import (
     DRIVING,
     DRIVING_WANTED,
     FACING,
+    MOMENTUM_WANTED,
     MOVE,
     OVERDUE,
     PLACED,
@@ -46,6 +47,7 @@ from tc49.layout.interface import (
     SETTINGS,
     SETTINGS_WANTED,
     SETTLED_SENSOR,
+    SPEEDS_NOW,
     TAKE_WANTED,
     TAKEN,
     WANTED_TRACK,
@@ -351,6 +353,42 @@ def test_a_train_made_after_it_came_up_is_driven(
     assert drained(witness, lambda: rows(heard, RAILCAR) != []), "nothing written"
     assert rows(heard, RAILCAR)[-1]["speed"] == 0.0
     hand.close()
+    witness.close()
+
+
+def test_a_build_brings_a_tuned_train_back_to_its_locomotives_rates(
+    broker: Broker, store: Store, app: App
+) -> None:
+    """A throttle's tuned rates are never saved, so the railroad built again
+    says the train's locomotives' rates (#1566)."""
+    store.start()
+    witness, heard = watching(broker)
+    witness.publish(
+        ALLOCATION, {"trains": {"freight_1": BLOCK}, "crossing": {}, "occupied": {}}
+    )
+    app.start()
+
+    def rates() -> tuple[object, object] | None:
+        said = rows(heard, SPEEDS_NOW)
+        row = said[-1]["speeds"].get("freight_1") if said else None  # type: ignore[union-attr]
+        return (row["acceleration"], row["deceleration"]) if row else None  # type: ignore[index]
+
+    assert drained(witness, lambda: rates() is not None), "no speeds came"
+    own = rates()
+    witness.publish(TAKE_WANTED, {"train": "freight_1", "throttle": "t-1"})
+    assert drained(
+        witness, lambda: rows(heard, TAKEN)[-1]["taken"] == {"freight_1": "t-1"}
+    ), "the take was dropped"
+    witness.publish(
+        MOMENTUM_WANTED,
+        {"train": "freight_1", "throttle": "t-1", "acceleration": 7, "deceleration": 9},
+    )
+    assert drained(witness, lambda: rates() == (7, 9)), "the tuning was dropped"
+
+    witness.publish(RAILROAD_WANTED, {"railroad": NAME})
+    assert drained(
+        witness, lambda: len(rows(heard, RAILROAD)) >= 2 and rates() == own
+    ), "the next build kept the tuned rates"
     witness.close()
 
 
