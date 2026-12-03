@@ -124,6 +124,22 @@ def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
     assert rig.wrote() == given(LOWERING)
 
 
+def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
+    """`x.B` read `occupied` as the head came into `x`, so it has read: the
+    head is not known to be short of it, as the dispatcher counts it."""
+    rig = crossing()
+    rig.shows({"x.B": "clear", "y.B": "stop"})
+    rig.read(FAR)
+    rig.read(ENTRY)
+    onward(rig)
+    rig.runs(6.0)
+    rig.takes_out()
+
+    reads(rig.bus, "y.A", "occupied")
+
+    assert rig.wrote() == given(LOWERING)
+
+
 # -- Y's far sensor before the head is in Y ----------------------------------------
 
 
