@@ -338,6 +338,17 @@ ends the change under way: the arrival's, the one for both sensors unknown,
 the overdue stop, a release, a placement, a removal, a withdrawal, a wrong
 point report, a cut and the reverser's.
 
+The first step from standstill goes to the train's **starting speed**, or to
+the speed asked where that is lower, so the motor turns at once. The steps
+after it go on at the rate up. A locomotive's starting speed is the speed at
+the first point of its address's curve row, where that row has `measured`.
+The train's is the highest of its addresses', so every motor turns, read off
+the rows the change began with. A train none of whose addresses has such a
+row steps up from 0 at the rate up, 0.5 km/h where the step starts a change.
+This holds for every start from 0: a grant's start, a speed given back, a
+lever's speed, and the start after a step that brought a change of direction
+to `0.0` (#1563).
+
 **At the far sensor** a train brakes to rest over a **stopping distance**.
 Each end of a block gives its own in the drawing, in mm, and an end that gives
 none has 0 ([DRAWING.md](../store/DRAWING.md#stopping-distance)). A train may
