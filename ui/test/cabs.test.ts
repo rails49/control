@@ -81,8 +81,10 @@ function drive(
     noses: model.noses(),
     aspects: model.aspects(),
     ahead: model.ahead(),
+    speeds: model.speeds(),
     stock,
     tops: model.tops(),
+    measured: model.measured(),
     scale,
   });
 }

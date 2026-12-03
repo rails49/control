@@ -83,6 +83,17 @@ export interface Ahead {
   claim: Claim;
 }
 
+/** One train's row on `tc49/layout/state/speeds` (#1565): the speed
+ *  `layout` last wrote for it in scale km/h, signed positive the way it
+ *  faces, its maximum speed in scale km/h, and the acceleration and
+ *  deceleration in force in scale km/h per second. */
+export interface Speeds {
+  speed: number;
+  maximum: number;
+  acceleration: number;
+  deceleration: number;
+}
+
 /** A claim on a leg or a wire and the train holding it: the lock holder for
  *  a locked one, the train whose `occupied` list it is on for an occupied
  *  one, and the request's train for a committed one. */
@@ -598,6 +609,9 @@ export class Panel {
    *  `state/functions` ([#849](https://github.com/rails49/control/issues/849)).
    *  A name the map does not give for a train is off. */
   private switched = new Map<string, ReadonlyMap<string, boolean>>();
+  /** train → its speed now, maximum speed and rates, as `layout` last said
+   *  on `state/speeds` (#1565). A train the map does not name has no row. */
+  private running = new Map<string, Speeds>();
   /** address → its locomotive's top speed in mm/s, as `curves` last said on
    *  `tc49/curves/state/curve/<addr>` (#1469, #1480). */
   private curveTops = new Map<string, number>();
@@ -712,6 +726,7 @@ export class Panel {
     this.faultWord = null;
     this.holders.clear();
     this.switched.clear();
+    this.running.clear();
     this.curveTops.clear();
     this.curveMeasured.clear();
     this.curveCounts.clear();
@@ -963,6 +978,27 @@ export class Panel {
           }
         }
         this.switched = read;
+        return;
+      }
+      case "speeds": {
+        // Each train's speed now, maximum speed and rates, whole from the
+        // topic as `state/taken` is (#1565). An entry whose four values are
+        // not all finite numbers is no row, and a payload whose `speeds` is
+        // not a map has none.
+        const { speeds } = event as unknown as { speeds?: unknown };
+        const read = new Map<string, Speeds>();
+        if (mapping(speeds)) {
+          for (const [train, row] of Object.entries(speeds)) {
+            if (!mapping(row)) continue;
+            const { speed, maximum, acceleration, deceleration } = row;
+            const values = [speed, maximum, acceleration, deceleration];
+            if (!values.every((one) => typeof one === "number" && Number.isFinite(one))) {
+              continue;
+            }
+            read.set(train, { speed, maximum, acceleration, deceleration } as Speeds);
+          }
+        }
+        this.running = read;
         return;
       }
       case "curve": {
@@ -1592,6 +1628,15 @@ export class Panel {
    */
   functions(): ReadonlyMap<string, ReadonlyMap<string, boolean>> {
     return this.switched;
+  }
+
+  /**
+   * Each train's speed now, maximum speed and rates in force, as `layout`
+   * last said on `state/speeds`: train → its row. A train the map does not
+   * name has no row, and none has before the row is heard (#1565).
+   */
+  speeds(): ReadonlyMap<string, Speeds> {
+    return this.running;
   }
 
   /**

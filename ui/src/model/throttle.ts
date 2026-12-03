@@ -19,7 +19,14 @@
 
 import type { Aspect } from "../render/artwork.js";
 import { topKmh } from "./curve.js";
-import { blockOf, endOf, type Ahead, type EndRef, type Placed } from "./panel.js";
+import {
+  blockOf,
+  endOf,
+  type Ahead,
+  type EndRef,
+  type Placed,
+  type Speeds,
+} from "./panel.js";
 import type { Scale } from "./settings.js";
 import type { Fn, TrainDoc } from "./store.js";
 import type { Power } from "./trace.js";
@@ -85,6 +92,16 @@ export interface Cab {
   /** Its top speed in whole scale km/h, which the lever runs to: the lowest
    *  of its addresses' curve rows (`topKmh`, #1480). */
   top: number;
+  /** Whether that top speed is a guess: none of its addresses has a curve
+   *  row that says it was measured (#1569). */
+  assumed: boolean;
+  /** The speed it runs at now in whole scale km/h, with no sign: the speed
+   *  `layout` last wrote for it (`state/speeds`, #1565). `null` where the
+   *  row has no entry for it. */
+  now: number | null;
+  /** Its maximum speed in whole scale km/h (`state/speeds`), `null` where
+   *  the row has no entry for it. */
+  maximum: number | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -103,8 +120,13 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
+  /** train → its speed now, maximum speed and rates (`state/speeds`). */
+  speeds: ReadonlyMap<string, Speeds>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
+  /** address → the highest speed in mm/s its curve row says was measured,
+   *  where it says (`tc49/curves/state/curve`). */
+  measured: ReadonlyMap<string, number>;
   /** The installation's scale (`state/settings`), `null` where it has not
    *  been said. */
   scale: Scale | null;
@@ -131,14 +153,18 @@ export function cabs(driving: Driving): Cab[] {
     noses,
     aspects,
     ahead,
+    speeds,
     stock,
     tops,
+    measured,
     scale,
   } = driving;
   return [...placed]
     .sort((one, other) => one.train.localeCompare(other.train))
     .map(({ train, block }) => {
       const nose = noses.get(train) ?? null;
+      const running = speeds.get(train);
+      const addresses = stock[train]?.addresses ?? [];
       return {
         train,
         block,
@@ -149,9 +175,12 @@ export function cabs(driving: Driving): Cab[] {
         ahead: ahead.get(train) ?? [],
         functions: switches(stock[train]?.functions ?? [], functions.get(train)),
         locomotive: stock[train]?.locomotive ?? null,
-        addresses: stock[train]?.addresses ?? [],
+        addresses,
         camera: stock[train]?.camera === true,
-        top: topKmh(stock[train]?.addresses ?? [], tops, scale),
+        top: topKmh(addresses, tops, scale),
+        assumed: !addresses.some((addr) => measured.has(addr)),
+        now: running === undefined ? null : Math.round(Math.abs(running.speed)),
+        maximum: running === undefined ? null : Math.round(running.maximum),
       };
     });
 }

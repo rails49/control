@@ -305,6 +305,47 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
+  /* The speed the train runs at now, under the speed asked. */
+  .now {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  /* Its maximum speed and its top speed, under the readout. */
+  .limits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    align-items: baseline;
+  }
+
+  .limits > span {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .now .value,
+  .limits .value {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .now .unit,
+  .limits .unit,
+  .limits .assumed {
+    font-size: 12px;
+    color: var(--hint);
+  }
+
+  .limits .assumed {
+    font-style: italic;
+  }
+
   .motion {
     display: flex;
     justify-content: center;

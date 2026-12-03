@@ -908,6 +908,58 @@ describe("the slider", () => {
   });
 });
 
+const SPEEDS = "tc49/layout/state/speeds";
+
+/** `layout`'s row for `goods` running at 41.6 km/h backwards towards a
+ *  speed asked, with a maximum speed of 80 km/h and the rates 30 up and 45
+ *  down (#1565). */
+const RUNNING = {
+  speeds: {
+    goods: { speed: -41.6, maximum: 80, acceleration: 30, deceleration: 45 },
+  },
+};
+
+/** The text of one of the first panel's readings, `null` where it has none. */
+function reads(shell: TcApp, selector: string): string | null {
+  return part(shell, selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+}
+
+/**
+ * How fast the train runs now, how fast it is meant to run and how fast it
+ * can run, and its momentum tuned while driving (#1569).
+ */
+describe("the speeds", () => {
+  it("shows the speed now and the maximum speed from state/speeds, and nothing without a row", async () => {
+    const shell = await driving();
+    await held(shell);
+    expect(reads(shell, ".now")).toBe("now —");
+    expect(reads(shell, ".maximum")).toBe("max —");
+
+    await said(shell, SPEEDS, RUNNING);
+    expect(reads(shell, ".now")).toBe("now 42 km/h");
+    expect(reads(shell, ".maximum")).toBe("max 80 km/h");
+
+    await said(shell, SPEEDS, { speeds: {} });
+    expect(reads(shell, ".now")).toBe("now —");
+    expect(reads(shell, ".maximum")).toBe("max —");
+  });
+
+  /** `goods` is addresses 12 and 47. A row with no `measured` gives a top
+   *  that is still a guess; one with it, for either address, does not. */
+  it("marks the top speed assumed until a curve row of the train has a measurement", async () => {
+    const shell = await driving();
+    await held(shell);
+    expect(reads(shell, ".top")).toBe("top 250 km/h assumed");
+
+    await said(shell, SETTINGS, { scale: "N" });
+    await said(shell, curve("47"), { addr: "47", top: TOP_120 });
+    expect(reads(shell, ".top")).toBe("top 120 km/h assumed");
+
+    await said(shell, curve("12"), { addr: "12", top: 300, measured: 50 });
+    expect(reads(shell, ".top")).toBe("top 120 km/h");
+  });
+});
+
 /**
  * The one button under the slider (#968), which is STOP while the slider is
  * above 0 and the reverser at 0: a reverser moves only with the lever at 0
@@ -1080,6 +1132,9 @@ describe("the blocks", () => {
       ahead: [],
       functions: [],
       top: 250,
+      assumed: true,
+      now: null,
+      maximum: null,
       ...cab,
     };
     controls.throttle = "here";

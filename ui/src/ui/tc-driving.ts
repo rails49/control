@@ -307,7 +307,7 @@ export class TcDriving extends LitElement {
             <tc-clock .time=${this.clock}></tc-clock>
             ${this.blocks(cab)} ${this.signal(cab)}
           </div>
-          ${this.functions(cab)}
+          ${this.limits(cab)} ${this.functions(cab)}
         </div>
         <div class="right">${this.driving(cab)}</div>
         ${still === null ? nothing : html`<p class="still">${still}</p>`}
@@ -440,6 +440,30 @@ export class TcDriving extends LitElement {
         : html`<span class="label">at</span><span class="block at">${cab.block}</span>`}
       ${road("next", next)} ${road("to", to)}
     </div>`;
+  }
+
+  /**
+   * How fast the train may run and can run: *max* its maximum speed from
+   * `state/speeds`, *—* while the row has no entry for it, and *top* its top
+   * speed, which the slider runs to, followed by *assumed* while no curve
+   * row of its addresses says it was measured (#1569).
+   */
+  private limits(cab: Cab) {
+    return html`<div class="limits">
+      <span class="maximum">${this.figure("max", cab.maximum)}</span>
+      <span class="top"
+        >${this.figure("top", cab.top)}
+        ${cab.assumed ? html`<span class="assumed">assumed</span>` : nothing}</span
+      >
+    </div>`;
+  }
+
+  /** A small label and a whole km/h after it, or *—* for `null`. */
+  private figure(label: string, kmh: number | null) {
+    return html`<span class="label">${label}</span>
+      ${kmh === null
+        ? html`<span class="value">—</span>`
+        : html`<span class="value">${kmh}</span> <span class="unit">km/h</span>`}`;
   }
 
   /**
@@ -576,6 +600,7 @@ export class TcDriving extends LitElement {
     const moving = this.slider > 0;
     return html`
       <div class="reading">${this.slider}<span class="unit">km/h</span></div>
+      <div class="now">${this.figure("now", cab.now)}</div>
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <div
         class="track"
