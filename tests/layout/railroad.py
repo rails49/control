@@ -56,6 +56,7 @@ TAKE_WANTED = "tc49/layout/take_wanted"
 FUNCTION_WANTED = "tc49/layout/function_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
+MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 PLACED = "tc49/dispatch/train_placed"
 REMOVED = "tc49/dispatch/train_removed"
 ASPECTS = "tc49/dispatch/state/aspects"
@@ -514,6 +515,27 @@ def turns(
     """A person's lever, signed for the train — positive is the way the train
     points, whichever way round its locomotives are wired."""
     bus.publish(THROTTLE_WANTED, {"train": train, "speed": speed, "throttle": throttle})
+    bus.drain()
+
+
+def tunes(
+    bus: InProcessBus,
+    train: str,
+    up: float,
+    down: float,
+    throttle: str = THROTTLE,
+) -> None:
+    """A person tuning the train's acceleration and deceleration on their
+    throttle, in scale km/h per second (#1566)."""
+    bus.publish(
+        MOMENTUM_WANTED,
+        {
+            "train": train,
+            "throttle": throttle,
+            "acceleration": up,
+            "deceleration": down,
+        },
+    )
     bus.drain()
 
 

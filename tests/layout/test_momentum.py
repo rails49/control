@@ -26,6 +26,8 @@ from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
 from tests.layout.railroad import (
     SETTINGS_WANTED,
+    SPEEDS,
+    THROTTLE,
     gives,
     reads,
     removed,
@@ -33,6 +35,7 @@ from tests.layout.railroad import (
     settle,
     stand,
     takes,
+    tunes,
     turns,
 )
 from tests.layout.test_arrival import ENTRY, FAR, Rig
@@ -529,3 +532,99 @@ def test_the_caution_drop_goes_to_the_maximum_speed_where_lower() -> None:
     rig.runs(5.0)
 
     assert kmh(rig)[-1] == 30.0
+
+
+# -- a throttle tunes its train's rates -----------------------------------------
+
+
+def said_rates(rig: Rig) -> tuple[float, float]:
+    """The acceleration and deceleration `state/speeds` says for `rated`."""
+    row = rig.bus.last_values[SPEEDS]["speeds"]["rated"]  # type: ignore[index]
+    return row["acceleration"], row["deceleration"]  # type: ignore[index]
+
+
+def on_the_way_up() -> Rig:
+    """A throttle holding `rated`, at 20 km/h per second up and 40 down,
+    three steps into a start towards 60 km/h, what was written taken out."""
+    rig = rated(car("3", up=20, down=40))
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 0.2)
+    assert [round(speed * 250, 6) for _addr, speed in rig.takes_out()] == [
+        1.0,
+        3.0,
+        5.0,
+    ]
+    return rig
+
+
+def test_a_tuned_rate_applies_from_the_next_step_of_a_change_under_way() -> None:
+    rig = on_the_way_up()
+
+    tunes(rig.bus, rig.train, 10, 30)
+    passes(rig, 0.2)
+
+    assert kmh(rig) == [6.0, 7.0]
+    assert said_rates(rig) == (10, 30)
+
+
+def test_a_tuned_deceleration_applies_to_a_slowing_under_way() -> None:
+    rig = rated(car("3", up=20, down=40))
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 4.0)
+    turns(rig.bus, rig.train, 0)
+    rig.takes_out()
+
+    tunes(rig.bus, rig.train, 20, 10)
+    passes(rig, 0.2)
+
+    assert kmh(rig) == [57.0, 56.0]
+
+
+def test_a_tuning_from_another_throttle_or_out_of_range_changes_nothing() -> None:
+    """A rate of 0 or over 500 km/h per second is out of range."""
+    dropped: list[tuple[float, float, str]] = [
+        (10, 30, "t-2"),
+        (0, 30, THROTTLE),
+        (10, 0, THROTTLE),
+        (501, 30, THROTTLE),
+        (10, 501, THROTTLE),
+    ]
+    for up, down, throttle in dropped:
+        rig = on_the_way_up()
+
+        tunes(rig.bus, rig.train, up, down, throttle)
+        passes(rig, 0.2)
+
+        assert kmh(rig) == [7.0, 9.0], (up, down, throttle)
+        assert said_rates(rig) == (20, 40)
+
+
+def test_a_tuning_of_a_train_no_throttle_holds_changes_nothing() -> None:
+    rig = rated(car("3", up=20, down=40))
+    gives(rig.bus, rig.train)
+
+    tunes(rig.bus, rig.train, 10, 30)
+    takes(rig.bus, rig.train)
+    rig.takes_out()
+
+    assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0])
+    assert said_rates(rig) == (20, 40)
+
+
+def test_a_release_brings_the_train_back_to_its_locomotives_rates() -> None:
+    """Released by its throttle or by a panel, which send the same `null`, or
+    by its throttle taking another train."""
+    for release in ("gives", "takes another"):
+        rig = rated(car("3", up=20, down=40))
+        tunes(rig.bus, rig.train, 10, 30)
+        assert said_rates(rig) == (10, 30)
+
+        if release == "gives":
+            gives(rig.bus, rig.train)
+        else:
+            takes(rig.bus, "other")
+
+        assert said_rates(rig) == (20, 40), release
+        takes(rig.bus, rig.train)
+        rig.takes_out()
+        assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0]), release

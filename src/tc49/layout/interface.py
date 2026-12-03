@@ -386,6 +386,7 @@ from tc49.lib.payload import (
     supply,
     wanted_driving,
     wanted_function,
+    wanted_momentum,
     wanted_settings,
     wanted_take,
     wanted_throttle,
@@ -424,6 +425,7 @@ DRIVING_WANTED = "tc49/layout/driving_wanted"
 TAKE_WANTED = "tc49/layout/take_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
+MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 FUNCTION_WANTED = "tc49/layout/function_wanted"
 SETTINGS_WANTED = "tc49/layout/settings_wanted"
 PLACED = "tc49/dispatch/train_placed"
@@ -857,6 +859,9 @@ class LayoutInterface:
         # The held trains stopped running at their far sensor, each standing
         # until its throttle sends `0` (#1421).
         self._wait_for_zero: set[str] = set()
+        # The acceleration and deceleration a throttle tuned each train it
+        # holds to, in force until the train is released (#1566).
+        self._tuned: dict[str, tuple[float, float]] = {}
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -970,6 +975,7 @@ class LayoutInterface:
         self._subscribe(TAKE_WANTED, self._on_take_wanted)
         self._subscribe(THROTTLE_ALIVE, self._on_throttle_alive)
         self._subscribe(THROTTLE_WANTED, self._on_throttle_wanted)
+        self._subscribe(MOMENTUM_WANTED, self._on_momentum_wanted)
         self._subscribe(FUNCTION_WANTED, self._on_function_wanted)
         self._subscribe(SETTINGS_WANTED, self._on_settings_wanted)
         self._subscribe(PLACED, self._on_placed)
@@ -1824,16 +1830,31 @@ class LayoutInterface:
         """The train's acceleration, deceleration and maximum speed: the
         lowest of each among its cars whose kind is locomotive, with an
         address or not, as the roster holds them now, and the roster's
-        defaults for a train with no such car (#1564)."""
+        defaults for a train with no such car (#1564). The acceleration and
+        deceleration a throttle tuned the train to replace its locomotives'
+        while they hold (`_on_momentum_wanted`, #1566)."""
         made_up = self._roster.trains.get(train)
         cars = [
             coupled.car
             for coupled in (made_up.cars if made_up is not None else ())
             if coupled.car.kind == LOCOMOTIVE
         ]
+        up, down = self._tuned.get(
+            train,
+            (
+                min(
+                    (car.acceleration for car in cars),
+                    default=rosters.ACCELERATION_KMH_S,
+                ),
+                min(
+                    (car.deceleration for car in cars),
+                    default=rosters.DECELERATION_KMH_S,
+                ),
+            ),
+        )
         return _Rates(
-            min((car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S),
-            min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
+            up,
+            down,
             min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH),
         )
 
@@ -2463,6 +2484,7 @@ class LayoutInterface:
         if self._taken.pop(train, None) is None:
             return
         self._wait_for_zero.discard(train)
+        self._tuned.pop(train, None)
         self._publish_taken()
         self._unhold(train)
         if self._driving != AUTOMATIC:
@@ -2691,6 +2713,23 @@ class LayoutInterface:
         if speed != 0.0 and addressed:
             self._driven.add(train)
         self._ask(train, speed)
+
+    def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
+        """A person tuned the acceleration and deceleration of the train their
+        throttle holds, to feel the effect while driving (#1566). The two
+        rates replace the train's locomotives' (`_rates`) from the next step,
+        of a change of speed under way included, and a `0` during a far-sensor
+        braking reads the tuned deceleration. A release by anybody ends them
+        (`_let_go`), and so does a build, which starts with none: they are
+        never saved.
+
+        A frame that cannot be read, a rate that is not above 0 and at most
+        `SPEED_MAX_KMH`, and a throttle that does not hold the train are
+        dropped, as `_on_throttle_wanted` drops them."""
+        tuning = wanted_momentum(payload)
+        if tuning is None or self._taken.get(tuning.train) != tuning.throttle:
+            return
+        self._tuned[tuning.train] = (tuning.acceleration, tuning.deceleration)
 
     # -- a train's functions ------------------------------------------------
 

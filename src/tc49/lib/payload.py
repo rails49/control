@@ -899,6 +899,33 @@ def wanted_take(payload: object) -> Take | None:
 
 
 @dataclass(frozen=True)
+class Tuning:
+    """A throttle tuning the train it holds: its acceleration and
+    deceleration, in scale km/h per second, until the train is released
+    (#1566)."""
+
+    train: str
+    throttle: str
+    acceleration: float
+    deceleration: float
+
+
+def wanted_momentum(payload: object) -> Tuning | None:
+    """The rates a gesture tunes, or None where it tunes none: a train, a
+    throttle id, and each rate a finite number above 0 and at most
+    `SPEED_MAX_KMH`. Whether the throttle holds the train is `layout`'s."""
+    if not isinstance(payload, dict):
+        return None
+    fields = cast(dict[str, object], payload)
+    train = fields.get("train")
+    throttle = _throttle_id(fields.get("throttle"))
+    up, down = speed(fields.get("acceleration")), speed(fields.get("deceleration"))
+    if not isinstance(train, str) or throttle is None or up is None or down is None:
+        return None
+    return Tuning(train, throttle, up, down)
+
+
+@dataclass(frozen=True)
 class Switch:
     """A throttle switching one of its train's functions: which train, the
     throttle holding it, the function by the name the catalogue gives it, and
