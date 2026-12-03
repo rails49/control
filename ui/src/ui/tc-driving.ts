@@ -478,7 +478,7 @@ export class TcDriving extends LitElement {
    */
   private tuning(cab: Cab) {
     const rates = cab.rates;
-    const field = (label: string, which: "up" | "down", rate: number | undefined) =>
+    const field = (label: string, which: "up" | "down", shown: number | undefined) =>
       html`<label
         ><span class="label">${label}</span
         ><input
@@ -489,7 +489,7 @@ export class TcDriving extends LitElement {
           max=${SPEED_MAX_KMH}
           step="any"
           aria-label=${`${label}, km/h per second`}
-          .value=${rate === undefined ? "" : String(rate)}
+          .value=${shown === undefined ? "" : String(shown)}
           ?disabled=${!this.live || rates === null}
           @change=${() => this.tuned(cab)}
       /></label>`;

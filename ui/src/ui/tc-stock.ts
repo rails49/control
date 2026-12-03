@@ -788,7 +788,7 @@ export class TcStock extends LitElement {
                   row.motion,
                   MOTION_DEFAULTS,
                   row.held,
-                  (field, wanted) => stock.modelMotion(key, field, wanted),
+                  (field, wanted) => stock.setModelMotion(key, field, wanted),
                 )
               : nothing
           }

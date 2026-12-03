@@ -1445,7 +1445,7 @@ export class Stock {
   /** A product's acceleration, deceleration or maximum speed, on every item
    *  of it that does not override it. `null` takes the key off, and the
    *  model reads the default again. Waits for power off, as a length does. */
-  modelMotion(key: string, field: Motion, value: number | null): string | null {
+  setModelMotion(key: string, field: Motion, value: number | null): string | null {
     return this.guarded(this.modelCovered(key), refuse, () => {
       const at = this.keyOf(key);
       const model = this.models[at];
