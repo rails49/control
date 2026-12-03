@@ -732,6 +732,7 @@ class Scheduler:
                     self._state, answered, leaf.removeprefix("request_")
                 )
                 if positioning and train is not None:
+                    self._publish_facing()  # the run carried, ahead of a turn
                     self._face_as_recorded(train)
         self._publish_facing()
         self._settle()
@@ -1048,10 +1049,13 @@ class Scheduler:
 
     def _face_as_recorded(self, train: str) -> None:
         """`train` turned, as `_turn` turns it, where the loaded timetable's
-        `trains` names it, it stands in its start block and faces the other
-        run than recorded there (#1517). `_turn` drops it where the train has
-        a request in flight or a granted move not yet taken up. The turn is
-        not told to the release rule, so it adds no entry.
+        `trains` names it, it is on the layout, and the facing held for it
+        names its start block and the other run than recorded there (#1517).
+        On a railroad run without sensors the facing names that block from
+        `request_completed` (`_ran`), before the allocation names the train
+        there. `_turn` drops it where the train has a request in flight or a
+        granted move not yet taken up. The turn is not told to the release
+        rule, so it adds no entry.
 
         Asked at a load, when a request that sent the train to its start
         block ends, and when the timetable is started, and at no other
@@ -1062,7 +1066,7 @@ class Scheduler:
         if (
             start is not None
             and stands is not None
-            and stands.at == start.at
+            and block_of(self._facing[train]) == start.at
             and stands.facing != start.facing
         ):
             self._turn(train)

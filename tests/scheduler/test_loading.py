@@ -898,6 +898,42 @@ def test_a_train_sent_to_its_start_block_arriving_the_other_way_is_turned() -> N
     assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
 
 
+def test_a_train_run_to_its_start_block_without_sensors_is_turned() -> None:
+    """On a railroad run without sensors no move is granted, and the
+    dispatcher says `request_completed`, then `train_placed`, then the
+    allocation that records `express_2` in `up_w`. It is turned at
+    `request_completed`, in a row after the one that carries it into `up_w`,
+    and its first entry departs by the recorded end, `up_w.B`."""
+    entry = Entry(at("06:00"), "express_2", ("up_e",))
+    bus = standing(Store(evening(entry, trains=AT_UP_W)))
+    load(bus)
+    power(bus, "on")
+    say(
+        bus,
+        "tc49/dispatch/route_chosen",
+        {
+            "id": TO_START,
+            "route": ["up_e", "crossover.up_straight", "up_w"],
+            "k_tried": 0,
+        },
+    )
+    seen = heard(bus, "tc49/#")
+
+    say(bus, COMPLETED, {"id": TO_START})
+    say(bus, "tc49/dispatch/train_placed", {"train": "express_2", "block": "up_w"})
+    allocation(bus, ARRIVED)
+    clock(bus, "06:00")
+
+    said = [(topic, payload) for topic, payload in seen if topic in (FACING, SUBMITTED)]
+    assert [topic for topic, _ in said] == [FACING, FACING, SUBMITTED]
+    assert [payload["facing"]["express_2"] for _, payload in said[:2]] == [
+        "up_w.B-to-A",
+        "up_w.A-to-B",
+    ]
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+    assert said[2][1]["depart"] == "up_w.B"
+
+
 def test_a_train_the_second_request_sends_to_its_start_block_is_turned() -> None:
     bus = standing(Store(evening(trains=AT_UP_W)))
     load(bus)
