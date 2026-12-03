@@ -369,6 +369,7 @@ from tc49.lib.loading import BUILT
 from tc49.lib.payload import (
     Command,
     Ordering,
+    Tuning,
     Withdrawal,
     alignment,
     alive_throttle,
@@ -865,7 +866,7 @@ class LayoutInterface:
         self._wait_for_zero: set[str] = set()
         # The acceleration and deceleration a throttle tuned each train it
         # holds to, in force until the train is released (#1566).
-        self._tuned: dict[str, tuple[float, float]] = {}
+        self._tuned: dict[str, Tuning] = {}
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -1844,23 +1845,14 @@ class LayoutInterface:
             for coupled in (made_up.cars if made_up is not None else ())
             if coupled.car.kind == LOCOMOTIVE
         ]
-        up, down = self._tuned.get(
-            train,
-            (
-                min(
-                    (car.acceleration for car in cars),
-                    default=rosters.ACCELERATION_KMH_S,
-                ),
-                min(
-                    (car.deceleration for car in cars),
-                    default=rosters.DECELERATION_KMH_S,
-                ),
-            ),
-        )
+        maximum = min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH)
+        tuned = self._tuned.get(train)
+        if tuned is not None:
+            return _Rates(tuned.acceleration, tuned.deceleration, maximum)
         return _Rates(
-            up,
-            down,
-            min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH),
+            min((car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S),
+            min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
+            maximum,
         )
 
     def _starting(self, train: str, curves: Mapping[str, SpeedCurve]) -> float | None:
@@ -2736,7 +2728,7 @@ class LayoutInterface:
         tuning = wanted_momentum(payload)
         if tuning is None or self._taken.get(tuning.train) != tuning.throttle:
             return
-        self._tuned[tuning.train] = (tuning.acceleration, tuning.deceleration)
+        self._tuned[tuning.train] = tuning
 
     # -- a train's functions ------------------------------------------------
 
