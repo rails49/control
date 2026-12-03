@@ -9,6 +9,9 @@ decoder's record in the store, and fits and publishes the row again from the
 record the store answers. On a `tc49/layout/state/settings` saying another
 scale it publishes its rows again at that scale, since a curve with no
 measurements is a speed in km/h at the scale.
+
+A pass under `SHORTEST` seconds is not counted: it writes nothing to the
+store and publishes nothing.
 """
 
 from collections.abc import Callable, Mapping
@@ -25,6 +28,8 @@ from tc49.lib.speed_curve import curve_topic, said_curve
 
 SETTINGS = "tc49/layout/state/settings"
 PASS_TIMED = "tc49/layout/pass_timed"
+# The seconds of the shortest pass counted.
+SHORTEST = 1.0
 
 
 class Measurements(Protocol):
@@ -110,14 +115,14 @@ class Curves:
     def _on_pass(self, topic: str, payload: Payload) -> None:
         """One pass as a measurement, added in the store, and the row for its
         address fitted from the record the store answers. A frame that does
-        not read is dropped. A write the store does not take is said on the
+        not read is dropped, and so is a pass under `SHORTEST` seconds. A write the store does not take is said on the
         log and publishes nothing: one it refuses, one for an address it has
         no route for, and an answer that does not read.
 
         The write is made on this thread and waited for, so a store that does
         not answer holds the loop and the passes after it wait on the bus."""
         passed = timed_pass(payload)
-        if passed is None:
+        if passed is None or passed.seconds < SHORTEST:
             return
         one = Measurement(
             at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"),
