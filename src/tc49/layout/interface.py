@@ -1309,10 +1309,11 @@ class LayoutInterface:
 
     def _take_back(self, wanted: Withdrawal) -> None:
         """The move a running train has outstanding taken back, where it
-        carries the train on out of block X and this app brought the train
-        into X: the crossing into X is held, its far sensor has had no
-        `occupied` report since the head came in (`far_since_entry`), and it
-        is not `unknown` (#1495).
+        carries the train on out of block X by X's far sensor and this app
+        brought the train into X: the crossing into X is held, its far sensor
+        has had no `occupied` report since the head came in
+        (`far_since_entry`), and it is not `unknown` (#1495). A move out by
+        the end the train came in at is not taken back.
 
         The crossing into the next block goes, and the one into X is the
         train's outstanding one again, so the train is handled as one with no
@@ -1330,9 +1331,12 @@ class LayoutInterface:
         if into != wanted.into or onward.transit != wanted.transit:
             return
         brought = self._crossing.get(onward.origin)
+        ends = transit_ends(self._layout, into, onward.transit)
         if (
             brought is None
             or brought.train != wanted.train
+            or ends is None
+            or ends[1] != brought.far
             or brought.far_since_entry
             or brought.far in self._unknown
         ):
