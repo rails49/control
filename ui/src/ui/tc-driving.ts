@@ -34,6 +34,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 
 import { watchPicture, type Watching } from "../model/picture.js";
 import type { Ahead } from "../model/panel.js";
+import { SPEED_MAX_KMH } from "../model/settings.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
 import { driveRefusal, rate, type Cab, type CabFunction } from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
@@ -485,7 +486,7 @@ export class TcDriving extends LitElement {
           type="number"
           inputmode="decimal"
           min="0"
-          max="500"
+          max=${SPEED_MAX_KMH}
           step="any"
           aria-label=${`${label}, km/h per second`}
           .value=${rate === undefined ? "" : String(rate)}
