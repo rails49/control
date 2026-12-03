@@ -1310,10 +1310,10 @@ def _short_of_exit(table: Table | _Draft, train: str, each: Following) -> bool:
     """Whether the head of `train` is known to be short of the exit sensor of
     `each`, its move out of block X (#1492): a move brought the train into X
     through X's other end, so the exit sensor is that move's far sensor, and
-    that sensor has not read `occupied` since the head came into X and is
-    not on `unknown_sensors`. A train placed in X is not known to be short,
-    nor is one that has reached X's far sensor: it can stand wholly past
-    it."""
+    that sensor has not read `occupied` as the head came into X or since
+    (`ByMove.far_read`) and is not on `unknown_sensors`. A train placed in X
+    is not known to be short, nor is one that has reached X's far sensor: it
+    can stand wholly past it."""
     return each.exit not in table.unknown_sensors and any(
         came.far == each.exit and not came.far_read
         for came in table.by_move.get(train, ())
@@ -1385,7 +1385,9 @@ def _head_in(draft: _Draft, train: str, at: int) -> list[Effect]:
     goes to the head of what the train occupies, from wherever a move back
     over a transit left it, and the train is recorded in Y, past the signal
     it left by, which now shows `stop` (ADR-0093). Y is a block this move
-    brought the train into, its tail not yet seen in (`Table.by_move`)."""
+    brought the train into, its tail not yet seen in (`Table.by_move`). Its
+    far sensor has read `occupied` where it reads so now
+    (`ByMove.far_read`)."""
     followed = draft.following[train][at]
     into = followed.move.into
     active = draft.active.get(train)
@@ -1400,7 +1402,11 @@ def _head_in(draft: _Draft, train: str, at: int) -> list[Effect]:
             for each in draft.by_move.get(train, ())
             if block_of(each.entry) != into
         ),
-        ByMove(followed.entry, followed.far),
+        ByMove(
+            followed.entry,
+            followed.far,
+            far_read=draft.readings.get(followed.far) is True,
+        ),
     ]
     return [HeadIn(train, into)]
 
