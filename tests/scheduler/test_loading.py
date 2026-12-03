@@ -990,23 +990,21 @@ def test_a_train_turned_by_a_person_is_turned_back_at_a_start_asked_for() -> Non
     assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
 
 
-def test_with_record_on_the_schedulers_turns_add_no_entry() -> None:
-    """At the end of the request to the start block, and at the start."""
-    trains = {**AT_UP_W, "freight_1": TRAINS["freight_1"]}
-    store = Store(evening(trains=trains))
+def test_with_record_on_the_schedulers_turn_adds_no_entry() -> None:
+    """A person starts `evening` with the request that sends `express_2` to
+    its start block still out, and switches Record on. That request ends,
+    and the train is turned with the timetable `running`."""
+    store = Store(evening(trains=AT_UP_W))
     bus = standing(store)
     load(bus)
+    say(bus, START_WANTED, {})
     say(bus, RECORD_WANTED, {"record": True})
+    assert (row(bus)["phase"], row(bus)["record"]) == ("running", True)
     arrive(bus)
+
     say(bus, COMPLETED, {"id": TO_START})
-    say(bus, REVERSAL, {"train": "freight_1"})
 
     assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-
-    power(bus, "on")
-
-    assert row(bus)["phase"] == "running"
-    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
     assert entries(bus) == []
     held = store.document("evening")
     assert held is not None
