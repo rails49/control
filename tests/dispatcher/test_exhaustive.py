@@ -71,7 +71,7 @@ timing tells them apart:
 The search decides both from the steel and does not ask the table
 (`left_out`). The head is known to be short of a move's exit sensor when the
 train came into its block by a move through the block's other end and that
-sensor has not changed to `occupied` since the head came in, whatever made
+sensor has not read `occupied` as the head came in or since, whatever made
 the reading (`known_short`). A train placed in its block is not known to be
 short. Every case starts with placed trains, so the step on an entry sensor
 is first tried on a train's second move.
@@ -190,7 +190,8 @@ class Steel:
     is what #1492 asks of a train to say its head is known to be short of a
     sensor. `entered` is the sensor the head came in by on a move, and empty
     for a train placed in the block. `far_read` is whether the block's other
-    sensor has read `occupied` since, whatever made that reading."""
+    sensor has read `occupied` as the head came in or since, whatever made
+    that reading."""
 
     stretch: tuple[str, ...]
     ahead: tuple[str, ...]
@@ -415,8 +416,8 @@ def known_short(each: Steel, exit: str) -> bool:
     """Whether the train's head is known to be short of `exit`, the sensor a
     move leaves the train's block by, in #1492's words: the train came into
     the block by a move through its other end, and `exit` has not read
-    `occupied` since the head came in, whatever made that reading. A train
-    placed in the block is not known to be short. The lock table is not
+    `occupied` as the head came in or since, whatever made that reading. A
+    train placed in the block is not known to be short. The lock table is not
     asked."""
     return (
         each.entered != "" and opposite_end(each.entered) == exit and not each.far_read
@@ -474,6 +475,7 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
     move standing, and with it taken back."""
     table, steel, false = state
     names = sorted(case.placed)
+    covered = {piece for each in steel for piece in each.stretch}
     for i, train in enumerate(names):
         lo, hi = case.lengths[train]
         each = steel[i]
@@ -484,7 +486,7 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
                 case,
                 state,
                 i,
-                _head_on(each, piece),
+                _head_on(each, piece, covered | {false}),
                 piece,
                 True,
                 false_readings,
@@ -518,7 +520,6 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
             yield from _grants(state, i, train)
     if not false_readings:
         return
-    covered = {piece for each in steel for piece in each.stretch}
     if false:
         label = f"the false reading on {false} ends"
         if false in covered:
@@ -536,17 +537,18 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
             yield from _settled(label, case, (table, steel, sensor), sensor, True, True)
 
 
-def _head_on(each: Steel, piece: str) -> Steel:
-    """The train with its head moved on to `piece`. A head that comes on to
-    a sensor from the stretch beyond it has come into that sensor's block by
-    a move, since a train runs on to a block only as granted. A head on a
-    transit is in no block."""
+def _head_on(each: Steel, piece: str, occupied: set[str]) -> Steel:
+    """The train with its head moved on to `piece`, where the sensors in
+    `occupied` read so. A head that comes on to a sensor from the stretch
+    beyond it has come into that sensor's block by a move, since a train runs
+    on to a block only as granted, and the block's other sensor has read
+    `occupied` where it reads so now. A head on a transit is in no block."""
     head = each.stretch[-1]
     entered, far_read = each.entered, each.far_read
     if piece in TRANSITS:
         entered, far_read = "", False
     elif piece in SENSORS and head.partition(".")[2] in ("a", "b"):
-        entered, far_read = piece, False
+        entered, far_read = piece, opposite_end(piece) in occupied
     return replace(
         each,
         stretch=(*each.stretch, piece),
