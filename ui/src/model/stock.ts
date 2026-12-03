@@ -108,11 +108,24 @@ function motionTrouble(field: Motion, value: number): string | null {
 
 /** The three as one document gives them, `null` where it gives none. */
 function ownMotion(doc: ModelDoc | CarDoc): Record<Motion, number | null> {
-  return {
-    acceleration: doc.acceleration ?? null,
-    deceleration: doc.deceleration ?? null,
-    max_speed: doc.max_speed ?? null,
-  };
+  return Object.fromEntries(
+    MOTION.map((field) => [field, doc[field] ?? null]),
+  ) as Record<Motion, number | null>;
+}
+
+/** `doc` with `field` taken off where `value` is `null` and set to `value`
+ *  otherwise, or why `value` will not do (`motionTrouble`). */
+function withMotion<Doc extends ModelDoc | CarDoc>(
+  doc: Doc,
+  field: Motion,
+  value: number | null,
+): Doc | string {
+  const trouble = value === null ? null : motionTrouble(field, value);
+  if (trouble !== null) return trouble;
+  const changed = { ...doc };
+  if (value === null) delete changed[field];
+  else changed[field] = value;
+  return changed;
 }
 
 /** What a person reads a model as: its `name`, and its key where the
@@ -751,11 +764,9 @@ export class Stock {
           own: car.length !== undefined,
           modelLength: product?.length ?? null,
           motion: ownMotion(car),
-          modelMotion: {
-            acceleration: product?.acceleration ?? ACCELERATION,
-            deceleration: product?.deceleration ?? DECELERATION,
-            max_speed: product?.max_speed ?? MAX_SPEED,
-          },
+          modelMotion: Object.fromEntries(
+            MOTION.map((field) => [field, product?.[field] ?? MOTION_DEFAULTS[field]]),
+          ) as Record<Motion, number>,
           held: this.holds(this.carCovered(name)),
           decoder: product !== undefined && hasDecoder(product),
           ownFunctions: "functions" in car,
@@ -1252,14 +1263,9 @@ export class Stock {
     return this.guarded(this.carCovered(name), refuse, () => {
       const car = this.doc.cars?.[name];
       if (car === undefined) return null;
-      const { [field]: _was, ...rest } = car;
-      if (value === null) {
-        this.write({ cars: { ...this.doc.cars, [name]: rest } });
-        return null;
-      }
-      const trouble = motionTrouble(field, value);
-      if (trouble !== null) return trouble;
-      this.write({ cars: { ...this.doc.cars, [name]: { ...rest, [field]: value } } });
+      const changed = withMotion(car, field, value);
+      if (typeof changed === "string") return changed;
+      this.write({ cars: { ...this.doc.cars, [name]: changed } });
       return null;
     });
   }
@@ -1444,14 +1450,9 @@ export class Stock {
       const at = this.keyOf(key);
       const model = this.models[at];
       if (model === undefined) return null;
-      const { [field]: _was, ...rest } = model;
-      if (value === null) {
-        this.put(at, rest);
-        return null;
-      }
-      const trouble = motionTrouble(field, value);
-      if (trouble !== null) return trouble;
-      this.put(at, { ...rest, [field]: value });
+      const changed = withMotion(model, field, value);
+      if (typeof changed === "string") return changed;
+      this.put(at, changed);
       return null;
     });
   }
