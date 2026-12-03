@@ -3,11 +3,16 @@ coarse for (`tests/system/test_momentum.py`, rails49/.github#90).
 
 Run on the line of `test_arrival.py`, a train standing in `w` with its nose to
 `w.B` and every far end showing `clear`, so a move at 60 km/h runs at 60. No
-curve row is published, so each row is the km/h over the 250 km/h assumed at
-full.
+curve row is published unless a test says so, so each row is the km/h over
+the 250 km/h assumed at full. The tests of a start from standstill publish
+rows, and read each write back off the row's points.
 """
 
+from tc49.lib.bus import InProcessBus
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.settings import kmh as to_kmh
+from tc49.lib.settings import mm_per_s
+from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
 from tests.layout.railroad import (
     SETTINGS_WANTED,
     gives,
@@ -232,3 +237,123 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
 
     turns(rig.bus, rig.train, 10)
     assert kmh(rig) == [0.0, 0.5]
+
+
+# -- a start from standstill goes to the lowest speed measured -----------------
+
+
+def starts_at(first_kmh: float) -> Points:
+    """A curve whose first point is at fraction 0.1 and `first_kmh`, rising
+    to 250 km/h at full, in N."""
+    return ((0.1, mm_per_s(first_kmh, "N")), (1.0, mm_per_s(250, "N")))
+
+
+def has_curve(
+    bus: InProcessBus, addr: str, points: Points, measured: bool = True
+) -> None:
+    """`curves` saying the row of the locomotive at `addr`, with `measured`
+    at its top or without it."""
+    top = points[-1][1]
+    row = SpeedCurve(addr, points, top if measured else None, 1, top)
+    bus.publish(curve_topic(addr), said_curve(row))
+    bus.drain()
+
+
+def on_curve(rig: Rig, points: Points) -> list[float]:
+    """Every speed written since last cleared, read back off `points` as
+    scale km/h, to three places."""
+    return [
+        round(to_kmh(speed_at(points, abs(fraction)), "N"), 3)
+        * (1 if fraction >= 0 else -1)
+        for _addr, fraction in rig.wrote()
+    ]
+
+
+def test_a_start_from_standstill_goes_first_to_the_lowest_speed_measured() -> None:
+    rig = Rig()
+    has_curve(rig.bus, "3", starts_at(20))
+
+    rig.crosses("x", 60)
+    passes(rig, 1.0)
+
+    assert on_curve(rig, starts_at(20))[:4] == [20.0, 21.0, 22.0, 23.0]
+
+
+def test_a_start_asked_below_the_lowest_speed_measured_goes_to_the_speed_asked() -> (
+    None
+):
+    rig = Rig()
+    has_curve(rig.bus, "3", starts_at(20))
+
+    rig.crosses("x", 10)
+    passes(rig, 1.0)
+
+    assert on_curve(rig, starts_at(20)) == [10.0]
+
+
+def test_a_train_of_two_locomotives_starts_at_the_higher_lowest_speed() -> None:
+    """Car 4 is coupled `reverse`, so it is written the other sign."""
+    rig = Rig(train="topped")
+    has_curve(rig.bus, "8", starts_at(15))
+    has_curve(rig.bus, "4", starts_at(20))
+
+    rig.crosses("x", 60)
+
+    assert rig.wrote() == [
+        ("8", round(0.1 + 0.9 * 5 / 235, 6)),
+        ("4", -0.1),
+    ]
+
+
+def test_a_train_with_no_curve_row_starts_with_a_half_step() -> None:
+    rig = Rig()
+
+    rig.crosses("x", 60)
+
+    assert kmh(rig) == [0.5]
+
+
+def test_a_train_whose_row_has_no_measured_starts_with_a_half_step() -> None:
+    rig = Rig()
+    has_curve(rig.bus, "3", starts_at(20), measured=False)
+
+    rig.crosses("x", 60)
+
+    assert on_curve(rig, starts_at(20)) == [0.5]
+
+
+def test_a_lever_from_0_goes_first_to_the_lowest_speed_measured() -> None:
+    rig = Rig(MANUAL)
+    has_curve(rig.bus, "3", starts_at(20))
+    takes(rig.bus, rig.train)
+
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 0.3)
+
+    assert on_curve(rig, starts_at(20)) == [20.0, 21.0, 22.0, 23.0]
+
+
+def test_a_start_after_a_change_of_direction_through_0_goes_to_the_lowest_speed() -> (
+    None
+):
+    """A person backs the train at 30 km/h inside its move into `x`, returns
+    the lever to `0` and lets go while it still slows. It is taken up towards
+    its grant's 60 km/h the other way: down to `0.0`, then the lowest speed
+    measured."""
+    rig = Rig()
+    has_curve(rig.bus, "3", starts_at(20))
+    takes(rig.bus, rig.train)
+    rig.crosses()
+    turns(rig.bus, rig.train, -30)
+    passes(rig, 2.0)
+    assert on_curve(rig, starts_at(20))[:2] == [-20.0, -21.0]
+    assert on_curve(rig, starts_at(20))[-1] == -30.0
+    turns(rig.bus, rig.train, 0)
+    passes(rig, 0.5)
+    rig.takes_out()
+
+    gives(rig.bus, rig.train)
+    passes(rig, 2.0)
+
+    written = on_curve(rig, starts_at(20))
+    assert written[written.index(0.0) + 1 :][:3] == [20.0, 21.0, 22.0]
