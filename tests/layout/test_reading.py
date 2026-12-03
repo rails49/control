@@ -32,6 +32,7 @@ from tests.layout.railroad import (
     SENSOR,
     SET,
     SETTINGS,
+    SPEEDS,
     TAKE_WANTED,
     TAKEN,
     THROTTLE_ALIVE,
@@ -219,15 +220,16 @@ def test_an_unreadable_reading_is_no_information_about_that_end() -> None:
     assert seen == [("up_e.A", "occupied")]
 
 
-def test_a_fresh_app_has_said_ten_things_and_no_more() -> None:
+def test_a_fresh_app_has_said_eleven_things_and_no_more() -> None:
     """It subscribes the observed half of the device vocabulary and writes
     the desired half, bar the function rows it reads back (#849), and a fresh
     bus holds none, so there is no cascade to come up out of: a fresh
     railroad is which railroad it is (#371), the supply commanded off, the
     app saying it believes it is, the railroad `manual`, no train in a
     throttle, no function on, its settings (#1125), every sensor unknown
-    (#1148, #1151), no train overdue (#1189) and no transit set (#1425). A settled reading is not one of them: nothing has been heard
-    (#1168)."""
+    (#1148, #1151), no train overdue (#1189), no transit set (#1425) and no
+    train placed (#1565). A settled reading is not one of them: nothing has
+    been heard (#1168)."""
     bus, _app, _clock = wired(driving=MANUAL, reporting=False)
     assert set(bus.last_values) == {
         RAILROAD,
@@ -240,4 +242,5 @@ def test_a_fresh_app_has_said_ten_things_and_no_more() -> None:
         UNKNOWN_SENSORS,
         OVERDUE,
         SET,
+        SPEEDS,
     }
