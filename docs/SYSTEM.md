@@ -1155,7 +1155,11 @@ On the layout filter it publishes `tc49/layout/align`, one for each transit
 it locks to a train, at the lock. A transit that conflicts with an earlier
 transit of the same route that the train still holds gets its `align` when
 the train releases the last such transit
-([#1430](https://github.com/rails49/control/issues/1430)).
+([#1430](https://github.com/rails49/control/issues/1430)). A move `layout`
+took back for a dispute, and granted again, gets a second `align` for its
+transit with that grant: the train kept the lock, and the first `align` was
+spent by the first `move`
+([#1499](https://github.com/rails49/control/issues/1499)).
 
 **It routes only while power reads `on`**
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
@@ -1285,17 +1289,16 @@ never left. So where one is outstanding the request is marked, granted
 nothing further, and `layout` is asked for the move back on
 `tc49/layout/withdraw_wanted`, naming the train, the transit and the block
 the move enters. `layout`, which writes every speed a train is
-given, takes it back only where nothing has driven the train: it is not
-running now, was not running when the move was acted on — a decoder keeps the
-last speed it was given — and has been written none but `0.0` since. The one
-exception is a move held for its train's arrival: asked back while the train
-runs, it is answered at the far sensor, where the train stops and the move
-never starts, and the request retires then (#1176). A move
-it has not seen yet counts as carried out where the train already stands in
-the block the move enters, and is otherwise taken back and its late `move`
-dropped. It says so on `tc49/layout/move_withdrawn`; the request
-then retires as `request_cancelled` at once, keeping the block the train never
-left. A cancel with the head in asks nothing, and with its newest move ended it
+given, takes it back where the train is still in its block: where nothing has
+driven the train since the move was acted on, and where the train runs through
+a block `layout` brought it into with its head short of that block's far
+sensor, at which it then stops
+([#1495](https://github.com/rails49/control/issues/1495)). A move held for
+its train's arrival and asked back while the train runs is answered at the
+far sensor, where the train stops and the move never starts (#1176).
+[BUS.md](BUS.md#layout), `withdraw_wanted`, has each case. It says so on
+`tc49/layout/move_withdrawn`; the request then retires as `request_cancelled`
+at once, keeping the block the train is still in. A cancel with the head in asks nothing, and with its newest move ended it
 retires at once. Otherwise it retires when that move's entry sensor clears or its
 far sensor reads occupied, keeping what the train is on and giving up what it holds
 ahead
@@ -1318,20 +1321,20 @@ after it departs from there at the sweep that follows.
 
 **At every power value it publishes what the detectors dispute**
 ([#1154](https://github.com/rails49/control/issues/1154)), on `state/disputed`:
-the blocks the layout reports occupied with no train explaining the reading
-([#1164](https://github.com/rails49/control/issues/1164)). A train explains it when it is recorded in the block, when the block
-is the origin or the arrival block of its outstanding move, when the block is
-residue of its removal, or when the block is at either end of the transit a
-restored crossing names. A lock held ahead explains nothing. At power-up
+the blocks with a sensor whose `occupied` reading no train explained when it
+came ([#1164](https://github.com/rails49/control/issues/1164),
+[#1492](https://github.com/rails49/control/issues/1492)). What explains a
+reading is in [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told). At power-up
 every detector reports at once and anonymously, which is the moment a restored
 placement is least trustworthy. Naming the blocks means a person checks a
 handful rather than walking the whole railroad.
 
 **A clear reading disputes nothing.** A short train stands between its block's
 two sensors and both read clear, so it is granted as any other. A block is released
-from under a train only by its exit sensor reading occupied then clear, or by a
-later move's entry sensor clearing
-([#1171](https://github.com/rails49/control/issues/1171)).
+from under a train only by its exit sensor reading occupied then clear with the
+train's head in the next block, or by a later move's entry sensor clearing
+([#1171](https://github.com/rails49/control/issues/1171),
+[GOALS.md](GOALS.md#dispatching)).
 
 The set **resolves nothing**, because no sensor says *which* train it saw. A
 person ends each entry with a `placement_wanted`, or the block's sensors read clear, and
@@ -1342,7 +1345,9 @@ entries outstanding is allowed, and the set stands. A disputed block is not
 entered until it reads clear, by the train holding its lock either
 ([ADR-0077](adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)):
 that train's refusal names holder `""`, since what stands there is nobody's
-train, and its signal shows `stop`. The others run
+train, and its signal shows `stop`. A train that occupies a disputed block is
+granted no move out of it, and is refused the same way
+([#1496](https://github.com/rails49/control/issues/1496)). The others run
 ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164)).
 
 It is also the **only component that checks a payload**. A browser can publish
