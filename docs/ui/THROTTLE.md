@@ -300,8 +300,9 @@ one `tc49/layout/throttle_wanted` `{train, speed}`: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
-**Momentum**): `layout` changes its speed by 10 km/h per second up and 15
-down, the slider's `0` and the stop included, so the reading above the slider
+**Momentum**): `layout` changes its speed at the train's acceleration up and
+its deceleration down, the slider's `0` and the stop included, so the reading
+above the slider
 is the speed asked and the train follows it
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own
@@ -325,8 +326,8 @@ sensor, the slider shows the speed the person left and the button under it is
 the stop; the train stands until the throttle sends `0` (#1421). Where that
 end of the block gives a stopping distance the train brakes over it, and a
 slider input above 0 moves nothing until it stands. The stop pressed during
-the braking slows the train at the lever's 15 km/h per second where that is
-faster than the braking.
+the braking slows the train at its deceleration where that is faster than the
+braking.
 
 What is on screen is what went on the bus: the slider publishes the value it
 is now showing, and the km/h above it is that value.
