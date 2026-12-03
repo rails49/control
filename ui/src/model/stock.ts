@@ -28,7 +28,7 @@
 
 import { TRAIN_COLOURS, type TrainColour } from "../colour.generated.js";
 import { lengthTrouble } from "./rules.js";
-import { SPEED_MAX_KMH, withinSpeedMax } from "./settings.js";
+import { SPEED_MAX_KMH } from "./settings.js";
 import { trackLive, type Power } from "./trace.js";
 import type {
   CarDoc,
@@ -77,7 +77,8 @@ export const TOP_ADDRESS = 10239;
 /** A locomotive's acceleration and deceleration, in scale km/h per second,
  *  its maximum speed, in scale km/h, and its full-power speed, as a
  *  percentage of its maximum speed: the keys a model gives them under and a
- *  car overrides them under (`tc49.lib.stock.MOTION`, `full_power`). */
+ *  car overrides them under, the three of `tc49.lib.stock.MOTION` and
+ *  `full_power`. */
 export const MOTION = ["acceleration", "deceleration", "max_speed", "full_power"] as const;
 export type Motion = (typeof MOTION)[number];
 
@@ -102,13 +103,27 @@ export const MOTION_NAMES: Record<Motion, string> = {
   full_power: "Full power",
 };
 
+/** The unit a person reads each in, over its field. */
+export const MOTION_UNITS: Record<Motion, string> = {
+  acceleration: "km/h per second",
+  deceleration: "km/h per second",
+  max_speed: "km/h",
+  full_power: "% of maximum speed",
+};
+
+/** The highest each may be; the lowest is above 0. */
+const MOTION_TOPS: Record<Motion, number> = {
+  acceleration: SPEED_MAX_KMH,
+  deceleration: SPEED_MAX_KMH,
+  max_speed: SPEED_MAX_KMH,
+  full_power: 100,
+};
+
 /** Why a value will not do for one of the four, `null` for one that will:
- *  full power is above 0 and at most 100, each of the others above 0 and at
- *  most `SPEED_MAX_KMH` (`withinSpeedMax`). */
+ *  each is above 0 and at most its `MOTION_TOPS`. */
 function motionTrouble(field: Motion, value: number): string | null {
-  const top = field === "full_power" ? 100 : SPEED_MAX_KMH;
-  const within = field === "full_power" ? value > 0 && value <= top : withinSpeedMax(value);
-  return within
+  const top = MOTION_TOPS[field];
+  return value > 0 && value <= top
     ? null
     : `${MOTION_NAMES[field]} must be a number above 0 and at most ${top}.`;
 }
