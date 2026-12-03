@@ -283,7 +283,8 @@ driving and is still outstanding, with its head in the block, a grant's speed to
 give and its far sensor's end at `stop`, is lowered: where its speed exceeds the
 railroad's `caution` speed, it is replaced by the same sign at `caution`, kept on
 the crossing and written. It never raises a speed. The head counts as in from
-the entry sensor's first `occupied` report since the move was acted on: an action
+the entry sensor's first `occupied` report in the order of the move's sensors
+since the move was acted on: an action
 that lowers a speed does not wait for the confirm time
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The drop is
 not given back, whatever the entry sensor reads next: a short train whose tail
@@ -577,18 +578,19 @@ block at its last speed.
 
 **A running train gives a move back while its head is short of its own block's
 far sensor** ([#1495](https://github.com/rails49/control/issues/1495)). A
-`withdraw_wanted` for the move carrying a train out of X is taken where this
-app brought the train into X and still holds that crossing, and X's far
-sensor has had no `occupied` report since the head came in and is not unknown.
+`withdraw_wanted` for the move carrying a train out of X by X's far sensor is
+taken where this app brought the train into X and still holds that crossing,
+and X's far sensor has had no `occupied` report since the head came in, did
+not read `occupied` as it came in, and is not unknown. A move out of X by the
+end the train came in at is not taken back.
 The crossing into the next block goes, and the one into X is the train's
 outstanding one again. Where the move taken back carried the train through,
 the crossing into X takes that move's speed, heading, driving and arrival
 allowance. The train is then handled as one with no further grant: the
 `caution` drop where it is due, and the stop at X's far sensor. Nothing is
 written at the take-back, so a train a throttle holds keeps the person's speed,
-and `move_withdrawn` answers at once. The `align` the move spent is gone: a
-move granted again comes with a new one
-([#1499](https://github.com/rails49/control/issues/1499)). Every other running
+and `move_withdrawn` answers at once. A move granted again comes with its own
+`align` ([BUS.md](../BUS.md), `tc49/layout/align`). Every other running
 train gives no move back, bar one held for its arrival (*A move that reverses
 the train* above).
 
@@ -598,19 +600,21 @@ A train with one locomotive that runs through a block at one steady speed is
 said on `tc49/layout/pass_timed`
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)): the
 train, the block, the end it entered by, the seconds from the entry sensor's
-first `occupied` report to the far sensor's first, on this app's run clock,
+first `occupied` report in the order of the move's sensors to the far
+sensor's first, on this app's run clock,
 the block's length, how many cars the train has, its locomotive's address and
 the speed last written to it, signed as written. The fields are in
 [BUS.md](../BUS.md).
 
 It is published once per move acted on, at the far sensor's first `occupied`
-report since then and before anything that report writes, so before the
-braking or the `0.0`. All of these hold:
+report in order since then and before anything that report writes, so before
+the braking or the `0.0`. All of these hold:
 
 - the train is on a move this app drives, or a throttle holds the train;
 - the train has exactly one car of kind `locomotive` with an address. A car
   with an address and another kind, and a locomotive with none, do not count;
-- the entry sensor reported `occupied` first, since the move was acted on;
+- the entry sensor reported `occupied` first, in order, since the move was
+  acted on;
 - the speed written to that locomotive did not change between the two
   reports: no step under momentum, no lever change, no caution drop, no
   braking and no stop. A caution drop the entry report itself causes is a

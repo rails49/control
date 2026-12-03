@@ -1155,11 +1155,9 @@ On the layout filter it publishes `tc49/layout/align`, one for each transit
 it locks to a train, at the lock. A transit that conflicts with an earlier
 transit of the same route that the train still holds gets its `align` when
 the train releases the last such transit
-([#1430](https://github.com/rails49/control/issues/1430)). A move `layout`
-took back for a dispute, and granted again, gets a second `align` for its
-transit with that grant: the train kept the lock, and the first `align` was
-spent by the first `move`
-([#1499](https://github.com/rails49/control/issues/1499)).
+([#1430](https://github.com/rails49/control/issues/1430)). A move granted
+again after `layout` took it back gets an `align` of its own
+([BUS.md](BUS.md#layout), `tc49/layout/align`).
 
 **It routes only while power reads `on`**
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
@@ -1851,9 +1849,12 @@ also go on `state/broken` whenever the list changes, and the run view's band
 shows each as `dispatcher: <rule>` for as long as it is listed
 ([#1118](https://github.com/rails49/control/issues/1118)).
 
-The **dispute check** is this comparison exactly: the block with a sensor reading occupied
-that no train explains is named on `state/disputed` for a person to walk. They
-place what they find, and a clear reading ends an entry too.
+The **dispute check** is the lock table's: a block with a sensor whose
+`occupied` reading no train explained when it came is named on
+`state/disputed` for a person to walk, and so is a block that reads occupied
+where no train occupies it and no move enters it. What explains a reading is
+in [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told). They place what
+they find, and a clear reading ends an entry too.
 
 For a placement the simulator reads clear each block and each sensor its own
 detectors last read occupied for the train and reads nothing occupied, so a train

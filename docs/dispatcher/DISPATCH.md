@@ -178,8 +178,10 @@ under the new value alone
   the train out of `crossing` as it starts, and the track stays on its
   `occupied` list until the run ends.
 - Turning `false`, the readings and the sensors not reporting recorded while it
-  was `true` are back in use at the sweep: `state/disputed` and the blocks out
-  of use are worked out from them. A train left crossing counts as moving, as a
+  was `true` are back in use at the sweep: the blocks out of use are worked out
+  from them, and `state/disputed` lists each reading judged unexplained as it
+  came and each block that reads `occupied` where no train occupies it and no
+  move enters it ([GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told)). A train left crossing counts as moving, as a
   crossing with no move behind it does, until it is placed or removed, and a
   request for it is rejected `crossing` until then.
 - A row that says the value already held ends nothing.
@@ -459,7 +461,7 @@ With a set of arrival ends the refusal is rarer but unchanged in kind: the
 launch waits only when *every* candidate is refused, not merely the first.
 
 A request completes when its train is wholly in its last block, or its far sensor
-reads occupied where the entry sensor said nothing
+reads occupied once its nose is in, or while the entry sensor is `unknown`
 ([GOALS.md](../GOALS.md#dispatching)). The train parks holding its
 standing lock and whatever it was still seen to be on. Latency is completion time −
 arrival time.
@@ -608,7 +610,7 @@ and breaks later drains again.
 
 **The detectors are asked at every power value** ([#1154](https://github.com/rails49/control/issues/1154)). Each reading that changes to `occupied` is
 judged as it comes, and the answer is kept until the sensor reads `clear` or a
-train is placed in its block. Each block with a sensor whose reading no train
+train is placed in its block, or until what explained it ends. Each block with a sensor whose reading no train
 explained goes out on `tc49/dispatch/state/disputed` for a person
 to walk ([#1164](https://github.com/rails49/control/issues/1164)). Judging commits nothing. They place what they find. What
 explains a reading, and what a dispute stops, a train's move out of its own

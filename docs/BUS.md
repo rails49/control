@@ -833,10 +833,8 @@ what a drop would cost:
   block an outstanding move enters is unexplained, and the train's nose is
   known to be short of the sensor it leaves its own block by. It is published
   once for the move: a further such reading before `layout` answers publishes
-  nothing. The nose is known to be short where a move
-  brought the train into its block through the other end, and the sensor it
-  leaves by has not read `occupied` since the nose came in and is not on
-  `state/unknown_sensors`
+  nothing. When the nose is known to be short is in
+  [GOALS.md](GOALS.md#dispatching)
   ([#1499](https://github.com/rails49/control/issues/1499)). A train is driven if it was running when the move
   was acted on — the last speed `layout` wrote on some addressed car not
   `0.0`, which a decoder keeps — or if `layout` has written a non-zero speed
@@ -846,16 +844,10 @@ what a drop would cost:
   arrival the train is told `0.0`, the move never starts and `move_withdrawn`
   answers ([#1176](https://github.com/rails49/control/issues/1176)). Where the
   train still brakes at its arrival, that is at the `0.0` its braking ends
-  with. A running train also gives back a move out of block X into block Y
-  where `layout` brought it into X and is carrying it through, and X's far
-  sensor has had no `occupied` report since the nose came into X and is not
-  `unknown`. `layout` drops its record of the move into Y, and the move into X
-  is the train's outstanding one again, so the train is handled as one with
-  no further grant: the `caution` drop where it is due, and the stop at X's
-  far sensor. Nothing is written at the take-back, and `move_withdrawn`
-  answers at once. A train a throttle holds is taken back the same way: its
-  speed stays the person's, and the far-sensor stop applies as it does to any
-  throttle on a granted move
+  with. A running train also gives back a move out of block X by X's far
+  sensor while its nose is short of that sensor: the train stops there, and
+  `move_withdrawn` answers at once. When and how `layout` takes such a move
+  back is in [layout/README.md](layout/README.md)
   ([#1495](https://github.com/rails49/control/issues/1495)). Otherwise
   a move `layout` holds for an `align`, a facing, the power or
   the arrival before it
@@ -890,16 +882,18 @@ what a drop would cost:
   [#1499](https://github.com/rails49/control/issues/1499)).
 - `tc49/layout/pass_timed` — `train`; `block`: the block the train passed
   through; `entry`: the end it entered by, `<block>.<A|B>`; `seconds`: a number
-  above 0, the time from the entry sensor's first `occupied` report to the far
-  sensor's first, on `layout`'s run clock; `length`: whole mm above 0, the
+  above 0, the time from the entry sensor's first `occupied` report in the
+  order of the move's sensors to the far sensor's first, on `layout`'s run
+  clock; `length`: whole mm above 0, the
   block's length as the layout document gives it; `cars`: a whole number from
   1, how many cars the train has; `addr`: the address of the train's one
   locomotive; `fraction`: a number from −1 to 1 and not 0, the speed `layout`
   last wrote to that address, signed as written. Published by `layout` once per
-  move it acted on, at the far sensor's first `occupied` report since then and
-  before anything that report writes, where the train is on a move `layout`
-  drives or whose train a throttle holds, the train has exactly one car of kind
-  `locomotive` with an address, the entry sensor reported `occupied` first, and
+  move it acted on, at the far sensor's first `occupied` report in order since
+  then and before anything that report writes, where the train is on a move
+  `layout` drives or whose train a throttle holds, the train has exactly one car
+  of kind `locomotive` with an address, the entry sensor reported `occupied`
+  first, in order, and
   the speed written to that locomotive did not change between the two reports
   and `state/power` did not read `off` between them.
   Both readings come through the same detector, so its report delay cancels,
