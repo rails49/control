@@ -442,6 +442,7 @@ describe("Ordering", () => {
       "railroad",
       "set",
       "settings",
+      "speeds",
       "taken",
       "timetable",
       "unfit",
