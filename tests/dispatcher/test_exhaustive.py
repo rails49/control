@@ -90,12 +90,23 @@ false reading a block may be disputed and a move may be asked back, but only
 from a train whose head is short of the sensor it leaves its block by.
 
 **The faults.** The search keeps every fault it finds and goes on from a
-state with one, so one fault does not hide another. Each case is searched
-with every sensor truthful, asserts there is no fault and pins the count of
-states visited. Three more tests run a table changed for the worse and assert
-the search finds it: a `reading` that releases too much; with the false
-reading, a table that never knows a head to be short of its exit sensor; and
-a rule that releases a block at its exit sensor reading `clear`.
+state with one, so one fault does not hide another. Each case of two trains
+is searched with every sensor truthful, asserts there is no fault and pins
+the count of states visited.
+
+For the false reading the railroad is made smaller: the second train is
+removed. Two short trains with the step are about 2.7 million states, 250 s
+and 7 GB, which is too much for the gate. One short train and one long train are
+each searched whole with the step, on every sensor at every state, with no
+fault and the count pinned. So a false reading is tried against every
+position and every move of one train, and not against a second train's
+grants and locks.
+
+Three more tests run a table changed for the worse and assert the search
+finds it: a `reading` that releases too much; and, on two short trains with
+the false reading, searched as far as the first such fault, a table that
+never knows a head to be short of its exit sensor and a rule that releases a
+block at its exit sensor reading `clear`.
 
 **Left out:** the cases GOALS.md lists as not guarded, `unknown` sensors, the
 deadlock check (#1331), readings reaching the dispatcher later than the
@@ -203,8 +214,8 @@ class Steel:
 
 @dataclass(frozen=True)
 class Case:
-    """Two trains, each with the fewest and most pieces it covers, and where
-    each is placed: the pieces it covers and the end it faces."""
+    """One train or two, each with the fewest and most pieces it covers, and
+    where each is placed: the pieces it covers and the end it faces."""
 
     lengths: dict[str, tuple[int, int]]
     placed: dict[str, Steel]
@@ -880,6 +891,10 @@ CASES = {
             "l": _steel("down.2", "down.3", "down.B", "down.b", facing="down.B"),
         },
     ),
+    "one short train": Case({"s": SHORT}, {"s": _steel("stub.2", facing="stub.B")}),
+    "one long train": Case(
+        {"l": LONG}, {"l": _steel("up.A", "up.1", "up.2", "up.3", facing="up.B")}
+    ),
 }
 
 
@@ -900,6 +915,21 @@ def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) 
     meanwhile than under the rule before; a long train's head is in before
     its tail is out, and its count is as it was."""
     found = search(name)
+
+    assert not found.faults, found.told(found.faults[0])
+    assert found.visited == visited
+
+
+@pytest.mark.parametrize(
+    ("name", "visited"),
+    [("one short train", 110513), ("one long train", 168474)],
+)
+def test_no_false_reading_releases_track_under_a_train(name: str, visited: int) -> None:
+    """The false reading among the steps, on every sensor at every state bar
+    the two cases left out: no fault, and the count of states visited. One
+    train, since two with the step are too many for the gate (the module
+    docstring, **The faults**)."""
+    found = search(name, True)
 
     assert not found.faults, found.told(found.faults[0])
     assert found.visited == visited
