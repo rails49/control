@@ -688,6 +688,7 @@ def test_a_copy_that_has_been_failing_for_a_day_says_so(
         "stale": False,
         "ok": None,
         "said": "",
+        "refused": False,
     }
 
     run.uncopied = [10 * day - 3600, 10 * day - 60]
@@ -698,6 +699,39 @@ def test_a_copy_that_has_been_failing_for_a_day_says_so(
 
     run.uncopied = [10 * day - 2 * day]
     assert backup.copy()["stale"]
+
+
+def test_a_push_the_remote_refused_is_said_to_be_refused(tmp_path: Path) -> None:
+    """A remote that refuses will refuse again, so the band says so without
+    the day's wait (#1545)."""
+    run = FakeGit()
+    run.pushes = Said(False, "ERROR: Repository not found.\nfatal: Could not read")
+    backup = Backup(tmp_path, run=run, log=lambda _: None)
+    backup.push()
+    assert backup.copy()["refused"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Warning: ...\nssh: connect to host github.com port 22: Network is unreachable",
+        "timeout",
+        "",
+    ],
+)
+def test_a_push_that_got_no_answer_or_worked_is_not_refused(
+    tmp_path: Path, answer: str
+) -> None:
+    run = FakeGit()
+    if answer == "timeout":
+        run.pushes = git(tmp_path, "push", timeout=0)
+        assert not run.pushes.ok
+    elif answer:
+        run.pushes = Said(False, answer)
+    backup = Backup(tmp_path, run=run, log=lambda _: None)
+    assert not backup.copy()["refused"]
+    backup.push()
+    assert not backup.copy()["refused"]
 
 
 # --- a store that is not a repository ----------------------------------------
@@ -1370,6 +1404,91 @@ def test_a_document_named_like_a_lock_is_kept(repository: Path) -> None:
     Backup(repository, log=log.append).unlock()
     assert notes.exists()
     assert log == []
+
+
+# --- a file too large to back up (#1545) -------------------------------------
+
+LARGEST = 100
+SMALL = "small\n"
+LARGE = "x" * (LARGEST + 1)
+
+
+def placed(root: Path, path: str, text: str) -> Path:
+    file = root / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text)
+    return file
+
+
+def test_a_file_over_the_size_is_left_out_and_named(repository: Path) -> None:
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\n")
+    placed(repository, "trainlog/samples.jsonl", LARGE)
+    backup = Backup(repository, log=lambda _: None, largest=LARGEST)
+
+    assert backup.outstanding() == ["reversing-loops"]
+    assert backup.commit().ok
+    assert run_git(repository, "ls-files") == "layouts/reversing-loops.drawing.yaml\n"
+    assert backup.oversize() == ["trainlog/samples.jsonl"]
+    assert backup.status()["oversize"] == ["trainlog/samples.jsonl"]
+
+
+def test_a_file_over_the_size_alone_makes_no_backup(repository: Path) -> None:
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\n")
+    backup = Backup(repository, log=lambda _: None, largest=LARGEST)
+    assert backup.commit().ok
+    made = run_git(repository, "log", "--format=%h")
+
+    placed(repository, "trainlog/samples.jsonl", LARGE)
+
+    assert backup.commit() == Said(True, "nothing has moved since the last backup")
+    assert run_git(repository, "log", "--format=%h") == made
+
+
+def test_a_file_that_grows_past_the_size_keeps_its_last_small_backup(
+    repository: Path,
+) -> None:
+    """The file on disk is not touched, a restore is not refused over it and
+    does not write over it, and once it is small again it is backed up."""
+    log = placed(repository, "trainlog/samples.jsonl", SMALL)
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\n")
+    backup = Backup(repository, log=lambda _: None, largest=LARGEST)
+    assert backup.commit().ok
+    first = backup.backups()[0]["commit"]
+
+    log.write_text(LARGE)
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\nsymbols: {}\n")
+    assert backup.commit().ok
+    assert run_git(repository, "show", "HEAD:trainlog/samples.jsonl") == SMALL
+    assert log.read_text() == LARGE
+
+    said = backup.restore(first)
+    assert said.ok, said.words
+    assert "reversing-loops" in said.words
+    assert log.read_text() == LARGE
+
+    log.write_text("smaller\n")
+    assert backup.commit().ok
+    assert run_git(repository, "show", "HEAD:trainlog/samples.jsonl") == "smaller\n"
+
+
+def test_a_path_with_pathspec_characters_is_left_out_as_it_is_named(
+    repository: Path,
+) -> None:
+    placed(repository, "logs/a [1].log", LARGE)
+    placed(repository, "logs/a 1.log", SMALL)
+    backup = Backup(repository, log=lambda _: None, largest=LARGEST)
+    assert backup.oversize() == ["logs/a [1].log"]
+    assert backup.commit().ok
+    assert run_git(repository, "ls-files") == "logs/a 1.log\n"
+
+
+def test_a_file_under_git_and_a_link_are_not_named_too_large(
+    repository: Path, tmp_path: Path
+) -> None:
+    placed(repository, ".git/big", LARGE)
+    outside = placed(tmp_path, "big", LARGE)
+    (repository / "big.log").symlink_to(outside)
+    assert Backup(repository, log=lambda _: None, largest=LARGEST).oversize() == []
 
 
 def test_a_backup_git_could_not_make_is_said_until_one_is_made(
