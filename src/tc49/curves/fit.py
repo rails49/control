@@ -6,12 +6,13 @@ It is piecewise linear and rising, passes through speed 0 at fraction 0, and
 ends at fraction 1. With no measurements it is the assumed line to `top_kmh`,
 or to 250 km/h where that is None, at the installation's scale.
 
-The measurements are fitted as follows. Each goes to a bin of fraction `BIN`
-wide, the last bin taking fraction 1. Each non-empty bin gives one point, the
-mean of its fractions and of its speeds, weighted by its count. In order of
-fraction, a point whose speed is not above the one before it is pooled with
-it, the pool being the weighted mean of their fractions and of their speeds,
-until the speeds rise strictly (pool adjacent violators).
+The measurements are fitted as follows. Each goes to its bin of fraction,
+`fraction_bin` of `tc49.lib.decoders`, the bins the store keeps measurements
+by: 0.05 wide, the last taking fraction 1. Each non-empty bin gives one
+point, the mean of its fractions and of its speeds, weighted by its count. In
+order of fraction, a point whose speed is not above the one before it is
+pooled with it, the pool being the weighted mean of their fractions and of
+their speeds, until the speeds rise strictly (pool adjacent violators).
 
 Above the highest fitted point `(f, s)`, where `f` is under 1, the curve is
 assumed fast: one more point at fraction 1, at the higher of the assumed top
@@ -23,16 +24,12 @@ and each pass there moves the highest point up.
 import math
 from collections.abc import Sequence
 
+from tc49.lib.decoders import BINS, fraction_bin
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import ASSUMED_TOP_KMH, Points, SpeedCurve, assumed
 
 type Point = tuple[float, float]
 """A fraction's magnitude and the speed measured at it, in mm/s."""
-
-_BINS = 20
-
-BIN = 1 / _BINS
-"""The width of fraction in which measurements are pooled: 0.05."""
 
 
 def fitted(
@@ -58,10 +55,10 @@ def points(measured: Sequence[Point]) -> Points:
     """The fitted points: empty where nothing is measured. A
     measurement with a fraction not above 0 or above 1, or a speed not above
     0, is left out."""
-    bins: list[list[Point]] = [[] for _ in range(_BINS)]
+    bins: list[list[Point]] = [[] for _ in range(BINS)]
     for fraction, speed in measured:
         if 0 < fraction <= 1 and speed > 0:
-            bins[min(int(fraction / BIN), _BINS - 1)].append((fraction, speed))
+            bins[fraction_bin(fraction)].append((fraction, speed))
     # Each pool is (weight, fraction, speed).
     pools: list[tuple[int, float, float]] = []
     for pooled in bins:
