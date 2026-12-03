@@ -2135,6 +2135,30 @@ def test_a_train_facing_a_buffer_is_not_turned_with_no_move_granted() -> None:
     assert found == ["t1 turned from west_1.B-to-A to west_1.A-to-B with no move"]
 
 
+def test_a_train_facing_a_buffer_is_not_turned_on_arrival() -> None:
+    """The grant outstanding is the move into the terminal block, not one out
+    of it (#1518): t1 is recorded in west_1 with its nose at the buffer and
+    then turned before its far sensor settles."""
+    into = (
+        MOVE_GRANTED,
+        {
+            "id": "r1",
+            "train": "t1",
+            "transit": "west_throat.from_1",
+            "into": "west_1",
+            "aspect": "caution",
+        },
+    )
+    rows: Rows = {FACING: faced("w_main.B-to-A", "head")[1]}
+    arrival: Messages = [
+        into,
+        faced("west_1.B-to-A", "head"),
+        faced("west_1.A-to-B", "rear"),
+    ]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, rows, arrival)
+    assert found == ["t1 turned from west_1.B-to-A to west_1.A-to-B with no move"]
+
+
 def starting(at: str = "west_1", run: str = "B-to-A") -> Payload:
     """A loaded timetable's row recording that t1 starts in `at` facing
     `run`."""
