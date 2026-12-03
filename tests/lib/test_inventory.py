@@ -164,8 +164,9 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
 
 
 def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
-    """A throttle tunes the acceleration and deceleration of the train it
-    holds: a gesture any page may write, an event and no state (#1566)."""
+    """A throttle tunes the acceleration, deceleration and full-power speed
+    of the train it holds: a gesture any page may write, an event and no
+    state (#1566, #1577)."""
     assert MOMENTUM_WANTED in INBOUND
     assert not is_state_topic(MOMENTUM_WANTED)
     assert TOPICS[MOMENTUM_WANTED].fields == (
@@ -173,6 +174,7 @@ def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
         "throttle",
         "acceleration",
         "deceleration",
+        "full_power_speed",
     )
 
 
