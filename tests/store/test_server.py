@@ -607,6 +607,49 @@ def test_a_model_that_does_not_validate_leaves_no_file_behind(
     assert handle(store, backup, "GET", "/catalogue", None)[1] == {"models": {}}
 
 
+def test_a_model_with_a_maximum_speed_of_0_is_refused_naming_the_field(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """A train that may run at 0 never moves, so the save is refused and
+    nothing is written (#1562)."""
+    store = AssetStore(tmp_path)
+    status, body = handle(
+        store,
+        backup,
+        "PUT",
+        "/catalogue/re460",
+        {"model": "re460", "kind": "locomotive", "length": 220, "max_speed": 0},
+    )
+    assert status == 400
+    assert "max_speed" in body["error"]
+    assert handle(store, backup, "GET", "/catalogue", None)[1] == {"models": {}}
+
+
+def test_a_roster_whose_car_has_an_out_of_range_acceleration_is_refused(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """A car's override is validated as its model's would be (#1562)."""
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    status, body = handle(
+        store,
+        backup,
+        "PUT",
+        "/rosters/oval",
+        {
+            "roster": "oval",
+            "cars": {
+                "krokodil_a": {"model": "arnold-ce68", "addr": "3", "acceleration": 600}
+            },
+            "trains": {},
+        },
+    )
+    assert status == 400
+    assert "krokodil_a" in body["error"]
+    assert "acceleration" in body["error"]
+    assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
+
+
 def test_a_model_cannot_be_saved_under_another_name(
     tmp_path: Path, backup: Backup
 ) -> None:
