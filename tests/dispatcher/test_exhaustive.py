@@ -41,33 +41,78 @@ next move. A move is granted without the increment beyond it and, where the
 obstacle answer allows that too, with it, since the safety check may refuse
 it.
 
+**The false reading.** The search can add one more step (#1501): a sensor
+reads `occupied` with nothing on the track there, and later `clear`. One is
+outstanding at a time. A sensor then reads `occupied` while a train covers it
+or the false reading is on it, and the table takes each change of that level.
+So a false reading may start on a sensor a train covers, and may outlast the
+train.
+
+With that step a move is granted only where the dispatcher grants it: the
+obstacle answer, and no launch or move out of a disputed block (#1496). A
+reading that asks a move back (`WithdrawWanted`, #1499) is followed both
+ways. Taken back, the table takes `withdrawing` and the train goes no further
+than the far sensor of its block until the move is granted again. Not
+answered, the move stands. The model does not stop a train whose head comes
+into a block while that block's far sensor reads `occupied`, as `layout` does
+(#1498): a train may stop anywhere, so that path is among those tried.
+
+The step is tried on every sensor at every state, bar the two cases #1492
+lists as limits ("What stays open"). There a reading on the sensor a train's
+head is due at next is in order for the train and for anything else, and only
+timing tells them apart:
+
+- the entry sensor of a move, while the train's head is short of it and is
+  not known to be short of the move's exit sensor;
+- the far sensor of the block a train's head is in, while the whole train is
+  not yet in, the head is short of that sensor and the train has no move out
+  of the block.
+
+The search decides both from the steel and does not ask the table
+(`left_out`). The head is known to be short of a move's exit sensor when the
+train came into its block by a move through the block's other end and that
+sensor has not changed to `occupied` since the head came in, whatever made
+the reading (`known_short`). A train placed in its block is not known to be
+short. Every case starts with placed trains, so the step on an entry sensor
+is first tried on a train's second move.
+
 **The checks, at every state:** each piece a train covers is locked to that
 train, so nothing was released under it and no two trains cover one piece;
 `broken()` returns nothing (ADR-0076); a `clear` reading changed nothing
 but what the reading table gives the move that expected it (`unexpected`);
-no block is disputed; and no reading asked a move back (`WithdrawWanted`).
-The last two say that trains running on granted moves over truthful sensors
-are never held by the rule for what explains a reading (#1492).
+and a run completes only with the whole train past its last block's entry
+sensor, or with its head on that block's far sensor (`completed`).
+
+Where every sensor is truthful there are two more: no block is disputed, and
+no reading asked a move back. They say that trains running on granted moves
+are never held by the rule for what explains a reading (#1492). With the
+false reading a block may be disputed and a move may be asked back, but only
+from a train whose head is short of the sensor it leaves its block by.
 
 **The faults.** The search keeps every fault it finds and goes on from a
-state with one, so one fault does not hide another. Each case asserts there
-is no fault and pins the count of states visited. One more test runs a
-`reading` that releases too much and asserts the checks find it.
+state with one, so one fault does not hide another. Each case is searched
+with every sensor truthful, asserts there is no fault and pins the count of
+states visited. Three more tests run a table changed for the worse and assert
+the search finds it: a `reading` that releases too much; with the false
+reading, a table that never knows a head to be short of its exit sensor; and
+a rule that releases a block at its exit sensor reading `clear`.
 
 **Left out:** the cases GOALS.md lists as not guarded, `unknown` sensors, the
-deadlock check (#1331), and readings reaching the dispatcher later than the
-steel gave them.
+deadlock check (#1331), readings reaching the dispatcher later than the
+steel gave them, and two false readings at once.
 """
 
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cache
 
 import pytest
 
+from tc49.dispatcher import table as lock_table
 from tc49.dispatcher.table import (
     Effect,
+    Following,
     Move,
     MoveEnded,
     Route,
@@ -80,7 +125,9 @@ from tc49.dispatcher.table import (
     opening,
     placing,
     reading,
+    withdrawing,
 )
+from tc49.lib.following import Facts, follow
 from tc49.lib.layout import Layout, block_of, opposite_end, transit_ends
 
 RAILROAD = Layout.from_document(
@@ -137,12 +184,20 @@ class Steel:
     """Where one train is: the pieces it covers, tail to head; the pieces it
     may still run on to; the end of its block its head is heading for; and,
     once it has been given a route back out the way it is heading from, that
-    route's pieces, for it to take once it has stopped and turned."""
+    route's pieces, for it to take once it has stopped and turned.
+
+    The last two fields are how its head came into the block it is in, which
+    is what #1492 asks of a train to say its head is known to be short of a
+    sensor. `entered` is the sensor the head came in by on a move, and empty
+    for a train placed in the block. `far_read` is whether the block's other
+    sensor has read `occupied` since, whatever made that reading."""
 
     stretch: tuple[str, ...]
     ahead: tuple[str, ...]
     facing: str
     turning: tuple[str, ...] = ()
+    entered: str = ""
+    far_read: bool = False
 
 
 @dataclass(frozen=True)
@@ -156,7 +211,9 @@ class Case:
 
 SHORT, LONG = (1, 2), (4, 5)
 
-State = tuple[Table, tuple[Steel, ...]]
+# The lock table, the trains, and the sensor the false reading is on, empty
+# where there is none.
+State = tuple[Table, tuple[Steel, ...], str]
 
 
 def routes(origin: str) -> Iterator[Route]:
@@ -208,22 +265,42 @@ class Fault:
     piece: str = ""
 
 
-def sensed(table: Table, sensor: str, occupied: bool, faults: list[Fault]) -> Table:
-    """A settled reading taken as the dispatcher takes it: the reading, a run
-    whose newest move ended at its last block completing, then residue
-    opening. What a clear reading changed that no move expecting it accounts
-    for is a fault (`unexpected`), and so is a reading that asks a move back
-    (`withdraw`)."""
+Step = tuple[str, State, list[Fault]]
+
+
+def sensed(
+    case: Case,
+    table: Table,
+    steel: tuple[Steel, ...],
+    sensor: str,
+    occupied: bool,
+    faults: list[Fault],
+) -> tuple[Table, tuple[Steel, ...], list[WithdrawWanted]]:
+    """A sensor's level changing, taken as the dispatcher takes a settled
+    reading: the reading, a run whose newest move ended at its last block
+    completing, then residue opening. `steel` is the trains as the change
+    finds them, and comes back with `far_read` set for a train whose head
+    came into the sensor's block by its other end. The moves the reading
+    asked back come with it.
+
+    What a clear reading changed that no move expecting it accounts for is a
+    fault (`unexpected`), and so is a run that completes with its train not
+    arrived (`completed`)."""
     new, effects = reading(table, sensor, occupied)
-    if not occupied:
+    if occupied:
+        steel = tuple(
+            (
+                replace(each, far_read=True)
+                if each.entered and opposite_end(each.entered) == sensor
+                else each
+            )
+            for each in steel
+        )
+    else:
         faults += unexpected(table, new, sensor)
-    faults += [
-        Fault("withdraw", f"{sensor}: the move of {each.train} is asked back")
-        for each in effects
-        if isinstance(each, WithdrawWanted)
-    ]
-    new = _ended(new, effects)
-    return opening(new)[0]
+    new = _ended(case, new, steel, effects, faults)
+    asked = [each for each in effects if isinstance(each, WithdrawWanted)]
+    return opening(new)[0], steel, asked
 
 
 def unexpected(table: Table, new: Table, sensor: str) -> list[Fault]:
@@ -279,9 +356,17 @@ def _held(table: Table, train: str) -> set[str]:
     return {resource for resource, holder in table.locks.items() if holder == train}
 
 
-def _ended(table: Table, effects: list[Effect]) -> Table:
+def _ended(
+    case: Case,
+    table: Table,
+    steel: tuple[Steel, ...],
+    effects: list[Effect],
+    faults: list[Fault],
+) -> Table:
     """`dispatch._request_over` without cancellation: a run whose newest move
-    ended in its route's last block completes."""
+    ended in its route's last block completes. It is a fault where the train
+    is not there (`_arrived`)."""
+    names = sorted(case.placed)
     for effect in effects:
         if isinstance(effect, MoveEnded):
             active = table.active.get(effect.train)
@@ -290,8 +375,26 @@ def _ended(table: Table, effects: list[Effect]) -> Table:
                 and active.outstanding is None
                 and active.cur_index == len(active.route.blocks) - 1
             ):
+                if not _arrived(active.route, steel[names.index(effect.train)]):
+                    faults.append(
+                        Fault(
+                            "completed",
+                            f"the run of {effect.train} completes with the train "
+                            f"not in {active.route.arrival_block}",
+                        )
+                    )
                 table = completing(table, effect.train)[0]
     return table
+
+
+def _arrived(route: Route, each: Steel) -> bool:
+    """Whether a train is where a run along `route` may complete: the whole
+    train past the last block's entry sensor, or its head on that block's far
+    sensor."""
+    far = opposite_end(entry(route.arrival_block, route.transits[-1]))
+    return each.stretch[-1] == far or all(
+        piece in pieces(route.arrival_block, far)[2:] for piece in each.stretch
+    )
 
 
 def placed(case: Case) -> tuple[State, list[Fault]]:
@@ -300,87 +403,243 @@ def placed(case: Case) -> tuple[State, list[Fault]]:
     table = Table(RAILROAD, {}, {}, {})
     for train in names:
         table = placing(table, train, block_of(case.placed[train].stretch[0]))[0]
-    covered = {piece for steel in case.placed.values() for piece in steel.stretch}
+    steel = tuple(case.placed[train] for train in names)
+    covered = {piece for each in steel for piece in each.stretch}
     faults: list[Fault] = []
     for sensor in sorted(SENSORS):
-        table = sensed(table, sensor, sensor in covered, faults)
-    return (table, tuple(case.placed[train] for train in names)), faults
+        table = sensed(case, table, steel, sensor, sensor in covered, faults)[0]
+    return (table, steel, ""), faults
 
 
-def steps(case: Case, state: State) -> Iterator[tuple[str, State, list[Fault]]]:
+def known_short(each: Steel, exit: str) -> bool:
+    """Whether the train's head is known to be short of `exit`, the sensor a
+    move leaves the train's block by, in #1492's words: the train came into
+    the block by a move through its other end, and `exit` has not read
+    `occupied` since the head came in, whatever made that reading. A train
+    placed in the block is not known to be short. The lock table is not
+    asked."""
+    return (
+        each.entered != "" and opposite_end(each.entered) == exit and not each.far_read
+    )
+
+
+def left_out(steel: tuple[Steel, ...], sensor: str) -> bool:
+    """Whether a false reading on `sensor` is one of the two cases #1492
+    lists as limits ("What stays open"), decided from the steel alone.
+
+    The entry sensor: `sensor` is the entry sensor of a move a train has been
+    granted, the train's head is short of it, and the head is not known to be
+    short of the move's exit sensor (`known_short`).
+
+    The far sensor: `sensor` is the far sensor of the block a train's head
+    came into by a move, the whole train is not yet in, the head is short of
+    `sensor`, and the train has no move out of the block."""
+    for each in steel:
+        for entered, transit in _entries(each):
+            if entered == sensor:
+                ends = transit_ends(RAILROAD, block_of(sensor), transit)
+                if ends is None or not known_short(each, ends[1]):
+                    return True
+        if each.entered and sensor == opposite_end(each.entered):
+            inside = pieces(block_of(sensor), sensor)
+            if (
+                each.stretch[-1] in inside[1:5]
+                and not all(piece in inside[2:] for piece in each.stretch)
+                and not any(piece in TRANSITS for piece in each.ahead)
+                and not each.turning
+            ):
+                return True
+    return False
+
+
+def _entries(each: Steel) -> Iterator[tuple[str, str]]:
+    """The entry sensor of each move the train has been granted and whose
+    entry sensor its head is short of, with the transit the move crosses.
+    The transit is empty where the whole train is past it: the head is then
+    past the move's exit sensor too."""
+    path = (*each.stretch, *each.ahead)
+    for at in range(len(each.stretch), len(path)):
+        block, _, cut = path[at].partition(".")
+        if path[at] in SENSORS and path[at - 1] == f"{block}.{cut.lower()}":
+            crossed = path[at - 2] if at >= 2 else ""
+            yield path[at], crossed if crossed in TRANSITS else ""
+    if each.turning:
+        yield each.turning[9], each.turning[7]
+
+
+def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[Step]:
     """Every next step from `state`, each with what it found wrong on the
-    way."""
-    table, steel = state
+    way. With `false_readings`, the false reading starting or ending is among
+    them, and a step whose reading asks a move back is given twice: with the
+    move standing, and with it taken back."""
+    table, steel, false = state
     names = sorted(case.placed)
     for i, train in enumerate(names):
         lo, hi = case.lengths[train]
         each = steel[i]
-        others = {p for j, s in enumerate(steel) if j != i for p in s.stretch}
         if len(each.stretch) < hi and each.ahead:
             piece = each.ahead[0]
-            moved = replace(
-                each,
-                stretch=(*each.stretch, piece),
-                ahead=each.ahead[1:],
-                facing=turned(each.stretch[-1], piece, each.facing),
-            )
-            yield _moved(
+            yield from _moved(
                 f"{train} head onto {piece}",
-                table,
-                steel,
+                case,
+                state,
                 i,
-                moved,
+                _head_on(each, piece),
                 piece,
                 True,
-                others,
+                false_readings,
             )
         if len(each.stretch) > lo:
             piece = each.stretch[0]
-            moved = replace(each, stretch=each.stretch[1:])
-            yield _moved(
+            yield from _moved(
                 f"{train} tail off {piece}",
-                table,
-                steel,
+                case,
+                state,
                 i,
-                moved,
+                replace(each, stretch=each.stretch[1:]),
                 piece,
                 False,
-                others,
+                false_readings,
             )
         if each.turning:
             yield (
                 f"{train} stops and turns",
-                (
-                    table,
-                    (*steel[:i], _turned(each), *steel[i + 1 :]),
-                ),
+                (table, (*steel[:i], _turned(each), *steel[i + 1 :]), false),
                 [],
             )
     for i, train in enumerate(names):
         active = table.active.get(train)
         if active is None:
-            yield from _launches(table, steel, i, train)
+            yield from _launches(state, i, train)
         elif (
             active.outstanding is None
             and active.cur_index < len(active.route.blocks) - 1
         ):
-            yield from _grants(table, steel, i, train)
+            yield from _grants(state, i, train)
+    if not false_readings:
+        return
+    covered = {piece for each in steel for piece in each.stretch}
+    if false:
+        label = f"the false reading on {false} ends"
+        if false in covered:
+            yield label, (table, steel, ""), []
+        else:
+            yield from _settled(label, case, (table, steel, ""), false, False, True)
+        return
+    for sensor in sorted(SENSORS):
+        if left_out(steel, sensor):
+            continue
+        label = f"a false reading on {sensor}"
+        if sensor in covered:
+            yield label, (table, steel, sensor), []
+        else:
+            yield from _settled(label, case, (table, steel, sensor), sensor, True, True)
+
+
+def _head_on(each: Steel, piece: str) -> Steel:
+    """The train with its head moved on to `piece`. A head that comes on to
+    a sensor from the stretch beyond it has come into that sensor's block by
+    a move, since a train runs on to a block only as granted. A head on a
+    transit is in no block."""
+    head = each.stretch[-1]
+    entered, far_read = each.entered, each.far_read
+    if piece in TRANSITS:
+        entered, far_read = "", False
+    elif piece in SENSORS and head.partition(".")[2] in ("a", "b"):
+        entered, far_read = piece, False
+    return replace(
+        each,
+        stretch=(*each.stretch, piece),
+        ahead=each.ahead[1:],
+        facing=turned(head, piece, each.facing),
+        entered=entered,
+        far_read=far_read,
+    )
 
 
 def _moved(
     label: str,
-    table: Table,
-    steel: tuple[Steel, ...],
+    case: Case,
+    state: State,
     i: int,
     moved: Steel,
     piece: str,
     occupied: bool,
-    others: set[str],
-) -> tuple[str, State, list[Fault]]:
+    false_readings: bool,
+) -> Iterator[Step]:
+    """A train's head moved on to `piece`, or its tail off it. A sensor
+    reads `occupied` while a train covers it or the false reading is on it,
+    and the table takes each change of that level."""
+    table, steel, false = state
+    others = {p for j, each in enumerate(steel) if j != i for p in each.stretch}
+    after = (table, (*steel[:i], moved, *steel[i + 1 :]), false)
+    if piece in SENSORS and piece not in others and piece != false:
+        yield from _settled(label, case, after, piece, occupied, false_readings)
+    else:
+        yield label, after, []
+
+
+def _settled(
+    label: str,
+    case: Case,
+    state: State,
+    sensor: str,
+    occupied: bool,
+    false_readings: bool,
+) -> Iterator[Step]:
+    """A step that changes a sensor's level, with the table taking the
+    reading (`sensed`).
+
+    A reading that asks a move back is a fault where every sensor is
+    truthful. With `false_readings` it is one where the train's head is not
+    short of the sensor it leaves its block by, since `layout` then stops it
+    nowhere (`withdraw`). Any other is answered both ways: the step is given
+    with the move standing, as where `layout` gives no answer, and again with
+    the move taken back."""
+    table, steel, false = state
+    names = sorted(case.placed)
     faults: list[Fault] = []
-    if piece in SENSORS and piece not in others:
-        table = sensed(table, piece, occupied, faults)
-    return label, (table, (*steel[:i], moved, *steel[i + 1 :])), faults
+    table, steel, asked = sensed(case, table, steel, sensor, occupied, faults)
+    short = [
+        each
+        for each in asked
+        if false_readings and _exit(each) in steel[names.index(each.train)].ahead
+    ]
+    faults += [
+        Fault(
+            "withdraw",
+            f"{sensor}: the move of {each.train} out by {_exit(each)} is asked back",
+        )
+        for each in asked
+        if each not in short
+    ]
+    yield label, (table, steel, false), faults
+    for each in short:
+        yield (
+            f"{label}, and the move of {each.train} into {each.into} is taken back",
+            (*_taken_back(case, table, steel, each), false),
+            [],
+        )
+
+
+def _taken_back(
+    case: Case, table: Table, steel: tuple[Steel, ...], asked: WithdrawWanted
+) -> tuple[Table, tuple[Steel, ...]]:
+    """`layout` taking back the move `asked` names (`withdrawing`). The
+    train goes no further than the far sensor of the block it is in until
+    the move is granted again: the pieces from the stretch beyond that
+    sensor on are no longer ahead of it."""
+    i = sorted(case.placed).index(asked.train)
+    each = steel[i]
+    back = replace(each, ahead=each.ahead[: each.ahead.index(_exit(asked)) + 1])
+    return withdrawing(table, asked.train)[0], (*steel[:i], back, *steel[i + 1 :])
+
+
+def _exit(asked: WithdrawWanted) -> str:
+    """The exit sensor of the move `asked` names."""
+    ends = transit_ends(RAILROAD, asked.into, asked.transit)
+    assert ends is not None
+    return ends[1]
 
 
 def _free(table: Table, train: str, *wanted: str) -> bool:
@@ -389,20 +648,26 @@ def _free(table: Table, train: str, *wanted: str) -> bool:
 
 def _aheads(table: Table, train: str, route: Route, i: int) -> list[list[str]]:
     """The increments beyond a move out of `route.blocks[i]` it may be
-    granted with: none, and the next where the obstacle answer allows it."""
+    granted with: none, and the next where the obstacle answer allows it. A
+    move granted again after it was taken back locks none the train still
+    holds (#1499)."""
     if i + 1 >= len(route.transits):
         return [[]]
     beyond = [route.transits[i + 1], route.blocks[i + 2]]
+    if all(table.locks.get(resource) == train for resource in beyond):
+        return [[]]
     return [[], beyond] if _free(table, train, *beyond) else [[]]
 
 
-def _launches(
-    table: Table, steel: tuple[Steel, ...], i: int, train: str
-) -> Iterator[tuple[str, State, list[Fault]]]:
+def _launches(state: State, i: int, train: str) -> Iterator[Step]:
     """Each route a train with no run may be given, launched as `_launch`
-    does: committed with its first increment, and that move granted."""
+    does: committed with its first increment, and that move granted. None out
+    of a disputed block (#1496)."""
+    table, steel, false = state
     each = steel[i]
     origin = table.block_of[train]
+    if origin in table.disputed_blocks:
+        return
     for route in routes(origin):
         first = [route.transits[0], route.blocks[1]]
         if not _free(table, train, *first):
@@ -416,7 +681,7 @@ def _launches(
             )[:-1],
         )
         if each.facing == leaving:
-            moved = _onto(each.stretch, path)
+            moved = _onto(each, each.stretch, path)
         else:
             moved = replace(each, turning=path)
         committed = committing(table, train, train, route, first)[0]
@@ -426,31 +691,39 @@ def _launches(
             label = f"{train} launched {'-'.join(route.blocks)}" + (
                 " with the increment beyond" if ahead else ""
             )
-            yield label, (granted, (*steel[:i], moved, *steel[i + 1 :])), []
+            yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
 
 
-def _onto(stretch: tuple[str, ...], path: tuple[str, ...]) -> Steel:
-    """A train covering `stretch`, heading along `path`, which starts in the
-    block it stands in wholly: a train with no run stands in one block."""
+def _onto(each: Steel, stretch: tuple[str, ...], path: tuple[str, ...]) -> Steel:
+    """The train covering `stretch`, heading along `path`, which starts in
+    the block it stands in wholly: a train with no run stands in one block."""
     head = path.index(stretch[-1])
     assert path[head - len(stretch) + 1 : head + 1] == stretch, stretch
     block, _, cut = path[6].partition(".")
-    return Steel(stretch, path[head + 1 :], f"{block}.{cut.upper()}")
+    return replace(
+        each,
+        stretch=stretch,
+        ahead=path[head + 1 :],
+        facing=f"{block}.{cut.upper()}",
+        turning=(),
+    )
 
 
 def _turned(each: Steel) -> Steel:
     """A train given a route back out the way it came, once it has stopped:
     `layout` holds such a move until then (GOALS.md, **Driving**)."""
-    return _onto(each.stretch[::-1], each.turning)
+    return _onto(each, each.stretch[::-1], each.turning)
 
 
-def _grants(
-    table: Table, steel: tuple[Steel, ...], i: int, train: str
-) -> Iterator[tuple[str, State, list[Fault]]]:
-    """An active train's next move, as `Incremental.grant` makes it."""
+def _grants(state: State, i: int, train: str) -> Iterator[Step]:
+    """An active train's next move, as `Incremental.grant` makes it. None out
+    of a disputed block (#1496)."""
+    table, steel, false = state
     active = table.active[train]
     route, at = active.route, active.cur_index
     transit, into = route.transits[at], route.blocks[at + 1]
+    if route.blocks[at] in table.disputed_blocks:
+        return
     if not _free(table, train, transit, into):
         return
     newly = [r for r in (transit, into) if table.locks.get(r) != train]
@@ -465,14 +738,15 @@ def _grants(
         label = f"{train} granted into {into}" + (
             " with the increment beyond" if ahead else ""
         )
-        yield label, (granted, (*steel[:i], moved, *steel[i + 1 :])), []
+        yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
 
 
-def checked(case: Case, state: State) -> list[Fault]:
+def checked(case: Case, state: State, false_readings: bool = False) -> list[Fault]:
     """What the state breaks: a piece two trains cover (`collision`), a piece
     a train covers not locked to it (`lock`), the table's own rules
-    (`broken`), and a block that is disputed (`disputed`)."""
-    table, steel = state
+    (`broken`), and, where every sensor is truthful, a block that is disputed
+    (`disputed`)."""
+    table, steel, _ = state
     faults: list[Fault] = []
     covering: dict[str, str] = {}
     for train, each in zip(sorted(case.placed), steel):
@@ -492,10 +766,11 @@ def checked(case: Case, state: State) -> list[Fault]:
                     )
                 )
     faults += [Fault("broken", line) for line in broken(table)]
-    faults += [
-        Fault("disputed", f"{block} is disputed")
-        for block in sorted(table.disputed_blocks)
-    ]
+    if not false_readings:
+        faults += [
+            Fault("disputed", f"{block} is disputed")
+            for block in sorted(table.disputed_blocks)
+        ]
     return faults
 
 
@@ -520,41 +795,54 @@ class Searched:
     faults: list[Found] = field(repr=False)
     parent: dict[State, tuple[State, str] | None] = field(repr=False)
 
-    def told(self, found: Found) -> str:
-        """A fault, with the steps that reach it."""
-        labels = [found.step]
-        state = found.before
+    def reached(self, state: State) -> list[str]:
+        """The steps that reach a state visited, in order."""
+        labels: list[str] = []
         while (came := self.parent[state]) is not None:
             state, label = came
             labels.append(label)
-        return "\n".join([str(found.fault), *labels[::-1]])
+        return labels[::-1]
+
+    def told(self, found: Found) -> str:
+        """A fault, with the steps that reach it."""
+        return "\n".join([str(found.fault), *self.reached(found.before), found.step])
 
 
-@cache
-def search(name: str) -> Searched:
+def searched(
+    case: Case, false_readings: bool, stop_at: Collection[str] = ()
+) -> Searched:
     """Every state reachable from the case's placements, breadth first, with
     every fault found on the way, so the first comes with the shortest
     sequence of steps that reaches it. A state with a fault is gone on from
     like any other, so one fault does not hide another behind it. A state
     where two trains cover one piece is the exception, since trains do not
-    run through each other."""
-    case = CASES[name]
+    run through each other. The search ends at the first fault of a check
+    named in `stop_at`."""
     start, faults = placed(case)
-    faults += checked(case, start)
+    faults += checked(case, start, false_readings)
     assert not faults, faults
     parent: dict[State, tuple[State, str] | None] = {start: None}
     found: list[Found] = []
     queue = deque([start])
     while queue:
         state = queue.popleft()
-        for label, new, faults in steps(case, state):
+        for label, new, faults in steps(case, state, false_readings):
             if new not in parent:
                 parent[new] = (state, label)
-                faults += checked(case, new)
+                faults += checked(case, new, false_readings)
                 if not any(fault.check == "collision" for fault in faults):
                     queue.append(new)
             found += [Found(fault, state, label, new) for fault in faults]
+            if any(fault.check in stop_at for fault in faults):
+                return Searched(len(parent), found, parent)
     return Searched(len(parent), found, parent)
+
+
+@cache
+def search(name: str, false_readings: bool = False) -> Searched:
+    """`searched` for a case of `CASES`, kept: with every sensor truthful,
+    or with the false reading among the steps."""
+    return searched(CASES[name], false_readings)
 
 
 def _steel(*cuts: str, facing: str) -> Steel:
@@ -663,3 +951,63 @@ def test_the_search_finds_a_reading_that_releases_too_much(
 
     assert {each.step for each in found} == {"l tail off up.B"}
     assert {each.fault.check for each in found} == {"clear", "lock", "broken"}
+
+
+def test_the_search_finds_a_table_that_never_knows_a_head_to_be_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A table that passes `short_of_exit` as false always takes a false
+    reading on a move's entry sensor for the train's arrival, with the head
+    still short of the sensor it leaves its block by. The model knows the
+    head to be short there (`known_short`), so the step is tried, and the
+    reading ending completes the run a block early or releases what the
+    train stands on. A search that asked the table which entry-sensor steps
+    to leave out would leave this one out and find nothing."""
+
+    def never(*_: object) -> bool:
+        return False
+
+    monkeypatch.setattr(lock_table, "_short_of_exit", never)
+
+    found = searched(CASES["two short trains"], True, stop_at=("completed", "lock"))
+
+    assert {each.fault.check for each in found.faults} & {"completed", "lock"}
+
+
+def test_the_search_finds_a_block_released_at_its_exit_sensor_reading_clear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The rule before #1492: X is released when its exit sensor reads
+    `clear` after `occupied`, with the head not in Y. A false reading on that
+    sensor then releases X with the train standing in it."""
+
+    def hasty(
+        seen: Following,
+        *,
+        exit: str | None,
+        entry: str,
+        far: str,
+        sensor: str,
+        occupied: bool,
+        short_of_exit: bool,
+        entry_unknown: bool,
+    ) -> tuple[Following, Facts]:
+        new, facts = follow(
+            seen,
+            exit=exit,
+            entry=entry,
+            far=far,
+            sensor=sensor,
+            occupied=occupied,
+            short_of_exit=short_of_exit,
+            entry_unknown=entry_unknown,
+        )
+        if not occupied and sensor == exit and seen.exit_read:
+            facts = replace(facts, tail_out=True)
+        return new, facts
+
+    monkeypatch.setattr(lock_table, "follow", hasty)
+
+    found = searched(CASES["two short trains"], True, stop_at=("lock",))
+
+    assert "lock" in {each.fault.check for each in found.faults}
