@@ -323,6 +323,10 @@ export interface CarDoc {
   /** Free text about this item rather than the product: the car's own, kept
    *  beside its model's notes rather than replacing them (#975). */
   notes?: string;
+  /** Overrides of the model's, absent where the car reads its model's. */
+  acceleration?: number;
+  deceleration?: number;
+  max_speed?: number;
 }
 
 /** A train the railroad has made up: an ordered list, head first. Its length
@@ -434,6 +438,12 @@ export interface ModelDoc {
   description?: string;
   /** Free text, the longer kind the stock view edits. */
   notes?: string;
+  /** A locomotive's momentum, in scale km/h per second, and the fastest its
+   *  prototype may run, in scale km/h. Absent reads as the default
+   *  (`model/stock.ts`, `MOTION_DEFAULTS`). */
+  acceleration?: number;
+  deceleration?: number;
+  max_speed?: number;
   /** Whether the product has a decoder. Absent reads as whether it lists
    *  functions: a function is a bit on a decoder, so a product with none has
    *  nothing for a number to name, and the store refuses functions on one. */

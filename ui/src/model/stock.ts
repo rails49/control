@@ -73,6 +73,50 @@ export const TOP_FUNCTION = 68;
 /** The highest DCC address, the top of the long addresses; the lowest is 1. */
 export const TOP_ADDRESS = 10239;
 
+/** A locomotive's acceleration and deceleration, in scale km/h per second,
+ *  and its maximum speed, in scale km/h: the keys a model gives them under
+ *  and a car overrides them under (`tc49.lib.stock.MOTION`). */
+export const MOTION = ["acceleration", "deceleration", "max_speed"] as const;
+export type Motion = (typeof MOTION)[number];
+
+/** What each reads as where neither the car nor its model gives one
+ *  (`tc49.lib.roster`). */
+export const ACCELERATION = 30;
+export const DECELERATION = 45;
+export const MAX_SPEED = 60;
+export const MOTION_DEFAULTS: Record<Motion, number> = {
+  acceleration: ACCELERATION,
+  deceleration: DECELERATION,
+  max_speed: MAX_SPEED,
+};
+
+/** The highest any of the three may be, the highest speed a person may set
+ *  (`SPEED_MAX_KMH`, `tc49.lib.settings`); each is above 0. */
+export const TOP_MOTION = 500;
+
+/** What a person reads each as, in a refusal and over its field. */
+export const MOTION_NAMES: Record<Motion, string> = {
+  acceleration: "Acceleration",
+  deceleration: "Deceleration",
+  max_speed: "Maximum speed",
+};
+
+/** Why a value will not do for one of the three, `null` for one that will. */
+function motionTrouble(field: Motion, value: number): string | null {
+  return Number.isFinite(value) && value > 0 && value <= TOP_MOTION
+    ? null
+    : `${MOTION_NAMES[field]} must be a number above 0 and at most ${TOP_MOTION}.`;
+}
+
+/** The three as one document gives them, `null` where it gives none. */
+function ownMotion(doc: ModelDoc | CarDoc): Record<Motion, number | null> {
+  return {
+    acceleration: doc.acceleration ?? null,
+    deceleration: doc.deceleration ?? null,
+    max_speed: doc.max_speed ?? null,
+  };
+}
+
 /** What a person reads a model as: its `name`, and its key where the
  *  document states none (#975). */
 export function modelName(model: ModelDoc): string {
@@ -395,6 +439,10 @@ export interface CarRow {
   /** The model's length, which an empty length field reads as; `null` where
    *  the catalogue has no such model. */
   modelLength: number | null;
+  /** Its own acceleration, deceleration and maximum speed, `null` where it
+   *  reads its model's, and what it reads: the model's, else the default. */
+  motion: Record<Motion, number | null>;
+  modelMotion: Record<Motion, number>;
   held: string | null;
   /** Whether its model has a decoder, which is where the car is asked for an
    *  address. */
@@ -417,6 +465,9 @@ export interface ModelRow {
   kind: string;
   scale: string | null;
   length: number;
+  /** Its own acceleration, deceleration and maximum speed, `null` where it
+   *  gives none and reads as the default. */
+  motion: Record<Motion, number | null>;
   decoder: boolean;
   holders: string[];
   held: string | null;
@@ -700,6 +751,12 @@ export class Stock {
           kind: whole?.kind ?? null,
           own: car.length !== undefined,
           modelLength: product?.length ?? null,
+          motion: ownMotion(car),
+          modelMotion: {
+            acceleration: product?.acceleration ?? ACCELERATION,
+            deceleration: product?.deceleration ?? DECELERATION,
+            max_speed: product?.max_speed ?? MAX_SPEED,
+          },
           held: this.holds(this.carCovered(name)),
           decoder: product !== undefined && hasDecoder(product),
           ownFunctions: "functions" in car,
@@ -722,6 +779,7 @@ export class Stock {
         kind: model.kind,
         scale: model.scale ?? null,
         length: model.length,
+        motion: ownMotion(model),
         decoder: hasDecoder(model),
         holders: modelHolders(model.model, this.doc),
         held: this.holds(this.modelCovered(model.model)),
@@ -1185,6 +1243,28 @@ export class Stock {
     });
   }
 
+  /**
+   * A locomotive's acceleration, deceleration or maximum speed corrected on
+   * this item and not on the product. `null` takes the override off, and the
+   * car reads its model's again. Waits for power off: `layout` drives the
+   * train at what it read at the build.
+   */
+  carMotion(name: string, field: Motion, value: number | null): string | null {
+    return this.guarded(this.carCovered(name), refuse, () => {
+      const car = this.doc.cars?.[name];
+      if (car === undefined) return null;
+      const { [field]: _was, ...rest } = car;
+      if (value === null) {
+        this.write({ cars: { ...this.doc.cars, [name]: rest } });
+        return null;
+      }
+      const trouble = motionTrouble(field, value);
+      if (trouble !== null) return trouble;
+      this.write({ cars: { ...this.doc.cars, [name]: { ...rest, [field]: value } } });
+      return null;
+    });
+  }
+
   /** Take a car off the roster. Refused while a train is made of it, and the
    *  refusal says which. */
   removeCar(name: string): string | null {
@@ -1353,6 +1433,26 @@ export class Stock {
       const trouble = lengthTrouble(mm);
       if (trouble !== null) return trouble;
       this.change(at, { length: mm });
+      return null;
+    });
+  }
+
+  /** A product's acceleration, deceleration or maximum speed, on every item
+   *  of it that does not override it. `null` takes the key off, and the
+   *  model reads the default again. Waits for power off, as a length does. */
+  modelMotion(key: string, field: Motion, value: number | null): string | null {
+    return this.guarded(this.modelCovered(key), refuse, () => {
+      const at = this.keyOf(key);
+      const model = this.models[at];
+      if (model === undefined) return null;
+      const { [field]: _was, ...rest } = model;
+      if (value === null) {
+        this.put(at, rest);
+        return null;
+      }
+      const trouble = motionTrouble(field, value);
+      if (trouble !== null) return trouble;
+      this.put(at, { ...rest, [field]: value });
       return null;
     });
   }

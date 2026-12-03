@@ -823,6 +823,8 @@ describe("edits that wait for power off", () => {
   const EDITS: [string, (one: Stock) => unknown][] = [
     ["carLength", (one) => one.carLength("krokodil-a", 130)],
     ["modelLength", (one) => one.modelLength("hopper", 110)],
+    ["modelMotion", (one) => one.modelMotion("arnold-ce68", "acceleration", 20)],
+    ["carMotion", (one) => one.carMotion("krokodil-a", "max_speed", 120)],
     ["carAddress", (one) => one.carAddress("krokodil-a", "7")],
     ["turn", (one) => one.turn("ore", 1)],
     ["append", (one) => one.append("ore", { car: "spare-1" })],
@@ -846,6 +848,8 @@ describe("edits that wait for power off", () => {
   const ANSWERS: Record<string, unknown> = {
     carLength: WORDS,
     modelLength: WORDS,
+    modelMotion: WORDS,
+    carMotion: WORDS,
     carAddress: WORDS,
     append: WORDS,
     trainPriority: WORDS,
@@ -1420,6 +1424,77 @@ describe("a model's photo and notes", () => {
     expect(screen.model("hopper")!.notes).toBe("brown");
     screen.modelNotes("hopper", "");
     expect("notes" in screen.model("hopper")!).toBe(false);
+  });
+});
+
+/** A locomotive's acceleration and deceleration, in km/h per second, and its
+ *  maximum speed, in km/h: on the model, overridden on a car, each absent
+ *  where it is the default or the model's (#1567). */
+describe("a locomotive's momentum and maximum speed", () => {
+  it("writes a model's, and takes the key off where it is emptied", () => {
+    const screen = stock();
+    expect(screen.modelMotion("arnold-ce68", "acceleration", 20)).toBeNull();
+    expect(screen.modelMotion("arnold-ce68", "deceleration", 35.5)).toBeNull();
+    expect(screen.modelMotion("arnold-ce68", "max_speed", 500)).toBeNull();
+    expect(screen.model("arnold-ce68")).toMatchObject({
+      acceleration: 20,
+      deceleration: 35.5,
+      max_speed: 500,
+    });
+    expect(screen.edits).toBe(true);
+    screen.modelMotion("arnold-ce68", "acceleration", null);
+    expect("acceleration" in screen.model("arnold-ce68")!).toBe(false);
+  });
+
+  it("draws a model's own values, null where it gives none", () => {
+    const screen = stock();
+    screen.modelMotion("arnold-ce68", "max_speed", 75);
+    const row = screen.modelRows().find((one) => one.model === "arnold-ce68")!;
+    expect(row.motion).toEqual({
+      acceleration: null,
+      deceleration: null,
+      max_speed: 75,
+    });
+  });
+
+  it.each([
+    ["acceleration", "Acceleration"],
+    ["deceleration", "Deceleration"],
+    ["max_speed", "Maximum speed"],
+  ] as const)(
+    "refuses a %s of 0, below 0, over 500 or no number, naming the field",
+    (field, words) => {
+      const screen = stock();
+      for (const wrong of [0, -5, 501, Number.NaN]) {
+        expect(screen.modelMotion("arnold-ce68", field, wrong)).toBe(
+          `${words} must be a number above 0 and at most 500.`,
+        );
+        expect(screen.carMotion("krokodil-a", field, wrong)).toBe(
+          `${words} must be a number above 0 and at most 500.`,
+        );
+      }
+      expect(field in screen.model("arnold-ce68")!).toBe(false);
+      expect(field in screen.roster.cars!["krokodil-a"]!).toBe(false);
+      expect(screen.edits).toBe(false);
+    },
+  );
+
+  it("writes a car's own, and takes the key off where it is emptied", () => {
+    const screen = stock();
+    expect(screen.carMotion("krokodil-a", "max_speed", 500)).toBeNull();
+    expect(screen.roster.cars!["krokodil-a"]!.max_speed).toBe(500);
+    expect(screen.carMotion("krokodil-a", "max_speed", null)).toBeNull();
+    expect("max_speed" in screen.roster.cars!["krokodil-a"]!).toBe(false);
+  });
+
+  it("draws a car's own values, and its model's or the defaults beside them", () => {
+    const screen = stock();
+    screen.modelMotion("arnold-ce68", "deceleration", 20);
+    screen.carMotion("krokodil-a", "acceleration", 12);
+    expect(screen.cars()[0]).toMatchObject({
+      motion: { acceleration: 12, deceleration: null, max_speed: null },
+      modelMotion: { acceleration: 30, deceleration: 20, max_speed: 60 },
+    });
   });
 });
 
