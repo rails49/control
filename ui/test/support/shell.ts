@@ -51,8 +51,9 @@ export const UNBACKED: BackupDoc = {
   automatic: false,
   needs: [],
   outstanding: [],
+  oversize: [],
   backups: [],
-  copy: { waiting: 0, since: null, stale: false, ok: null, said: "" },
+  copy: { waiting: 0, since: null, stale: false, ok: null, said: "", refused: false },
 };
 
 /** A drawing the store is happy with: nothing to report. */

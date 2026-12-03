@@ -80,7 +80,7 @@ export interface Standing {
  * reads it, and a press on the note opens Settings on that tab (#688, #733,
  * #1075).
  *
- * Six values, and the first that holds is the one:
+ * Seven values, and the first that holds is the one:
  *
  * - `inside` — the store is inside another repository: a developer's session
  *   on the bench store of a checkout, which is not meant to be backed up. No
@@ -93,12 +93,21 @@ export interface Standing {
  *   repository that moved or a key that stopped working.
  * - `blocked` — a repository with something in `needs`: no remote, or a key
  *   this store cannot read.
+ * - `refused` — the remote answered the last push with a refusal. A remote
+ *   that refuses will refuse again, so this does not wait a day (#1545).
  * - `off` — a repository whose backup a person switched off.
- * - `quiet` — everything else, including a copy that failed an hour ago, and
- *   anything before the store has been asked. Saying so every time would
- *   teach a person to ignore it.
+ * - `quiet` — everything else, including a push an hour ago that got no
+ *   answer, and anything before the store has been asked. Saying so every
+ *   time would teach a person to ignore it.
  */
-export type BackupStanding = "quiet" | "inside" | "unset" | "behind" | "blocked" | "off";
+export type BackupStanding =
+  | "quiet"
+  | "inside"
+  | "unset"
+  | "behind"
+  | "blocked"
+  | "refused"
+  | "off";
 
 /** What each standing says, in the words the note wears; `null` where it
  *  says nothing. */
@@ -110,6 +119,8 @@ export function backupWords(standing: BackupStanding): string | null {
       return "backup behind";
     case "blocked":
       return "backup cannot run";
+    case "refused":
+      return "backup refused";
     case "off":
       return "backup is off";
     default:

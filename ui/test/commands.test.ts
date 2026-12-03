@@ -363,6 +363,7 @@ describe("what backup says without being opened", () => {
     expect(backupWords("behind")).toBe("backup behind");
     expect(backupWords("blocked")).toBe("backup cannot run");
     expect(backupWords("off")).toBe("backup is off");
+    expect(backupWords("refused")).toBe("backup refused");
   });
 
   it("says nothing of a store inside another repository", () => {

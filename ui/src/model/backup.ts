@@ -89,14 +89,15 @@ export class Backing {
     if (!stands.repository) return "unset";
     if (stands.copy.stale) return "behind";
     if (stands.needs.length > 0) return "blocked";
+    if (stands.copy.refused) return "refused";
     if (!stands.automatic) return "off";
     return "quiet";
   }
 
   /** Why, for the note's tooltip: git's own words from the last push for a
-   *  copy that is behind — the difference between a missing key and a
-   *  deleted repository — and the first thing backup needs for one that
-   *  cannot run. `null` where the standing says nothing. */
+   *  copy that is behind or refused — the difference between a missing key
+   *  and a deleted repository — and the first thing backup needs for one
+   *  that cannot run. `null` where the standing says nothing. */
   get why(): string | null {
     const stands = this.answer;
     const words = backupWords(this.standing);
@@ -108,6 +109,8 @@ export class Backing {
           : stands.copy.said;
       case "blocked":
         return stands.needs[0] ?? words;
+      case "refused":
+        return stands.copy.said;
       default:
         return words;
     }

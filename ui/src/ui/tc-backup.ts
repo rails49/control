@@ -135,7 +135,8 @@ export class TcBackup extends LitElement {
               : html`<p class="hint">the copy goes to ${stands.remote}</p>`}
             ${this.needs(stands.needs)}
             ${stands.repository
-              ? html`${this.waiting(stands.outstanding)} ${this.copy(stands.copy)}
+              ? html`${this.waiting(stands.outstanding, stands.oversize)}
+                  ${this.copy(stands.copy)}
                   <details class="move">
                     <summary>back up to another repository</summary>
                     ${this.adopt(stands.key, backing.busy)}
@@ -322,13 +323,19 @@ export class TcBackup extends LitElement {
 
   /** The documents that have moved since the last backup, named. It is what
    *  `Back up now` is about to commit and what a restore is refused over, so
-   *  it is the one count worth drawing. */
-  private waiting(outstanding: readonly string[]) {
-    return outstanding.length === 0
-      ? html`<p class="hint">nothing has moved since the last backup</p>`
-      : html`<p class="waiting">
-          waiting to be backed up: ${outstanding.join(", ")}
-        </p>`;
+   *  it is the one count worth drawing. Beside it, the files backup leaves
+   *  out for their size (#1545). */
+  private waiting(outstanding: readonly string[], oversize: readonly string[]) {
+    const moved =
+      outstanding.length === 0
+        ? html`<p class="hint">nothing has moved since the last backup</p>`
+        : html`<p class="waiting">
+            waiting to be backed up: ${outstanding.join(", ")}
+          </p>`;
+    return html`${moved}
+      ${oversize.length === 0
+        ? nothing
+        : html`<p class="waiting">too large to back up: ${oversize.join(", ")}</p>`}`;
   }
 
   /**
@@ -338,7 +345,9 @@ export class TcBackup extends LitElement {
    * `Back up now` answers with the commit, which is the backup and is made at
    * once; the copy off this machine is the next tick's and may not have
    * happened yet, so what it did last time is the honest thing to draw
-   * (#321).
+   * (#321). Where the last push failed, git's words follow, and both lines
+   * are marked where the copy is a day behind or the remote refused it
+   * (#1545).
    */
   private copy(copy: Copy) {
     if (copy.waiting === 0) {
@@ -347,9 +356,9 @@ export class TcBackup extends LitElement {
     const backups = copy.waiting === 1 ? "1 backup" : `${copy.waiting} backups`;
     const behind =
       copy.since === null ? "" : `, the oldest ${days(copy.since)} old`;
-    return html`<p class=${copy.stale ? "wrong" : "waiting"}>
-      not on the other machine yet: ${backups}${behind}
-    </p>`;
+    const marked = copy.stale || copy.refused ? "wrong" : "waiting";
+    return html`<p class=${marked}>not on the other machine yet: ${backups}${behind}</p>
+      ${copy.ok === false ? html`<p class=${marked}>${copy.said}</p>` : nothing}`;
   }
 
   /** What git last said, whether it worked or not. A refusal is marked as one

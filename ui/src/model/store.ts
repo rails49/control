@@ -659,6 +659,9 @@ export interface BackupDoc {
   /** The documents that have moved since the last backup, by the names the
    *  store gives them. */
   outstanding: string[];
+  /** The files under the store over 50 MiB, which backup leaves out, named
+   *  as `outstanding` names them and sorted (#1545). */
+  oversize: string[];
   backups: Backup[];
   /** How the copy on the other machine stands (#321). */
   copy: Copy;
@@ -688,6 +691,10 @@ export interface Copy {
   ok: boolean | null;
   /** What git said about it, in git's words. */
   said: string;
+  /** Whether the remote answered the last push with a refusal. False before
+   *  any push, after one that worked, and after one that got no answer
+   *  (#1545). */
+  refused: boolean;
 }
 
 export async function readBackup(): Promise<BackupDoc> {
