@@ -6,7 +6,13 @@ import random
 import pytest
 
 from tc49.curves.fit import fitted, points
-from tc49.lib.speed_curve import assumed, said_curve, speed_at, speed_curve
+from tc49.lib.speed_curve import (
+    assumed,
+    fraction_for,
+    said_curve,
+    speed_at,
+    speed_curve,
+)
 
 
 def test_above_the_highest_point_the_curve_runs_to_the_assumed_top() -> None:
@@ -71,9 +77,96 @@ def test_with_no_measurements_the_curve_is_the_assumed_line() -> None:
     assert curve.measured is None
 
 
-def test_the_count_is_every_measurement() -> None:
-    curve = fitted("11", [(0.5, 100.0)] * 7 + [(0.8, 150.0)] * 5, "N")
+def test_the_count_is_every_measurement_kept() -> None:
+    """The pass of 20 mm/s at 0.5 stalled."""
+    curve = fitted("11", [(0.5, 100.0)] * 7 + [(0.8, 150.0)] * 5 + [(0.5, 20.0)], "N")
     assert curve.measurements == 12
+
+
+DECODER_11 = [
+    (0.444, 64.9),
+    (0.444, 71.4),
+    (0.828514, 135.5),
+    (0.855393, 151.9),
+    (0.855393, 156.3),
+    (0.45139, 69.5),
+    (0.45139, 71.9),
+    (0.585537, 92.2),
+    (0.585537, 87.7),
+    (0.447751, 65.8),
+    (0.449077, 67.3),
+    (0.449447, 68.5),
+    (0.449447, 65.9),
+    (0.449875, 71.5),
+    (0.449716, 73.2),
+    (0.449716, 61.3),
+    (0.449993, 64.4),
+    (0.450208, 64.5),
+    (0.456115, 64.3),
+    (0.463546, 67.3),
+    (0.463546, 68.0),
+    (0.463546, 73.5),
+    (0.661373, 108.9),
+    (0.661373, 108.1),
+    (0.643657, 24.5),
+]
+"""Decoder 11's passes on a layout on 2026-12-03 (#1555). The last, 24.5 mm/s
+at 0.644, stalled."""
+
+DECODER_13 = [
+    (0.428, 89.3),
+    (0.249627, 18.0),
+    (0.249627, 48.4),
+    (0.274099, 59.8),
+    (0.748, 162.8),
+    (0.748, 166.8),
+    (0.821248, 179.5),
+    (0.862225, 194.7),
+    (0.902055, 195.4),
+    (0.902055, 201.8),
+    (0.902055, 206.7),
+    (0.140279, 25.0),
+    (0.196431, 37.2),
+    (0.22483, 41.9),
+    (0.226287, 17.6),
+    (0.226287, 44.2),
+    (0.230676, 44.8),
+    (0.230676, 45.9),
+    (0.344746, 67.9),
+    (0.344746, 80.6),
+    (0.344746, 76.1),
+]
+"""Decoder 13's passes on a layout on 2026-12-02 and 03 (#1555). The two of
+18.0 and 17.6 mm/s stalled."""
+
+
+def test_a_stalled_pass_is_left_out_of_the_fit() -> None:
+    """Asked for 40 km/h in N, 69.4 mm/s, decoder 11 gets a fraction where its
+    passes ran 64 to 74 mm/s."""
+    moving = DECODER_11[:-1]
+    assert points(DECODER_11) == points(moving)
+    curve = fitted("11", DECODER_11, "N")
+    assert curve.measurements == 24
+    assert fraction_for(curve, 69.4) < 0.47
+
+
+def test_each_stalled_pass_is_left_out() -> None:
+    moving = [(f, s) for f, s in DECODER_13 if s not in (17.6, 18.0)]
+    assert len(moving) == 19
+    assert points(DECODER_13) == points(moving)
+    assert fitted("13", DECODER_13, "N").measurements == 19
+
+
+def test_passes_on_a_curve_that_bends_upwards_are_kept() -> None:
+    """v(f) = 100 f + 200 f² mm/s, measured with 5% noise at 200 fractions
+    from 0.12 to 0.87: speed ÷ fraction runs from 124 to 274."""
+    draw = random.Random(0)
+    measured: list[tuple[float, float]] = []
+    for _ in range(200):
+        fraction = draw.uniform(0.12, 0.87)
+        speed = 100 * fraction + 200 * fraction**2
+        measured.append((fraction, speed * (1 + draw.gauss(0, 0.05))))
+    assert fitted("11", measured, "N").measurements == 200
 
 
 @pytest.mark.parametrize(
