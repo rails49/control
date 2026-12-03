@@ -829,9 +829,9 @@ def test_a_second_train_through_the_same_sensor_changes_nothing_for_the_first() 
 
 
 def test_a_move_into_the_block_released_expects_nothing_more() -> None:
-    """`dn_w.B` clearing and the head in `dn_e` give `dn_w` up, so the older move
-    into `dn_w` is dropped: `dn_w.A` clearing later, its entry sensor, may be
-    another train's, and releases nothing of this one."""
+    """`dn_w.B` clearing and the head in `dn_e` give `dn_w` up, so the older
+    move into `dn_w` is dropped: `dn_w.A` clearing later, its entry sensor,
+    may be another train's, and releases nothing of this one."""
     railroad = Railroad()
     railroad.request("r-1", "yard_w.B", "yard_e.A")
     railroad.read("dn_w.A")

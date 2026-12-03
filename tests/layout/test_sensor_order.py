@@ -49,7 +49,7 @@ def timed(seen: list[tuple[str, Payload]], block: str) -> list[Payload]:
     return [payload for _topic, payload in seen if payload["block"] == block]
 
 
-# -- Y's entry sensor while the head is short of X's far sensor ------------------
+# -- Y's entry sensor while the head is short of X's far sensor ---------------
 
 
 def test_the_entry_report_with_the_head_short_writes_nothing() -> None:
@@ -140,7 +140,7 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
     assert rig.wrote() == given(LOWERING)
 
 
-# -- Y's far sensor before the head is in Y ----------------------------------------
+# -- Y's far sensor before the head is in Y -----------------------------------
 
 
 def test_the_far_report_before_the_head_is_in_writes_nothing() -> None:

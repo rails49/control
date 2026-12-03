@@ -200,8 +200,7 @@ def test_that_train_starts_when_the_clear_has_stood() -> None:
 
 def test_that_move_does_not_end_when_the_occupied_has_stood() -> None:
     """The head is not in, so the reading is not the train's and ends nothing
-    (#1492): the `clear` that stands still gives the speed back. Until #1492
-    this `occupied` standing was the arrival."""
+    (#1492): the `clear` that stands still gives the speed back."""
     rig = Rig()
     settled = levels(rig.bus)
     reads(rig.bus, FAR, "occupied")
