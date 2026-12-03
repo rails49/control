@@ -57,6 +57,7 @@ import {
   MOTION,
   MOTION_DEFAULTS,
   MOTION_NAMES,
+  MOTION_UNITS,
   SCALES,
   Stock,
   type CarRow,
@@ -1217,18 +1218,12 @@ export class TcStock extends LitElement {
     held: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
-    const unit = (field: Motion) =>
-      field === "max_speed"
-        ? "km/h"
-        : field === "full_power"
-          ? "% of maximum speed"
-          : "km/h per second";
     return html`
       <div class="motion">
         ${MOTION.map(
           (field) => html`
             <label class="field">
-              <span class="label">${MOTION_NAMES[field]}, ${unit(field)}</span>
+              <span class="label">${MOTION_NAMES[field]}, ${MOTION_UNITS[field]}</span>
               <input
                 class=${field.replace("_", "-")}
                 inputmode="decimal"
