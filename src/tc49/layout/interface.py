@@ -70,9 +70,10 @@ the list.
 
 **Each train's speed now** is said on `state/speeds` (#1565): for each train
 this app holds a position for, the speed it last wrote, signed as a lever
-signs it, with the train's maximum speed and rates (`_publish_speeds`). The
-row is published at the end of each frame handled and of each `settle` that
-changed it, so each step of a change of speed is said.
+signs it, with the train's maximum speed, rates and full-power speed
+(`_publish_speeds`). The row is published at the end of each frame handled
+and of each `settle` that changed it, so each step of a change of speed is
+said.
 
 **The near-end check.** A `move` is acted on only if that train is standing at
 the transit's near end (ADR-0047). At-least-once delivery can repeat one
@@ -3686,8 +3687,8 @@ class LayoutInterface:
         (#1565): for each train this app holds a position for, the speed last
         written for it, in scale km/h rounded to 0.1 and positive the way the
         train faces, as a lever signs it (`_on_throttle_wanted`), 0 for a
-        train with no momentum held; and its maximum speed and rates
-        (`_rates`)."""
+        train with no momentum held; and its maximum speed, rates and
+        full-power speed (`_rates`, #1576)."""
         speeds: dict[str, dict[str, float]] = {}
         for train in self._position:
             held = self._momentum.get(train)
@@ -3701,6 +3702,7 @@ class LayoutInterface:
                 "maximum": rates.maximum,
                 "acceleration": rates.acceleration,
                 "deceleration": rates.deceleration,
+                "full_power_speed": rates.full_power,
             }
         if speeds == self._speeds_said:
             return

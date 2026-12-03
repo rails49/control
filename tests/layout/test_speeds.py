@@ -1,6 +1,6 @@
-"""`tc49/layout/state/speeds`: each train's speed now, its maximum speed and
-the rates in force, one entry for each train `layout` holds a position for
-(#1565).
+"""`tc49/layout/state/speeds`: each train's speed now, its maximum speed,
+the rates in force and its full-power speed, one entry for each train
+`layout` holds a position for (#1565, #1576).
 
 Run on the line of `test_arrival.py`, a throttle holding the train `rated`
 standing in `w` with its nose to `w.B`, its locomotive's rates and maximum
@@ -13,6 +13,7 @@ from tests.layout.railroad import (
     BENCH_DOWN_KMH_S,
     BENCH_MAX_KMH,
     BENCH_UP_KMH_S,
+    NEVER_SILENT_S,
     SPEEDS,
     gives,
     heard,
@@ -20,9 +21,10 @@ from tests.layout.railroad import (
     removed,
     stand,
     turns,
+    wired,
 )
 from tests.layout.test_arrival import Rig
-from tests.layout.test_momentum import car, passes, rated
+from tests.layout.test_momentum import car, passes, rated, rated_roster
 
 
 def now(rig: Rig) -> Payload:
@@ -30,15 +32,17 @@ def now(rig: Rig) -> Payload:
     return rig.bus.last_values[SPEEDS]["speeds"]  # type: ignore[return-value]
 
 
-def test_a_standing_train_has_speed_0_its_maximum_speed_and_its_rates() -> None:
-    rig = rated(car("3", up=20, down=40, maximum=120))
+def test_a_standing_train_has_speed_0_its_maximum_speed_rates_and_full_power() -> None:
+    """Its locomotive's full-power speed is 25 % of 80 km/h."""
+    rig = rated(car("3", up=20, down=40, maximum=80, full_power=25))
 
     assert now(rig) == {
         "rated": {
             "speed": 0.0,
-            "maximum": 120,
+            "maximum": 80,
             "acceleration": 20,
             "deceleration": 40,
+            "full_power_speed": 20,
         }
     }
 
@@ -74,8 +78,11 @@ def test_the_speed_is_positive_the_way_the_train_faces_whichever_end_leads() -> 
 
 
 def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
+    """Car 3 gains 30 km/h per second up to 20 km/h, 25 % of 80, and car 4
+    20 up to 60 km/h, 50 % of 120: the train gains 20 up to 30 km/h."""
     rig = rated(
-        car("3", up=30, down=40, maximum=120), car("4", up=20, down=60, maximum=80)
+        car("3", up=30, down=40, maximum=80, full_power=25),
+        car("4", up=20, down=60, maximum=120, full_power=50),
     )
 
     assert now(rig)["rated"] == {
@@ -83,7 +90,32 @@ def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
         "maximum": 80,
         "acceleration": 20,
         "deceleration": 40,
+        "full_power_speed": 30,
     }
+
+
+def test_a_train_with_no_locomotive_has_the_default_full_power_speed() -> None:
+    """33 % of 60 km/h. Its car's stated full-power speed is not a
+    locomotive's, and counts for nothing."""
+    rig = rated(car("3", "passenger", maximum=80, full_power=25))
+
+    assert now(rig)["rated"]["full_power_speed"] == 19.8
+
+
+def test_a_roster_read_again_says_the_full_power_speed_it_reads() -> None:
+    """The train was made in the stock view after the build, its locomotive
+    at 50 % of 80 km/h: its placement says 40, not the 26.4 km/h of the
+    default 33 %."""
+    bus, _app, _clock = wired(
+        driving=MANUAL,
+        reread=lambda: rated_roster(car("3", maximum=80, full_power=50)),
+        sensor_silence_s=NEVER_SILENT_S,
+    )
+
+    stand(bus, "rated", "up_w")
+
+    speeds: Payload = bus.last_values[SPEEDS]["speeds"]  # type: ignore[assignment]
+    assert speeds["rated"]["full_power_speed"] == 40
 
 
 def test_a_stop_at_once_says_0_at_once() -> None:
@@ -105,6 +137,7 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
         "maximum": BENCH_MAX_KMH,
         "acceleration": BENCH_UP_KMH_S,
         "deceleration": BENCH_DOWN_KMH_S,
+        "full_power_speed": BENCH_MAX_KMH,
     }
 
     stand(rig.bus, "topped", "y")
