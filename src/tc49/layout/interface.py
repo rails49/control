@@ -252,17 +252,21 @@ stands or runs at the speed last asked, never at a step of a change or of a
 braking under way (`_ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
-`STEP_S` apart, at the train's acceleration where the magnitude grows and its
-deceleration where it shrinks, the first step of a change half a step. A
-train's rates are the lowest among its locomotives', read off the roster at
-each step, and the roster's defaults, 30 and 45 km/h per second, for a train
-with no locomotive (`_rates`, #1564). The throttle holding a train may replace
-both until the train is released (`_on_momentum_wanted`, #1566). A step from
-0 goes to the
-train's starting speed, or to the speed asked where that is lower: the
+`STEP_S` apart, the first step of a change half a step. Where the magnitude
+shrinks it falls at the train's deceleration. Where it grows it rises at the
+train's rate at the speed the step starts from: its acceleration `A` up to its
+full-power speed `K`, and `A` × `K` ÷ `v` at a speed `v` above it, the maximum
+speed and above included (`_Rates.up`, #1575). A train's rates are the lowest
+among its locomotives' at each speed, read off the roster at each step, and
+for a train with no locomotive the roster's defaults, 30 and 45 km/h per
+second and a `K` of 33 % of 60 km/h (`_rates`, #1564). The throttle holding a
+train may replace its acceleration and deceleration until the train is
+released, and leaves its `K` as it is (`_on_momentum_wanted`, #1566). A step
+from 0 goes to the train's starting speed, or to the speed asked where that is
+lower: the
 highest, among the curve rows the change holds that have `measured`, of the
 speed at a row's first point, so every motor turns at once. A train with no
-such row steps up from 0 at the rate (#1563). A step never passes 0:
+such row steps up from 0 at its acceleration (#1563). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, the
 `caution` drop, a speed given back and a lever's speed are reached that way
 (`_ask`). **At the far sensor** the speed falls at the rate that brings the
