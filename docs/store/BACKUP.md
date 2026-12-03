@@ -129,7 +129,11 @@ rather than at the far end as `Permission denied (publickey)`.
 pushes the deadline out, so a burst of saves is one commit covering the
 editing session rather than one per keystroke's worth of work, and a store
 nobody is editing produces no commits at all. Quitting `tc49 serve` or `tc49
-live` commits what is outstanding without waiting the window out.
+live` commits what is outstanding without waiting the window out. A backup git
+cannot make — a full disk, no author identity, a `.git` the store cannot
+write — is tried again on the next timer, and the band says *backup cannot
+run* until one is made
+([#1548](https://github.com/rails49/control/issues/1548)).
 
 **Ctrl-C and SIGTERM end `tc49 serve` the same way**, which is what makes that
 last commit a deploy's too
@@ -233,7 +237,7 @@ The band's note follows one rule, the first that holds:
 | inside another repository (a checkout's `bench/`) | nothing |
 | no repository — never set up, or copied to a box without one | *no backup set up* |
 | the copy more than a day behind | *backup behind*, git's words as tooltip |
-| a repository missing something — no remote, a key it cannot read | *backup cannot run*, the reason as tooltip |
+| a repository missing something — no remote, a key it cannot read, a last backup git could not make | *backup cannot run*, the reason as tooltip |
 | a repository with automatic backup off | *backup is off* |
 | anything else, a single failed push included | nothing |
 
