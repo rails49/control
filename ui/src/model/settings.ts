@@ -412,7 +412,7 @@ export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
     wanted: (value) => ({ point_gap: value }),
   },
   clear: {
-    label: "Speed at clear",
+    label: "Maximum speed at clear",
     class: "clear",
     min: 1,
     max: SPEED_MAX_KMH,

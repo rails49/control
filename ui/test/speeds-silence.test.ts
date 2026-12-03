@@ -97,6 +97,12 @@ describe("the Automatic driving and Throttles sections", () => {
     expect(field(dialog, "throttles", "silence").disabled).toBe(false);
   });
 
+  it("call the speeds Maximum speed at clear and Speed at caution (#1568)", async () => {
+    const { dialog } = await heard();
+    expect(field(dialog, "driving", "clear").getAttribute("label")).toBe("Maximum speed at clear");
+    expect(field(dialog, "driving", "caution").getAttribute("label")).toBe("Speed at caution");
+  });
+
   it.each([
     ["driving", "clear", "70", { speeds: { clear: 70 } }],
     ["driving", "caution", "45", { speeds: { caution: 45 } }],
