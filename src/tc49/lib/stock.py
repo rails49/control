@@ -17,7 +17,9 @@ and is refused where the mistake was made.
 
 A car's fields are merged onto its model's here rather than by whatever reads
 one, so **the merged result is what is validated** and every consumer sees a
-complete car however it was written.
+complete car however it was written. A model's `acceleration`, `deceleration`
+and `max_speed` are merged the same way, and where neither the car nor its
+model gives one the car carries the default from `tc49.lib.roster`.
 
 **In `lib` and not in the store**, though the store is what keeps the files:
 what validates a document is what reads one, and an app in its own process
@@ -39,7 +41,10 @@ from urllib.parse import urlsplit
 
 from tc49.lib.layout import as_mapping, check_length, check_name, check_required
 from tc49.lib.roster import (
+    ACCELERATION_KMH_S,
+    DECELERATION_KMH_S,
     KINDS,
+    MAX_SPEED_KMH,
     MODES,
     ORIENTATIONS,
     SCALES,
@@ -51,6 +56,7 @@ from tc49.lib.roster import (
     Roster,
     Train,
 )
+from tc49.lib.settings import SPEED_MAX_KMH, speed
 
 
 def validate_model(doc: Any, name: str) -> Model:
@@ -86,6 +92,7 @@ def validate_model(doc: Any, name: str) -> Model:
         _text(spec.get("description"), f"{where}: description"),
         decoder,
         _notes(spec.get("notes"), where),
+        *(_rate(spec.get(key), key, where) for key in MOTION),
     )
 
 
@@ -157,6 +164,7 @@ def _car(doc: Any, catalogue: Mapping[str, Model], where: str) -> Car:
     model = catalogue.get(named) if isinstance(named, str) else None
     if model is None:
         raise ValueError(f"{where}: names unknown model {named!r}")
+    acceleration, deceleration, max_speed = _motion(model, spec, where)
     return Car(
         model.model,
         _kind(spec["kind"], where) if "kind" in spec else model.kind,
@@ -177,6 +185,9 @@ def _car(doc: Any, catalogue: Mapping[str, Model], where: str) -> Car:
         # The car's own, kept beside the model's rather than replacing them:
         # a note about this item says nothing about the product (#975).
         _notes(spec.get("notes"), where),
+        acceleration=acceleration,
+        deceleration=deceleration,
+        max_speed=max_speed,
     )
 
 
@@ -277,12 +288,14 @@ def _coupled(
 
 
 def _anonymous(model: Model) -> Car:
-    """An item with nothing of its own: its model, entire, with no address.
+    """An item with nothing of its own: its model, entire, with no address,
+    and the model's momentum and maximum speed or the defaults.
 
     A `Car` all the same, so length, kind and functions derive exactly as
     they do for a named one and nothing downstream of the roster can tell the
     two entries apart (ADR-0061).
     """
+    acceleration, deceleration, max_speed = _motion(model, {}, "")
     return Car(
         model.model,
         model.kind,
@@ -292,6 +305,43 @@ def _anonymous(model: Model) -> Car:
         model.manufacturer,
         model.scale,
         model.description,
+        acceleration=acceleration,
+        deceleration=deceleration,
+        max_speed=max_speed,
+    )
+
+
+MOTION = ("acceleration", "deceleration", "max_speed")
+"""A model's momentum and maximum speed, which a car may override."""
+
+
+def _rate(value: Any, key: str, where: str) -> float | None:
+    """One of `MOTION`, absent where unstated: a number above 0 and at most
+    `SPEED_MAX_KMH`, in scale km/h per second for a rate and scale km/h for
+    the maximum speed."""
+    if value is None:
+        return None
+    held = speed(value)
+    if held is None:
+        raise ValueError(
+            f"{where}: {key} must be a number above 0 and at most"
+            f" {SPEED_MAX_KMH:g}, got {value!r}"
+        )
+    return held
+
+
+def _motion(
+    model: Model, spec: Mapping[str, Any], where: str
+) -> tuple[float, float, float]:
+    """A car's `MOTION`: its own, else its model's, else the default. None
+    of the three may be 0, so `or` passes over only an absent one."""
+    acceleration, deceleration, max_speed = (
+        _rate(spec.get(key), key, where) for key in MOTION
+    )
+    return (
+        acceleration or model.acceleration or ACCELERATION_KMH_S,
+        deceleration or model.deceleration or DECELERATION_KMH_S,
+        max_speed or model.max_speed or MAX_SPEED_KMH,
     )
 
 

@@ -35,6 +35,18 @@ KINDS = (LOCOMOTIVE, "passenger", "freight", "special")
 """What a model may be. A train's kind is derived and is not one of these
 (GLOSSARY.md, **Kind**): the two lists differ."""
 
+ACCELERATION_KMH_S = 30.0
+"""How fast a locomotive's speed rises, in scale km/h per second, where
+neither its car nor its model gives an acceleration."""
+
+DECELERATION_KMH_S = 45.0
+"""How fast a locomotive's speed falls, in scale km/h per second, where
+neither its car nor its model gives a deceleration."""
+
+MAX_SPEED_KMH = 60.0
+"""How fast a locomotive may run, in scale km/h, where neither its car nor its
+model gives a maximum speed."""
+
 MIXED = "mixed"
 LIGHT_ENGINE = "light engine"
 
@@ -140,6 +152,11 @@ class Model:
     what a person reads, which may hold any character and is the key where
     the document states none (#975). `decoder` is whether the product has
     one; a document that does not say has one where it lists functions.
+
+    `acceleration` and `deceleration`, in scale km/h per second, and
+    `max_speed`, in scale km/h, are the product's momentum and the speed it
+    runs at, absent where the document gives none. Any kind may carry them;
+    only a locomotive's are read.
     """
 
     model: str
@@ -152,6 +169,9 @@ class Model:
     description: str | None = None
     decoder: bool = False
     notes: str | None = None
+    acceleration: float | None = None
+    deceleration: float | None = None
+    max_speed: float | None = None
 
 
 @dataclass(frozen=True)
@@ -181,6 +201,10 @@ class Car:
 
     `notes` are the car's own, about this item rather than the product, and
     are kept beside the model's rather than overriding them (#975).
+
+    `acceleration`, `deceleration` and `max_speed` are always set: the car's,
+    else the model's, else `ACCELERATION_KMH_S`, `DECELERATION_KMH_S` and
+    `MAX_SPEED_KMH`.
     """
 
     model: str
@@ -193,6 +217,9 @@ class Car:
     description: str | None = None
     camera: str | None = None
     notes: str | None = None
+    acceleration: float = ACCELERATION_KMH_S
+    deceleration: float = DECELERATION_KMH_S
+    max_speed: float = MAX_SPEED_KMH
 
 
 @dataclass(frozen=True)

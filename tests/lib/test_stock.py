@@ -276,6 +276,111 @@ def test_a_function_number_is_written_as_a_string() -> None:
         validate_model({**IC2000, "functions": {0: {"name": "lights"}}}, "sbb-ic2000")
 
 
+def test_a_model_may_give_its_momentum_and_maximum_speed() -> None:
+    """Acceleration and deceleration in scale km/h per second, maximum speed
+    in scale km/h (#1562)."""
+    model = models(
+        {**RE460, "acceleration": 20, "deceleration": 35.5, "max_speed": 140}
+    )["sbb-re460"]
+    assert (model.acceleration, model.deceleration, model.max_speed) == (
+        20.0,
+        35.5,
+        140.0,
+    )
+
+
+@pytest.mark.parametrize("key", ["acceleration", "deceleration", "max_speed"])
+@pytest.mark.parametrize(
+    "value", [True, "30", 0, -5, 500.1, float("inf"), float("nan")]
+)
+def test_momentum_and_maximum_speed_are_above_0_and_at_most_500(
+    key: str, value: Any
+) -> None:
+    """0 would stop a train from moving and a slip past 500 would make it run
+    away, so each is refused naming the field and the model."""
+    with pytest.raises(ValueError, match=f"model 'sbb-re460': {key} must be"):
+        validate_model({**RE460, key: value}, "sbb-re460")
+
+
+@pytest.mark.parametrize("key", ["acceleration", "deceleration", "max_speed"])
+def test_500_is_the_most_momentum_or_maximum_speed_may_be(key: str) -> None:
+    assert getattr(validate_model({**RE460, key: 500}, "sbb-re460"), key) == 500.0
+
+
+def test_a_car_whose_model_gives_no_momentum_runs_at_the_defaults() -> None:
+    """Existing stock needs no editing: 30 up, 45 down and 60 km/h."""
+    car = roster({"re460_1": {"model": "sbb-re460", "addr": "460"}}).cars["re460_1"]
+    assert (car.acceleration, car.deceleration, car.max_speed) == (30.0, 45.0, 60.0)
+
+
+def test_a_cars_own_momentum_and_maximum_speed_win_over_its_models() -> None:
+    """As a car overrides length: a heavier or re-motored item gets its own."""
+    catalogue = models(
+        {**RE460, "acceleration": 20, "deceleration": 35, "max_speed": 140}
+    )
+    stock = validate_roster(
+        {
+            "roster": "reversing-loops",
+            "cars": {
+                "re460_1": {"model": "sbb-re460", "addr": "460", "max_speed": 120},
+                "re460_2": {
+                    "model": "sbb-re460",
+                    "addr": "461",
+                    "acceleration": 12,
+                    "deceleration": 18,
+                },
+            },
+            "trains": {},
+        },
+        catalogue,
+    )
+    first, second = stock.cars["re460_1"], stock.cars["re460_2"]
+    assert (first.acceleration, first.deceleration, first.max_speed) == (
+        20.0,
+        35.0,
+        120.0,
+    )
+    assert (second.acceleration, second.deceleration, second.max_speed) == (
+        12.0,
+        18.0,
+        140.0,
+    )
+
+
+def test_a_cars_out_of_range_momentum_is_refused_naming_the_car() -> None:
+    with pytest.raises(ValueError, match="car 're460_1': acceleration must be"):
+        roster({"re460_1": {"model": "sbb-re460", "acceleration": 0}})
+
+
+def test_an_entry_naming_a_model_carries_its_models_momentum() -> None:
+    catalogue = models(
+        {**RE460, "acceleration": 20, "deceleration": 35, "max_speed": 140}, IC2000
+    )
+    stock = validate_roster(
+        {
+            "roster": "reversing-loops",
+            "trains": {
+                "ic": {
+                    "cars": [{"model": "sbb-re460"}, {"model": "sbb-ic2000"}],
+                    "colour": "orange",
+                }
+            },
+        },
+        catalogue,
+    )
+    loco, coach = (coupled.car for coupled in stock.trains["ic"].cars)
+    assert (loco.acceleration, loco.deceleration, loco.max_speed) == (
+        20.0,
+        35.0,
+        140.0,
+    )
+    assert (coach.acceleration, coach.deceleration, coach.max_speed) == (
+        30.0,
+        45.0,
+        60.0,
+    )
+
+
 def test_a_car_with_no_overrides_is_its_model() -> None:
     """Zero overrides is the ordinary case, and the merged result is what is
     validated: the car is complete however little it was written with."""
