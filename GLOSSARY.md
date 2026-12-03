@@ -255,6 +255,13 @@ a train runs at its maximum speed, no faster than the railroad's maximum
 speed at clear or its top speed.
 _Avoid_: top speed (what the decoder gives at full), line speed
 
+**Full-power speed**:
+The speed above which a locomotive's pull is limited by its power instead of
+its wheels' grip, so above it the locomotive gains speed more slowly the
+faster it runs. Given by its model as a share of its maximum speed and
+overridden on a car.
+_Avoid_: changeover speed, base speed
+
 **Pass**:
 One run of a train with one locomotive through a block at one steady speed,
 timed between the block's two sensors. Each pass is one measurement in the
@@ -375,8 +382,9 @@ _Avoid_: direction, direction switch
 
 **Momentum**:
 The gradual change of a train's speed towards what its throttle or its grant
-asks, made by control at the acceleration and deceleration its locomotives
-give. A stop control makes on its own is at once or over the stopping
+asks, made by control. A train speeds up at its locomotives' acceleration up
+to their full-power speed and more slowly above it, and slows down at their
+deceleration. A stop control makes on its own is at once or over the stopping
 distance. Decoders run with none of their own.
 _Avoid_: inertia, ramp
 
