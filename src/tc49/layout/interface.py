@@ -1849,10 +1849,11 @@ class LayoutInterface:
         return kmh(min(tops), self._installation.scale)
 
     def _rates(self, train: str) -> _Rates:
-        """The train's acceleration, deceleration and maximum speed: the
-        lowest of each among its cars whose kind is locomotive, with an
-        address or not, as the roster holds them now, and the roster's
-        defaults for a train with no such car (#1564). The acceleration,
+        """The train's acceleration, deceleration, maximum speed and
+        full-power speed. The first three are the lowest of each among its
+        cars whose kind is locomotive, with an address or not, as the roster
+        holds them now, and the roster's defaults for a train with no such
+        car (#1564); the full-power speed is worked out below. The acceleration,
         deceleration and full-power speed a throttle tuned the train to
         replace its locomotives' while they hold (`_on_momentum_wanted`,
         #1566, #1577).
