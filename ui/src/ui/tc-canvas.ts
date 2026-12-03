@@ -901,8 +901,9 @@ export class TcCanvas extends LitElement {
   }
 
   /** Each train `layout` stopped for not arriving, in words under each block
-   *  that names it (#1192), where a dispute's note goes: a block naming a
-   *  train is occupied by it, so the two never meet. */
+   *  that names it (#1192), where a dispute's note goes. A block naming a
+   *  train can be disputed too (#1492), and the two notes are then drawn in
+   *  the same place. */
   private overdue(): unknown {
     return [...(this.running?.blocks ?? [])].map(([name, view]) => {
       const spec = this.document.symbols[name];

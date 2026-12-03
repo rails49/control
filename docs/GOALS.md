@@ -227,8 +227,10 @@ transit into it
 A reading changes the table only for the move that expects it. A train that
 leaves a block by the end it came in through follows the same four lines, and
 a person backing a train at a platform changes nothing. The last line also
-covers a train placed beyond the sensor it would leave by, and a reading missed
-while a sensor was not reporting.
+covers a train placed beyond the sensor it would leave by, and an exit sensor
+that is `unknown` as the train passes it and still `unknown` when the nose
+comes into Y. A report that never comes is not covered
+([What the app is assumed to be told](#what-the-app-is-assumed-to-be-told)).
 
 Where the entry sensor is `unknown` as the train passes, the far sensor reading
 `occupied` says the nose is in. A request ends when the whole train is in its
@@ -443,7 +445,11 @@ reading on a sensor of block B is explained when one of these holds:
 
 A lock held ahead explains nothing. A reading that is already `occupied` when
 the dispatcher starts, or when a sensor returns from `unknown`, is explained by
-any train that occupies B or has the move into it outstanding.
+any train that occupies B or has the move into it outstanding. A block that
+reads `occupied` where no train occupies it, no move enters it and line 6 does
+not hold is judged by that rule too, whatever explained its reading when it
+came: the train that did has left B, been placed elsewhere or run without
+sensors.
 
 Otherwise the reading is unexplained and B is **disputed** until that sensor
 reads `clear` or a train is placed in B. A disputed block is named for a
@@ -455,9 +461,16 @@ short of the sensor it leaves by, the move is taken back: the train stops at
 its own block's far sensor, keeps its route and its locks, and is granted the
 move again when B is no longer disputed
 ([BUS.md](BUS.md#layout), `withdraw_wanted`). So a hand over the layout stops
-no train at once, and its disputes end when it leaves. A `clear` reading
-never contradicts a train, since both sensors of a block read `clear` with a
-train between them.
+no train at once, bar a train whose nose comes into a block while the hand is
+over that block's far sensor: `layout` stops it there, and gives it its speed
+back when the sensor reads `clear`. A hand's disputes end when it leaves. A
+`clear` reading never contradicts a train, since both sensors of a block read
+`clear` with a train between them.
+
+A dispute under a train that stands on the sensor whose reading is
+unexplained does not end by itself: the train keeps that sensor from reading
+`clear`. A person ends it by removing the train and placing it again, and the
+removal drops the train's leading end.
 
 Most of it it cannot see, and none of this is guarded:
 
@@ -501,6 +514,20 @@ Most of it it cannot see, and none of this is guarded:
   reading as out of order: the move never ends and the block stays disputed
   until the train is removed and placed again
   ([#1497](https://github.com/rails49/control/issues/1497)).
+- An exit sensor report shorter than `layout`'s confirm time. `layout` counts
+  it, so its nose is no longer known to be short of that sensor. The
+  dispatcher, which reads only a level that has stood, does not: the train's
+  reading at the next block's entry sensor is out of order and disputes that
+  block, and the move is asked back and not given
+  ([#1492](https://github.com/rails49/control/issues/1492)).
+- A sensor that gives no report as a train passes it. Only the overdue stop
+  stops the train
+  ([#1492](https://github.com/rails49/control/issues/1492)). A missed entry
+  sensor makes the far sensor's reading out of order: it stops no train and
+  is no arrival, and the train runs on into a block it was not granted. A
+  missed far sensor of the block a train leaves, at `layout`, makes the next
+  block's entry reading out of order for `layout` too, so the train is not
+  stopped at that block's far sensor.
 - A dispatcher restart after a move was taken back for a dispute and before it
   is granted again. The `align` the dispatcher sends again for its transit
   with the second grant is lost, so the train stays at its own block's far

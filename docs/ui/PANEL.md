@@ -501,10 +501,12 @@ nothing up. A press that moves further picks the
 train up, as a press on the name does.
 
 **What the detectors dispute is marked on the block it is about.** At every
-power value ([#1154](https://github.com/rails49/control/issues/1154)) the dispatcher compares its placement against the occupancy the
-layout has reported and publishes on `tc49/dispatch/state/disputed` each block
-that reads occupied with no train explaining it
-([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164)). Each wears an amber
+power value ([#1154](https://github.com/rails49/control/issues/1154)) the dispatcher publishes on
+`tc49/dispatch/state/disputed` each block with an `occupied` reading no train
+explains, a block a train occupies included
+([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164),
+[#1492](https://github.com/rails49/control/issues/1492)). What explains a
+reading is in [GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told). Each wears an amber
 outline over whatever state it already has, and the reading that contradicts
 the picture is written under the block in words: *sensor occupied*. The outline rides over the state rather than replacing it, because
 the dispute is that the block is other than the picture says and the picture
@@ -535,8 +537,9 @@ drawn either way, so sensors can be checked as they are installed.
 `tc49/layout/state/overdue` lists says `no arrival` under it in amber, where a
 dispute's note goes ([#1192](https://github.com/rails49/control/issues/1192)).
 A train passing from one block to the next says it in both, and one crossing a
-transit in the block its name is in. The two notes do not meet: a block naming
-a train is occupied by it, and that train explains its readings.
+transit in the block its name is in. A block naming a train can be disputed
+too ([#1492](https://github.com/rails49/control/issues/1492)), and the two
+notes are then drawn in the same place.
 
 **A block's colour comes from the picture**, `tc49/dispatch/state/allocation`,
 so a page opened at any moment draws what every other page draws. `occupied`
