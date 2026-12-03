@@ -135,6 +135,10 @@ BENCH_MAX_KMH = 500.0
 """The bench locomotives' maximum speed, in scale km/h: the highest a person
 may set, so the existing timing tests are held to no maximum speed and keep
 their numbers."""
+BENCH_FULL_POWER = 100.0
+"""The bench locomotives' full-power speed, as a percentage of their maximum
+speed: all of it, so they gain speed at one rate up to any speed, as every
+train did before #1575, and the existing timing tests keep their numbers."""
 
 
 def loco(addr: str | None) -> Car:
@@ -149,6 +153,7 @@ def loco(addr: str | None) -> Car:
         acceleration=BENCH_UP_KMH_S,
         deceleration=BENCH_DOWN_KMH_S,
         max_speed=BENCH_MAX_KMH,
+        full_power=BENCH_FULL_POWER,
     )
 
 
@@ -168,6 +173,7 @@ def lit(addr: str | None, functions: dict[str, str]) -> Car:
         acceleration=BENCH_UP_KMH_S,
         deceleration=BENCH_DOWN_KMH_S,
         max_speed=BENCH_MAX_KMH,
+        full_power=BENCH_FULL_POWER,
     )
 
 

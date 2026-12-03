@@ -87,7 +87,7 @@ def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
 
 
 def test_a_stop_at_once_says_0_at_once() -> None:
-    rig = rated(car("3"))
+    rig = rated(car("3", full_power=100))
     turns(rig.bus, rig.train, 60)
     passes(rig, 1.0)
     assert now(rig)["rated"]["speed"] == 31.5
