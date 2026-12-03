@@ -269,9 +269,9 @@ functions:                # function number -> what it does on this product
 
 ```yaml
 addr: "11"
-top_speed: 120            # optional, km/h, a person's: used only while no measurement exists
+top_speed: 120            # optional, km/h, a person's: the top of the curve until a pass at full speed
 measurements:             # newest last
-  - {at: "2026-12-02T20:14:05Z", fraction: 0.3, direction: forward, speed: 70.8, block: up_w, cars: 4}
+  - {at: "2026-12-02T20:14:05Z", fraction: 0.3, direction: forward, speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700, cars: 4}
 ```
 
 - **One file per decoder address, and the decoders are the installation's**,
@@ -288,11 +288,18 @@ measurements:             # newest last
   - `fraction`: the magnitude of the fraction written, above 0 and at most 1;
   - `direction`: `forward` where a positive fraction was written, `reverse`
     where a negative one was;
-  - `speed`: above 0, in mm/s on the track;
+  - `speed`: `length ÷ seconds`, in mm/s on the track, rounded to 0.1;
   - `block`: the block the pass was timed in, not empty;
+  - `entry`: the end the train entered by, `<block>.A` or `<block>.B`, an
+    end of `block`;
+  - `seconds`: the pass's time, a finite number above 0, rounded to 0.001;
+  - `length`: the pass's length, a whole number of mm from 1;
   - `cars`: the train's cars, a whole number from 1.
-- **At most 200 measurements per direction.** A new one drops the oldest of
-  its direction beyond that.
+- **At most 50 measurements in each bin of fraction**, whatever their
+  directions. A bin is 0.05 of fraction wide, 20 in all, and fraction 1 falls
+  in the last. A new measurement drops the oldest of its bin while that bin
+  holds more than 50, and a document with more than 50 in one bin does not
+  read.
 - **The `curves` app fits each locomotive's speed curve from it**
   (GLOSSARY.md, **Speed curve**), and takes the top speed as the curve's
   speed at full, or the line through its highest measured point where that
@@ -303,7 +310,7 @@ measurements:             # newest last
 | `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/`; a file that does not read is left out and logged |
 | `GET /decoders/<addr>` | the document; 404 where there is none, 400 where the file does not read |
 | `PUT /decoders/<addr>` | body `{"top_speed": <number> \| null}` and nothing else: sets the top speed, or removes it, and keeps the measurements; answers `{"saved": "<addr>"}` |
-| `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps 200 of its direction, and answers the document written |
+| `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps the newest 50 of its bin, and answers the document written |
 
 `PUT` and `POST` make the file where there is none. A body that does not read
 is a 400 and writes nothing, and so is an address that is empty or starts
