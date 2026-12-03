@@ -377,7 +377,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/dispatch/state/aspects` | state | dispatcher | every signalled end's aspect |
 | `tc49/dispatch/state/allocation` | state | dispatcher | the run's whole picture |
-| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor reading occupied and no train explaining the reading ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164)) |
+| `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explained when it came ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
 | `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, each way, and its top speed ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
@@ -1455,8 +1455,9 @@ payload is read defensively, and one that fails the read is dropped.
   answer. `null` is accepted at any power
   ([ADR-0069](adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md),
   [ADR-0080](adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
-  A block with a sensor reading occupied that no train explains is on `state/disputed` until
-  the drag places a train there ([#1154](https://github.com/rails49/control/issues/1154)).
+  A block on `state/disputed` leaves it when the drag places a train there
+  ([#1154](https://github.com/rails49/control/issues/1154),
+  [#1492](https://github.com/rails49/control/issues/1492)).
 - `tc49/dispatch/cancel_wanted` — browser-writable — `id`: the request to
   end. A request waiting is cancelled at once, and so is one underway with no
   move outstanding. One with a move outstanding is granted nothing further
@@ -1540,7 +1541,10 @@ payload is read defensively, and one that fails the read is dropped.
   (`Refusal.HELD`), never the run. `holder` is `""` for a block on
   `state/disputed` or a block out of use (either of its sensors on
   `state/unknown_sensors`), whoever holds its lock ([#1164](https://github.com/rails49/control/issues/1164), [#1254](https://github.com/rails49/control/issues/1254)),
-  and for a block the asking train occupies behind it whose sensor reads
+  the block the train stands in among them: a train in a disputed block is
+  refused its move out, naming that block
+  ([#1496](https://github.com/rails49/control/issues/1496)). It is `""` too
+  for a block the asking train occupies behind it whose sensor reads
   `occupied` ([GOALS.md](GOALS.md#dispatching),
   [#1504](https://github.com/rails49/control/issues/1504)). It is never the
   train the refusal is for. A grant not made because power is not `on`
@@ -1585,16 +1589,21 @@ payload is read defensively, and one that fails the read is dropped.
   ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 - `tc49/dispatch/state/aspects` — `aspects`: map of signalled block end to
   aspect. An end nothing ever leaves does not appear.
-- `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks that read
-  occupied with no train explaining the reading, computed at every power value
-  ([#1154](https://github.com/rails49/control/issues/1154), [#1164](https://github.com/rails49/control/issues/1164)). A train explains it when it is recorded in the block, when the
-  block is the origin or the arrival block of its outstanding move, when the
-  block is residue of its removal
-  ([ADR-0069](adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)),
-  or when the block is at either end of the transit a restored crossing names.
-  A lock held ahead explains nothing, and a clear reading disputes nothing.
-  Nothing is granted into a block on the list, the holder's own move included;
-  the page shows each on the band and on the drawing. While `without_sensors`
+- `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks with a
+  sensor whose `occupied` reading no train explained when it came, computed at
+  every power value
+  ([#1154](https://github.com/rails49/control/issues/1154), [#1164](https://github.com/rails49/control/issues/1164)).
+  What explains a reading is in
+  [GOALS.md](GOALS.md#what-the-app-is-assumed-to-be-told), and a clear
+  reading disputes nothing. A block stays listed until that sensor reads
+  `clear` or a train is placed in it, and it can be a block a train occupies
+  ([#1492](https://github.com/rails49/control/issues/1492)).
+  Nothing is granted into a block on the list, the holder's own move included,
+  and nothing out of it to a train that occupies it
+  ([#1496](https://github.com/rails49/control/issues/1496)). A reading that
+  disputes the block an outstanding move enters can ask that move back
+  (`withdraw_wanted`). The page shows each block on the band and on the
+  drawing. While `without_sensors`
   is `true` it reads `{"blocks": []}`: readings are ignored
   ([#1319](https://github.com/rails49/control/issues/1319)).
 - `tc49/dispatch/state/unfit` — `trains`: list of `{train, block, why}`, in
