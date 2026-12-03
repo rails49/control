@@ -477,8 +477,9 @@ class _Crossing(Seen):
     `heading` and the speed curves its change of speed began with (`_ask`).
     `heading` is the
     same speed in scale km/h, head first positive, set once when the move is
-    acted on (`_traction`) and before it is composed onto the cars: what a lever reversing the train is
-    compared against (ADR-0084) and what the `caution` drop reads
+    acted on (`_traction`) and before it is composed onto the cars: what a
+    lever reversing the train is compared against (ADR-0084) and what the
+    `caution` drop reads
     (rails49/.github#90).
 
     `outstanding` is whether the move is still going anywhere. It goes false
@@ -2768,8 +2769,9 @@ class LayoutInterface:
         each train beside its facing (`kept_leading`): a state topic's last
         value is what facing *is*, so a train missing from a value that reads,
         or named with no leading end, has no facing here and its next move is
-        held, which is the safe direction. A value that cannot be read at all is no value: the map
-        already held stands, since forgetting every train's facing on one bad
+        held, which is the safe direction. A value that cannot be read at all
+        is no value: the map already held stands, since forgetting every
+        train's facing on one bad
         frame would stop the railroad on a payload.
 
         **A leading end changed under a running lever** (#1514). Where the
