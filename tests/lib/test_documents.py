@@ -120,7 +120,9 @@ def test_the_decoders_are_what_a_person_and_the_measurements_wrote(
     )
     with urllib.request.urlopen(put) as answer:
         assert json.load(answer) == {"saved": "11"}
-    one = Measurement("2026-12-02T20:14:05Z", 0.3, "forward", 70.8, "up_w", 4)
+    one = Measurement(
+        "2026-12-02T20:14:05Z", 0.3, "forward", 707.7, "up_w", "up_w.A", 2.402, 1700, 4
+    )
 
     written = documents.add_measurement("11", one)
 

@@ -130,6 +130,9 @@ class Curves:
             direction=FORWARD if passed.fraction > 0 else REVERSE,
             speed=round(passed.length / passed.seconds, 1),
             block=passed.block,
+            entry=passed.entry,
+            seconds=round(passed.seconds, 3),
+            length=passed.length,
             cars=passed.cars,
         )
         try:
