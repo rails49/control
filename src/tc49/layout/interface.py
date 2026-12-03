@@ -256,7 +256,9 @@ wrote and the speed asked, and changes the one towards the other in steps
 deceleration where it shrinks, the first step of a change half a step. A
 train's rates are the lowest among its locomotives', read off the roster at
 each step, and the roster's defaults, 30 and 45 km/h per second, for a train
-with no locomotive (`_rates`, #1564). A step from 0 goes to the
+with no locomotive (`_rates`, #1564). The throttle holding a train may replace
+both until the train is released (`_on_momentum_wanted`, #1566). A step from
+0 goes to the
 train's starting speed, or to the speed asked where that is lower: the
 highest, among the curve rows the change holds that have `measured`, of the
 speed at a row's first point, so every motor turns at once. A train with no

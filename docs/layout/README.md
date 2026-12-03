@@ -339,7 +339,11 @@ shrinks, both in scale km/h per second. A train's rates are the lowest
 locomotive, or 30 and 45 for a train with none
 ([#1564](https://github.com/rails49/control/issues/1564)). They are read off the
 roster at each step, so a train the roster is read again for runs at the rates
-it reads. The first
+it reads. The throttle holding a train may replace both on `momentum_wanted`,
+from the next step, a change under way included, until the train is released
+by anybody or the railroad is built again; then the train is back to its
+locomotives' rates. They are never saved
+([#1566](https://github.com/rails49/control/issues/1566)). The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
 grant's start, the `caution` drop, a speed given back and a lever's speed, its
