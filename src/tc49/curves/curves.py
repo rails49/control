@@ -93,12 +93,7 @@ class Curves:
         over the measurements of both directions."""
         record = self._decoders.get(addr)
         measurements = () if record is None else record.measurements
-        curve = fitted(
-            addr,
-            [(m.fraction, m.speed) for m in measurements],
-            None if record is None else record.top_speed,
-            self._scale,
-        )
+        curve = fitted(addr, [(m.fraction, m.speed) for m in measurements], self._scale)
         self._bus.publish(curve_topic(addr), said_curve(curve))
         self._published.add(addr)
 

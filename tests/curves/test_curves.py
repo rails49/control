@@ -99,11 +99,9 @@ def test_with_no_records_each_locomotive_has_the_assumed_curve() -> None:
     assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "N"))]
 
 
-def test_a_record_with_no_measurements_gives_its_top_speed() -> None:
-    running = Running(Store(), Decoder("11", 120.0, ()))
-    assert running.curves() == [
-        ("tc49/curves/state/curve/11", assumed("11", "N", 120.0))
-    ]
+def test_a_record_with_no_measurements_gives_the_assumed_curve() -> None:
+    running = Running(Store(), Decoder("11", None, ()))
+    assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "N"))]
 
 
 def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
@@ -120,7 +118,7 @@ def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
         ),
     )
     running = Running(Store(), read)
-    expected = fitted("11", [(0.5, 100.0), (0.3, 50.0)], None, "N")
+    expected = fitted("11", [(0.5, 100.0), (0.3, 50.0)], "N")
     assert running.curves() == [("tc49/curves/state/curve/11", expected)]
 
 
@@ -305,16 +303,16 @@ def test_passes_one_way_give_the_curve_for_a_speed_the_other_way() -> None:
     assert fraction_for(curve, 250.0) == pytest.approx(0.3)
 
 
-def test_above_the_highest_pass_the_curve_runs_to_the_records_top_speed() -> None:
-    """120 km/h in N is 208.33 mm/s; the pass is 1000 mm in 20 s at 0.5, so
+def test_above_the_highest_pass_the_curve_runs_to_the_assumed_top() -> None:
+    """250 km/h in N is 434.03 mm/s; the pass is 1000 mm in 20 s at 0.5, so
     the line through it reaches only 100 mm/s at full."""
-    running = Running(Store(Decoder("11", 120.0, ())), Decoder("11", 120.0, ()))
+    running = Running(Store())
 
     running.say(PASS_TIMED, timed(fraction=0.5, seconds=20.0))
 
     curve = running.curves()[-1][1]
     assert curve is not None
-    assert curve.points == ((0.5, 50.0), (1.0, pytest.approx(208.33, abs=0.005)))
+    assert curve.points == ((0.5, 50.0), (1.0, pytest.approx(434.03, abs=0.005)))
     assert curve.measured == 50.0
 
 
