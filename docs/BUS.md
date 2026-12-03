@@ -795,7 +795,12 @@ what a drop would cost:
   a train, naming it, and holds it back while the transit conflicts with an
   earlier transit of the same route that the train still holds, until the
   train releases the last of those
-  ([#1430](https://github.com/rails49/control/issues/1430)). A route launched
+  ([#1430](https://github.com/rails49/control/issues/1430)). It sends one
+  again, naming the same transit, when it grants a move again after `layout`
+  took that move back (`move_withdrawn`). The train kept the lock, and the
+  first grant's `move` used up the first `align`. `layout` waits again for
+  every reported point to lie as asked before the train moves
+  ([#1499](https://github.com/rails49/control/issues/1499)). A route launched
   while the railroad runs without sensors locks every transit at once, so it
   gets one per transit, in route order. `connection` and `transit`
   may both be `null`, for a throw by hand: the frame names no transit and
@@ -875,9 +880,9 @@ what a drop would cost:
   retires `revoked`. A request not cancelled, whose move the dispatcher asked
   back for an unexplained reading, stays underway and keeps its locks. The
   block the move enters is disputed, so the move is granted again once that
-  block is no longer disputed. The dispatcher drops an answer that does not
-  name the transit and `into` of an outstanding move, and one for a move of a
-  request not cancelled that it did not ask back
+  block is no longer disputed, with an `align` for its transit. The dispatcher
+  drops an answer that does not name the transit and `into` of an outstanding
+  move, and one for a move of a request not cancelled that it did not ask back
   ([#1068](https://github.com/rails49/control/issues/1068),
   [#1080](https://github.com/rails49/control/issues/1080),
   [#1495](https://github.com/rails49/control/issues/1495),
