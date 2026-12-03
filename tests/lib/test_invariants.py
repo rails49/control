@@ -3312,6 +3312,38 @@ def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> N
     )
 
 
+def test_the_entry_sensor_ahead_of_a_train_that_came_in_under_a_reading() -> None:
+    """Line 1, the order (#1492): w_main.B already read occupied as t1's
+    head came into w_main, its first reading, which the move into w_main
+    explained. It has read occupied ever since, so t1 reaching it gives no
+    new reading and t1 is not known to be short of it: loop_up.A reading
+    occupied is the train. An empty row holds, and a dispatcher that lists
+    loop_up is breached."""
+    under = [
+        sensor("loop_up.A", False),
+        GRANT,
+        AT_QUIET,
+        sensor("w_main.B"),
+        sensor("w_main.A"),
+        sensor("w_main.A", False),
+        LEFT,
+        ONWARD,
+        AT_QUIET,
+        sensor("loop_up.A"),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, under)
+        == []
+    )
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions,
+        MEET,
+        DISPUTES,
+        [*under, (DISPUTED, {"blocks": ["loop_up"]})],
+    ) == ["disputed lists ['loop_up'], not []"]
+
+
 def test_the_far_sensor_ahead_of_a_train_whose_head_is_not_in_is_a_dispute() -> None:
     """Line 1, the order (#1492): w_main.B reads occupied before t1's head is
     in w_main, with w_main.A known. A dispatcher that lists nothing, by the
