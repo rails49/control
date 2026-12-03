@@ -2,8 +2,7 @@
 
 /**
  * A locomotive's decoder in the car editor (ui/STOCK.md, #1481, #1537): up
- * to which speed it is measured and from how many passes, and the assumed
- * top speed a person sets, put with `PUT /decoders/<addr>`.
+ * to which speed it is measured and from how many passes.
  *
  * A DOM test because it crosses the store's decoder route, the curve row and
  * the settings row on the bus, and the stock view the section stands in.
@@ -80,10 +79,9 @@ function curve(addr: string): string {
 const TOP_120 = 208.33333333333334;
 
 /** A record with `count` measurements, whose fields the page does not read. */
-function measured(count: number, topSpeed?: number): DecoderDoc {
+function measured(count: number): DecoderDoc {
   return {
     addr: "460",
-    ...(topSpeed === undefined ? {} : { top_speed: topSpeed }),
     measurements: Array.from({ length: count }, () => ({})),
   };
 }
@@ -118,26 +116,10 @@ function text(shell: TcApp, selector: string): string | null {
   return found === null ? null : found.textContent!.trim();
 }
 
-/** Type into the assumed top speed's field and leave it. */
-async function typed(shell: TcApp, value: string): Promise<void> {
-  field(shell).value = value;
-  field(shell).dispatchEvent(new Event("change"));
-  await settled(shell);
-}
-
-/** What the section says under its field went wrong, `null` for nothing. */
+/** What the section says under its Measured line went wrong, `null` for
+ *  nothing. */
 function trouble(shell: TcApp): string | null {
-  return text(shell, ".trouble");
-}
-
-/** The writes the store has been given to the decoder at 460. */
-function puts(): unknown[] {
-  return store.saved.filter((one) => one.path === "/decoders/460").map((one) => one.body);
-}
-
-/** The assumed top speed's field. */
-function field(shell: TcApp): HTMLInputElement {
-  return decoder(shell)!.renderRoot.querySelector<HTMLInputElement>("input.top-speed")!;
+  return text(shell, ".measured + .trouble");
 }
 
 describe("the decoder section", () => {
@@ -153,17 +135,18 @@ describe("the decoder section", () => {
     expect(decoder(shell)).toBeNull();
   });
 
-  it("shows a Measured line and no Top speed or Measurements line", async () => {
+  it("shows a Measured line and no field", async () => {
     const shell = await opened();
 
     const labels = [...decoder(shell)!.renderRoot.querySelectorAll(".label")].map((one) =>
       one.textContent!.trim(),
     );
-    expect(labels).toEqual(["Measured", "Assumed top speed, km/h"]);
+    expect(labels).toEqual(["Measured"]);
+    expect(decoder(shell)!.renderRoot.querySelector("input")).toBeNull();
   });
 
   it("says not measured yet where the record has no measurement", async () => {
-    store.decoders = { "460": measured(0, 120) };
+    store.decoders = { "460": measured(0) };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("460"), { addr: "460", top: TOP_120, measured: 100, measurements: 0 });
@@ -176,8 +159,6 @@ describe("the decoder section", () => {
     await said(shell, SETTINGS, IN_N);
 
     expect(text(shell, ".measured")).toBe("Not measured yet");
-    expect(field(shell).value).toBe("");
-    expect(field(shell).placeholder).toBe("250");
   });
 
   it("says not measured yet where the row has no highest speed measured", async () => {
@@ -223,81 +204,6 @@ describe("the decoder section", () => {
     await said(shell, curve("460"), { addr: "460", top: 434, measured: 208.3, measurements: 2 });
 
     expect(text(shell, ".measured")).toBe("Up to 119 km/h, 2 passes");
-  });
-
-  it("says what the assumed top speed is for under its field", async () => {
-    const shell = await opened();
-
-    expect(text(shell, ".hint")!.replace(/\s+/g, " ")).toBe(
-      "The top of the speed curve until a pass at full speed measures it. " +
-        "Never set it below the locomotive's real top speed. " +
-        "Takes effect when a railroad is next loaded.",
-    );
-  });
-});
-
-describe("the assumed top speed", () => {
-  it("is put when the field is left", async () => {
-    const shell = await opened();
-
-    await typed(shell, "90");
-    expect(puts()).toEqual([{ top_speed: 90 }]);
-    expect(trouble(shell)).toBeNull();
-  });
-
-  it("is taken off by emptying the field", async () => {
-    store.decoders = { "460": measured(0, 120) };
-    const shell = await opened();
-
-    await typed(shell, "");
-
-    expect(puts()).toEqual([{ top_speed: null }]);
-  });
-
-  it("shows what the store has after the save", async () => {
-    const shell = await opened();
-    store.held = () => {
-      store.decoders = { "460": measured(0, 90) };
-      return null;
-    };
-
-    await typed(shell, "90");
-
-    expect(field(shell).value).toBe("90");
-  });
-
-  it.each(["0", "501", "fast"])("refuses %s in the field's words, sends nothing and puts the field back", async (typing) => {
-    store.decoders = { "460": measured(0, 120) };
-    const shell = await opened();
-
-    await typed(shell, typing);
-
-    expect(puts()).toEqual([]);
-    expect(trouble(shell)).toBe("A top speed is a number of km/h above 0 and at most 500.");
-    expect(field(shell).value).toBe("120");
-  });
-
-  it("shows the store's refusal and puts the field back", async () => {
-    store.decoders = { "460": measured(0, 120) };
-    const shell = await opened();
-    store.refuses = (path) =>
-      path === "/decoders/460" ? { status: 400, error: "top_speed: too fast" } : null;
-
-    await typed(shell, "90");
-
-    expect(puts()).toEqual([]);
-    expect(trouble(shell)).toBe("top_speed: too fast");
-    expect(field(shell).value).toBe("120");
-  });
-
-  it("says nothing of a refusal for another locomotive", async () => {
-    const shell = await opened();
-    await typed(shell, "fast");
-
-    await chosen(shell, "Re 460 003");
-
-    expect(decoder(shell)!.addr).toBe("461");
-    expect(trouble(shell)).toBeNull();
   });
 });
 
@@ -346,13 +252,12 @@ describe("reading the record", () => {
   });
 
   it("shows nothing of the last locomotive's record while the next one's is read", async () => {
-    store.decoders = { "460": measured(34, 120), "461": { ...measured(2), addr: "461" } };
+    store.decoders = { "460": measured(34), "461": { ...measured(2), addr: "461" } };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120 });
     await said(shell, curve("461"), { addr: "461", top: 434, measured: TOP_120 });
     expect(text(shell, ".measured")).toBe("Up to 120 km/h, 34 passes");
-    expect(field(shell).value).toBe("120");
     const served = globalThis.fetch;
     let answer!: () => void;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -363,20 +268,18 @@ describe("reading the record", () => {
 
     await chosen(shell, "Re 460 003");
     expect(text(shell, ".measured")).toBe("Not measured yet");
-    expect(field(shell).value).toBe("");
 
     answer();
     await settled(shell);
     expect(text(shell, ".measured")).toBe("Up to 120 km/h, 2 passes");
   });
 
-  it("shows the store's words and disables the field where the record cannot be read", async () => {
+  it("shows the store's words under the Measured line where the record cannot be read", async () => {
     store.intercepted = (path) =>
       path === "/decoders/460" ? { status: 502, statusText: "Bad Gateway" } : null;
     const shell = await opened();
 
     expect(trouble(shell)).toBe("GET /decoders/460 answered 502 Bad Gateway");
-    expect(field(shell).disabled).toBe(true);
     expect(text(shell, ".measured")).toBe("Not measured yet");
   });
 });
