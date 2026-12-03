@@ -124,13 +124,17 @@ def railroad() -> Layout:
 
 
 BENCH_UP_KMH_S = 10.0
+"""The bench locomotives' acceleration, in scale km/h per second. They state
+the old 10, the rate every train had before #1564, so the existing timing
+tests keep their numbers."""
 BENCH_DOWN_KMH_S = 15.0
-"""The bench locomotives' acceleration and deceleration, in scale km/h per
-second, which the suites' timings are worked out from. The defaults are
-`tests/layout/test_momentum.py`'s."""
+"""The bench locomotives' deceleration, in scale km/h per second. They state
+the old 15, the rate every train had before #1564, so the existing timing
+tests keep their numbers."""
 BENCH_MAX_KMH = 500.0
 """The bench locomotives' maximum speed, in scale km/h: the highest a person
-may set, so no move here is held to it but `test_momentum.py`'s."""
+may set, so the existing timing tests are held to no maximum speed and keep
+their numbers."""
 
 
 def loco(addr: str | None) -> Car:
