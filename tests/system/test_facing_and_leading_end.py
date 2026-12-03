@@ -43,7 +43,7 @@ def nonzero(railroad: Railroad) -> list[float]:
 
 
 def test_a_train_turned_in_a_through_block_runs_back_led_by_its_rear() -> None:
-    """The run #1505 reported: into `b`, Turn around, and back to `a`."""
+    """Into `b`, Turn around, and back to `a`."""
     railroad = Railroad()
     railroad.requests("b.A")
     runs(railroad.bus, railroad.app, railroad.clock, STEP_S)
