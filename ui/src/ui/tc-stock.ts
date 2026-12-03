@@ -696,7 +696,8 @@ export class TcStock extends LitElement {
 
   /**
    * The model editor, from the top as the mockup draws it: the photo, name,
-   * kind, scale, length, notes, the decoder and its functions, and what uses
+   * kind, scale, length, a locomotive's acceleration, deceleration and
+   * maximum speed, notes, the decoder and its functions, and what uses
    * the model with the Delete beside it. Every edit is the document's to
    * hold and the save's to write; only Delete goes to the store at once.
    */
@@ -1254,7 +1255,8 @@ export class TcStock extends LitElement {
   /**
    * The car editor, from the top as the mockup draws it: its model's photo,
    * its name, its model, its address and camera, what is different from the
-   * model — length, functions, notes — and the trains holding it, with Remove
+   * model — length, a locomotive's acceleration, deceleration and maximum
+   * speed, functions, notes — and the trains holding it, with Remove
    * at the top right, dead while a train does. Every edit is the roster's to
    * hold and the save's to write.
    */
