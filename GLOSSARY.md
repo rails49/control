@@ -235,9 +235,18 @@ _Avoid_: chip, loco file
 
 **Speed curve**:
 How fast the locomotive at one address runs, in scale km/h, at each fraction
-of its maximum, each way. It is fitted from passes measured as it runs and is
-part of its decoder's record.
-_Avoid_: speed table (a decoder's own CV table), calibration (as a noun)
+of its maximum, the same both ways. It is fitted from the passes timed as it
+runs and is part of its decoder's record. Above the highest speed measured it
+is assumed, and assumed fast, so the locomotive runs slower than asked there
+and never faster.
+_Avoid_: speed table (a decoder's own CV table), calibration (as a noun),
+calibrated (a curve is measured up to a speed)
+
+**Pass**:
+One run of a train with one locomotive through a block at one steady speed,
+timed between the block's two sensors. Each pass is one measurement in the
+record of that locomotive's decoder.
+_Avoid_: calibration run, timed run, lap
 
 **Camera car**:
 A car that carries a camera. A throttle holding a train the camera car is in
