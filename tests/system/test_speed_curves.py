@@ -117,11 +117,12 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     assert braked[-1] == 0.0
     assert all(after < before for before, after in pairwise(braked))
 
-    # The next start is on the new curve: 0.5 km/h is 0.868 mm/s, on the line
-    # from the origin to the pass, and 30 km/h, 52.08 mm/s, on the line from
-    # the pass to the top: 0.12 + 0.88 × 27.08 / 409.03.
+    # The next start is on the new curve: its first step goes to the pass,
+    # the row's first point, at fraction 0.12 (#1563), and 30 km/h, 52.08
+    # mm/s, is on the line from the pass to the top: 0.12 + 0.88 × 27.08 /
+    # 409.03.
     del railroad.written[:]
     railroad.requests("c.A")
-    assert speeds(railroad.written)[0] == ("3", pytest.approx(0.004167, abs=1e-6))
+    assert speeds(railroad.written)[0] == ("3", pytest.approx(0.12, abs=1e-6))
     steps(railroad, TO_GRANTED_S)
     assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.178268, abs=1e-6))

@@ -170,7 +170,9 @@ def test_a_braking_is_read_off_the_curve_its_train_ran_on() -> None:
     """A row that came while the train ran at its 30 km/h wrote nothing, so
     the train is still on the assumed curve. Its braking falls from there,
     and the row, a line to 100 km/h at full, holds from the next speed
-    asked."""
+    asked. The row's one point is its first, so the start goes to the 30
+    asked at once (#1563): 0.3 on the row, where the assumed curve gives
+    0.12."""
     rig = Rig(stopping=X_100)
     rig.crosses("x", KMH)
     running(rig)
@@ -186,7 +188,7 @@ def test_a_braking_is_read_off_the_curve_its_train_ran_on() -> None:
     rig.takes_out()
     faces(rig.bus, **{rig.train: "x.A-to-B"})
     rig.crosses("y", KMH)
-    assert rig.wrote() == [("3", 0.005)]
+    assert rig.wrote() == [("3", 0.3)]
 
 
 def test_a_curve_row_that_comes_during_a_braking_moves_no_step_of_it() -> None:

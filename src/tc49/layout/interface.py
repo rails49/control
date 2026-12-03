@@ -242,8 +242,12 @@ braking under way (`_ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
 `STEP_S` apart, 10 km/h per second where the magnitude grows and 15 where it
-shrinks, the first step of a change half a step. A step never passes 0: it
-writes `0.0` and the next goes up the other way. A grant's start, the
+shrinks, the first step of a change half a step. A step from 0 goes to the
+train's starting speed, or to the speed asked where that is lower: the
+highest, among the curve rows the change holds that have `measured`, of the
+speed at a row's first point, so every motor turns at once. A train with no
+such row steps up from 0 at the rate (#1563). A step never passes 0:
+it writes `0.0` and the next goes up the other way. A grant's start, the
 `caution` drop, a speed given back and a lever's speed are reached that way
 (`_ask`). **At the far sensor** the speed falls at the rate that brings the
 train to rest over that end's stopping distance: from a speed `v` over a
@@ -620,7 +624,8 @@ class _Momentum:
     of the run clock at which the last step was due: the turn that wrote it
     for the first step of a change, and `STEP_S` after the step before for
     every later one, however late the turn that wrote it came. The speed is
-    changing where `speed` and `asked` differ.
+    changing where `speed` and `asked` differ. A step from a `speed` of 0
+    goes to the starting speed `curves` give (`_starting`).
 
     `braking` is the far sensor the train brakes for, and None where it does
     not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
@@ -1788,6 +1793,21 @@ class LayoutInterface:
             return ASSUMED_TOP_KMH
         return kmh(min(tops), self._installation.scale)
 
+    def _starting(self, curves: Mapping[str, SpeedCurve]) -> float | None:
+        """The train's starting speed, in scale km/h: the highest among
+        `curves` of the speed at a curve's first point, counting only a
+        curve that has `measured`, so every motor turns. None where no curve
+        has one (#1563)."""
+        scale = self._installation.scale
+        return max(
+            (
+                kmh(curve.points[0][1], scale)
+                for curve in curves.values()
+                if curve.measured is not None
+            ),
+            default=None,
+        )
+
     def _points(self, train: str) -> str | None:
         """The facing this app holds for the train, or None where it holds
         none it can spell: none published for that train, or a value outside
@@ -1891,7 +1911,9 @@ class LayoutInterface:
         (`_Momentum.at`): `ACCELERATION_KMH_S` × `STEP_S` where
         the magnitude grows and the momentum's `down` × `STEP_S` where it
         shrinks, which is `DECELERATION_KMH_S` bar a braking (`_brake`),
-        times `part`, which is a half for the first step of a change.
+        times `part`, which is a half for the first step of a change. A step
+        up from 0 goes to the train's starting speed instead, where its curves
+        give one (`_starting`), whichever step of the change it is.
 
         The step that would pass the speed asked writes it. A step never
         passes 0: the one that would writes `0.0`, and the next goes up the
@@ -1903,7 +1925,11 @@ class LayoutInterface:
         held = self._momentum[train]
         speed, asked = held.speed, held.asked
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
-            reached = abs(speed) + ACCELERATION_KMH_S * STEP_S * part
+            starting = self._starting(held.curves) if speed == 0.0 else None
+            if starting is None:
+                reached = abs(speed) + ACCELERATION_KMH_S * STEP_S * part
+            else:
+                reached = starting
             reached = min(reached, abs(asked))
             speed = reached if asked > 0.0 else -reached
         else:
