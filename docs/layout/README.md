@@ -362,9 +362,10 @@ The first step from standstill goes to the train's **starting speed**, or to
 the speed asked where that is lower, so the motor turns at once. The steps
 after it go on at the rate up. A locomotive's starting speed is the speed at
 the first point of its address's curve row, where that row has `measured`.
-The train's is the highest of its addresses', so every motor turns, read off
-the rows the change began with. A train none of whose addresses has such a
-row steps up from 0 at the rate up, 0.5 km/h where the step starts a change.
+The train's is the highest of its locomotives', so every motor turns, read
+off the rows the change began with. A train none of whose locomotives has such
+a row steps up from 0 with a half step of its acceleration: 1.5 km/h at the
+default 30 km/h per second.
 This holds for every start from 0: a grant's start, a speed given back, a
 lever's speed, and the start after a step that brought a change of direction
 to `0.0` (#1563).
