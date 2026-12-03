@@ -650,6 +650,47 @@ def test_a_roster_whose_car_has_an_out_of_range_acceleration_is_refused(
     assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
 
 
+def test_a_model_with_a_full_power_speed_of_0_is_refused_naming_the_field(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """A train whose full-power speed is 0 never gains speed (#1574)."""
+    store = AssetStore(tmp_path)
+    status, body = handle(
+        store,
+        backup,
+        "PUT",
+        "/catalogue/re460",
+        {"model": "re460", "kind": "locomotive", "length": 220, "full_power": 0},
+    )
+    assert status == 400
+    assert "full_power" in body["error"]
+    assert handle(store, backup, "GET", "/catalogue", None)[1] == {"models": {}}
+
+
+def test_a_roster_whose_car_has_a_full_power_speed_over_100_is_refused(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    status, body = handle(
+        store,
+        backup,
+        "PUT",
+        "/rosters/oval",
+        {
+            "roster": "oval",
+            "cars": {
+                "krokodil_a": {"model": "arnold-ce68", "addr": "3", "full_power": 101}
+            },
+            "trains": {},
+        },
+    )
+    assert status == 400
+    assert "krokodil_a" in body["error"]
+    assert "full_power" in body["error"]
+    assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
+
+
 def test_a_model_cannot_be_saved_under_another_name(
     tmp_path: Path, backup: Backup
 ) -> None:
