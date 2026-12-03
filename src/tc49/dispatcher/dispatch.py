@@ -39,7 +39,8 @@ A transit's points are asked for when the transit is locked to a train, one
 `tc49/layout/align` naming it per lock, and not when the move over it is
 granted (#1430). A transit that conflicts with an earlier transit of the same
 route that the train still holds waits for its `align` until the train has
-released the last such transit.
+released the last such transit. A move granted again after `layout` took it
+back gets its transit's `align` again, with that grant (#1499).
 
 While `state/settings` says `without_sensors` the railroad runs without
 sensors (#1314, DISPATCH.md, *Without sensors*): readings are recorded and
@@ -197,6 +198,9 @@ class Request:
     # unexplained reading ahead of the train (`WithdrawWanted`), until
     # `layout` answers. A `move_withdrawn` naming it is taken (#1499).
     asked_back: Move | None = None
+    # The transit of a move `layout` took back for such a reading, until the
+    # move is granted again, which sends the transit's `align` again (#1499).
+    taken_back: str | None = None
 
     @property
     def cancelled(self) -> bool:
@@ -1512,7 +1516,8 @@ class Dispatcher:
         A request not cancelled, whose move the dispatcher asked back for an
         unexplained reading ahead of the train (`WithdrawWanted`), stays
         underway and keeps its locks (#1499). The sweep grants the move again
-        once the block it enters is no longer disputed.
+        once the block it enters is no longer disputed, and the transit's
+        `align` is sent again with that grant (`_apply_move`).
 
         Anything else is dropped — a move of a request not cancelled that
         the dispatcher did not ask back, a move not outstanding, a transit
@@ -1542,6 +1547,8 @@ class Dispatcher:
                 Cancellation.REVOKED,
                 retiring(self._state.table, withdrawn.train),
             )
+        else:
+            req.taken_back = move.transit
         self._sweep()
 
     def _reorder(self, payload: Payload) -> None:
@@ -2200,6 +2207,12 @@ class Dispatcher:
             if result.locked:
                 self._take(locking(self._state.table, req.train, result.locked))
             return
+        if req.taken_back == result.transit:
+            # The move `layout` took back, granted again. Its first grant
+            # spent the transit's `align` and the train kept the lock, so
+            # `_locked` sends none, and it is sent again here (#1499).
+            req.taken_back = None
+            self._align(result.transit)
         self._take(granting(self._state.table, req.train, result))
         self._publish(
             "move_granted",
@@ -2226,7 +2239,8 @@ class Dispatcher:
         """Each transit just locked to a train on a run, aligned in the order
         locked (`_align`), so an `align` stands for one lock and one crossing
         (#305, #1430). A restart's adopted picture locks nothing new and
-        aligns nothing.
+        aligns nothing. A move granted again after `layout` took it back
+        crosses on a second `align`, which `_apply_move` sends (#1499).
 
         A transit that conflicts with an earlier transit of the same route
         that the train still holds waits instead. `_unheld` sends it once the

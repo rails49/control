@@ -521,6 +521,55 @@ def test_the_move_granted_again_locks_nothing_a_second_time() -> None:
     assert assembly.bus.last_values[ASPECTS]["aspects"]["dn_w.B"] == "clear"
 
 
+def aligned(assembly: Assembly, transit: str) -> int:
+    """How many `align`s have named `transit` so far."""
+    return sum(
+        f"{line['connection']}.{line['transit']}" == transit
+        for line in events(assembly.trace, "align")
+    )
+
+
+def test_the_move_granted_again_sends_its_transits_align_again_once() -> None:
+    """The first grant spent the `align` sent when the transit was locked,
+    and `freight_1` kept the lock. The second grant sends one more, before
+    its `move_granted`, and the rest of the run sends none (#1499)."""
+    assembly = running_on()
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, MOVE_WITHDRAWN, INTO_DN_E)
+    assert aligned(assembly, INTO_DN_E["transit"]) == 1
+    before = len(assembly.trace.splitlines())
+
+    press(assembly, *settled("dn_e.A", False))
+
+    after = [
+        line["event"]
+        for line in events(assembly.trace)[before:]
+        if line["event"] in ("align", "move_granted")
+    ]
+    assert after == ["align", "move_granted"]
+    assert aligned(assembly, INTO_DN_E["transit"]) == 2
+
+    press(assembly, *settled("dn_w.B"))
+    press(assembly, *settled("dn_e.A"))
+
+    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+    assert aligned(assembly, INTO_DN_E["transit"]) == 2
+
+
+def test_a_move_layout_did_not_take_back_sends_no_second_align() -> None:
+    """With no answer to the ask the move stands, and nothing is granted
+    again."""
+    assembly = running_on()
+
+    press(assembly, *settled("dn_e.A"))
+    press(assembly, *settled("dn_e.A", False))
+    press(assembly, *settled("dn_w.B"))
+    press(assembly, *settled("dn_e.A"))
+
+    assert assembly.dispatcher.state.block_of["freight_1"] == "dn_e"
+    assert aligned(assembly, INTO_DN_E["transit"]) == 1
+
+
 def test_an_answer_that_comes_after_the_dispute_ended_is_taken() -> None:
     """The sensor reads clear before `layout`'s answer arrives. `layout` has
     dropped the move, so the dispatcher takes it back and grants it again at
