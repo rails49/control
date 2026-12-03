@@ -301,9 +301,11 @@ measurements:             # newest last
   holds more than 50, and a document with more than 50 in one bin does not
   read.
 - **The `curves` app fits each locomotive's speed curve from it**
-  (GLOSSARY.md, **Speed curve**), and takes the top speed as the curve's
-  speed at full, or the line through its highest measured point where that
-  runs faster there.
+  (GLOSSARY.md, **Speed curve**). Where the highest point fitted from the
+  measurements is at full, from passes at full, that point is the curve's
+  speed at full. Otherwise the curve's speed at full is the top speed, or the
+  line from the origin through its highest fitted point where that runs
+  faster there.
 
 | Route | Answer |
 | --- | --- |
