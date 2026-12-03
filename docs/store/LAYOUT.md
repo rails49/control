@@ -25,7 +25,7 @@ describe are in [GOALS.md](../GOALS.md) and
 ```
 catalogue/<model>.yaml                          # what a product is
 catalogue/<model>.jpg                           # its photo, where one was taken
-decoders/<addr>.yaml                            # what one decoder has measured, and a person's assumed top speed
+decoders/<addr>.yaml                            # what one decoder has measured
 layouts/<layout>.drawing.yaml                   # the railroad, drawn
 layouts/<layout>.roster.yaml                    # the cars it owns, and its trains
 layouts/<layout>.script.py                      # the script its translator loads
@@ -269,7 +269,6 @@ functions:                # function number -> what it does on this product
 
 ```yaml
 addr: "11"
-top_speed: 120            # optional, km/h, a person's: the top of the curve until a pass at full speed
 measurements:             # newest last
   - {at: "2026-12-02T20:14:05Z", fraction: 0.3, direction: forward, speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700, cars: 4}
 ```
@@ -278,10 +277,10 @@ measurements:             # newest last
   like the catalogue: every railroad whose roster has a car at that address
   shares the file (GLOSSARY.md, **Decoder**). Two railroads that give one
   address to two different locomotives share one file.
+- **A document has exactly `addr` and `measurements`.** One with any other
+  field does not read.
 - **`addr` is the file's own name**, as text. A document whose `addr` is not
   its file's name is refused.
-- **`top_speed` is a person's assumed top speed**, a number above 0 and at
-  most 500, in scale km/h. It is optional, and absent is none.
 - **`measurements` are timed passes, newest last**, possibly none. Each has
   exactly these fields:
   - `at`: UTC, as text, `YYYY-MM-DDTHH:MM:SSZ`;
@@ -301,24 +300,26 @@ measurements:             # newest last
   holds more than 50, and a document with more than 50 in one bin does not
   read.
 - **The `curves` app fits each locomotive's speed curve from it**
-  (GLOSSARY.md, **Speed curve**). Where the highest point fitted from the
-  measurements is at full, from passes at full, that point is the curve's
-  speed at full. Otherwise the curve's speed at full is the top speed, or the
-  line from the origin through its highest fitted point where that runs
-  faster there.
+  (GLOSSARY.md, **Speed curve**). With no measurements the curve is the line
+  from 0 to 250 km/h at full, at the installation's scale. With measurements,
+  where the highest point fitted from them is at full, from passes at full,
+  that point is the curve's speed at full. Otherwise the curve's speed at
+  full is 250 km/h at the scale, or the line from the origin through its
+  highest fitted point where that runs faster there.
 
 | Route | Answer |
 | --- | --- |
 | `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/`; a file that does not read is left out and logged |
 | `GET /decoders/<addr>` | the document; 404 where there is none, 400 where the file does not read |
-| `PUT /decoders/<addr>` | body `{"top_speed": <number> \| null}` and nothing else: sets the top speed, or removes it, and keeps the measurements; answers `{"saved": "<addr>"}` |
 | `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps the newest 50 of its bin, and answers the document written |
 
-`PUT` and `POST` make the file where there is none. A body that does not read
-is a 400 and writes nothing, and so is an address that is empty or starts
-with `.`. The `curves` app reads every decoder at each build and posts a
-measurement at each timed pass; the stock view reads one decoder and puts its
-top speed.
+`/decoders/<addr>` takes `GET` only, and any other method on it is answered
+as a route the store does not have. Only `POST` makes the file where there is
+none. A body that does not read is a 400 and writes nothing, and so is an
+address that is empty or starts with `.`. Nothing on `/decoders` arms the
+backup, and the push timer commits what a `POST` moved
+([BACKUP.md](BACKUP.md)). The `curves` app reads every decoder at each build
+and posts a measurement at each timed pass; the stock view reads one decoder.
 
 ## Roster schema
 
