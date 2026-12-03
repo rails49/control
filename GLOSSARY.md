@@ -243,6 +243,18 @@ faster than asked there until its first pass.
 _Avoid_: speed table (a decoder's own CV table), calibration (as a noun),
 calibrated (a curve is measured up to a speed)
 
+**Top speed**:
+How fast a locomotive runs at full, read off its speed curve. A train runs
+at most at the lowest top speed of its locomotives.
+_Avoid_: maximum speed (the prototype's)
+
+**Maximum speed**:
+The fastest a locomotive's prototype may run, given by its model and
+overridden on a car. A train's is the lowest of its locomotives'. At `clear`
+a train runs at its maximum speed, no faster than the railroad's maximum
+speed at clear or its top speed.
+_Avoid_: top speed (what the decoder gives at full), line speed
+
 **Pass**:
 One run of a train with one locomotive through a block at one steady speed,
 timed between the block's two sensors. Each pass is one measurement in the
@@ -363,8 +375,9 @@ _Avoid_: direction, direction switch
 
 **Momentum**:
 The gradual change of a train's speed towards what its throttle or its grant
-asks, made by control. A stop control makes on its own is at once or over the
-stopping distance. Decoders run with none of their own.
+asks, made by control at the acceleration and deceleration its locomotives
+give. A stop control makes on its own is at once or over the stopping
+distance. Decoders run with none of their own.
 _Avoid_: inertia, ramp
 
 ### Dispatch
