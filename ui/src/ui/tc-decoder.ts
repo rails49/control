@@ -39,9 +39,9 @@ export class TcDecoder extends LitElement {
 
   /** How many measurements the curve row for the address says its curve was
    *  fitted from, `null` where there is no row or it gives no count
-   *  (`RunStatus.measured`). Read for its changes only: the count shown is
+   *  (`RunStatus.counts`). Read for its changes only: the count shown is
    *  the record's. */
-  @property({ attribute: false }) measured: number | null = null;
+  @property({ attribute: false }) count: number | null = null;
 
   /** The installation's scale, as the settings row says it, `null` while it
    *  has not been said. */
@@ -70,7 +70,7 @@ export class TcDecoder extends LitElement {
   }
 
   override updated(changed: PropertyValues<this>): void {
-    if (changed.has("addr") || changed.has("top") || changed.has("measured")) void this.read();
+    if (changed.has("addr") || changed.has("top") || changed.has("count")) void this.read();
   }
 
   override render() {

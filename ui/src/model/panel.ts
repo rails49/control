@@ -1601,7 +1601,7 @@ export class Panel {
    * address, as its curve row last said. An address the map does not give
    * has no row, or one that gave no count (#1481).
    */
-  measured(): ReadonlyMap<string, number> {
+  counts(): ReadonlyMap<string, number> {
     return this.curveCounts;
   }
 

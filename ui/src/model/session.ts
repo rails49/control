@@ -120,9 +120,9 @@ export interface RunStatus {
    *  section shows a locomotive's own (#1481). */
   tops: ReadonlyMap<string, number>;
   /** Each address's count of measurements, as the curve rows say
-   *  (`Panel.measured()`), empty with no panel. The decoder section reads
+   *  (`Panel.counts()`), empty with no panel. The decoder section reads
    *  its record again when its own changes (#1481). */
-  measured: ReadonlyMap<string, number>;
+  counts: ReadonlyMap<string, number>;
 }
 
 /** What the session says about itself before it has said anything. */
@@ -139,7 +139,7 @@ export const QUIET: RunStatus = {
   faults: [],
   placed: [],
   tops: new Map(),
-  measured: new Map(),
+  counts: new Map(),
 };
 
 /**
@@ -1014,7 +1014,7 @@ export class Session {
       // A copy: the panel model keeps its map and sets it in place, and the
       // status held is compared with the next.
       tops: new Map(model?.tops() ?? []),
-      measured: new Map(model?.measured() ?? []),
+      counts: new Map(model?.counts() ?? []),
     };
     if (!sameStatus(this.status, now)) this.status = now;
     const clock = joined && this.connected ? this.ticked : null;
@@ -1109,7 +1109,7 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     same(was.faults, now.faults) &&
     same(was.placed, now.placed) &&
     sameTops(was.tops, now.tops) &&
-    sameTops(was.measured, now.measured)
+    sameTops(was.counts, now.counts)
   );
 }
 
