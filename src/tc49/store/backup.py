@@ -327,6 +327,9 @@ class Backup:
     counted, where without the lock it would be swallowed by the commit that
     was already running and the drawing would sit unbacked up until the next
     one. A commit is local and takes milliseconds, so nothing waits long.
+    The first tick with automation on asks git whether a commit is waiting
+    for a push, so commits made before a restart are pushed on the push
+    timer (#1544).
 
     **The push is outside it, and off every thread that serves a request.**
     A `git push` to a host that is not answering takes as long as the
@@ -370,9 +373,11 @@ class Backup:
         # store from ticking.
         self._touched: float | None = None
         # Whether there is a commit here that the remote has not been given,
-        # and when a push was last attempted. Pushing on the timer only where
-        # there is something to push keeps a quiet store off the network.
-        self._unpushed = False
+        # and when a push was last attempted. `None` until git has been asked
+        # in this process: the first tick with automation on asks it
+        # (:meth:`_waiting`). Pushing on the timer only where there is
+        # something to push keeps a quiet store off the network.
+        self._unpushed: bool | None = None
         self._pushed_at = now()
         # When the push period last looked for what moved without a save:
         # a file another program keeps in the store (#713).
@@ -830,7 +835,7 @@ class Backup:
                 if self.repository() and self.outstanding():
                     self._backed_up(self.commit())
             timer = (
-                automatic and self._unpushed and now - self._pushed_at >= self._push_s
+                automatic and self._waiting() and now - self._pushed_at >= self._push_s
             )
             pushing = self._push_wanted or timer
             if pushing:
@@ -854,11 +859,20 @@ class Backup:
                 return
             self._touched = None
             self._backed_up(self.commit())
-            pushing = self._unpushed
+            pushing = self._waiting()
             if pushing:
                 self._pushed_at = self._now()
         if pushing:
             self._pushing()
+
+    def _waiting(self) -> bool:
+        """Whether a commit here is waiting for a push. git is asked the
+        first time (:meth:`copy`), so commits made before this process
+        started count (#1544). After that it is the answer this process
+        keeps. Called under the lock."""
+        if self._unpushed is None:
+            self._unpushed = bool(self.copy()["waiting"])
+        return self._unpushed
 
     # --- driving git ---------------------------------------------------------
 
