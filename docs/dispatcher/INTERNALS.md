@@ -57,7 +57,14 @@ both. It holds:
 - `unknown_sensors`: the sensors `layout` lists as not reporting;
 - `residue`: what a train taken off the layout still holds until it reads
   clear (ADR-0069);
-- `without_sensors`: whether the railroad runs without sensors (#1314).
+- `without_sensors`: whether the railroad runs without sensors (#1314);
+- `unexplained`: the sensors whose `occupied` reading no train explained when
+  it came, until the sensor reads `clear` or a train is placed in its block
+  (#1492);
+- `by_move`: for each train, the blocks it occupies that a move brought it
+  into, each with that move's entry and far sensors, whether the tail has been
+  seen in, and whether the far sensor has read `occupied` since the head came
+  in. A block a train occupies with no entry is one it was placed in.
 
 ### Following a move
 
@@ -69,7 +76,11 @@ sensor. Where the train's list holds a move that entered `X` by `e`, only a
 reading after the grant counts. A changed reading is taken against every
 record that expects that sensor, oldest first, as the reading table in
 [GOALS.md](../GOALS.md#dispatching) says: `tc49.lib.following.follow` gives
-what the reading makes true, and `table.py` acts on each fact. A record is
+what the reading makes true, and `table.py` acts on each fact. `follow` is
+told whether the head is known to be short of the exit sensor, which
+`table.py` reads off `by_move`, and whether the entry sensor is on
+`unknown_sensors`, so a reading out of the order the train reaches the
+sensors gives no fact (#1492). A record is
 dropped once the whole train is in `Y`, or once a later move is granted after
 the head reached the far sensor. The tail leaving `X` drops an older move into `X`, and a placement, a
 removal, a withdrawn move and a change of `without_sensors` drop records too.
@@ -82,7 +93,7 @@ nothing returns that table as given.
 
 | Transition | Event |
 | --- | --- |
-| `reading` | a sensor's settled reading |
+| `reading` | a sensor's settled reading, with the trains a throttle holds (`state/taken`): one that changes to `occupied` is judged and goes on `unexplained` where no train explains it (#1492) |
 | `not_reporting` | the list of sensors not reporting |
 | `opening` | asked after each reading and each change of that list: residue whose sensors read clear and report is released |
 | `placing` | a train placed in a block, its requests already ended |
@@ -90,7 +101,7 @@ nothing returns that table as given.
 | `committing` | a route committed, with the locks the strategy said to take |
 | `committing_whole` | a route committed while the railroad runs without sensors: the train occupies the whole route |
 | `granting` | a move granted, with what it newly locks and what it locks ahead |
-| `withdrawing` | `layout` took back the train's outstanding move (#1068) |
+| `withdrawing` | `layout` took back the train's outstanding move, the train still in its block (#1068, #1495) |
 | `cancelling` | a person's cancel, taking effect at once |
 | `retiring` | a run ended without arriving: everything held given up but what the train is on, or what the caller keeps |
 | `completing` | a run ended at its route's last block |
@@ -108,6 +119,7 @@ Each effect is a fact, and the dispatcher acts on them in the order returned:
 | Effect | The dispatcher |
 | --- | --- |
 | `Disputed` | publishes `state/disputed`; the first effect of a changed reading |
+| `WithdrawWanted` | publishes `withdraw_wanted` for a move whose entered block a reading disputes while the train's head is known to be short of its exit sensor, and notes the move as asked back (#1499) |
 | `Granted` | publishes one `lock_granted` |
 | `Released` | publishes one `lock_released` |
 | `Opened` | publishes one `lock_released` for residue given up |
@@ -125,7 +137,8 @@ The questions read the table and write nothing:
   holder, or that it can;
 - `Table.free`: whether a block is free of every claim, for a placement;
 - `Table.out_of_use` and `Table.disputed_blocks`: the blocks out of use, and
-  the blocks that read occupied with no train explaining it;
+  the blocks of the sensors on `unexplained`, which can be blocks a train
+  occupies;
 - `Table.reads_occupied`: whether either of a block's sensors last read
   occupied;
 - `Table.standing_still`: the blocks no train is sent into until something
