@@ -180,7 +180,7 @@ saved from the editor.
 
 A decoder's file, `decoders/<addr>.yaml`, is named `decoder <addr>`. Its
 measurements are written by the `curves` app without a save, so the push
-timer commits them; a top speed a person sets is a save
+timer commits them
 ([#1476](https://github.com/rails49/control/issues/1476)).
 
 **Every push names the store's key and sets an upstream**
