@@ -230,19 +230,27 @@ momentum (below).
 **The traction write.** On a `move` it acts on, this app publishes a signed
 speed for every car of the train that has an address, unless both sensors of the
 block it enters are unknown, and brakes them to `0.0` at its far sensor.
-**How fast** is the move's own speed, a magnitude in scale km/h,
+**How fast** is the move's own speed, a magnitude in scale km/h, held to the
+train's maximum speed, the lowest of its locomotives' (`_traction`, `_rates`,
+#1564), and
 turned into each car's fraction of its maximum through the speed curve for
 its address (`tc49/curves/state/curve/<addr>`), and through the assumed curve
 where no row has come: a straight line from 0 to 250 km/h at full. A train
 runs at most at its top speed, the lowest of its locomotives' curves, and one
-asked for more runs at that (`_fractions`, `_top`, rails49/.github#90). A
+asked for more runs at that (`_fractions`, `_top`, rails49/.github#90). So at
+`clear` a train runs at the lowest of its maximum speed, the move's speed and
+its top speed. The `caution` drop goes to the lower of `caution` and the
+maximum speed (`_caution`). A lever is held to the top speed only. A
 curve row takes effect on a train at the next speed asked of it while it
 stands or runs at the speed last asked, never at a step of a change or of a
 braking under way (`_ask`).
 **How soon** is momentum: this app holds, for each train, the speed it last
 wrote and the speed asked, and changes the one towards the other in steps
-`STEP_S` apart, 10 km/h per second where the magnitude grows and 15 where it
-shrinks, the first step of a change half a step. A step from 0 goes to the
+`STEP_S` apart, at the train's acceleration where the magnitude grows and its
+deceleration where it shrinks, the first step of a change half a step. A
+train's rates are the lowest among its locomotives', read off the roster at
+each step, and the roster's defaults, 30 and 45 km/h per second, for a train
+with no locomotive (`_rates`, #1564). A step from 0 goes to the
 train's starting speed, or to the speed asked where that is lower: the
 highest, among the curve rows the change holds that have `measured`, of the
 speed at a row's first point, so every motor turns at once. A train with no
@@ -285,7 +293,7 @@ train brakes, a nonzero frame from its throttle writes nothing. One whose
 lever asked a speed at that report stands, once braked, until its throttle
 sends `0`: until then every nonzero frame from that throttle writes `0.0`. A
 `0` sent during the braking ends the wait and has the speed fall at the
-lever's rate where that is the higher, and a take, a release, a
+train's deceleration where that is the higher, and a take, a release, a
 placement, a removal and `state/power` reading `off` end it without a `0`
 (#1421). A lever
 reversing a running train writes `0.0` until its throttle sends `0`

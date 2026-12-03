@@ -918,9 +918,11 @@ what a drop would cost:
   reverse speed. `tc49.lib.payload.wanted_throttle` reads
   `throttle` as a field that may be absent, and `layout` drops a frame without
   one. The lever's speed is reached under momentum, `0` included: `layout`
-  writes `wanted/traction` every 0.1 s while the train's speed changes, 10
-  km/h per second up and 15 down
-  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). On
+  writes `wanted/traction` every 0.1 s while the train's speed changes, at
+  the train's acceleration up and its deceleration down, the lowest of its
+  locomotives'
+  ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
+  [#1564](https://github.com/rails49/control/issues/1564)). On
   the first `occupied` report from the far sensor of a granted move
   `layout` brakes the train to `0.0` over the stopping distance of that end,
   the end the train leaves the block by, and at once where the end gives
@@ -931,7 +933,7 @@ what a drop would cost:
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
   either way. A `0` sent during the braking ends that wait, and from the
   braking's next step the speed falls at the higher of the braking's own rate
-  and the lever's 15 km/h per second. A take, a release, `train_placed` or `train_removed` for the
+  and the train's deceleration. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
   ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
   sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does
@@ -1775,8 +1777,8 @@ its leading end and the way round each car is coupled
 car's own, read off the speed curve for its address
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
-a speed `layout` gives a train is reached under momentum, 10 km/h per second
-up and 15 down. At the far sensor of its move a train brakes: its speed falls
+a speed `layout` gives a train is reached under momentum, at the train's
+acceleration up and its deceleration down. At the far sensor of its move a train brakes: its speed falls
 evenly to `0.0` over the stopping distance of that end, the end it leaves the
 block by, whichever end it came in at, for 2 × that distance ÷ its speed on
 the track. Where the end gives no stopping distance the `0.0` is written at

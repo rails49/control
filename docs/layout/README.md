@@ -281,7 +281,8 @@ drives in `manual` gets neither write (*Who drives* below).
 only a stopping distance left after the far sensor. So a crossing this app is
 driving and is still outstanding, with its head in the block, a grant's speed to
 give and its far sensor's end at `stop`, is lowered: where its speed exceeds the
-railroad's `caution` speed, it is replaced by the same sign at `caution`, kept on
+train's `caution` speed, the lower of the railroad's and the train's maximum
+speed (*How fast* below), it is replaced by the same sign at that speed, kept on
 the crossing and written. It never raises a speed. The head counts as in from
 the entry sensor's first `occupied` report in the order of the move's sensors
 since the move was acted on: an action
@@ -311,7 +312,16 @@ row has come: a straight line from 0 to 250 km/h at full. A curve's last
 point is at full, so no rule is read above it
 ([#1534](https://github.com/rails49/control/issues/1534)). A train runs at most
 at its **top speed**, the lowest `top` of its locomotives' curves, and one
-asked for more runs at that. A fraction is written to six decimal places. A
+asked for more runs at that. Within a grant a train runs at most at its
+**maximum speed**, the lowest `max_speed` of its cars whose kind is
+locomotive, or 60 km/h for a train with none
+([#1564](https://github.com/rails49/control/issues/1564)). A move's speed is
+held to it when the move is acted on, so a grant's start and a speed given back
+are too, and the `caution` drop goes to the lower of `caution` and the maximum
+speed. At `clear` a train therefore runs at the lowest of its maximum speed,
+the railroad's `speeds.clear` and its top speed, and at `caution` at the lower
+of `speeds.caution` and its maximum speed. A lever is held to the top speed
+only. A fraction is written to six decimal places. A
 row that arrives writes nothing. It takes effect on a train at the next speed
 asked of it while the train stands or runs at the speed last asked: a grant's
 start, the `caution` drop, a speed given back or a lever's speed. A change of
@@ -322,8 +332,14 @@ speed. The installation's scale is read at each write.
 **How soon** is momentum
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). This app
 holds, for each train, the speed it last wrote and the speed asked, both in
-scale km/h, and changes the one towards the other in steps 0.1 s apart: 10
-km/h per second where the magnitude grows and 15 where it shrinks. The first
+scale km/h, and changes the one towards the other in steps 0.1 s apart: at the
+train's acceleration where the magnitude grows and its deceleration where it
+shrinks, both in scale km/h per second. A train's rates are the lowest
+`acceleration` and the lowest `deceleration` of its cars whose kind is
+locomotive, or 30 and 45 for a train with none
+([#1564](https://github.com/rails49/control/issues/1564)). They are read off the
+roster at each step, so a train the roster is read again for runs at the rates
+it reads. The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
 grant's start, the `caution` drop, a speed given back and a lever's speed, its
@@ -790,7 +806,7 @@ was running at that report then stands
 until its throttle sends `0`: until then each nonzero lever frame writes `0.0`,
 and the frame after the `0` drives the train either way. A `0` sent during the
 braking ends that wait. From the braking's next step the speed then falls at
-the higher of the braking's own rate and the lever's 15 km/h per second, so
+the higher of the braking's own rate and the train's deceleration, so
 the train stops no later than the lever's `0` asks, and inside its stopping
 distance. This app gives a held
 train nothing back. Where the reading does not stand, the move stays outstanding
