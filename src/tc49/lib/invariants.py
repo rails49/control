@@ -1453,8 +1453,8 @@ class Record:
         """Whether the head of `train` is known to be short of the exit
         sensor of `move` (#1492): a move brought the train into the block
         `move` leaves through that block's other end, and that move's far
-        sensor, which is this one's exit sensor, has not read occupied
-        since the head came in and is not on `state/unknown_sensors`."""
+        sensor, which is this one's exit sensor, has not read occupied as
+        the head came in or since and is not on `state/unknown_sensors`."""
         came = self.came.get(train, {}).get(move.origin or "")
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         return (
@@ -1466,9 +1466,12 @@ class Record:
 
     def _brought(self, train: str, before: _Move, now: _Move) -> None:
         """What one move's progress says of the block it brought `train`
-        into: the head in makes it one, and the tail in is kept with it."""
+        into: the head in makes it one, its far sensor read where it reads
+        occupied then, and the tail in is kept with it."""
         if now.head_in and not before.head_in:
-            self.came.setdefault(train, {})[now.into] = _Came(now.entry, now.far)
+            self.came.setdefault(train, {})[now.into] = _Came(
+                now.entry, now.far, far_read=self.readings.get(now.far) is True
+            )
         came = self.came.get(train, {}).get(now.into)
         if (
             now.tail_in
