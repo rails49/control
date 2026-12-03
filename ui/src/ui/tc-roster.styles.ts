@@ -19,8 +19,8 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * so the names line up (#1012). A row is as tall as that slot. A long name
  * wraps inside its cell and is not cut short. The length is right-aligned and
  * tabular, being the one number. The start cell is in the hint colour where
- * the train is in its start block and in red where it is not, or is there
- * facing the other way. Rows are striped, with no rule between them.
+ * the train is in its start block, whichever way it faces, and in red where it
+ * is not. Rows are striped, with no rule between them.
  *
  * A row is also something to pick up — a drag onto a block places the train
  * ([#170](https://github.com/rails49/control/issues/170)) — so it takes the

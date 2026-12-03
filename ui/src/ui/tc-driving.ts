@@ -21,7 +21,8 @@
  * from 0 to the train's top speed (`Cab.top`, #1480) and the reverser gives
  * it its sign: Forward nose first, `+`, Reverse tail first,
  * `−` (GLOSSARY.md, **Reverser**). `layout` composes the sign each locomotive
- * is given from the train's facing and the way round its car is coupled — so
+ * is given from the train's facing, its leading end and the way round its car
+ * is coupled — so
  * one slider drives a top-and-tail set and this sends one number and never a
  * direction for a locomotive (GLOSSARY.md, **Throttle**). `layout` turns the
  * km/h into each locomotive's own fraction through its speed curve.
