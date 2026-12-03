@@ -371,7 +371,11 @@ def test_a_build_brings_a_tuned_train_back_to_its_locomotives_rates(
     def rates() -> tuple[object, object] | None:
         said = rows(heard, SPEEDS_NOW)
         row = said[-1]["speeds"].get("freight_1") if said else None  # type: ignore[union-attr]
-        return (row["acceleration"], row["deceleration"]) if row else None  # type: ignore[index]
+        return (
+            (row["acceleration"], row["deceleration"], row["full_power_speed"])  # type: ignore[index]
+            if row
+            else None
+        )
 
     assert drained(witness, lambda: rates() is not None), "no speeds came"
     own = rates()
@@ -381,9 +385,15 @@ def test_a_build_brings_a_tuned_train_back_to_its_locomotives_rates(
     ), "the take was dropped"
     witness.publish(
         MOMENTUM_WANTED,
-        {"train": "freight_1", "throttle": "t-1", "acceleration": 7, "deceleration": 9},
+        {
+            "train": "freight_1",
+            "throttle": "t-1",
+            "acceleration": 7,
+            "deceleration": 9,
+            "full_power_speed": 5,
+        },
     )
-    assert drained(witness, lambda: rates() == (7, 9)), "the tuning was dropped"
+    assert drained(witness, lambda: rates() == (7, 9, 5)), "the tuning was dropped"
 
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
     assert drained(

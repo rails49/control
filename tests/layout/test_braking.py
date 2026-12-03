@@ -336,7 +336,7 @@ def test_a_deceleration_tuned_after_a_levers_0_during_a_braking_applies_next() -
     before = kmh(rig)
     rig.takes_out()
 
-    tunes(rig.bus, rig.train, 10, 30)
+    tunes(rig.bus, rig.train, 10, 30, 20)
     rig.runs(0.2)
 
     assert falls([21.797, *before, *kmh(rig)]) == [

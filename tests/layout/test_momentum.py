@@ -28,6 +28,7 @@ from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
 from tests.layout.railroad import (
+    MOMENTUM_WANTED,
     NEVER_SILENT_S,
     SETTINGS_WANTED,
     SPEEDS,
@@ -716,10 +717,16 @@ def test_the_caution_drop_goes_to_the_maximum_speed_where_lower() -> None:
 # -- a throttle tunes its train's rates -----------------------------------------
 
 
-def said_rates(rig: Rig) -> tuple[float, float]:
-    """The acceleration and deceleration `state/speeds` says for `rated`."""
+def said_rates(rig: Rig) -> tuple[float, float, float]:
+    """The acceleration, deceleration and full-power speed `state/speeds`
+    says for `rated`."""
     row = rig.bus.last_values[SPEEDS]["speeds"]["rated"]  # type: ignore[index]
-    return row["acceleration"], row["deceleration"]  # type: ignore[index]
+    return (row["acceleration"], row["deceleration"], row["full_power_speed"])  # type: ignore[index]
+
+
+OWN = (20, 40, 19.8)
+"""What `state/speeds` says for `on_the_way_up`'s train untuned: its full-power
+speed is the default 33 % of the default 60 km/h."""
 
 
 def on_the_way_up() -> Rig:
@@ -739,11 +746,26 @@ def on_the_way_up() -> Rig:
 def test_a_tuned_rate_applies_from_the_next_step_of_a_change_under_way() -> None:
     rig = on_the_way_up()
 
-    tunes(rig.bus, rig.train, 10, 30)
+    tunes(rig.bus, rig.train, 10, 30, 19.8)
     passes(rig, 0.2)
 
     assert kmh(rig) == [6.0, 7.0]
-    assert said_rates(rig) == (10, 30)
+    assert said_rates(rig) == (10, 30, 19.8)
+
+
+def test_a_tuned_full_power_speed_applies_from_the_next_step_of_a_change_under_way() -> (
+    None
+):
+    """Tuned to 5 km/h at 5 km/h: 2 km/h a step to 7, then 20 × 5 ÷ 7 km/h
+    per second, where the train's own 19.8 km/h gives 2 km/h a step to 9
+    (#1577)."""
+    rig = on_the_way_up()
+
+    tunes(rig.bus, rig.train, 20, 40, 5)
+    passes(rig, 0.2)
+
+    assert kmh(rig) == near([7.0, 8.428571])
+    assert said_rates(rig) == (20, 40, 5)
 
 
 def test_a_tuned_deceleration_applies_to_a_slowing_under_way() -> None:
@@ -753,57 +775,78 @@ def test_a_tuned_deceleration_applies_to_a_slowing_under_way() -> None:
     turns(rig.bus, rig.train, 0)
     rig.takes_out()
 
-    tunes(rig.bus, rig.train, 20, 10)
+    tunes(rig.bus, rig.train, 20, 10, 19.8)
     passes(rig, 0.2)
 
     assert kmh(rig) == [57.0, 56.0]
 
 
 def test_a_tuning_from_another_throttle_or_out_of_range_changes_nothing() -> None:
-    """A rate of 0 or over 500 km/h per second is out of range."""
-    dropped: list[tuple[float, float, str]] = [
-        (10, 30, "t-2"),
-        (0, 30, THROTTLE),
-        (10, 0, THROTTLE),
-        (501, 30, THROTTLE),
-        (10, 501, THROTTLE),
+    """A rate or a full-power speed of 0 or over 500 is out of range."""
+    dropped: list[tuple[float, float, float, str]] = [
+        (10, 30, 19.8, "t-2"),
+        (0, 30, 19.8, THROTTLE),
+        (10, 0, 19.8, THROTTLE),
+        (501, 30, 19.8, THROTTLE),
+        (10, 501, 19.8, THROTTLE),
+        (10, 30, 0, THROTTLE),
+        (10, 30, 501, THROTTLE),
     ]
-    for up, down, throttle in dropped:
+    for up, down, full_power, throttle in dropped:
         rig = on_the_way_up()
 
-        tunes(rig.bus, rig.train, up, down, throttle)
+        tunes(rig.bus, rig.train, up, down, full_power, throttle)
         passes(rig, 0.2)
 
-        assert kmh(rig) == [7.0, 9.0], (up, down, throttle)
-        assert said_rates(rig) == (20, 40)
+        assert kmh(rig) == [7.0, 9.0], (up, down, full_power, throttle)
+        assert said_rates(rig) == OWN
+
+
+def test_a_tuning_without_a_full_power_speed_changes_nothing() -> None:
+    rig = on_the_way_up()
+
+    rig.bus.publish(
+        MOMENTUM_WANTED,
+        {
+            "train": rig.train,
+            "throttle": THROTTLE,
+            "acceleration": 10,
+            "deceleration": 30,
+        },
+    )
+    rig.bus.drain()
+    passes(rig, 0.2)
+
+    assert kmh(rig) == [7.0, 9.0]
+    assert said_rates(rig) == OWN
 
 
 def test_a_tuning_of_a_train_no_throttle_holds_changes_nothing() -> None:
     rig = rated(car("3", up=20, down=40))
     gives(rig.bus, rig.train)
 
-    tunes(rig.bus, rig.train, 10, 30)
+    tunes(rig.bus, rig.train, 10, 30, 5)
     takes(rig.bus, rig.train)
     rig.takes_out()
 
     assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0])
-    assert said_rates(rig) == (20, 40)
+    assert said_rates(rig) == OWN
 
 
-def test_a_release_brings_the_train_back_to_its_locomotives_rates() -> None:
+def test_a_release_brings_the_train_back_to_its_locomotives_values() -> None:
     """Released by its throttle or by a panel, which send the same `null`, or
     by its throttle taking another train."""
     for release in ("gives", "takes another"):
         rig = rated(car("3", up=20, down=40))
-        tunes(rig.bus, rig.train, 10, 30)
-        assert said_rates(rig) == (10, 30)
+        tunes(rig.bus, rig.train, 10, 30, 5)
+        assert said_rates(rig) == (10, 30, 5)
 
         if release == "gives":
             gives(rig.bus, rig.train)
         else:
             takes(rig.bus, "other")
 
-        assert said_rates(rig) == (20, 40), release
+        assert said_rates(rig) == OWN, release
         takes(rig.bus, rig.train)
         rig.takes_out()
         assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0]), release

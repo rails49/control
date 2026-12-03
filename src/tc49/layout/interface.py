@@ -261,8 +261,8 @@ speed and above included (`_Rates.up`, #1575). A train's rates are the lowest
 among its locomotives' at each speed, read off the roster at each step, and
 for a train with no locomotive the roster's defaults, 30 and 45 km/h per
 second and a `K` of 33 % of 60 km/h (`_rates`, #1564). The throttle holding a
-train may replace its acceleration and deceleration until the train is
-released, and leaves its `K` as it is (`_on_momentum_wanted`, #1566). A step
+train may replace its acceleration, deceleration and `K` until the train is
+released (`_on_momentum_wanted`, #1566, #1577). A step
 from 0 goes to the train's starting speed, or to the speed asked where that is
 lower: the
 highest, among the curve rows the change holds that have `measured`, of the
@@ -879,8 +879,9 @@ class LayoutInterface:
         # The held trains stopped running at their far sensor, each standing
         # until its throttle sends `0` (#1421).
         self._wait_for_zero: set[str] = set()
-        # The acceleration and deceleration a throttle tuned each train it
-        # holds to, in force until the train is released (#1566).
+        # The acceleration, deceleration and full-power speed a throttle
+        # tuned each train it holds to, in force until the train is released
+        # (#1566, #1577).
         self._tuned: dict[str, Tuning] = {}
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
@@ -1851,9 +1852,10 @@ class LayoutInterface:
         """The train's acceleration, deceleration and maximum speed: the
         lowest of each among its cars whose kind is locomotive, with an
         address or not, as the roster holds them now, and the roster's
-        defaults for a train with no such car (#1564). The acceleration and
-        deceleration a throttle tuned the train to replace its locomotives'
-        while they hold (`_on_momentum_wanted`, #1566).
+        defaults for a train with no such car (#1564). The acceleration,
+        deceleration and full-power speed a throttle tuned the train to
+        replace its locomotives' while they hold (`_on_momentum_wanted`,
+        #1566, #1577).
 
         Its full-power speed is the speed up to which it gains speed at its
         acceleration (`_Rates.up`, #1575). A locomotive's is its `full_power`
@@ -1861,8 +1863,8 @@ class LayoutInterface:
         rate any of them has at each speed: the lowest of acceleration ×
         full-power speed among them, divided by the train's acceleration.
         It may lie above the train's maximum speed. A train with no
-        locomotive has the default percentage of the default maximum speed,
-        and a tuned train keeps its locomotives'."""
+        locomotive has the default percentage of the default maximum
+        speed."""
         made_up = self._roster.trains.get(train)
         cars = [
             coupled.car
@@ -1882,7 +1884,12 @@ class LayoutInterface:
             full_power = rosters.FULL_POWER_PERCENT / 100 * rosters.MAX_SPEED_KMH
         tuned = self._tuned.get(train)
         if tuned is not None:
-            return _Rates(tuned.acceleration, tuned.deceleration, maximum, full_power)
+            return _Rates(
+                tuned.acceleration,
+                tuned.deceleration,
+                maximum,
+                tuned.full_power_speed,
+            )
         return _Rates(
             acceleration,
             min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
@@ -2750,17 +2757,17 @@ class LayoutInterface:
         self._ask(train, speed)
 
     def _on_momentum_wanted(self, topic: str, payload: Payload) -> None:
-        """A person tuned the acceleration and deceleration of the train their
-        throttle holds, to feel the effect while driving (#1566). The two
-        rates replace the train's locomotives' (`_rates`) from the next step,
-        of a change of speed under way included, and a `0` during a far-sensor
-        braking reads the tuned deceleration. A release by anybody ends them
-        (`_let_go`), and so does a build, which starts with none: they are
-        never saved.
+        """A person tuned the acceleration, deceleration and full-power speed
+        of the train their throttle holds, to feel the effect while driving
+        (#1566, #1577). The three replace the train's locomotives' (`_rates`)
+        from the next step, of a change of speed under way included, and a
+        `0` during a far-sensor braking reads the tuned deceleration. A
+        release by anybody ends them (`_let_go`), and so does a build, which
+        starts with none: they are never saved.
 
-        A frame that cannot be read, a rate that is not above 0 and at most
-        `SPEED_MAX_KMH`, and a throttle that does not hold the train are
-        dropped, as `_on_throttle_wanted` drops them."""
+        A frame that cannot be read, a rate or a full-power speed that is
+        not above 0 and at most `SPEED_MAX_KMH`, and a throttle that does not
+        hold the train are dropped, as `_on_throttle_wanted` drops them."""
         tuning = wanted_momentum(payload)
         if tuning is None or self._taken.get(tuning.train) != tuning.throttle:
             return

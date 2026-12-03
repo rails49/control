@@ -533,10 +533,12 @@ def tunes(
     train: str,
     up: float,
     down: float,
+    full_power: float,
     throttle: str = THROTTLE,
 ) -> None:
     """A person tuning the train's acceleration and deceleration on their
-    throttle, in scale km/h per second (#1566)."""
+    throttle, in scale km/h per second, and its full-power speed, in scale
+    km/h (#1566, #1577)."""
     bus.publish(
         MOMENTUM_WANTED,
         {
@@ -544,6 +546,7 @@ def tunes(
             "throttle": throttle,
             "acceleration": up,
             "deceleration": down,
+            "full_power_speed": full_power,
         },
     )
     bus.drain()
