@@ -194,7 +194,10 @@ had into a branch with no upstream — for five weeks, with nobody told.
 that matters and the push is the copy off this machine, so a remote that
 cannot be reached is logged and the next timer tries again. **A lost network
 never blocks a save and never raises a dialog** — the person drawing has
-nothing to answer about the wifi.
+nothing to answer about the wifi. Backups waiting from before a restart are
+pushed on the first timer after it: with automatic backup on, the store asks
+git once after a start how many are waiting
+([#1544](https://github.com/rails49/control/issues/1544)).
 
 That is a claim about how long a save takes, and three rules keep it true. The
 lock the timers share is **not held across a push**, because the thread

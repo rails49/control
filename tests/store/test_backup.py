@@ -432,6 +432,58 @@ def test_a_quiet_store_stays_off_the_network(tmp_path: Path, clock: FakeClock) -
     assert ("push",) not in run.calls
 
 
+def asked_what_waits(run: FakeGit) -> int:
+    """How many times git was asked which backups the remote has not got."""
+    return sum(call[:2] == ("log", "@{u}..HEAD") for call in run.calls)
+
+
+def test_a_backup_waiting_from_before_a_restart_is_pushed_on_the_first_timer(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    """This process committed nothing. git says one backup is waiting, so
+    the push timer pushes it (#1544)."""
+    run = FakeGit(porcelain="")
+    run.uncopied = [1]
+    backup = backing(tmp_path, run, clock, [])
+    clock.now += 300.0
+    backup.due()
+    assert run.calls.count(("push",)) == 1
+
+
+def test_git_is_asked_what_waits_once(tmp_path: Path, clock: FakeClock) -> None:
+    """Nothing is waiting, so nothing is pushed, and later ticks do not ask
+    again (#1544)."""
+    run = FakeGit(porcelain="")
+    backup = backing(tmp_path, run, clock)
+    for _ in range(3):
+        clock.now += 300.0
+        backup.due()
+    assert ("push",) not in run.calls
+    assert asked_what_waits(run) == 1
+
+
+def test_git_is_not_asked_what_waits_with_automatic_backup_off(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    run = FakeGit(porcelain="")
+    run.uncopied = [1]
+    backup = Backup(tmp_path, run=run, log=lambda _: None, now=clock, push_s=300.0)
+    clock.now += 300.0
+    backup.due()
+    assert ("push",) not in run.calls
+    assert asked_what_waits(run) == 0
+
+
+def test_quitting_pushes_a_backup_waiting_from_before_a_restart(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    run = FakeGit(porcelain="")
+    run.uncopied = [1]
+    backup = backing(tmp_path, run, clock, [])
+    backup.quit()
+    assert run.calls.count(("push",)) == 1
+
+
 # --- a copy off this machine never waits in front of a save -------------------
 
 
