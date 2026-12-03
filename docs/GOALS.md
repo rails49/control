@@ -185,16 +185,36 @@ keeps the table and publishes it, and the layout interface and the UI read it.
 Sensors are how the dispatcher follows a train, each reading taken against the
 move that train was granted
 ([#1165](https://github.com/rails49/control/issues/1165)). For a move out of
-block X, over transit T, into block Y:
+block X through its exit sensor, over transit T, into block Y through its
+entry sensor, with Y's far sensor at Y's other end:
 
 | Reading | What it shows | The table |
 | --- | --- | --- |
 | none: the move is granted | | T is occupied |
-| X's sensor at the end the train leaves by reads `occupied`, then `clear` | the tail has left X | X is released |
-| Y's sensor at the end the train enters by reads `occupied` | the nose is in Y | Y is occupied, and the train may be granted its next move |
+| X's exit sensor reads `occupied`, then `clear`, and the head is in Y, at whichever comes last | the tail has left X | X is released |
+| Y's entry sensor reads `occupied` | the nose is in Y | Y is occupied, and the train may be granted its next move |
 | that sensor then reads `clear` | the whole train is in Y | T is released, with anything of that train's still held behind it |
 
-X's sensor reading `occupied` when the move is granted counts as its first
+The train reaches the move's sensors in order: X's exit sensor, then Y's
+entry sensor, then Y's far sensor. An `occupied` reading out of that order is
+not the train, and gives no fact
+([#1492](https://github.com/rails49/control/issues/1492)):
+
+- Y's entry sensor, while the head is known to be short of X's exit sensor.
+  It is known to be short when a move brought the train into X through X's
+  other end, so that X's exit sensor is that move's far sensor, and that
+  sensor has not read `occupied` since the head came into X and is not
+  `unknown`. A train placed in X, and one that has reached X's far sensor, can
+  stand wholly past it, so for those the reading counts.
+- Y's far sensor, until the head is in Y, unless Y's entry sensor is
+  `unknown`. Where the head comes in while that sensor still reads
+  `occupied`, the reading stays out of order and ends no move.
+
+So X is released only once the head is in Y. Something over X's exit sensor
+releases nothing while the head is in X, and a train shorter than the run from
+X's exit sensor to Y's entry sensor keeps X until its head is in Y.
+
+X's exit sensor reading `occupied` when the move is granted counts as its first
 reading, unless the train came into X by that end. Its tail may then still
 roll off that sensor before the train stops and turns, so only a reading after
 the grant counts. Where none comes, the train having stopped with its tail on
@@ -401,11 +421,41 @@ an oversight.
 **The operator is assumed to leave the railroad to the app**, and that is a
 decision of the same kind. The app is correct about the railroad it is told
 about, and a person can change the steel without saying so. Some of that it
-sees. A sensor reading `occupied` is explained when a train occupies that block
-or has been granted the move into it. Otherwise the block is **disputed**: it
-is named for a person to walk, no train is sent into it, whoever holds it
-ahead, and the others run
-([#1154](https://github.com/rails49/control/issues/1154)). A `clear` reading
+sees. A sensor's reading is judged when it changes to `occupied`, and the
+answer is kept ([#1492](https://github.com/rails49/control/issues/1492)). A
+reading on a sensor of block B is explained when one of these holds:
+
+1. A move still followed expects that sensor, and the order of the move's
+   sensors ([Dispatching](#dispatching)) allows it.
+2. A throttle holds a train that occupies B: a person backing a train at a
+   platform.
+3. A train occupies B, came into it by a move, and the sensor is that move's
+   far sensor: where the train stands or will stand.
+4. A train occupies B, came into it by a move, the sensor is that move's entry
+   sensor, and the train's tail has not been seen in.
+5. A train occupies B, was placed there, and has not left B since. Nothing
+   says where in the block it stands, so it explains both sensors. A train
+   adopted at a restart, and one left by a change of `without_sensors`, count
+   as placed.
+6. B is residue of a removal, or is at either end of a transit a train is
+   recorded on with no move behind it, as a restart or a change of
+   `without_sensors` leaves it.
+
+A lock held ahead explains nothing. A reading that is already `occupied` when
+the dispatcher starts, or when a sensor returns from `unknown`, is explained by
+any train that occupies B or has the move into it outstanding.
+
+Otherwise the reading is unexplained and B is **disputed** until that sensor
+reads `clear` or a train is placed in B. A disputed block is named for a
+person to walk, and no train is sent into it, whoever holds it ahead. It can
+be a block a train occupies, and that train is granted no move out of it. The
+others run ([#1154](https://github.com/rails49/control/issues/1154)). Where
+B is the block a train is granted into and the train's head is known to be
+short of the sensor it leaves by, the move is taken back: the train stops at
+its own block's far sensor, keeps its route and its locks, and is granted the
+move again when B is no longer disputed
+([BUS.md](BUS.md#layout), `withdraw_wanted`). So a hand over the layout stops
+no train at once, and its disputes end when it leaves. A `clear` reading
 never contradicts a train, since both sensors of a block read `clear` with a
 train between them.
 
@@ -420,18 +470,42 @@ Most of it it cannot see, and none of this is guarded:
 - Cars left between sensors.
 - A train whose entry sensor goes `unknown` as the train passes it, whose far
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
-  read it. It is given its speed back, and nothing stops it unless the far sensor
-  returns.
+  read it. It is given its speed back, and nothing but the overdue stop stops
+  it: the far sensor returning is out of order, the head not having been seen
+  in.
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
   reaches the point a sensor watches until its tail has left it, no `clear`
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
+- Something on the entry sensor of the block a train is granted into. It reads
+  as that train's head coming in, unless the head is known to be short of the
+  sensor the train leaves by ([Dispatching](#dispatching)). A train placed in
+  its block is not known to be short. Nor is one whose exit sensor has read
+  `occupied` since its head came in, whatever made that reading
+  ([#1492](https://github.com/rails49/control/issues/1492)).
+- Something on the far sensor of the block a train's head is in. It reads as
+  the train reaching that sensor. A train with no move out of that block is
+  stopped where it is by `layout`. Where the whole train is not yet in, the
+  dispatcher's move ends there, and the request where that block is the last.
+  Nothing is released: the train keeps what its tail has not been seen to
+  leave ([#1492](https://github.com/rails49/control/issues/1492)).
 - A train stopped by a false reading of its block's far sensor, with its tail
   past the sensor of the block it left and still on the turnout. The table and
   the readings are those of a long train standing clear of the turnout, so it
   is granted a transit that conflicts with the one it stands on
   ([#1504](https://github.com/rails49/control/issues/1504)).
+- An entry sensor report shorter than `layout`'s confirm time. `layout` takes
+  it as the head coming in and stops the train at the block's far sensor. The
+  dispatcher, which reads only a level that has stood, takes that far sensor's
+  reading as out of order: the move never ends and the block stays disputed
+  until the train is removed and placed again
+  ([#1497](https://github.com/rails49/control/issues/1497)).
+- A dispatcher restart after a move was taken back for a dispute and before it
+  is granted again. The `align` the dispatcher sends again for its transit
+  with the second grant is lost, so the train stays at its own block's far
+  sensor
+  ([#1499](https://github.com/rails49/control/issues/1499)).
 
 Asking for power off with a train in hand is a user error it does not guard
 (`GLOSSARY.md`, **Moving**).
