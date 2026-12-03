@@ -205,6 +205,7 @@ decoder: true             # optional; absent reads as true where functions are l
 acceleration: 30          # scale km/h per second; optional, absent reads as 30
 deceleration: 45          # scale km/h per second; optional, absent reads as 45
 max_speed: 120            # scale km/h; optional, absent reads as 60
+full_power: 33            # % of max_speed; optional, absent reads as 33
 notes: |                  # optional, free text
   Märklin 39364, SBB green.
 functions:                # function number -> what it does on this product
@@ -242,6 +243,18 @@ functions:                # function number -> what it does on this product
   or car: `model 're460': max_speed must be a number above 0 and at most 500,
   got 0`. Any kind may carry them; only a locomotive's are read
   ([#1562](https://github.com/rails49/control/issues/1562)).
+- **`full_power` is the locomotive's full-power speed** (GLOSSARY.md,
+  **Full-power speed**), as a percentage of its `max_speed`: the speed up to
+  which it speeds up at its full `acceleration`. It is optional; where
+  neither the car nor its model gives one it is 33, and 100 means a constant
+  rate up to the maximum speed. Where given, it is a number above 0 and at
+  most 100; a bool, a string, a value that is not finite, 0, a negative value
+  or one over 100 is refused, naming the field and the model or car:
+  `model 're460': full_power must be a number above 0 and at most 100, got 0`.
+  `GET /catalogue/<model>` returns it as stored, absent where absent; the
+  default is filled in where the roster is read. Any kind may carry it; only
+  a locomotive's is read
+  ([#1574](https://github.com/rails49/control/issues/1574)).
 - **A model no roster uses can be deleted**, with its photo:
   `DELETE /catalogue/<model>`. One a car or a train entry in any railroad's
   roster names is refused, naming each place:
@@ -347,6 +360,7 @@ cars:
   ic_1:    { model: sbb-ic2000 }
   ic_2:    { model: sbb-ic2000, length: 285 }   # an override
   re460_3: { model: sbb-re460, addr: "462", max_speed: 140, acceleration: 20 }
+  re460_4: { model: sbb-re460, addr: "463", full_power: 50 }
   ic_3:    { model: sbb-ic2000, notes: "chipped buffer" }
   cam_1:   { model: sbb-ic2000, camera: "http://192.0.2.58/media/?action=stream" }
 
@@ -373,8 +387,8 @@ trains:
 - **A car always names a model**, and zero overrides is the ordinary case. Any
   model field may be overridden on a car; **the merged result is what is
   validated**, so a car is complete however it was written. A car carries
-  `acceleration`, `deceleration` and `max_speed` always: its own, else its
-  model's, else the defaults above, with the model's range. A car naming no
+  `acceleration`, `deceleration`, `max_speed` and `full_power` always: its
+  own, else its model's, else the defaults above, with the model's range. A car naming no
   model, or one the catalogue has not, is refused. Scratch-built stock earns a
   model of its own rather than a second kind of car.
 - **`addr` is the number programmed into the decoder**, naming no system as a
