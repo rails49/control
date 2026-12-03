@@ -44,6 +44,24 @@ export interface CabFunction {
   on: boolean;
 }
 
+/** A train's momentum, in scale km/h per second: how fast it speeds up and
+ *  how fast it slows down (GLOSSARY.md, **Momentum**). */
+export interface Rates {
+  acceleration: number;
+  deceleration: number;
+}
+
+/** The highest rate a tuning field takes, in scale km/h per second: the
+ *  fastest speed a person may set anywhere (#1562). */
+const RATE_MAX = 500;
+
+/** What a tuning field says, as a rate: a number above 0 and at most 500,
+ *  `null` for anything else (#1569). */
+export function rate(text: string): number | null {
+  const value = text.trim() === "" ? NaN : Number(text);
+  return Number.isFinite(value) && value > 0 && value <= RATE_MAX ? value : null;
+}
+
 /**
  * One train, as a throttle shows it.
  *
@@ -102,6 +120,9 @@ export interface Cab {
   /** Its maximum speed in whole scale km/h (`state/speeds`), `null` where
    *  the row has no entry for it. */
   maximum: number | null;
+  /** The rates in force (`state/speeds`): its locomotives', or a throttle's
+   *  tuned ones while they hold. `null` where the row has no entry for it. */
+  rates: Rates | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -181,6 +202,10 @@ export function cabs(driving: Driving): Cab[] {
         assumed: !addresses.some((addr) => measured.has(addr)),
         now: running === undefined ? null : Math.round(Math.abs(running.speed)),
         maximum: running === undefined ? null : Math.round(running.maximum),
+        rates:
+          running === undefined
+            ? null
+            : { acceleration: running.acceleration, deceleration: running.deceleration },
       };
     });
 }

@@ -909,6 +909,7 @@ describe("the slider", () => {
 });
 
 const SPEEDS = "tc49/layout/state/speeds";
+const MOMENTUM_WANTED = "tc49/layout/momentum_wanted";
 
 /** `layout`'s row for `goods` running at 41.6 km/h backwards towards a
  *  speed asked, with a maximum speed of 80 km/h and the rates 30 up and 45
@@ -922,6 +923,20 @@ const RUNNING = {
 /** The text of one of the first panel's readings, `null` where it has none. */
 function reads(shell: TcApp, selector: string): string | null {
   return part(shell, selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+}
+
+/** One of the first panel's two tuning fields. */
+function tuning(shell: TcApp, which: "up" | "down"): HTMLInputElement {
+  return part<HTMLInputElement>(shell, `input.${which}`)!;
+}
+
+/** Type `value` into a tuning field and commit it, as Enter or leaving the
+ *  field does. */
+async function committed(shell: TcApp, which: "up" | "down", value: string): Promise<void> {
+  const field = tuning(shell, which);
+  field.value = value;
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  await settled(shell);
 }
 
 /**
@@ -958,6 +973,49 @@ describe("the speeds", () => {
     await said(shell, curve("12"), { addr: "12", top: 300, measured: 50 });
     expect(reads(shell, ".top")).toBe("top 120 km/h");
   });
+
+  it("shows the rates in force in Up and Down, and nothing without a row", async () => {
+    const shell = await driving();
+    await held(shell);
+    expect(tuning(shell, "up").value).toBe("");
+    expect(tuning(shell, "down").value).toBe("");
+
+    await said(shell, SPEEDS, RUNNING);
+    expect(tuning(shell, "up").value).toBe("30");
+    expect(tuning(shell, "down").value).toBe("45");
+    expect(tuning(shell, "up").type).toBe("number");
+  });
+
+  it("publishes momentum_wanted with both rates and this throttle on a commit of Up", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SPEEDS, RUNNING);
+    const before = written().length;
+
+    await committed(shell, "up", "12.5");
+
+    expect(written().slice(before)).toEqual([
+      {
+        topic: MOMENTUM_WANTED,
+        payload: { train: "goods", throttle: mine(), acceleration: 12.5, deceleration: 45 },
+      },
+    ]);
+  });
+
+  it.each(["0", "501", "-3", ""])(
+    "publishes nothing for %j and shows the rate in force again",
+    async (value) => {
+      const shell = await driving();
+      await held(shell);
+      await said(shell, SPEEDS, RUNNING);
+      const before = written().length;
+
+      await committed(shell, "down", value);
+
+      expect(written().length).toBe(before);
+      expect(tuning(shell, "down").value).toBe("45");
+    },
+  );
 });
 
 /**
@@ -1135,6 +1193,7 @@ describe("the blocks", () => {
       assumed: true,
       now: null,
       maximum: null,
+      rates: null,
       ...cab,
     };
     controls.throttle = "here";
