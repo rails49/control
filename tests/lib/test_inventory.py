@@ -51,6 +51,7 @@ LINK = "tc49/layout/state/device/link"
 REFUSED = "tc49/layout/state/device/refused"
 MODE_WANTED = "tc49/layout/mode_wanted"
 THROTTLE_WANTED = "tc49/layout/throttle_wanted"
+MOMENTUM_WANTED = "tc49/layout/momentum_wanted"
 MODE = "tc49/layout/state/mode"
 TAKE_WANTED = "tc49/layout/take_wanted"
 THROTTLE_ALIVE = "tc49/layout/throttle_alive"
@@ -160,6 +161,19 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
     answers them, rather than whoever sent one."""
     assert THROTTLE_WANTED in INBOUND
     assert TOPICS[THROTTLE_WANTED].fields == ("train", "speed", "throttle")
+
+
+def test_tuning_a_trains_rates_is_a_pages_to_write() -> None:
+    """A throttle tunes the acceleration and deceleration of the train it
+    holds: a gesture any page may write, an event and no state (#1566)."""
+    assert MOMENTUM_WANTED in INBOUND
+    assert not is_state_topic(MOMENTUM_WANTED)
+    assert TOPICS[MOMENTUM_WANTED].fields == (
+        "train",
+        "throttle",
+        "acceleration",
+        "deceleration",
+    )
 
 
 @pytest.mark.parametrize("topic", [RUN_WANTED, RUN, MODE_WANTED, MODE])
@@ -350,6 +364,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         REORDER_WANTED,
         POINT_WANTED,
         THROTTLE_WANTED,
+        MOMENTUM_WANTED,
         POWER_WANTED,
         RAILROAD_WANTED,
         DRIVING_WANTED,

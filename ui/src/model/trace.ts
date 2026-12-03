@@ -113,6 +113,7 @@ export const TIMETABLE_REPEAT_WANTED = "tc49/schedule/timetable_repeat_wanted";
 export const ENTRY_WANTED = "tc49/schedule/entry_wanted";
 export const TIMETABLE_START_WANTED = "tc49/schedule/timetable_start_wanted";
 export const THROTTLE_WANTED = "tc49/layout/throttle_wanted";
+export const MOMENTUM_WANTED = "tc49/layout/momentum_wanted";
 export const PLACEMENT_WANTED = "tc49/dispatch/placement_wanted";
 export const CANCEL_WANTED = "tc49/dispatch/cancel_wanted";
 export const ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted";
