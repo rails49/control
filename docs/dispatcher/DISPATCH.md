@@ -50,16 +50,19 @@ A signal shows one of three aspects, read off how far beyond its block the
 dispatcher has locked for the train that will reach it; the table is in
 [GOALS.md](../GOALS.md#dispatching) (ADR-0025). Every exit along a train's
 locked blocks is lit, from the block the train is recorded in to the last it
-holds, and a passed signal goes to `stop` once the tail has left its block or the
-nose is in the block beyond, whichever is first
-([ADR-0093](../adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)). Each aspect answers to an SBB
+holds, and a passed signal goes to `stop` once the nose is in the block
+beyond, since the tail leaves a block only after that
+([#1492](https://github.com/rails49/control/issues/1492),
+[ADR-0093](../adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)). Each aspect answers to an SBB
 one: `stop` to Halt, `caution` to Warnung (proceed, the next signal shows
 stop), `clear` to Fahrt. The panel draws them as system N and the throttle as
 system L
 ([ADR-0094](../adr/0094-caution-is-warnung-the-panel-draws-system-n-and-the-throttle-system-l.md)).
 A signal over a move into or out of a block out of use shows `stop`, and depth
 counts only up to the first such block ([#1152](https://github.com/rails49/control/issues/1152)).
-A disputed block counts the same way, since no train is sent into it ([#1164](https://github.com/rails49/control/issues/1164)).
+A disputed block counts the same way, since no train is sent into it, nor out
+of it by a train that occupies it ([#1164](https://github.com/rails49/control/issues/1164),
+[#1496](https://github.com/rails49/control/issues/1496)).
 Depth counts only through transits on `tc49/layout/state/set`, the transits
 whose points are set, so the exit of a block whose transit ahead is locked
 and not yet set shows `stop`. A transit taken off that row drops its end back
@@ -603,14 +606,15 @@ person turning the power on is honoured
 ([#811](https://github.com/rails49/control/issues/811)), and one that clears
 and breaks later drains again.
 
-**The detectors are asked at every power value** ([#1154](https://github.com/rails49/control/issues/1154)). The sensor readings the layout has
-reported are compared against the placement, and each block with a sensor reading occupied
-that no train explains goes out on `tc49/dispatch/state/disputed` for a person
-to walk ([#1164](https://github.com/rails49/control/issues/1164)). Comparing commits nothing. They place what they find. A train
-explains a reading in a block on its `occupied` list, the `into` of its outstanding
-move, residue of its removal, and either end of the transit a restored crossing
-names, and a lock held ahead explains nothing
-([#1171](https://github.com/rails49/control/issues/1171)). A clear reading
+**The detectors are asked at every power value** ([#1154](https://github.com/rails49/control/issues/1154)). Each reading that changes to `occupied` is
+judged as it comes, and the answer is kept until the sensor reads `clear` or a
+train is placed in its block. Each block with a sensor whose reading no train
+explained goes out on `tc49/dispatch/state/disputed` for a person
+to walk ([#1164](https://github.com/rails49/control/issues/1164)). Judging commits nothing. They place what they find. What
+explains a reading, and what a dispute stops, a train's move out of its own
+block and a move taken back included, are in
+[GOALS.md](../GOALS.md#what-the-app-is-assumed-to-be-told)
+([#1492](https://github.com/rails49/control/issues/1492)). A clear reading
 disputes nothing. Blocks nothing has reported on take no
 part, so a layout binding that publishes no occupancy disputes nothing
 ([#153](https://github.com/rails49/control/issues/153)).
