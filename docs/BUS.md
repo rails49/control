@@ -1386,8 +1386,11 @@ payload is read defensively, and one that fails the read is dropped.
   one ends. A request with `after` is admitted and goes in the list, and is
   not routed until the request it follows has arrived. Its departure end is
   then the end of the arrival block opposite the end the train came in
-  through, so the train carries on the way it was going; where that end
-  leads nowhere, the request is rejected `unreachable` at that time. Where
+  through, so the train carries on the way it was going. In a terminal
+  block that end is the buffer, and the request departs by the block's
+  connected end, the one the train came in through; the scheduler turns
+  the train when that move is granted
+  ([#1523](https://github.com/rails49/control/issues/1523)). Where
   the request it follows is cancelled underway and this one was chained
   after it once the cancel was asked, it departs the same way from the block
   the train stops in, or by the end the cancelled request departed by where
