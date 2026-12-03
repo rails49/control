@@ -172,6 +172,17 @@ row it scores, are never named as moved and never committed
 ([#1476](https://github.com/rails49/control/issues/1476)). Its archives
 beside them in `occupancy/` are backed up as any other file is.
 
+**A file over 50 MiB is left out of every backup**
+([#1545](https://github.com/rails49/control/issues/1545)). GitHub refuses a
+push that holds a file over 100 MiB, so one such file in a commit stops every
+push after it. A file over the size is never named as moved and never
+committed, and `Settings ▸ Backup` names it under *too large to back up*. A
+store where nothing else moved makes no backup. A file backed up while small
+and then grown past the size keeps its last small version in every later
+backup, and the file on disk is not touched. A restore is not refused over
+such a file and does not write over it. A file that shrinks back under the
+size is backed up again.
+
 **The message names the documents that moved**, in the store's own names:
 
 ```
@@ -219,8 +230,8 @@ somebody asked for leaves the box rather than reading a day later as a network
 fault ([#688](https://github.com/rails49/control/issues/688)).
 
 **A copy that keeps failing does get said out loud, after a day.** Each
-failure on its own is a network coming and going and is only logged. What the
-store reports instead is how far behind the copy is — how many backups the
+push that got no answer is a network coming and going and is only logged.
+What the store reports instead is how far behind the copy is — how many backups the
 remote has not been given and how old the oldest is, which is asked of git
 (`git log @{u}..HEAD`, or the whole branch where a remote has no upstream)
 rather than remembered, so a restart does not forget it. Past `STALE_S` the
@@ -228,6 +239,15 @@ run view says *backup behind* in the band, with git's words from the last push
 as its tooltip — a missing key and a deleted repository read differently —
 and the note opens `Settings ▸ Backup`. Without that, a remote
 that moved is invisible until the disk it was protecting against fails.
+
+**A push the remote refused is said at once**, as *backup refused*
+([#1545](https://github.com/rails49/control/issues/1545)). A remote that
+refuses will refuse again, so this does not wait the day. A push got no
+answer where a line of what git said starts with `ssh: `, which is how ssh
+says it could not resolve or reach the host, or where git was stopped at
+`PUSH_TIMEOUT_S`. Any other failed push is a refusal. Where a push failed,
+`Settings ▸ Backup` shows git's words under the backups not yet on the other
+machine.
 
 **What the band says** ([#688](https://github.com/rails49/control/issues/688)).
 The band's note follows one rule, the first that holds:
@@ -238,8 +258,9 @@ The band's note follows one rule, the first that holds:
 | no repository — never set up, or copied to a box without one | *no backup set up* |
 | the copy more than a day behind | *backup behind*, git's words as tooltip |
 | a repository missing something — no remote, a key it cannot read, a last backup git could not make | *backup cannot run*, the reason as tooltip |
+| the remote refused the last push | *backup refused*, git's words as tooltip |
 | a repository with automatic backup off | *backup is off* |
-| anything else, a single failed push included | nothing |
+| anything else, a single push that got no answer included | nothing |
 
 Pressing the note opens `Settings ▸ Backup` (#1075). The app asks again every hour, so a
 copy that went behind after the page loaded still shows.
@@ -381,7 +402,7 @@ with *n* backups". A push that fails leaves the store backing up where it did.
 - **Fetch or pull.** The store reaches the repository only to clone it, list
   its refs and push. A repository edited elsewhere — on github.com, or by a
   second box pushing to it — refuses the store's pushes; the store reports
-  git's words, reads as behind after a day, and does not fetch or merge.
+  git's words, reads as refused, and does not fetch or merge.
 - **Resolve a conflict.** It reports what git said and stops. A store is one
   person's, and sharing one between people is not something this offers.
 - **Hold a credential of yours.** The key it pushes with is its own, opens one
@@ -393,3 +414,6 @@ with *n* backups". A push that fails leaves the store backing up where it did.
   is in and stops there.
 - **Install git.** A machine with none says so in git's own words rather than
   offering `git init`, which is a command nobody can run without it.
+- **Remove a backup the remote refuses.** A history that holds a file the
+  remote will not take is repaired at a terminal
+  ([#1545](https://github.com/rails49/control/issues/1545)).

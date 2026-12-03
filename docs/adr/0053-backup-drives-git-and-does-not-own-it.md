@@ -80,6 +80,12 @@ DecoderPro's profile
 — is backed up within one push period. The store names a path it does not
 know by its path, and learns nothing about the program that wrote it.
 
+*Amended by [#1545](https://github.com/rails49/control/issues/1545).* The
+store leaves out a file too large for the remote to take, and names it in the
+dialog. One such file stopped every push for a day. A push the remote refused
+is said in the band without the day's wait, because a remote that refuses
+will refuse again.
+
 **The message names the documents that moved**, in the store's own names:
 `backup: reversing-loops, re460 model` rather than a path or a date. A timer
 commit with a generic message is exactly the noise the timer exists to avoid,
