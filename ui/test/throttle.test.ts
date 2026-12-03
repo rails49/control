@@ -1069,6 +1069,32 @@ describe("the speeds", () => {
     ]);
   });
 
+  /** 0.3 km/h of 80 shows as 0 %, which no field can send. */
+  it("publishes on a commit of Down while Full power % shows 0 for a full-power speed in force", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 0.3 } },
+    });
+    expect(tuning(shell, "full-power").value).toBe("0");
+    const before = written().length;
+
+    await committed(shell, "down", "20");
+
+    expect(written().slice(before)).toEqual([
+      {
+        topic: MOMENTUM_WANTED,
+        payload: {
+          train: "goods",
+          throttle: mine(),
+          acceleration: 30,
+          deceleration: 20,
+          full_power_speed: 0.3,
+        },
+      },
+    ]);
+  });
+
   /** 50 % of a maximum speed of 80 km/h is 40 km/h. */
   it("publishes Full power % as km/h of the maximum speed, with both rates", async () => {
     const shell = await driving();
