@@ -49,6 +49,7 @@ const KEPT: BackupDoc = {
   automatic: false,
   needs: [],
   outstanding: ["reversing-loops"],
+  oversize: [],
   backups: [
     {
       commit: "a1b2c3d",
@@ -63,7 +64,7 @@ const KEPT: BackupDoc = {
       railroads: ["crossover-yard"],
     },
   ],
-  copy: { waiting: 0, since: null, stale: false, ok: true, said: "" },
+  copy: { waiting: 0, since: null, stale: false, ok: true, said: "", refused: false },
 };
 
 /** The store the model is driven against: what it answers, and what it was
@@ -308,6 +309,40 @@ describe("the Backup tab", () => {
     const { dialog: surface } = await dialog();
     expect(reads(surface)).toContain("/home/somebody/tc49");
     expect(reads(surface)).toContain("waiting to be backed up: reversing-loops");
+  });
+
+  /** What the last push said, under the backups it did not deliver, and
+   *  marked where the remote refused it (#1545). */
+  it("says what the last push said where it failed and backups are waiting", async () => {
+    const waiting = { waiting: 2, since: 300, stale: false, said: "ERROR: Repository not found." };
+    const { dialog: failed } = await dialog({
+      ...KEPT,
+      copy: { ...waiting, ok: false, refused: true },
+    });
+    expect(reads(failed)).toContain("not on the other machine yet: 2 backups");
+    const marked = [...failed.renderRoot.querySelectorAll("p.wrong")].map((line) =>
+      (line.textContent ?? "").replace(/\s+/g, " ").trim(),
+    );
+    expect(marked).toHaveLength(2);
+    expect(marked[1]).toBe("ERROR: Repository not found.");
+
+    for (const ok of [true, null]) {
+      document.body.replaceChildren();
+      const { dialog: surface } = await dialog({
+        ...KEPT,
+        copy: { ...waiting, ok, refused: false },
+      });
+      expect(reads(surface)).toContain("not on the other machine yet: 2 backups");
+      expect(reads(surface)).not.toContain("ERROR: Repository not found.");
+    }
+  });
+
+  it("names the files too large to back up", async () => {
+    const { dialog: surface } = await dialog({ ...KEPT, oversize: ["trainlog/samples.jsonl"] });
+    expect(reads(surface)).toContain("too large to back up: trainlog/samples.jsonl");
+    document.body.replaceChildren();
+    const { dialog: none } = await dialog();
+    expect(reads(none)).not.toContain("too large to back up");
   });
 
   /** A store that is no repository is the ordinary state of a fresh
@@ -899,11 +934,33 @@ describe("the note in the band", () => {
           stale: true,
           ok: false,
           said: "ERROR: Repository not found.",
+          refused: true,
         },
       },
     });
     const shell = await mounted("run");
     expect(note(shell)?.word).toBe("backup behind");
+    expect(note(shell)?.label).toBe("ERROR: Repository not found.");
+  });
+
+  it("says a push the remote refused, with git's words as its tooltip", async () => {
+    serving({
+      drawings: ["reversing-loops"],
+      backup: {
+        ...KEPT,
+        automatic: true,
+        copy: {
+          waiting: 1,
+          since: 300,
+          stale: false,
+          ok: false,
+          said: "ERROR: Repository not found.",
+          refused: true,
+        },
+      },
+    });
+    const shell = await mounted("run");
+    expect(note(shell)?.word).toBe("backup refused");
     expect(note(shell)?.label).toBe("ERROR: Repository not found.");
   });
 
@@ -954,7 +1011,14 @@ describe("the note in the band", () => {
       store.backup = {
         ...KEPT,
         automatic: true,
-        copy: { waiting: 4, since: 200000, stale: true, ok: false, said: "no route" },
+        copy: {
+          waiting: 4,
+          since: 200000,
+          stale: true,
+          ok: false,
+          said: "no route",
+          refused: false,
+        },
       };
       await vi.advanceTimersByTimeAsync(ASK_MS);
       await settled(shell);
@@ -1226,7 +1290,22 @@ describe("what backup says without being opened", () => {
     return (await held(stands)).standing;
   }
 
-  const STALE = { waiting: 3, since: 200000, stale: true, ok: false, said: "ERROR: Repository not found." };
+  const STALE = {
+    waiting: 3,
+    since: 200000,
+    stale: true,
+    ok: false,
+    said: "ERROR: Repository not found.",
+    refused: false,
+  };
+  const REFUSED = {
+    waiting: 3,
+    since: 3600,
+    stale: false,
+    ok: false,
+    said: "ERROR: Repository not found.",
+    refused: true,
+  };
 
   it("says nothing until the store has been asked", () => {
     expect(new Backing(() => {}, new Fake()).standing).toBe("quiet");
@@ -1266,7 +1345,14 @@ describe("what backup says without being opened", () => {
   it("says nothing of a copy that failed an hour ago", async () => {
     expect(
       await standing({
-        copy: { waiting: 1, since: 3600, stale: false, ok: false, said: "no route" },
+        copy: {
+          waiting: 1,
+          since: 3600,
+          stale: false,
+          ok: false,
+          said: "no route",
+          refused: false,
+        },
       }),
     ).toBe("quiet");
   });
@@ -1275,6 +1361,16 @@ describe("what backup says without being opened", () => {
     expect(await standing({ needs: ["no remote, so a backup stays on this machine"] })).toBe(
       "blocked",
     );
+  });
+
+  /** A remote that refuses will refuse again, so it is said without the
+   *  day's wait; what backup needs, and a copy a day behind, come first
+   *  (#1545). */
+  it("says a push the remote refused is refused", async () => {
+    expect(await standing({ copy: REFUSED, automatic: false })).toBe("refused");
+    expect(await standing({ copy: REFUSED, needs: ["no remote"] })).toBe("blocked");
+    expect(await standing({ copy: { ...REFUSED, stale: true } })).toBe("behind");
+    expect((await held({ copy: REFUSED })).why).toBe("ERROR: Repository not found.");
   });
 
   it("says backup switched off is off", async () => {
