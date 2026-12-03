@@ -3073,6 +3073,121 @@ def test_the_invariants_a_move_taken_back_changes_read_both_topics() -> None:
         assert "tc49/layout/move_withdrawn" in by_name[name].reads, name
 
 
+def on_the_meet(driving: str) -> Rows:
+    """`single`, one locomotive at address 3, standing in west_1 of the meet
+    railroad, nose to west_1.B."""
+    return {
+        ALLOCATION: allocation({"single": "west_1"}, locks={"west_1": "single"}),
+        FACING: {"facing": {"single": "west_1.A-to-B"}, "leading": {"single": "head"}},
+        POWER: {"power": "on"},
+        DRIVING: {"driving": driving},
+        TAKEN: {"taken": {}},
+    }
+
+
+def single_on_the_meet(
+    breaches: Breaches, driving: str, messages: Messages
+) -> list[str]:
+    """`breaches_over` for `single` on the meet railroad."""
+    record = Record(RAILROADS[MEET], on_the_meet(driving), STOCK[BENCH])
+    found: list[str] = []
+    for topic, payload in [*messages, (QUIET, {})]:
+        seen = View(record.rows, record.layout, record.roster, record.without_sensors)
+        found += breaches(record, seen, topic, payload)
+        record.observe(topic, payload)
+    return found
+
+
+def granted_single(transit: str, into: str) -> tuple[str, Payload]:
+    return (
+        MOVE_GRANTED,
+        {
+            "id": "r1",
+            "train": "single",
+            "transit": transit,
+            "into": into,
+            "aspect": "caution",
+        },
+    )
+
+
+def single_moved(transit: str, into: str) -> list[tuple[str, Payload]]:
+    """The `align` and `move` of a grant to `single`."""
+    connection, _, name = transit.partition(".")
+    return [
+        (ALIGN, {"connection": connection, "transit": name, "points": []}),
+        (
+            MOVE,
+            {
+                "train": "single",
+                "connection": connection,
+                "transit": name,
+                "into": into,
+                "speed": 75,
+            },
+        ),
+    ]
+
+
+ON_INTO_LOOP_UP: Payload = {
+    "train": "single",
+    "transit": "west_switch.to_up",
+    "into": "loop_up",
+}
+TAKEN_BACK_RUNNING: Messages = [
+    granted_single("west_throat.from_1", "w_main"),
+    *single_moved("west_throat.from_1", "w_main"),
+    wrote("3", 0.3),
+    sensor("w_main.A"),
+    granted_single("west_switch.to_up", "loop_up"),
+    *single_moved("west_switch.to_up", "loop_up"),
+    (WITHDRAW_WANTED, ON_INTO_LOOP_UP),
+    ("tc49/layout/move_withdrawn", ON_INTO_LOOP_UP),
+    reported("w_main.B"),
+    sensor("w_main.B"),
+]
+"""`single` run into w_main and carried on into loop_up, its move on taken
+back while it runs short of w_main.B, and then at w_main.B (#1495)."""
+
+
+def test_a_train_whose_move_was_taken_back_owes_its_stop_at_its_far_sensor() -> (
+    None
+):
+    """Still running at 0.3 at w_main.B, as with no take-back."""
+    assert single_on_the_meet(
+        adr_0081_arrival_stops_the_train, "automatic", TAKEN_BACK_RUNNING
+    ) == ["single reached its far sensor and ['3'] were never written 0"]
+    assert (
+        single_on_the_meet(
+            adr_0081_arrival_stops_the_train,
+            "automatic",
+            [*TAKEN_BACK_RUNNING, wrote("3", 0.0)],
+        )
+        == []
+    )
+
+
+def test_the_move_taken_back_and_granted_again_carries_the_train_on() -> None:
+    """The `move` of the second grant is the one `layout` drives: `single`
+    runs on through w_main.B into loop_up and owes no stop at w_main.B."""
+    again = [
+        *TAKEN_BACK_RUNNING[:-2],
+        granted_single("west_switch.to_up", "loop_up"),
+        *single_moved("west_switch.to_up", "loop_up"),
+        *TAKEN_BACK_RUNNING[-2:],
+    ]
+
+    assert (
+        single_on_the_meet(adr_0081_arrival_stops_the_train, "automatic", again) == []
+    )
+
+
+def test_a_train_whose_move_was_taken_back_stands_in_manual_at_its_far_sensor() -> None:
+    assert single_on_the_meet(
+        adr_0079_manual_untaken_stands, "manual", TAKEN_BACK_RUNNING
+    ) == ["single stands in manual with no throttle at {'3': 0.3}"]
+
+
 NONE_DISPUTED: Payload = {"blocks": []}
 DISPUTES: Rows = {DISPUTED: NONE_DISPUTED} | PLACED
 AT_QUIET: tuple[str, Payload] = (QUIET, {})

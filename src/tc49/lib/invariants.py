@@ -1601,8 +1601,8 @@ class Record:
             # before its `move` came drops that `move` when it does, as
             # `layout` drops it (#1080). One `layout` had begun was taken
             # back from a running train short of its block's far sensor: the
-            # train runs on to that sensor, under way and owing its stop
-            # there (#1495).
+            # train runs on to that sensor, its head in the block, under way
+            # and owing its stop there (#1495).
             withdrawn = withdrawal(payload)
             moves = None if withdrawn is None else self.moves.get(withdrawn.train)
             move = moves[-1] if moves else None
@@ -1617,19 +1617,19 @@ class Record:
                 self.moves[train] = self.moves[train][:-1]
                 self.crossing.pop(train, None)
                 commanded = self.commanded.pop(train, None)
-                if commanded is None or commanded.transit_id != withdrawn.transit:
-                    self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
                 started = self.started.pop(train, None)
+                begun = started is not None and started.into == withdrawn.into
+                if not begun and (
+                    commanded is None or commanded.transit_id != withdrawn.transit
+                ):
+                    self.withdrawn[train] = (withdrawn.transit, withdrawn.into)
                 self.going.pop(train, None)
                 ends = transit_ends(self.layout, withdrawn.into, withdrawn.transit)
-                if (
-                    started is not None
-                    and started.into == withdrawn.into
-                    and ends is not None
-                ):
-                    self.going[train] = _Going(ends[1])
+                if started is not None and begun and ends is not None:
+                    going = _Going(ends[1], head_in=True)
+                    self.going[train] = going
                     self.started[train] = _Started(
-                        block_of(ends[1]), _Going(ends[1]), started.signs
+                        block_of(ends[1]), going, started.signs
                     )
         elif topic == CANCEL_WANTED:
             rid = readable_id(payload)
