@@ -32,6 +32,7 @@ from tc49.lib.invariants import (
     MOVE_GRANTED,
     MOVING,
     OVERDUE,
+    PLACEMENT_REFUSED,
     PLACEMENT_WANTED,
     POWER,
     POWER_WANTED,
@@ -2468,6 +2469,90 @@ def test_a_placement_and_a_withdrawal_are_outside_the_release_rule() -> None:
     )
 
 
+def test_a_reading_between_a_placement_and_its_refusal_counts_for_the_move() -> None:
+    """The dispatcher refuses the placement and keeps t1's move, which has
+    taken the head coming into w_main. west_1.B clearing then gives west_1
+    up."""
+    wanted = (PLACEMENT_WANTED, {"train": "t1", "block": "up_e"})
+    refused = (
+        PLACEMENT_REFUSED,
+        {"train": "t1", "block": "up_e", "reason": "not_free"},
+    )
+    trace = [
+        GRANT,
+        AT_QUIET,
+        sensor("west_1.B"),
+        wanted,
+        sensor("w_main.A"),
+        refused,
+        sensor("west_1.B", False),
+        (LOCK_RELEASED, ONLY_THE_BLOCK),
+    ]
+
+    assert breaches_over(adr_0077_released_on_the_tail, MEET, PLACED, trace) == []
+
+
+def test_a_move_whose_head_is_in_is_not_taken_back() -> None:
+    """The dispatcher drops a `move_withdrawn` once t1's head is in w_main:
+    the move goes on and sees t1's tail in, so w_main.A reading occupied
+    again disputes w_main (line 4 does not hold)."""
+    trace = [
+        GRANT,
+        AT_QUIET,
+        sensor("west_1.B"),
+        ASKED_BACK,
+        sensor("w_main.A"),
+        TAKEN_BACK,
+        sensor("west_1.B", False),
+        sensor("w_main.A", False),
+        LEFT,
+        sensor("w_main.A"),
+        (DISPUTED, {"blocks": ["w_main"]}),
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, trace)
+        == []
+    )
+
+
+def test_a_reading_after_a_release_in_one_delivery_is_judged_after_it() -> None:
+    """west_1.B clearing gives west_1 up, and the dispatcher hears west_1.A
+    after that, though its `lock_released` comes after both readings: no
+    train occupies west_1 then, so west_1 is disputed."""
+    ends = ("west_1.A", "west_1.B", "w_main.A", "w_main.B")
+    clears = [sensor(end, False) for end in ends]
+    head_in = allocation(
+        {"t1": "w_main"},
+        locks={"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"},
+    ) | {"occupied": {"t1": ["west_1", "west_throat.from_1", "w_main"]}}
+    after = allocation(
+        {"t1": "w_main"}, locks={"west_throat.from_1": "t1", "w_main": "t1"}
+    ) | {"occupied": {"t1": ["west_throat.from_1", "w_main"]}}
+    trace = [
+        *clears,
+        AT_QUIET,
+        GRANT,
+        AT_QUIET,
+        sensor("west_1.B"),
+        AT_QUIET,
+        sensor("w_main.A"),
+        (ALLOCATION, head_in),
+        AT_QUIET,
+        sensor("west_1.B", False),
+        sensor("west_1.A"),
+        (LOCK_RELEASED, ONLY_THE_BLOCK),
+        (DISPUTED, {"blocks": ["west_1"]}),
+        (ALLOCATION, after),
+        AT_QUIET,
+    ]
+
+    assert (
+        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, trace)
+        == []
+    )
+
+
 def test_moving_is_owed_until_the_end_of_the_move_and_not_past_it() -> None:
     """The far sensor ends the move in its order (#1492): once the head is
     in, or with the entry sensor listed. Its reading alone, the entry sensor
@@ -3150,9 +3235,7 @@ TAKEN_BACK_RUNNING: Messages = [
 back while it runs short of w_main.B, and then at w_main.B (#1495)."""
 
 
-def test_a_train_whose_move_was_taken_back_owes_its_stop_at_its_far_sensor() -> (
-    None
-):
+def test_a_train_whose_move_was_taken_back_owes_its_stop_at_its_far_sensor() -> None:
     """Still running at 0.3 at w_main.B, as with no take-back."""
     assert single_on_the_meet(
         adr_0081_arrival_stops_the_train, "automatic", TAKEN_BACK_RUNNING

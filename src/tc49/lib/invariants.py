@@ -1597,12 +1597,12 @@ class Record:
             # `layout` took back a move of a cancelled request, or one the
             # dispatcher asked back, so it ends on that answer and not on its
             # readings, and its train is no longer crossing (#1068, #1499).
-            # One taken back
-            # before its `move` came drops that `move` when it does, as
-            # `layout` drops it (#1080). One `layout` had begun was taken
-            # back from a running train short of its block's far sensor: the
-            # train runs on to that sensor, its head in the block, under way
-            # and owing its stop there (#1495).
+            # One whose head is in is outstanding no more, and the dispatcher
+            # drops the answer. One taken back before its `move` came drops
+            # that `move` when it does, as `layout` drops it (#1080). One
+            # `layout` had begun was taken back from a running train short of
+            # its block's far sensor: the train runs on to that sensor, its
+            # head in the block, under way and owing its stop there (#1495).
             withdrawn = withdrawal(payload)
             moves = None if withdrawn is None else self.moves.get(withdrawn.train)
             move = moves[-1] if moves else None
@@ -1611,6 +1611,7 @@ class Record:
                 and move is not None
                 and move.transit == withdrawn.transit
                 and move.into == withdrawn.into
+                and not move.head_in
                 and (move.id in self.cancelled or move.asked_back)
             ):
                 train = withdrawn.train
@@ -1779,7 +1780,8 @@ class Record:
         (BUS.md, a consumer treats an equal level as a repeat). One that
         changes to `occupied` is judged before any move takes it, and is kept
         with each block a move brought a train into whose far sensor it is
-        on."""
+        on. The moves a placement not yet answered holds take it too, so a
+        refused placement gives them back with it."""
         if self.readings.get(sensor) == occupied:
             return
         self.unexplained.discard(sensor)
@@ -1791,16 +1793,17 @@ class Record:
         self.since.add((sensor, occupied))
         self.heard_occupied &= self._reading_occupied()
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
-        for train, moves in self.moves.items():
-            heard = [
-                move.read(
-                    sensor, occupied, self._short(train, move), move.entry in listed
-                )
-                for move in moves
-            ]
-            for before, now in zip(moves, heard):
-                self._brought(train, before, now)
-            self.moves[train] = heard
+        for held in (self.moves, self.placing):
+            for train, moves in held.items():
+                heard = [
+                    move.read(
+                        sensor, occupied, self._short(train, move), move.entry in listed
+                    )
+                    for move in moves
+                ]
+                for before, now in zip(moves, heard):
+                    self._brought(train, before, now)
+                held[train] = heard
         if occupied:
             for blocks in self.came.values():
                 for block, came in blocks.items():
