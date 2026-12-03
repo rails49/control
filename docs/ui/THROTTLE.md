@@ -271,10 +271,11 @@ moves nothing and sends nothing: the reading keeps the km/h last sent, the
 handle is drawn at the top of its travel, and the next input sends a value
 within the new range.
 
-**Above the highest speed measured the km/h reads high.** There the speed
-curve is assumed fast ([STOCK.md](STOCK.md#a-locomotives-decoder)), so the train
-runs slower than the km/h the slider shows, until a faster pass is driven and
-measures it. The slider still reaches the top speed on any locomotive,
+**Above the highest speed measured the km/h is assumed.** There the speed
+curve is assumed ([STOCK.md](STOCK.md#a-locomotives-decoder)). A locomotive
+slower than 250 km/h at full runs slower than the km/h the slider shows, until
+a faster pass is driven and measures it. One faster than that runs faster than
+the slider shows until its first pass. The slider still reaches the top speed on any locomotive,
 measured or not.
 
 **The button under the slider** is the stop and the reverser, by where the

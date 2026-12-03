@@ -8,8 +8,8 @@ and at most 1 and the speed in mm/s on the track, both rising strictly from
 each point to the next, the last at fraction 1. Beside them, `measured` is
 the speed of the highest point fitted from measurements, absent where the
 decoder has none, `measurements` counts what the curve was fitted from, and
-`top` is the speed at fraction 1. Above `measured` the curve is assumed, and
-assumed fast (#1534).
+`top` is the speed at fraction 1. Above `measured` the curve is assumed
+(#1534).
 
 Reading a curve: fraction 0 is speed 0. Between two points, and between the
 origin and the first point, the speed lies on the straight line joining them.
@@ -17,9 +17,10 @@ Nothing is read above the last point, since it is at fraction 1. A payload
 whose points do not end at fraction 1 is no row.
 
 An address with no row reads as the assumed curve: one point, at fraction 1
-and 250 km/h at the installation's scale. Every decoder runs slower than that
-at full speed, so a locomotive with no measurements runs slower than asked,
-and its first stops fall short of the sensor.
+and 250 km/h at the installation's scale. A locomotive with no measurements
+that runs slower than that at full runs slower than asked, and its first stops
+fall short of the sensor. One that runs faster than that at full runs faster
+than asked until its first pass.
 """
 
 import math

@@ -237,8 +237,9 @@ _Avoid_: chip, loco file
 How fast the locomotive at one address runs, in scale km/h, at each fraction
 of its maximum, the same both ways. It is fitted from the passes timed as it
 runs and is part of its decoder's record. Above the highest speed measured it
-is assumed, and assumed fast, so the locomotive runs slower than asked there
-and never faster.
+is assumed. A locomotive slower than 250 km/h at full runs slower than asked
+there, and its stops fall short of the sensor. One faster than that runs
+faster than asked there until its first pass.
 _Avoid_: speed table (a decoder's own CV table), calibration (as a noun),
 calibrated (a curve is measured up to a speed)
 

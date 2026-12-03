@@ -1660,9 +1660,10 @@ payload is read defensively, and one that fails the read is dropped.
   and at most 1, `speed` in mm/s above 0, both rising strictly from each point
   to the next, and the last point at fraction 1. `measured`: the speed in mm/s
   of the highest point fitted from measurements, above 0 and at most `top`;
-  absent where the decoder has no measurement. Above it the curve is assumed,
-  and assumed fast, so a locomotive asked for a speed there runs slower than
-  asked and never faster. `measurements`: a whole number from 0, how many
+  absent where the decoder has no measurement. Above it the curve is assumed.
+  A locomotive slower than 250 km/h at full runs slower than asked there, and
+  its stops fall short of the sensor. One faster than that runs faster than
+  asked there until its first pass. `measurements`: a whole number from 0, how many
   measurements the curve was fitted from. `top`: mm/s at fraction 1. Fraction
   0 is speed 0; between two points, and between the origin and the first
   point, the speed is on the straight line joining them. Nothing is read above
