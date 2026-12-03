@@ -650,13 +650,13 @@ class _Momentum:
     goes to the starting speed `curves` give (`_starting`).
 
     `braking` is the far sensor the train brakes for, and None where it does
-    not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
-    speed falls at during a braking, in scale km/h per second: the rate that
-    brings the train to rest over that end's stopping distance (`_brake`), or
-    the train's deceleration where that is higher and the train's throttle
-    sent `0` during the braking (`_on_throttle_wanted`). None where the speed
-    falls at the train's deceleration (`_rates`). A speed asked sets both back
-    (`_ask`).
+    not brake: a braking asks 0 and ends with `0.0`. `down` is the rate that
+    brings the train to rest over that end's stopping distance during a
+    braking, in scale km/h per second (`_brake`), and None where the speed
+    falls at the train's deceleration (`_rates`). `zeroed` says the train's
+    throttle sent `0` during the braking (`_on_throttle_wanted`): from then
+    each step falls at the higher of `down` and the train's deceleration as
+    it stands at that step. A speed asked sets all three back (`_ask`).
 
     `curves` is the speed curve row held for each of the train's addresses
     when the change of speed began, an address with no row left out: every
@@ -668,6 +668,7 @@ class _Momentum:
     at: float
     braking: str | None = None
     down: float | None = None
+    zeroed: bool = False
     curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
 
 
@@ -1965,7 +1966,7 @@ class LayoutInterface:
             }
         top = self._top(train, curves)
         asked = max(-top, min(top, speed))
-        held = replace(held, braking=None, down=None)
+        held = replace(held, braking=None, down=None, zeroed=False)
         if asked == held.speed:
             if asked == 0.0:
                 self._momentum.pop(train, None)
@@ -1982,9 +1983,10 @@ class LayoutInterface:
         to each of its addressed cars and held as due at `at`
         (`_Momentum.at`): the train's acceleration × `STEP_S` where the
         magnitude grows and its deceleration × `STEP_S` where it shrinks, or
-        the momentum's `down` × `STEP_S` during a braking (`_brake`), each
-        rate as it stands at this step (`_rates`), times `part`, which is a
-        half for the first step of a change. A step
+        the momentum's `down` × `STEP_S` during a braking (`_brake`), or the
+        higher of it and the deceleration once the throttle sent `0`
+        (`_Momentum.zeroed`), each rate as it stands at this step (`_rates`),
+        times `part`, which is a half for the first step of a change. A step
         up from 0 goes to the train's starting speed instead, where its curves
         give one (`_starting`), whichever step of the change it is.
 
@@ -2009,7 +2011,9 @@ class LayoutInterface:
         else:
             # Down to the speed asked, or to 0 where that lies the other way.
             floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
-            down = rates.down if held.down is None else held.down
+            down = rates.down
+            if held.down is not None:
+                down = max(held.down, down) if held.zeroed else held.down
             reached = abs(speed) - down * STEP_S * part
             reached = max(reached, floor)
             speed = reached if speed > 0.0 else -reached
@@ -2070,7 +2074,7 @@ class LayoutInterface:
         speed = abs(held.speed)
         lasts = 2 * distance / mm_per_s(speed, self._installation.scale)
         self._momentum[train] = replace(
-            held, asked=0.0, braking=far, down=speed / lasts
+            held, asked=0.0, braking=far, down=speed / lasts, zeroed=False
         )
         self._take_step(train, self._clock.now, 0.5)
 
@@ -2695,11 +2699,7 @@ class LayoutInterface:
         if self._braking(train):
             if speed == 0.0:
                 self._wait_for_zero.discard(train)
-                held = self._momentum[train]
-                down = self._rates(train).down
-                if held.down is not None:
-                    down = max(held.down, down)
-                self._momentum[train] = replace(held, down=down)
+                self._momentum[train] = replace(self._momentum[train], zeroed=True)
             return
         if train in self._wait_for_zero:
             if speed != 0.0:
