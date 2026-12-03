@@ -1389,7 +1389,8 @@ class Record:
 
         1. a move still followed expects the sensor, as its exit, entry or
            far sensor, and the order the train reaches them in allows the
-           reading (`_Move.out_of_order`);
+           reading (`_Move.out_of_order`). The exit sensor counts only while
+           the train occupies the block it leaves;
         2. `state/taken` names a train that occupies B;
         3. a train occupies B, a move brought it in, and the sensor is that
            move's far sensor;
@@ -1430,6 +1431,7 @@ class Record:
             )
         if any(
             sensor in (move.exit, move.entry, move.far)
+            and (sensor != move.exit or train in occupying)
             and not move.out_of_order(
                 sensor, self._short(train, move), move.entry in listed
             )
