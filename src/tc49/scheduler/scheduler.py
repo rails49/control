@@ -2,8 +2,9 @@
 
 Its sources are configuration rather than a rule (ADR-0036): the scenario's
 requests, submitted whole at the start of a run in the file's order, and a
-person gesturing on the two topics the scheduler declares,
-`tc49/schedule/request_wanted` and `tc49/schedule/reversal_wanted`. Time is
+person gesturing on the topics the scheduler declares: for a train
+`tc49/schedule/request_wanted`, `tc49/schedule/reversal_wanted` and
+`tc49/schedule/leading_end_wanted`, and the timetable's own (below). Time is
 the scheduler's responsibility (ADR-0047): a timetable it was asked to load
 is released against the fast clock (#1353, below). Among requests that are
 out the queue does the
@@ -59,9 +60,10 @@ Deliberate reversal at rest is the one change routes do not account for, and
 it arrives as its own gesture on `tc49/schedule/reversal_wanted` (#124): the
 train's facing becomes the other run and its leading end the other value, in
 one message (#1515). Nothing is lifted, so the end the decoder's forward
-points at stays where it is on the track. Front at other end arrives beside it on `tc49/schedule/leading_end_wanted`
-(#1511): the train's leading end becomes the other value and its facing
-stays. It is dropped where `reversal_wanted` is, and it is not recorded.
+points at stays where it is on the track. Front at other end arrives beside
+it on `tc49/schedule/leading_end_wanted` (#1511): the train's leading end
+becomes the other value and its facing stays. It is dropped where
+`reversal_wanted` is, and it is not recorded.
 
 Beside each facing it holds the train's **leading end**, `head` or `rear`
 (GLOSSARY.md, **Leading end**; #1510). A train seeded by a document and a
@@ -448,9 +450,8 @@ class Scheduler:
     def _front_at_other_end(self, payload: Payload) -> None:
         """A `leading_end_wanted` gesture: the train it names gets the other
         leading end, and its facing stays (#1511). It is for a train put on
-        the track the other way round. Dropped where `_turn` drops, and the
-        release rule is not told: a correction of a placement is not
-        replayed."""
+        the track the other way round. Dropped where `_turn` drops. The
+        release rule is not told, so it adds no entry."""
         train = named_train(payload)
         if train is None or not self._at_rest(train):
             return
