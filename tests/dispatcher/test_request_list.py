@@ -295,19 +295,23 @@ def test_a_chained_request_departs_by_the_end_opposite_the_one_it_came_in_by() -
     assert chained["route"][:2] == ["dn_w", "crossover.dn_straight"]
 
 
-def test_a_chained_request_is_rejected_where_that_end_leads_nowhere() -> None:
+def test_a_chained_request_after_a_terminal_block_departs_by_its_connected_end() -> (
+    None
+):
     """`yard_e` is terminal: a train that came in through A has no B to carry
-    on through, and the request after it is rejected `unreachable` when the
-    first arrives."""
+    on through, so the request after it departs by A, the end it came in
+    through, and its move out is granted (#1523)."""
     assembly = meet()
     submit(assembly, "freight_1-1", "freight_1", "yard_w.B", "yard_e.A")
-    submit(assembly, "freight_1-2", "freight_1", None, "dn_w.A", after="freight_1-1")
+    submit(assembly, "freight_1-2", "freight_1", None, "dn_w.B", after="freight_1-1")
     ticks(assembly, 12)
 
-    assert ids(assembly, "request_completed") == ["freight_1-1"]
-    [rejected] = leaves(assembly, "request_rejected")
-    assert (rejected["id"], rejected["reason"]) == ("freight_1-2", "unreachable")
-    assert listed(assembly) == []
+    assert leaves(assembly, "request_rejected") == []
+    assert ids(assembly, "request_completed") == ["freight_1-1", "freight_1-2"]
+    [chained] = events(assembly.trace, "route_chosen", rid="freight_1-2")
+    assert chained["route"][:2] == ["yard_e", "east_ladder.from_dn"]
+    granted = events(assembly.trace, "move_granted", rid="freight_1-2")
+    assert granted[0]["transit"] == "east_ladder.from_dn"
 
 
 def test_a_chained_request_is_cancelled_where_the_one_it_follows_is_rejected() -> None:
