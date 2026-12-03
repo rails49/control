@@ -9,7 +9,7 @@ entry sensor. The sensors are told what the steel would make them read, and
 what the obstruction, the intruder or the hand adds. Each detector reports
 once a second, as a camera does, so no sensor goes silent over a long wait.
 
-Times are seconds from the moment the train's head comes into `b`, the block
+Times are seconds from the moment the train's nose comes into `b`, the block
 it runs through.
 """
 

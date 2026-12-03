@@ -445,7 +445,7 @@ def test_the_accepted_case_of_a_train_no_sensor_ever_read() -> None:
     then goes too, and the entry sensor returns clear having never read it: the
     speed is given back, and nothing stops the train. The far sensor returning
     does not either: with the entry sensor known, its report before the head is
-    in is not the train (#1492). Until #1492 it stopped the train."""
+    in is not the train (#1492)."""
     rig = crossing()
     rig.unknown(ENTRY)
     rig.unknown(FAR)

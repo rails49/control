@@ -29,15 +29,17 @@ goes the same way. Raising on one would take the app running the railroad
 down at the whim of whoever published it. The reading is `lib.payload`'s and
 whether the names name anything here is `lib.layout`'s.
 
-**A move is given back only if nothing drove the train.** A train is driven
+**A move is given back where nothing drove the train, or where the train's
+head is short of its block's far sensor.** A train is driven
 if it was running when its move was acted on — the last speed written on some
 addressed car not `0.0`, a decoder keeping what it was last told — or if a
 non-zero speed has been written to any of its addressed cars since. A running
 train gives a move back in two cases. A move held for that train's arrival:
 the ask is kept and answered at the far sensor, where the train stops and the
 move never starts (#1176). And a move carrying the train on out of a block
-this app brought it into, while that block's far sensor has had no `occupied`
-report since the head came in and is not `unknown`: the train is answered at
+this app brought it into, by that block's far sensor, while that sensor has
+had no `occupied` report since the head came in and is not `unknown`: the
+train is answered at
 once and stops at that far sensor, nothing being written at the take-back
 (#1495). Otherwise none is taken of a move acted on and driven (#1068, #1076).
 
@@ -193,9 +195,9 @@ report, and the clear hold gives a train this app drives its speed back.
 locomotive that runs through a block at one steady speed is said on
 `tc49/layout/pass_timed`: the train, the block, the end it entered by, the
 seconds from the entry sensor's first `occupied` report in order to the far
-sensor's first, on this app's run clock, the block's length, how many cars the train
-has, its locomotive's address and the speed last written to it, signed as
-written. It is published once per move acted on, at the far sensor's first
+sensor's first, on this app's run clock, the block's length, how many cars
+the train has, its locomotive's address and the speed last written to it,
+signed as written. It is published once per move acted on, at the far sensor's first
 `occupied` report since then and before anything that report writes, where
 the train is on a move this app drives or whose train a throttle holds, the
 train has exactly one car of kind `locomotive` with an address, the entry
@@ -1232,10 +1234,11 @@ class LayoutInterface:
         self._cross(commanded)
 
     def _on_withdraw_wanted(self, topic: str, payload: Payload) -> None:
-        """The dispatcher asking for the move a cancelled request has
-        outstanding back, which is given where nothing has driven the train
-        since this app acted on it (#1068), and from a running train whose
-        head is short of its own block's far sensor (`_take_back`, #1495).
+        """The dispatcher asking for a train's outstanding move back, for a
+        cancel or for an unexplained reading ahead of the train (#1499). It is
+        given where nothing has driven the train since this app acted on it
+        (#1068), and from a running train whose head is short of its own
+        block's far sensor (`_take_back`, #1495).
 
         A turnout usually has no detector, so the dispatcher cannot tell a
         train that never left its block from one stopped halfway across the
@@ -1254,17 +1257,17 @@ class LayoutInterface:
         written, and `_put_back` answers it there instead of acting on the
         move (#1176). And a move carrying the train on out of a block this app
         brought it into, while its head is short of that block's far sensor
-        (`_take_back`). Otherwise a move
-        held for its `align`, a facing, the power or the arrival before it has
-        not been acted on, so it is never driven. Taken back, it is dropped as `_forget` drops it,
-        the train given `0.0` unless a throttle holds it, and
-        `move_withdrawn` says so. A move waiting is matched on its train,
-        transit and the block it enters; a crossing on its train and transit.
-        A move acted on and driven since, one whose train has read at its
-        entry sensor, or one already carried out — the train stands in the
-        block it enters — gets no answer: the cancel waits for the sensors. A transit names the way and not the direction, so the
-        block is what tells a move back over the transit it just crossed from
-        that crossing (#1080). A move not here yet — the driver's `move` and
+        (`_take_back`). Otherwise a move held for its `align`, a facing, the
+        power or the arrival before it has not been acted on, so it is never
+        driven. Taken back, it is dropped as `_forget` drops it, the train
+        given `0.0` unless a throttle holds it, and `move_withdrawn` says so.
+        A move waiting is matched on its train, transit and the block it
+        enters; a crossing on its train and transit. A move acted on and
+        driven since, one whose train has read at its entry sensor, or one
+        already carried out — the train stands in the block it enters — gets
+        no answer: the cancel waits for the sensors. A transit names the way
+        and not the direction, so the block is what tells a move back over the
+        transit it just crossed from that crossing (#1080). A move not here yet — the driver's `move` and
         this ask are two writers', in no order — is answered at once and
         dropped when it comes, unless the train's next move is another or a
         placement or a removal lands first."""
@@ -3138,9 +3141,9 @@ class LayoutInterface:
         An `occupied` report for the entry sensor of a crossing is kept on it
         at once, whatever the count does afterwards, and is a check of the
         `caution` drop (`_entered`). One for the far sensor of a crossing is
-        kept on it too (`_far_reported`). One whose count runs, for the far sensor
-        of a crossing this app drives or whose train a throttle holds, brakes
-        the train from this turn (`_stand`).
+        kept on it too (`_far_reported`). One whose count runs, for the far
+        sensor of a crossing this app drives or whose train a throttle holds,
+        brakes the train from this turn (`_stand`).
 
         The address is the block end the detector watches, the report's
         `addr`, and a reading for an end no block here has is never listed: it
@@ -3187,8 +3190,8 @@ class LayoutInterface:
     def _stand(self, end: str) -> None:
         """An `occupied` report in order from `end` whose count runs, where it
         is the far sensor of an outstanding crossing this app drives or whose
-        train a throttle holds: the train brakes for `end` from this turn, over that
-        end's stopping distance and to `0.0` at once where it gives none
+        train a throttle holds: the train brakes for `end` from this turn, over
+        that end's stopping distance and to `0.0` at once where it gives none
         (`_brake`, rails49/.github#90), and stands (`_Crossing.standing`). A
         report after a `clear` that stood finds the train standing no longer
         and brakes it again, from the speed it then has and over the whole
@@ -3258,10 +3261,11 @@ class LayoutInterface:
         short of the sensor it leaves its block by (#1492). It is where this
         app still holds the crossing that brought the train into that block,
         the move into `block` leaves by that crossing's far sensor, and that
-        sensor has had no `occupied` report since the head came in
-        (`far_said`) and is not unknown. A train placed in its block, and one
-        whose far sensor has read, is not known to be short: its crossing is
-        gone."""
+        sensor has had no `occupied` report in order since this app acted on
+        that crossing, did not read `occupied` as the head came in
+        (`far_said`), and is not unknown. A train placed in its block, and
+        one whose far sensor has read, is not known to be short: its crossing
+        is gone."""
         before = self._crossing.get(crossing.origin)
         ends = transit_ends(self._layout, block, crossing.transit)
         return (
@@ -3277,7 +3281,7 @@ class LayoutInterface:
         """Whether an `occupied` report from `end` can be the train crossing
         into its block, by the order of the move's sensors (`_follow`). A
         report from an end no crossing waits on is about no train here and
-        counts as it always has. The head counts as in from the entry sensor's
+        counts. The head counts as in from the entry sensor's
         first `occupied` report (`entry_said`) as well as from a level that has
         stood, as the `caution` drop counts it (`_due`): a report acts before
         its level stands."""

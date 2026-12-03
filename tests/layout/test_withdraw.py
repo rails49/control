@@ -373,7 +373,7 @@ def test_a_running_train_s_withdrawal_before_its_move_is_not_answered() -> None:
     assert app.position == {"single": "dn_e"}
 
 
-# -- a running train short of its far sensor (#1495) ----------------------------
+# -- a running train short of its far sensor (#1495) --------------------------
 #
 # On the line of `test_arrival.py`: `layout` brought the train into `x` and is
 # carrying it through on the move into `y`. A move taken back from it leaves

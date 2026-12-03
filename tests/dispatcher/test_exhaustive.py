@@ -985,10 +985,7 @@ CASES = {
 def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) -> None:
     """No fault, and the count of states visited, so a change that shrinks
     the search shows. No fault includes no disputed block and no move asked
-    back, at any state (#1492). A short train keeps the block it leaves until its head
-    is in the next (#1492), so the other train has fewer moves to be granted
-    meanwhile than under the rule before; a long train's head is in before
-    its tail is out, and its count is as it was."""
+    back, at any state (#1492)."""
     found = search(name)
 
     assert not found.faults, found.told(found.faults[0])

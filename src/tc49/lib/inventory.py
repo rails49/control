@@ -115,9 +115,11 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/state/power": Topic((AT, "power")),
     "tc49/layout/align": Topic(("connection", "transit", "points")),
     "tc49/layout/move": Topic(("train", "connection", "transit", "into", "speed")),
-    # The dispatcher asking `layout` to take back a move a cancelled request
-    # has outstanding, and `layout`'s answer where nothing has driven the
-    # train since it acted on the move (#1068). `transit` is qualified,
+    # The dispatcher asking `layout` to take back a train's outstanding move,
+    # for a cancel or for an unexplained reading ahead of the train, and
+    # `layout`'s answer where nothing has driven the train since it acted on
+    # the move or the train's head is short of its block's far sensor (#1068,
+    # #1495, #1499). `transit` is qualified,
     # `<connection>.<transit>`, as a grant names it, and `into` is the block
     # the move enters, as `move` names it (#1080).
     "tc49/layout/withdraw_wanted": Topic(("train", "transit", "into")),
