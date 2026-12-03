@@ -14,6 +14,7 @@ not there — which is what a laptop off the wifi looks like to `git push`,
 minus the wait.
 """
 
+import os
 import shutil
 import subprocess
 import threading
@@ -32,6 +33,7 @@ from tc49.store.backup import (
     Watch,
     document,
     documents,
+    error_line,
     git,
     ssh_address,
 )
@@ -79,6 +81,8 @@ class FakeGit:
         self.settings: list[tuple[str, ...]] = []
         # What `ls-remote` answers: an empty repository by default.
         self.listed = Said(True, "")
+        # What `commit` answers where it is refused, `None` where it works.
+        self.refusing: Said | None = None
 
     def __call__(self, root: Path, *given: str, timeout: float | None = None) -> Said:
         settings, args = said_with(given)
@@ -98,6 +102,8 @@ class FakeGit:
         if args[0] == "remote":
             return Said(True, "origin")
         if args[0] == "commit":
+            if self.refusing is not None:
+                return self.refusing
             self.porcelain = ""
             return Said(True, "[main 0000000] " + args[2])
         if args[0] == "push":
@@ -766,6 +772,43 @@ def test_a_repository_with_no_remote_says_the_backup_stays_here(
     assert "no remote" in backup.needs()[0]
 
 
+# --- a backup that cannot be made (#1548) ------------------------------------
+
+REFUSED_COMMIT = Said(
+    False, "fatal: unable to write new index file\nhint: is the disk full?"
+)
+
+
+def test_a_backup_the_timer_could_not_make_is_what_backup_needs(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    run = FakeGit(porcelain=" M jmri/roster/e10.xml\n")
+    run.refusing = REFUSED_COMMIT
+    backup = backing(tmp_path, run, clock, [])
+    clock.now += 300.0
+    backup.due()
+    assert backup.status()["needs"] == [
+        "the last backup could not be made: fatal: unable to write new index file"
+    ]
+
+
+def test_a_backup_with_nothing_to_make_clears_the_failure(tmp_path: Path) -> None:
+    run = FakeGit(porcelain=" M jmri/roster/e10.xml\n")
+    run.refusing = REFUSED_COMMIT
+    backup = Backup(tmp_path, run=run, log=lambda _: None)
+    assert not backup.commit().ok
+    assert backup.needs() != []
+    run.porcelain = ""
+    assert backup.commit() == Said(True, "nothing has moved since the last backup")
+    assert backup.needs() == []
+
+
+def test_a_store_that_is_no_repository_says_no_backup_failed(tmp_path: Path) -> None:
+    backup = Backup(tmp_path, run=FakeGit(toplevel=""))
+    assert not backup.commit().ok
+    assert backup.needs() == []
+
+
 # --- against a real repository -----------------------------------------------
 
 
@@ -1327,6 +1370,32 @@ def test_a_document_named_like_a_lock_is_kept(repository: Path) -> None:
     Backup(repository, log=log.append).unlock()
     assert notes.exists()
     assert log == []
+
+
+def test_a_backup_git_could_not_make_is_said_until_one_is_made(
+    repository: Path, tmp_path: Path
+) -> None:
+    """A full disk, a repository with no author identity and a `.git` the
+    store cannot write all stop every backup in git's words (#1548)."""
+    run_git(repository, "remote", "add", "origin", str(tmp_path / "remote.git"))
+    backup = Backup(repository, log=lambda _: None)
+    assert backup.needs() == []
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\n")
+    objects = repository / ".git" / "objects"
+    objects.chmod(0o555)
+    try:
+        if os.access(objects, os.W_OK):
+            pytest.skip("this user writes a read-only directory")
+        refused = backup.commit()
+    finally:
+        objects.chmod(0o755)
+    assert not refused.ok
+    assert backup.needs() == [
+        f"the last backup could not be made: {error_line(refused.words)}"
+    ]
+
+    assert backup.commit().ok
+    assert backup.needs() == []
 
 
 def test_a_machine_with_no_git_says_that_rather_than_run_git_init(

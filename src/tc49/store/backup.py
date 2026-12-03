@@ -50,7 +50,8 @@ once the store has been quiet for `idle_s`. Commit-per-save is history nobody
 reads for somebody who saves often, and a fixed interval cuts commits at clock
 ticks, so one edit straddles two and a quiet hour still ticks. A quiet store
 produces no commits at all, because a commit is made only where git says
-something moved.
+something moved. A commit git refuses is tried again on the next timer, and
+:meth:`Backup.needs` names it until a backup is made (#1548).
 
 **Push on its own timer**, and never in the way of a save. The local commit is
 the backup that matters and the push is the off-machine copy, so an
@@ -388,6 +389,10 @@ class Backup:
         # Read by the UI, which is where a copy that keeps failing is said out
         # loud rather than only written to a terminal nobody is watching.
         self._push_said: Said | None = None
+        # What the last commit attempted said where git could not make it,
+        # `None` where it was made or nothing had moved. Read by
+        # :meth:`needs` (#1548).
+        self._commit_said: Said | None = None
         # Held for the length of one `git push`, and never waited on: it is
         # what keeps a session ending from pushing over a tick that already
         # is.
@@ -469,6 +474,9 @@ class Backup:
         A key this store cannot push with is the fourth, and it is appended
         rather than returned on its own: a store may be no repository *and*
         hold a key it cannot use, and neither hides the other.
+
+        A backup git could not make is the last, in the first line git said,
+        until a commit is made or nothing has moved (#1548).
         """
         wrong: list[str] = []
         top = self._inside()
@@ -490,6 +498,11 @@ class Backup:
         unusable = self._unusable()
         if unusable is not None:
             wrong.append(unusable)
+        if self._commit_said is not None:
+            wrong.append(
+                "the last backup could not be made:"
+                f" {error_line(self._commit_said.words)}"
+            )
         return wrong
 
     def outstanding(self) -> list[str]:
@@ -1136,13 +1149,16 @@ class Backup:
             return Said(False, self._refusal())
         changed = self.outstanding()
         if not changed:
+            self._commit_said = None
             return Said(True, "nothing has moved since the last backup")
         staged = self._run(
             self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, SKIP_FRAMES
         )
         if not staged.ok:
+            self._commit_said = staged
             return staged
         said = self._run(self.root, "commit", "-m", f"backup: {', '.join(changed)}")
+        self._commit_said = None if said.ok else said
         if said.ok:
             self._unpushed = True
         return said

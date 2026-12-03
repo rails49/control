@@ -907,6 +907,18 @@ describe("the note in the band", () => {
     expect(note(shell)?.label).toBe("ERROR: Repository not found.");
   });
 
+  /** A backup git could not make is one of `needs` (#1548). */
+  it("says a backup git could not make, with the reason as its tooltip", async () => {
+    const failed = "the last backup could not be made: fatal: adding files failed";
+    serving({
+      drawings: ["reversing-loops"],
+      backup: { ...KEPT, automatic: true, needs: [failed] },
+    });
+    const shell = await mounted("run");
+    expect(note(shell)?.word).toBe("backup cannot run");
+    expect(note(shell)?.label).toBe(failed);
+  });
+
   it("says nothing of a store backing up as it should", async () => {
     serving({ drawings: ["reversing-loops"], backup: { ...KEPT, automatic: true } });
     const shell = await mounted("run");
