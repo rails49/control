@@ -105,8 +105,6 @@ const KIND: Record<string, string> = {
   special: "Special",
 };
 
-/** How long *Saved* stands in the bar once a save lands, and how long what
- *  the picker did stands at the foot of the view. */
 /** What each of a locomotive's acceleration, deceleration and maximum speed
  *  is labelled, with its unit. */
 const MOTION_LABEL: Record<Motion, string> = {
@@ -115,6 +113,8 @@ const MOTION_LABEL: Record<Motion, string> = {
   max_speed: "Maximum speed, km/h",
 };
 
+/** How long *Saved* stands in the bar once a save lands, and how long what
+ *  the picker did stands at the foot of the view. */
 const SAVED_MS = 2500;
 const TOLD_MS = 4000;
 
