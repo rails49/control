@@ -184,7 +184,7 @@ def test_a_pass_for_an_address_with_no_row_publishes_one() -> None:
 def test_the_row_after_a_pass_is_fitted_from_the_stores_answer() -> None:
     """The store holds one measurement the build did not read."""
     earlier = Measurement(
-        "2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", "b.A", 2.0, 200, 1
+        "2026-12-01T10:00:00Z", 0.5, "forward", 400.0, "b", "b.A", 2.0, 800, 1
     )
     running = Running(Store(Decoder("11", (earlier,))))
     running.heard.clear()

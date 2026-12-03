@@ -305,7 +305,9 @@ measurements:             # newest last
   where the highest point fitted from them is at full, from passes at full,
   that point is the curve's speed at full. Otherwise the curve's speed at
   full is 250 km/h at the scale, or the line from the origin through its
-  highest fitted point where that runs faster there.
+  highest fitted point where that runs faster there. A pass under half the
+  decoder's usual speed for its fraction, where the train stalled, is left
+  out of the fit and kept in the record.
 
 | Route | Answer |
 | --- | --- |
