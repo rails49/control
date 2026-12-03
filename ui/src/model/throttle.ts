@@ -71,7 +71,7 @@ export function fullPowerPercent(kmh: number, maximum: number): number {
 /** What *Full power %* says, as a full-power speed in scale km/h:
  *  `value / 100 × maximum` where that is above 0 and at most `SPEED_MAX_KMH`,
  *  `null` for anything else (#1578). */
-export function fullPower(text: string, maximum: number): number | null {
+export function fullPowerSpeed(text: string, maximum: number): number | null {
   const kmh = ((text.trim() === "" ? NaN : Number(text)) / 100) * maximum;
   return withinSpeedMax(kmh) ? kmh : null;
 }

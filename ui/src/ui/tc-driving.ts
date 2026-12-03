@@ -39,7 +39,7 @@ import { SPEED_MAX_KMH } from "../model/settings.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
 import {
   driveRefusal,
-  fullPower,
+  fullPowerSpeed,
   fullPowerPercent,
   rate,
   type Cab,
@@ -513,13 +513,13 @@ export class TcDriving extends LitElement {
       ${field("up", "up", "km/h per second", SPEED_MAX_KMH, rates?.acceleration)}
       ${field("down", "down", "km/h per second", SPEED_MAX_KMH, rates?.deceleration)}
       <span class="unit">km/h/s</span>
-      ${field("full power", "full-power", "% of maximum speed", undefined, this.percent(cab))}
+      ${field("full power", "full-power", "% of maximum speed", undefined, this.shownFullPower(cab))}
       <span class="unit">%</span>
     </div>`;
   }
 
   /** What *Full power %* shows for the train, `undefined` without a row. */
-  private percent(cab: Cab): number | undefined {
+  private shownFullPower(cab: Cab): number | undefined {
     const speeds = cab.speeds;
     return speeds === null
       ? undefined
@@ -788,7 +788,7 @@ export class TcDriving extends LitElement {
    *  fields show, *Full power %* as km/h of the maximum speed. A *Full
    *  power %* that still shows the full-power speed in force sends that
    *  speed, not the whole percentage read back. A field that does not show
-   *  a value it can send (`rate`, `fullPower`) publishes nothing and shows
+   *  a value it can send (`rate`, `fullPowerSpeed`) publishes nothing and shows
    *  the value in force again. */
   private tuned(cab: Cab): void {
     const speeds = cab.speeds;
@@ -799,18 +799,18 @@ export class TcDriving extends LitElement {
     const power = this.renderRoot.querySelector<HTMLInputElement>("input.full-power")!;
     const acceleration = rate(up.value);
     const deceleration = rate(down.value);
-    const fullPowerSpeed =
-      power.value === String(this.percent(cab))
+    const full =
+      power.value === String(this.shownFullPower(cab))
         ? rates.fullPowerSpeed
-        : fullPower(power.value, speeds.maximum);
+        : fullPowerSpeed(power.value, speeds.maximum);
     if (acceleration === null) up.value = String(rates.acceleration);
     if (deceleration === null) down.value = String(rates.deceleration);
-    if (fullPowerSpeed === null) power.value = String(this.percent(cab));
-    if (acceleration === null || deceleration === null || fullPowerSpeed === null) return;
+    if (full === null) power.value = String(this.shownFullPower(cab));
+    if (acceleration === null || deceleration === null || full === null) return;
     this.say<MomentumWanted>("momentum-wanted", {
       train: cab.train,
       throttle: this.throttle,
-      rates: { acceleration, deceleration, fullPowerSpeed },
+      rates: { acceleration, deceleration, fullPowerSpeed: full },
     });
   }
 
