@@ -237,7 +237,7 @@ src/tc49/
                               messages, points and trains in the seconds
                               before a district trip (#1418)
   curves/       fit.py        fitted — a speed curve from a decoder's
-                              measurements each way
+                              measurements, both ways in one
                 curves.py     Curves — a row per locomotive, fitted again
                               from the store's answer to each timed pass
                 __main__.py   `python -m tc49.curves --broker … --store …`:
