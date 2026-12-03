@@ -459,7 +459,7 @@ jolt. A withdrawal, a placement and a removal drop the held move as they drop th
 other waiting moves, and a second `move` for the same transit replaces it,
 unless the near-end check drops it first: one whose near end is in the block
 the train left is dropped, and the held move and any withdrawal asked for it
-stand. A withdrawal asked while the train runs takes effect at the arrival: stopping the
+stand. A withdrawal of the held move asked while the train runs takes effect at the arrival: stopping the
 train earlier could leave it on the points, so it runs on to its far sensor, stops
 there and the move never starts, `move_withdrawn` going out after the `0.0`
 ([#1176](https://github.com/rails49/control/issues/1176)). A placement or a removal
@@ -480,6 +480,25 @@ first of:
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
 | The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
+
+**A move's sensors count in the order the train reaches them**, as the
+dispatcher counts them ([GOALS.md](../GOALS.md#dispatching),
+[#1498](https://github.com/rails49/control/issues/1498)). A train carried out
+of X into Y reaches X's far sensor, then Y's entry sensor, then Y's far
+sensor. Y's entry sensor reporting `occupied` while the head is known to be
+short of X's far sensor is not the train: the head is known to be short where
+this app still holds the crossing that brought the train into X, and X's far
+sensor has not reported `occupied` since and is not unknown. Y's far sensor
+reporting `occupied` before the head is in Y is not the train either, unless
+Y's entry sensor is unknown. A report out of order writes nothing, starts no
+`caution` drop, times no pass and is no arrival, and the move stays
+outstanding. The head counts as in from the entry sensor's first `occupied`
+report in order, as the `caution` drop counts it. A train placed in X, or one
+stopped at X's far sensor, has no crossing into X left, so Y's entry sensor
+counts. Where the head comes into Y while Y's far sensor already reads
+`occupied`, that sensor will not report the train, so the train is stopped at
+once with `0.0` and stands as for its far sensor's first report; the clear
+hold gives a train this app drives its speed back.
 
 A move the far sensor ends with no `occupied` report from the entry sensor since
 it was acted on is the arrival like any other. `layout` logs one line naming the
@@ -555,6 +574,23 @@ crossings when this app gives the later one its speed or a throttle takes it. In
 outstanding: the train finishes its move and stops at the far sensor, and its next
 grant is nobody's. Without this a train nobody is driving runs on through the next
 block at its last speed.
+
+**A running train gives a move back while its head is short of its own block's
+far sensor** ([#1495](https://github.com/rails49/control/issues/1495)). A
+`withdraw_wanted` for the move carrying a train out of X is taken where this
+app brought the train into X and still holds that crossing, and X's far
+sensor has had no `occupied` report since the head came in and is not unknown.
+The crossing into the next block goes, and the one into X is the train's
+outstanding one again. Where the move taken back carried the train through,
+the crossing into X takes that move's speed, heading, driving and arrival
+allowance. The train is then handled as one with no further grant: the
+`caution` drop where it is due, and the stop at X's far sensor. Nothing is
+written at the take-back, so a train a throttle holds keeps the person's speed,
+and `move_withdrawn` answers at once. The `align` the move spent is gone: a
+move granted again comes with a new one
+([#1499](https://github.com/rails49/control/issues/1499)). Every other running
+train gives no move back, bar one held for its arrival (*A move that reverses
+the train* above).
 
 ### A pass timed
 
