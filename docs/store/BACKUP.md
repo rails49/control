@@ -142,6 +142,17 @@ skipped and the store was away for those ten seconds. The signal now raises
 the same interrupt Ctrl-C does, so both leave by the one door: the listener
 stops accepting, the watch stops, and the quit commits and pushes.
 
+**A store that starts over a lock file a stopped git left removes it**
+([#1543](https://github.com/rails49/control/issues/1543)). A git that is
+killed during a commit — by a deploy, a power cut or the kernel — leaves a
+lock file, such as `.git/index.lock`, and git refuses every commit while the
+file is there. At start the store removes every `*.lock` file directly in
+`.git` and under `.git/refs`, and logs each one. That is safe at start: none
+of the store's own git commands is running yet, and the store is the one
+program that runs git in its repository, so the lock belongs to a git that is
+gone. What the killed commit held is committed on the push timer, as
+anything that moved without a save is.
+
 **What moved without a save is committed on the push timer**
 ([#713](https://github.com/rails49/control/issues/713)). Every `PUSH_S`, with
 automatic backup on and no save waiting on the idle window, the store commits

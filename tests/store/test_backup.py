@@ -1221,6 +1221,62 @@ def test_the_watch_lets_the_timers_fire(repository: Path) -> None:
     assert backup.ticks == stopped
 
 
+@pytest.mark.parametrize("lock", [".git/index.lock", ".git/refs/heads/main.lock"])
+def test_a_lock_a_stopped_git_left_is_removed_and_the_backup_is_made(
+    repository: Path, lock: str
+) -> None:
+    """A git that is killed during a commit leaves its lock file, and git
+    refuses every commit after it until the file is gone (#1543)."""
+    log: list[str] = []
+    backup = Backup(repository, log=log.append)
+    drawn(repository, "reversing-loops", "drawing: reversing-loops\n")
+    assert backup.commit().ok
+    left = repository / lock
+    left.touch()
+    drawn(repository, "crossover-yard", "drawing: crossover-yard\n")
+
+    refused = backup.commit()
+    assert not refused.ok
+    assert left.name in refused.words
+
+    backup.unlock()
+
+    assert log == [f"backup: removed {lock}, left by a git that was stopped"]
+    assert backup.commit().ok
+    assert "crossover-yard" in run_git(repository, "log", "-1", "--format=%s")
+    assert not left.exists()
+
+
+def test_starting_the_watch_removes_a_lock_a_stopped_git_left(
+    repository: Path,
+) -> None:
+    left = repository / ".git" / "index.lock"
+    left.touch()
+    watch = Watch(Backup(repository, log=lambda _: None), period=0.01)
+    watch.start()
+    watch.stop()
+    assert not left.exists()
+
+
+def test_a_store_that_is_no_repository_has_nothing_removed(tmp_path: Path) -> None:
+    left = tmp_path / ".git" / "index.lock"
+    left.parent.mkdir()
+    left.touch()
+    log: list[str] = []
+    Backup(tmp_path, log=log.append).unlock()
+    assert left.exists()
+    assert log == []
+
+
+def test_a_document_named_like_a_lock_is_kept(repository: Path) -> None:
+    notes = repository / "layouts" / "notes.lock"
+    notes.write_text("notes\n")
+    log: list[str] = []
+    Backup(repository, log=log.append).unlock()
+    assert notes.exists()
+    assert log == []
+
+
 def test_a_machine_with_no_git_says_that_rather_than_run_git_init(
     tmp_path: Path,
 ) -> None:
