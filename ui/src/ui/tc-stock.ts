@@ -56,6 +56,7 @@ import {
   MOMENTARY,
   MOTION,
   MOTION_DEFAULTS,
+  MOTION_NAMES,
   SCALES,
   Stock,
   type CarRow,
@@ -103,14 +104,6 @@ const KIND: Record<string, string> = {
   passenger: "Passenger",
   freight: "Freight",
   special: "Special",
-};
-
-/** What each of a locomotive's acceleration, deceleration and maximum speed
- *  is labelled, with its unit. */
-const MOTION_LABEL: Record<Motion, string> = {
-  acceleration: "Acceleration, km/h per second",
-  deceleration: "Deceleration, km/h per second",
-  max_speed: "Maximum speed, km/h",
 };
 
 /** How long *Saved* stands in the bar once a save lands, and how long what
@@ -778,7 +771,7 @@ export class TcStock extends LitElement {
               ?disabled=${row.held !== null}
               @change=${(event: Event) =>
                 this.did(
-                  stock.modelLength(key, millimetres(event) ?? 0),
+                  stock.modelLength(key, typedNumber(event) ?? 0),
                   `model:${key}:length`,
                 )}
             />
@@ -1224,12 +1217,13 @@ export class TcStock extends LitElement {
     held: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
+    const unit = (field: Motion) => (field === "max_speed" ? "km/h" : "km/h per second");
     return html`
       <div class="motion">
         ${MOTION.map(
           (field) => html`
             <label class="field">
-              <span class="label">${MOTION_LABEL[field]}</span>
+              <span class="label">${MOTION_NAMES[field]}, ${unit(field)}</span>
               <input
                 class=${field.replace("_", "-")}
                 inputmode="decimal"
@@ -1240,7 +1234,7 @@ export class TcStock extends LitElement {
                 placeholder=${String(reads[field])}
                 ?disabled=${held !== null}
                 @change=${(event: Event) =>
-                  this.did(edit(field, kmh(event)), `${owner}:${field}`)}
+                  this.did(edit(field, typedNumber(event)), `${owner}:${field}`)}
               />
             </label>
           `,
@@ -1348,7 +1342,7 @@ export class TcStock extends LitElement {
               ?disabled=${car.held !== null}
               @change=${(event: Event) =>
                 this.did(
-                  this.stock?.carLength(name, millimetres(event)),
+                  this.stock?.carLength(name, typedNumber(event)),
                   `car:${name}:length`,
                 )}
             />
@@ -2223,16 +2217,10 @@ function value(event: Event): string {
   ).value;
 }
 
-/** A length as typed, `null` for a field left empty — which is a car reading
- *  its model's length again rather than a number this could not parse. */
-function millimetres(event: Event): number | null {
-  const typed = value(event).trim();
-  return typed === "" ? null : Number(typed);
-}
-
-/** A speed or a rate as typed, `null` for a field left empty — which reads
- *  as the model's or the default rather than a number this could not parse. */
-function kmh(event: Event): number | null {
+/** A length, a speed or a rate as typed, `null` for a field left empty —
+ *  which reads as the model's or the default again rather than a number this
+ *  could not parse. */
+function typedNumber(event: Event): number | null {
   const typed = value(event).trim();
   return typed === "" ? null : Number(typed);
 }
