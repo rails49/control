@@ -678,6 +678,22 @@ def test_a_followed_move_explains_its_sensors_in_their_order() -> None:
         assert table.disputed_blocks == frozenset(), sensor
 
 
+def test_a_followed_move_s_exit_sensor_explains_nothing_once_its_block_is_left() -> (
+    None
+):
+    """Line 1 holds for the exit sensor only while the train occupies the
+    block it leaves. `t` has left `dn_w`, which is released, and its move is
+    still followed: `dn_w.B` reading `occupied` again disputes `dn_w`."""
+    table = read(running_on(), ("dn_w.B", True), ("dn_e.A", True), ("dn_w.B", False))
+    assert "dn_w" not in table.locks
+    assert table.following["t"]
+
+    new, effects = reading(table, "dn_w.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_w"}))]
+    assert new.disputed_blocks == {"dn_w"}
+
+
 @pytest.mark.parametrize("sensor", ["dn_w.A", "dn_w.B"])
 def test_a_train_a_throttle_holds_explains_both_sensors_of_its_block(
     sensor: str,

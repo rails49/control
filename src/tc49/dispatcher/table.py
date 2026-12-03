@@ -782,7 +782,8 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
 
     1. a move still followed expects the sensor, as its exit, entry or far
        sensor, and the order the train reaches them in allows it (`_taken`):
-       the reading is not out of order;
+       the reading is not out of order. The exit sensor counts only while the
+       train occupies the block it leaves;
     2. a throttle holds a train that occupies B: a person backing a train at
        a platform;
     3. a train occupies B, a move brought it in, and the sensor is that
@@ -819,6 +820,7 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
         )
     if any(
         sensor in (each.exit, each.entry, each.far)
+        and (sensor != each.exit or train in occupying)
         and not _taken(table, train, each, sensor, True)[1].out_of_order
         for train, following in table.following.items()
         for each in following

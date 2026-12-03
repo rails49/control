@@ -3270,6 +3270,45 @@ def test_the_entry_sensor_of_a_train_whose_tail_is_in_is_a_dispute() -> None:
     )
 
 
+def test_the_exit_sensor_of_a_block_the_train_has_left_is_a_dispute() -> None:
+    """Line 1 holds for a move's exit sensor only while its train occupies the
+    block it leaves. t1 is a long train: its head is at w_main.B and its tail
+    on w_main.A, so its move is still followed, and west_1 is released. A
+    dispatcher that lists nothing when west_1.B reads again is breached."""
+    left = [
+        GRANT,
+        AT_QUIET,
+        sensor("west_1.B"),
+        sensor("w_main.A"),
+        (
+            ALLOCATION,
+            allocation(
+                {"t1": "w_main"},
+                {"t1": "west_throat.from_1"},
+                dict.fromkeys(["west_1", "west_throat.from_1", "w_main"], "t1"),
+            ),
+        ),
+        sensor("west_1.B", False),
+        (LOCK_RELEASED, {"train": "t1", "resources": ["west_1"]}),
+        sensor("w_main.B"),
+        AT_QUIET,
+        sensor("west_1.B"),
+    ]
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, left
+    ) == ["disputed lists [], not ['west_1']"]
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            DISPUTES,
+            [*left, (DISPUTED, {"blocks": ["west_1"]})],
+        )
+        == []
+    )
+
+
 def test_the_entry_sensor_ahead_of_a_train_short_of_its_exit_is_a_dispute() -> None:
     """Line 1, the order (#1492): t1 came into w_main by its move and was
     granted on into loop_up. w_main.B, which it leaves by, has not read

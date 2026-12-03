@@ -997,7 +997,7 @@ def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) 
 
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 110513), ("one long train", 168474)],
+    [("one short train", 110513), ("one long train", 164676)],
 )
 def test_no_false_reading_releases_track_under_a_train(name: str, visited: int) -> None:
     """The false reading among the steps, on every sensor at every state bar
