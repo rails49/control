@@ -299,7 +299,8 @@ is the speed asked and the train follows it
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
-direction the speed states and the way round that car is coupled
+direction the speed states, the train's leading end and the way round that car
+is coupled
 ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)),
 so a person driving a top-and-tail set moves one slider and both locomotives
 do the right thing. Which locomotive a speed reaches is never this view's

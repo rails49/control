@@ -145,8 +145,9 @@ that changes it sweeps.
   (`request_completed`), and `train_placed` names the train and that block,
   which its `occupied` list then holds alone. A request chained after it departs
   from there at the sweep that follows, by the end opposite the one the route
-  came in by, or a terminal block's connected end, as after any arrival. An id the dispatcher does not hold, a request
-  still waiting, and any request while the setting is off are dropped.
+  came in by, or a terminal block's connected end, as after any arrival. An
+  id the dispatcher does not hold, a request still waiting, and any request
+  while the setting is off are dropped.
 - **A cancel** ends the run at once: the train occupies its origin alone, the
   rest is released in one `lock_released`, and the request is cancelled
   `revoked`. Nothing is asked of `layout`. A request chained after it ends or
@@ -191,7 +192,7 @@ chooses the route ([ADR-0007](../adr/0007-requests-name-a-set-of-arrival-ends.md
 
 Both ends name the end the train **crosses**: `station_c_1.B` as a departure
 means it leaves through `B`, and `station_a_2.A` as an arrival means it enters
-through `A` and comes to rest with its leading end toward `B`. The arrival end
+through `A` and comes to rest with its nose toward `B`. The arrival end
 is therefore the end of the route's final transit, and constraining it is how a
 scheduler says which way round the train must finish — a fact the reversing
 loop makes real, since turning a train costs a second request rather than being
@@ -321,8 +322,9 @@ In a terminal block that end is the buffer, and the request departs by the
 block's connected end, the one the train came in through; the scheduler turns
 the train when that move is granted
 ([#1523](https://github.com/rails49/control/issues/1523)). Where the request
-it follows arrived without moving, the
-request departs by the end that one would have. Where it is cancelled
+it follows arrived without moving, the request departs by the end that one
+would have, or by a terminal block's connected end where that end is the
+buffer. Where it is cancelled
 underway and the request was chained after it once the cancel was asked, the
 request departs the same way from the block the train stops in, or, where the
 train never left its origin, by the end the cancelled request departed by

@@ -202,8 +202,8 @@ src/tc49/
                               device vocabulary out, each sensor's level
                               settled and passed on, and
                               the traction write, whose sign is the train's
-                              facing composed with each car's orientation
-                              (docs/layout/README.md)
+                              facing and leading end composed with each car's
+                              orientation (docs/layout/README.md)
                 set_transits.py
                               SetTransits — which transits are set, the
                               list on `state/set`, from each `align`, each

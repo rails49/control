@@ -268,8 +268,9 @@ The colour a train's route and marks wear on the panel: one of a fixed list, kep
 _Avoid_: route colour
 
 **Orientation**:
-Which way round a car is coupled in its train. With the train's facing it gives
-a direction on the track ([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
+Which way round a car is coupled in its train. With the train's facing and
+leading end it gives a direction on the track
+([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
 _Avoid_: direction, facing (the train's, about its block)
 
 **Priority**:
