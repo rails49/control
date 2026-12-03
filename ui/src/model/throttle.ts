@@ -27,7 +27,7 @@ import {
   type Placed,
   type Speeds,
 } from "./panel.js";
-import type { Scale } from "./settings.js";
+import { withinSpeedMax, type Scale } from "./settings.js";
 import type { Fn, TrainDoc } from "./store.js";
 import type { Power } from "./trace.js";
 
@@ -51,15 +51,11 @@ export interface Rates {
   deceleration: number;
 }
 
-/** The highest rate a tuning field takes, in scale km/h per second: the
- *  fastest speed a person may set anywhere (#1562). */
-const RATE_MAX = 500;
-
-/** What a tuning field says, as a rate: a number above 0 and at most 500,
- *  `null` for anything else (#1569). */
+/** What a tuning field says, as a rate: a number above 0 and at most
+ *  `SPEED_MAX_KMH` (`withinSpeedMax`), `null` for anything else (#1569). */
 export function rate(text: string): number | null {
   const value = text.trim() === "" ? NaN : Number(text);
-  return Number.isFinite(value) && value > 0 && value <= RATE_MAX ? value : null;
+  return withinSpeedMax(value) ? value : null;
 }
 
 /**

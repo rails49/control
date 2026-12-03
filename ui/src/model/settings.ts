@@ -352,11 +352,13 @@ function within(value: unknown, min: number, max: number): number | null {
 function speedsOf(speeds: unknown): Speeds | null {
   if (typeof speeds !== "object" || speeds === null) return null;
   const { clear, caution } = speeds as Record<string, unknown>;
-  if (!isSpeed(clear) || !isSpeed(caution)) return null;
+  if (!withinSpeedMax(clear) || !withinSpeedMax(caution)) return null;
   return { clear, caution };
 }
 
-function isSpeed(value: unknown): value is number {
+/** Whether `value` is a number above 0 and at most `SPEED_MAX_KMH`: the rule
+ *  for a speed in km/h and for a rate in km/h per second (#1562). */
+export function withinSpeedMax(value: unknown): value is number {
   return typeof value === "number" && value > 0 && value <= SPEED_MAX_KMH;
 }
 

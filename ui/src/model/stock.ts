@@ -28,6 +28,7 @@
 
 import { TRAIN_COLOURS, type TrainColour } from "../colour.generated.js";
 import { lengthTrouble } from "./rules.js";
+import { SPEED_MAX_KMH, withinSpeedMax } from "./settings.js";
 import { trackLive, type Power } from "./trace.js";
 import type {
   CarDoc,
@@ -90,10 +91,6 @@ export const MOTION_DEFAULTS: Record<Motion, number> = {
   max_speed: MAX_SPEED,
 };
 
-/** The highest any of the three may be, the highest speed a person may set
- *  (`SPEED_MAX_KMH`, `tc49.lib.settings`); each is above 0. */
-export const TOP_MOTION = 500;
-
 /** What a person reads each as, in a refusal and over its field. */
 export const MOTION_NAMES: Record<Motion, string> = {
   acceleration: "Acceleration",
@@ -101,11 +98,12 @@ export const MOTION_NAMES: Record<Motion, string> = {
   max_speed: "Maximum speed",
 };
 
-/** Why a value will not do for one of the three, `null` for one that will. */
+/** Why a value will not do for one of the three, `null` for one that will:
+ *  each is above 0 and at most `SPEED_MAX_KMH` (`withinSpeedMax`). */
 function motionTrouble(field: Motion, value: number): string | null {
-  return Number.isFinite(value) && value > 0 && value <= TOP_MOTION
+  return withinSpeedMax(value)
     ? null
-    : `${MOTION_NAMES[field]} must be a number above 0 and at most ${TOP_MOTION}.`;
+    : `${MOTION_NAMES[field]} must be a number above 0 and at most ${SPEED_MAX_KMH}.`;
 }
 
 /** The three as one document gives them, `null` where it gives none. */
