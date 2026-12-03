@@ -102,7 +102,8 @@ stays unexplained until the sensor reads `clear`, or until a train is placed
 in its block." A train that ran on to its block's far sensor while a false
 reading there was unexplained keeps that sensor from reading `clear` once the
 false reading has ended, and #1496 holds the train in the disputed block
-until it is placed.
+until it is placed. Every step on the way is checked as the search checks
+its steps, bar the disputed block a false reading leaves.
 
 **The faults.** The search keeps every fault it finds and goes on from a
 state with one, so one fault does not hide another. Each case of two trains
@@ -880,26 +881,34 @@ def settled(found: Searched) -> list[State]:
     return [state for state in found.parent if not state[2] and not state[0].active]
 
 
-def lasting(case: Case, truthful: Searched, found: Searched) -> list[State]:
+def lasting(
+    case: Case, truthful: Searched, found: Searched
+) -> tuple[list[State], list[Found]]:
     """The states of `found`, a search with the false reading, that a false
     reading changed for good: the state is `settled`, and nothing that can
     follow with every sensor truthful leads from it to a state of `truthful`,
     the search of the same case without the false reading. What can follow is
-    every step of `steps`, and a train placed again (`_placed_again`)."""
+    every step of `steps`, and a train placed again (`_placed_again`). With
+    them, the faults of every step on the way, each state checked as
+    `searched` checks it with the false reading among the steps."""
     before: dict[State, list[State]] = {}
     seen = set(settled(found))
     back: list[State] = []
+    faults: list[Found] = []
     queue = deque(settled(found))
     while queue:
         state = queue.popleft()
         if state in truthful.parent:
             back.append(state)
             continue
-        for _, new, _ in (*steps(case, state), *_placed_again(case, state)):
+        for label, new, stepped in (*steps(case, state), *_placed_again(case, state)):
             before.setdefault(new, []).append(state)
             if new not in seen:
                 seen.add(new)
-                queue.append(new)
+                stepped = [*stepped, *checked(case, new, True)]
+                if not any(fault.check == "collision" for fault in stepped):
+                    queue.append(new)
+            faults += [Found(fault, state, label, new) for fault in stepped]
     leads = set(back)
     queue = deque(back)
     while queue:
@@ -907,7 +916,7 @@ def lasting(case: Case, truthful: Searched, found: Searched) -> list[State]:
             if state not in leads:
                 leads.add(state)
                 queue.append(state)
-    return [state for state in settled(found) if state not in leads]
+    return [state for state in settled(found) if state not in leads], faults
 
 
 def _placed_again(case: Case, state: State) -> Iterator[Step]:
@@ -1014,14 +1023,38 @@ def test_a_false_reading_changes_nothing_for_good(name: str, count: int) -> None
     """The closing check: from every state with no false reading outstanding
     and every run complete, running on with every sensor truthful leads to a
     state the search without the false reading visits. A train held in a
-    disputed block may be placed again on the way (`_placed_again`). The
-    count is of the states checked."""
+    disputed block may be placed again on the way (`_placed_again`), and no
+    step on the way has a fault. The count is of the states checked."""
     found = search(name, True)
 
-    left = lasting(CASES[name], search(name), found)
+    left, faults = lasting(CASES[name], search(name), found)
 
     assert len(settled(found)) == count
     assert not left, "\n".join(found.reached(left[0]))
+    assert not faults, f"{faults[0].fault}\n{faults[0].step}"
+
+
+def test_the_closing_check_finds_a_placement_that_locks_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A train placed again against a `placing` that leaves its block
+    unlocked covers track it holds no lock on."""
+    name = "one short train"
+    truthful, found = search(name), search(name, True)
+    taken = placing
+
+    def careless(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
+        new, effects = taken(table, train, block)
+        locks = {r: holder for r, holder in new.locks.items() if r != block}
+        return replace(new, locks=locks), effects
+
+    monkeypatch.setitem(globals(), "placing", careless)
+
+    _, faults = lasting(CASES[name], truthful, found)
+
+    assert "s placed again in stub" in {
+        each.step for each in faults if each.fault.check == "lock"
+    }
 
 
 def test_the_search_finds_a_reading_that_releases_too_much(
