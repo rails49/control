@@ -763,6 +763,31 @@ def test_a_changed_leading_end_stops_a_lever_driven_train_until_the_lever_sends_
     assert speeds(written)[-1:] == [("3", -0.4)]
 
 
+@pytest.mark.parametrize("facing", CHANGED)
+def test_a_changed_leading_end_keeps_a_refused_lever_waiting_for_zero(
+    facing: dict[str, str],
+) -> None:
+    """The lever was pulled the other way while the train ran, which stopped
+    it (ADR-0084). After the row the same lever, never at `0`, writes `0.0`
+    until the throttle sends `0`, and the frame after the `0` drives the
+    train."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 100)
+    runs(bus, app, clock, 10.0)
+    turns(bus, "single", -100)
+    assert speeds(written)[-1:] == [("3", 0.0)]
+    written.clear()
+
+    rear_led(bus, facing)
+    turns(bus, "single", -100)
+    runs(bus, app, clock, 3.0)
+    assert speeds(written) == [("3", 0.0)]
+
+    turns(bus, "single", 0)
+    turns(bus, "single", -100)
+    assert speeds(written)[1:] == [("3", FIRST_STEP)]
+
+
 def test_a_changed_leading_end_ends_a_change_of_speed_under_way() -> None:
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)

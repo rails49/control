@@ -329,8 +329,9 @@ where requests are composed, in the run view's menu
 the other way physically, which is the point of working in the train's frame.
 A Turn around or a Front at other end made on the panel while the slider is
 above 0 stops the train at once, and it stands until the throttle sends `0`,
-as at the far sensor. The slider stays where the person left it. After the
-`0`, Forward drives the train the way its arrow now
+as at the far sensor. The slider stays where the person left it. A train
+stopped because the slider was pulled the other way at speed stands the same
+way. After the `0`, Forward drives the train the way its arrow now
 points (#1514).
 
 **The functions** of the train's own cars, by the names the catalogue gives
