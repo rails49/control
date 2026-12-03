@@ -241,6 +241,7 @@ def test_the_reason_is_logged_once_per_transition_into_unknown() -> None:
     kept = Kept()
     log = logging.getLogger("tc49.layout.interface")
     log.addHandler(kept)
+    level = log.level
     log.setLevel(logging.INFO)
     try:
         reads(bus, "up_e.A", "unknown", reason="no model")
@@ -248,6 +249,7 @@ def test_the_reason_is_logged_once_per_transition_into_unknown() -> None:
         reads(bus, "up_e.A", "clear")
         reads(bus, "up_e.A", "unknown", reason="drift")
     finally:
+        log.setLevel(level)
         log.removeHandler(kept)
 
     assert kept.said == [
