@@ -316,8 +316,13 @@ LAN is still the trust boundary and a browser is not on it
   `GET /backup` also answers how far behind the copy off the machine is, in
   `copy`: how many backups the remote has not been given — every one on the
   branch where a remote has no upstream — how long the oldest has been waiting
-  and whether that is longer than a day. It answers `inside`, the repository
-  the store is inside where that is not the store itself and null otherwise,
+  and whether that is longer than a day, and `copy.refused`, whether the
+  remote answered the last push this process made with a refusal rather than
+  not at all. It answers `oversize`, the files under the store over 50 MiB,
+  which backup leaves out, sorted and named as `outstanding` names them
+  ([#1545](https://github.com/rails49/control/issues/1545)). It answers
+  `inside`, the repository the store is inside where that is not the store
+  itself and null otherwise,
   and each listed backup's `railroads`, the railroads it holds. A restore
   leaves `backup.yaml` and `loaded.yaml` as they are — a load since the last
   backup does not refuse one — commits at once under a message naming the

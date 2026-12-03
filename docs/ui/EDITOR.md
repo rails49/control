@@ -318,13 +318,15 @@ its Backup tab ([Backing the store up](#backing-the-store-up)).
 The note is one of *no backup set up* (the store is no repository), *backup
 behind* (the copy off this machine is more than a day behind, git's words from
 the last push as its tooltip), *backup cannot run* (something backup needs is
-missing, the first of them as its tooltip) or *backup is off* (switched off),
-the first that holds being the one. A store backing up as it should says
+missing, the first of them as its tooltip), *backup refused* (the remote
+refused the last push, git's words as its tooltip) or *backup is off*
+(switched off), the first that holds being the one. A store backing up as it should says
 nothing, and so does one inside another repository — a checkout's `bench/`,
 which `GET /backup` names in `inside`. The app asks again every hour, so a
-page left open shows a copy that fell behind after it loaded; a single failed
-push says nothing, `behind` waiting a day
-([#691](https://github.com/rails49/control/issues/691)).
+page left open shows a copy that fell behind after it loaded; a single push
+that got no answer says nothing, `behind` waiting a day
+([#691](https://github.com/rails49/control/issues/691),
+[#1545](https://github.com/rails49/control/issues/1545)).
 
 **And an installation update the box offers**, as an *Update* press whose
 tooltip is *Update to <release> is available*; pressing it opens the box's
@@ -1414,7 +1416,7 @@ editor is unaffected ([#1237](https://github.com/rails49/control/issues/1237)).
 stands when it comes up and every hour after, and the band says what is wrong
 as a press that opens Settings on its Backup tab, in every view
 ([The band](#the-band), #1075): *no backup set up*, *backup behind*, *backup
-cannot run* or *backup is off*
+cannot run*, *backup refused* or *backup is off*
 ([store/BACKUP.md](../store/BACKUP.md#what-it-does-while-you-draw), #688). A
 store inside another repository — a checkout's `bench/` — says nothing.
 Settings asks the store afresh each time it opens, so the tab shows what the
