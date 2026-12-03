@@ -459,12 +459,11 @@ _Avoid_: abort, kill, delete, revoke (one of the three reasons), rejection
 (which refuses a request before it is queued)
 
 **Disputed**:
-Of a block: one of its sensors reads `occupied` and no train explains it, at
-every power value. A train explains the reading when it occupies the block or
-has been granted the move into it. The set points a person at each block and
-resolves nothing, and no train is sent into a block on it. A `clear` reading
-disputes nothing. While the railroad runs **without sensors** no block is
-disputed
+Of a block: it has an **unexplained reading**, at every power value. It can
+be a block a train occupies. The set points a person at each block and
+resolves nothing. No train is sent into a block on it, and a train that
+occupies one is granted no move out of it. While the railroad runs **without
+sensors** no block is disputed
 ([GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
 _Avoid_: mismatch, discrepancy, error, conflict (two transits that may not be
 in use at once)
@@ -476,15 +475,16 @@ layout, each with its block and why: the block is gone or too short
 _Avoid_: invalid, orphaned, disputed (a placement against the detectors)
 
 **Unexplained reading**:
-A sensor reading `occupied` that no train explains: none occupies the block
-and none has been granted the move into it. It puts the block on **Disputed**
-for a person, and the rest keeps running. A `clear` reading is never one
-([GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told)).
+A sensor reading `occupied` that no train explained when the reading came. It
+stays unexplained until the sensor reads `clear`, or until a train is placed in
+its block. It puts the block on **Disputed** for a person, and the rest keeps
+running. A `clear` reading is never one. What explains a reading is in
+[GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told).
 _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)
 
 **Out of use**:
-The [org glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152), and nothing is granted into a disputed block (ADR-0077). What resumes use is the org's [OPERATING.md](https://github.com/rails49/.github/blob/main/docs/OPERATING.md). While the railroad runs **without sensors** no block is out of use.
+The [org glossary](https://github.com/rails49/.github/blob/main/GLOSSARY.md)'s word. Here: a block the dispatcher grants nothing into while a failure holds on it. A sensor `unknown` stops grants into, out of and through its block (#1152). A dispute stops grants into its block (ADR-0077), and out of it for a train that occupies it (#1492). What resumes use is the org's [OPERATING.md](https://github.com/rails49/.github/blob/main/docs/OPERATING.md). While the railroad runs **without sensors** no block is out of use.
 _Avoid_: blocked, disabled, failed
 
 **Without sensors**:
