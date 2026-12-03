@@ -106,6 +106,7 @@ from tc49.lib.layout import (
     Layout,
     Point,
     block_of,
+    connected_end,
     opposite_end,
     transit_ends,
 )
@@ -1094,10 +1095,15 @@ class Dispatcher:
         arrived, or was cancelled underway before this one was chained after
         it, the follower departs by `onward`, the end of the block the train
         stands in opposite the one it came in through, so it carries on the
-        way it was going; where that end leads nowhere it is rejected
-        `unreachable`. Where the predecessor ended any other way it is
-        cancelled `revoked`, and so is whatever follows it in turn
-        (ADR-0080, #836)."""
+        way it was going (#836). In a terminal block that end is the buffer,
+        and the follower departs by the block's connected end, the one the
+        train came in through (#1523); the scheduler turns the train when
+        that move is granted (#1518). Where no end of the block leads
+        anywhere it is rejected `unreachable`. Where the predecessor ended
+        any other way it is cancelled `revoked`, and so is whatever follows
+        it in turn (ADR-0080, #836)."""
+        if onward is not None:
+            onward = connected_end(self._state.layout, onward)
         if onward is not None and onward in self._state.layout.end_connection:
             follower.depart = onward
             return
