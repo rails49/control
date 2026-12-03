@@ -44,6 +44,7 @@ import {
   rate,
   type Cab,
   type CabFunction,
+  type Rates,
 } from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
 import type { Power } from "../model/trace.js";
@@ -70,16 +71,13 @@ export interface FunctionWanted {
   on: boolean;
 }
 
-/** A tuning field committed: the train, the panel's throttle id, both
- *  rates in scale km/h per second and the full-power speed in scale km/h,
- *  the one committed and the others as their fields show them. The app
- *  carries it to `Session.pressMomentum`. */
+/** A tuning field committed: the train, the panel's throttle id, and both
+ *  rates and the full-power speed, the one committed and the others as
+ *  their fields show them. The app carries it to `Session.pressMomentum`. */
 export interface MomentumWanted {
   train: string;
   throttle: string;
-  acceleration: number;
-  deceleration: number;
-  fullPowerSpeed: number;
+  rates: Rates;
 }
 
 /** What an arrow key moves it by, in km/h: one step, the whole km/h a person
@@ -808,9 +806,7 @@ export class TcDriving extends LitElement {
     this.say<MomentumWanted>("momentum-wanted", {
       train: cab.train,
       throttle: this.throttle,
-      acceleration,
-      deceleration,
-      fullPowerSpeed,
+      rates: { acceleration, deceleration, fullPowerSpeed },
     });
   }
 

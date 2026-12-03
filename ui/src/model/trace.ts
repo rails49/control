@@ -8,6 +8,7 @@
  */
 
 import type { SettingsChange } from "./settings.js";
+import type { Rates } from "./throttle.js";
 import type { Entry } from "./timetable.js";
 import type { Position } from "../symbols.generated.js";
 
@@ -365,19 +366,20 @@ export function throttleWanted(train: string, speed: number, throttle?: string):
 }
 
 /** A `momentum_wanted` frame: the throttle holding the train tunes its
- *  acceleration and deceleration, in scale km/h per second, until the train
- *  is released. `layout` drops it from a throttle not holding the train, and
- *  the fields read the rates in force off `state/speeds` (#1566, #1569). */
-export function momentumWanted(
-  train: string,
-  throttle: string,
-  acceleration: number,
-  deceleration: number,
-  fullPowerSpeed: number,
-): Frame {
+ *  acceleration and deceleration, in scale km/h per second, and its
+ *  full-power speed, in scale km/h, until the train is released. `layout`
+ *  drops it from a throttle not holding the train, and the fields read the
+ *  values in force off `state/speeds` (#1566, #1569, #1578). */
+export function momentumWanted(train: string, throttle: string, rates: Rates): Frame {
   return {
     topic: MOMENTUM_WANTED,
-    payload: { train, throttle, acceleration, deceleration, full_power_speed: fullPowerSpeed },
+    payload: {
+      train,
+      throttle,
+      acceleration: rates.acceleration,
+      deceleration: rates.deceleration,
+      full_power_speed: rates.fullPowerSpeed,
+    },
   };
 }
 

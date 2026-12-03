@@ -33,7 +33,7 @@ import type { Drawing } from "./drawing.js";
 import { Panel, type Placed } from "./panel.js";
 import { settingsOf, type LayoutSettings, type SettingsChange } from "./settings.js";
 import { RETRY_MS, type Review, type TrainDoc } from "./store.js";
-import { cabs, type Cab } from "./throttle.js";
+import { cabs, type Cab, type Rates } from "./throttle.js";
 import { WIDGET_PREFIX, type WidgetPress } from "./widgets.js";
 import {
   clockWanted,
@@ -891,14 +891,8 @@ export class Session {
   /** A tuning field committed: one `momentum_wanted` carrying both rates,
    *  the full-power speed and the panel's throttle id. `layout` answers on
    *  `state/speeds`, which the fields read (#1569, #1578). */
-  pressMomentum(
-    train: string,
-    throttle: string,
-    acceleration: number,
-    deceleration: number,
-    fullPowerSpeed: number,
-  ): void {
-    this.send(momentumWanted(train, throttle, acceleration, deceleration, fullPowerSpeed));
+  pressMomentum(train: string, throttle: string, rates: Rates): void {
+    this.send(momentumWanted(train, throttle, rates));
   }
 
   /** One frame, published on its own topic: the presses above, and the
