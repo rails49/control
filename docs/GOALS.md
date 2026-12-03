@@ -191,7 +191,7 @@ entry sensor, with Y's far sensor at Y's other end:
 | Reading | What it shows | The table |
 | --- | --- | --- |
 | none: the move is granted | | T is occupied |
-| X's exit sensor reads `occupied`, then `clear`, and the head is in Y, at whichever comes last | the tail has left X | X is released |
+| X's exit sensor reads `occupied`, then `clear`, and the nose is in Y, at whichever comes last | the tail has left X | X is released |
 | Y's entry sensor reads `occupied` | the nose is in Y | Y is occupied, and the train may be granted its next move |
 | that sensor then reads `clear` | the whole train is in Y | T is released, with anything of that train's still held behind it |
 
@@ -200,19 +200,19 @@ entry sensor, then Y's far sensor. An `occupied` reading out of that order is
 not the train, and gives no fact
 ([#1492](https://github.com/rails49/control/issues/1492)):
 
-- Y's entry sensor, while the head is known to be short of X's exit sensor.
+- Y's entry sensor, while the nose is known to be short of X's exit sensor.
   It is known to be short when a move brought the train into X through X's
   other end, so that X's exit sensor is that move's far sensor, and that
-  sensor has not read `occupied` since the head came into X and is not
+  sensor has not read `occupied` since the nose came into X and is not
   `unknown`. A train placed in X, and one that has reached X's far sensor, can
   stand wholly past it, so for those the reading counts.
-- Y's far sensor, until the head is in Y, unless Y's entry sensor is
-  `unknown`. Where the head comes in while that sensor still reads
+- Y's far sensor, until the nose is in Y, unless Y's entry sensor is
+  `unknown`. Where the nose comes in while that sensor still reads
   `occupied`, the reading stays out of order and ends no move.
 
-So X is released only once the head is in Y. Something over X's exit sensor
-releases nothing while the head is in X, and a train shorter than the run from
-X's exit sensor to Y's entry sensor keeps X until its head is in Y.
+So X is released only once the nose is in Y. Something over X's exit sensor
+releases nothing while the nose is in X, and a train shorter than the run from
+X's exit sensor to Y's entry sensor keeps X until its nose is in Y.
 
 X's exit sensor reading `occupied` when the move is granted counts as its first
 reading, unless the train came into X by that end. Its tail may then still
@@ -450,7 +450,7 @@ reads `clear` or a train is placed in B. A disputed block is named for a
 person to walk, and no train is sent into it, whoever holds it ahead. It can
 be a block a train occupies, and that train is granted no move out of it. The
 others run ([#1154](https://github.com/rails49/control/issues/1154)). Where
-B is the block a train is granted into and the train's head is known to be
+B is the block a train is granted into and the train's nose is known to be
 short of the sensor it leaves by, the move is taken back: the train stops at
 its own block's far sensor, keeps its route and its locks, and is granted the
 move again when B is no longer disputed
@@ -471,7 +471,7 @@ Most of it it cannot see, and none of this is guarded:
 - A train whose entry sensor goes `unknown` as the train passes it, whose far
   sensor then goes `unknown`, and whose entry sensor returns `clear` having never
   read it. It is given its speed back, and nothing but the overdue stop stops
-  it: the far sensor returning is out of order, the head not having been seen
+  it: the far sensor returning is out of order, the nose not having been seen
   in.
 - A sensor that reads `clear` between two cars of a passing train for the
   clear hold, which ends the move early. From the moment a train's nose
@@ -479,12 +479,12 @@ Most of it it cannot see, and none of this is guarded:
   lasts as long as the clear hold.
 - A train driven from a throttle the app does not know about.
 - Something on the entry sensor of the block a train is granted into. It reads
-  as that train's head coming in, unless the head is known to be short of the
+  as that train's nose coming in, unless the nose is known to be short of the
   sensor the train leaves by ([Dispatching](#dispatching)). A train placed in
   its block is not known to be short. Nor is one whose exit sensor has read
-  `occupied` since its head came in, whatever made that reading
+  `occupied` since its nose came in, whatever made that reading
   ([#1492](https://github.com/rails49/control/issues/1492)).
-- Something on the far sensor of the block a train's head is in. It reads as
+- Something on the far sensor of the block a train's nose is in. It reads as
   the train reaching that sensor. A train with no move out of that block is
   stopped where it is by `layout`. Where the whole train is not yet in, the
   dispatcher's move ends there, and the request where that block is the last.
@@ -496,7 +496,7 @@ Most of it it cannot see, and none of this is guarded:
   is granted a transit that conflicts with the one it stands on
   ([#1504](https://github.com/rails49/control/issues/1504)).
 - An entry sensor report shorter than `layout`'s confirm time. `layout` takes
-  it as the head coming in and stops the train at the block's far sensor. The
+  it as the nose coming in and stops the train at the block's far sensor. The
   dispatcher, which reads only a level that has stood, takes that far sensor's
   reading as out of order: the move never ends and the block stays disputed
   until the train is removed and placed again
