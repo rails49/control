@@ -278,11 +278,19 @@ class Table:
     @property
     def disputed_blocks(self) -> frozenset[str]:
         """The blocks of the sensors in `unexplained` (`disputed`, #1492). A
-        block a train occupies can be one. None while the railroad runs
+        block a train occupies can be one. So is a block that reads occupied
+        where no train occupies it, no move enters it, and no removal or
+        restored crossing holds it (`_accounted`): whatever explained the
+        reading has ended, the train having left the block, been placed
+        elsewhere or run without sensors. None while the railroad runs
         without sensors."""
         if self.without_sensors:
             return frozenset()
-        return frozenset(block_of(sensor) for sensor in self.unexplained)
+        return frozenset(block_of(sensor) for sensor in self.unexplained) | {
+            block_of(sensor)
+            for sensor, occupied in self.readings.items()
+            if occupied and not _accounted(self, block_of(sensor))
+        }
 
     def obstacle(self, resource: str, train: str) -> tuple[str, str, str] | None:
         """Why `train` cannot lock `resource`: (reason, resource, holder),
@@ -802,22 +810,14 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
     and any train that occupies B, or has the move into it outstanding,
     explains the reading: the first reading the table takes for a sensor,
     which is the dispatcher's start, and a reading that comes while its
-    sensor is on `unknown_sensors`, which is a sensor returning."""
+    sensor is on `unknown_sensors`, which is a sensor returning
+    (`_accounted`)."""
     block = block_of(sensor)
-    if block in table.residue:
-        return True
-    for train, transit in table.crossing.items():
-        active = table.active.get(train)
-        if (active is None or active.outstanding is None) and block in transit_blocks(
-            table.layout, transit
-        ):
-            return True
-    occupying = [train for train, listed in table.occupied.items() if block in listed]
     if sensor not in table.readings or sensor in table.unknown_sensors:
-        return bool(occupying) or any(
-            active.outstanding is not None and active.outstanding.into == block
-            for active in table.active.values()
-        )
+        return _accounted(table, block)
+    if _held_for_a_reading(table, block):
+        return True
+    occupying = [train for train, listed in table.occupied.items() if block in listed]
     if any(
         sensor in (each.exit, each.entry, each.far)
         and (sensor != each.exit or train in occupying)
@@ -843,6 +843,33 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
         ):
             return True
     return False
+
+
+def _held_for_a_reading(table: Table, block: str) -> bool:
+    """Line 6 of `_explained`: `block` is residue of a removal, or is at
+    either end of the transit a restored crossing names."""
+    if block in table.residue:
+        return True
+    return any(
+        (active is None or active.outstanding is None)
+        and block in transit_blocks(table.layout, transit)
+        for train, transit in table.crossing.items()
+        for active in [table.active.get(train)]
+    )
+
+
+def _accounted(table: Table, block: str) -> bool:
+    """Whether a train explains a reading in `block` by the wider rule of
+    `_explained`: line 6 holds, a train occupies `block`, or a train's
+    outstanding move enters it."""
+    return (
+        _held_for_a_reading(table, block)
+        or any(block in listed for listed in table.occupied.values())
+        or any(
+            active.outstanding is not None and active.outstanding.into == block
+            for active in table.active.values()
+        )
+    )
 
 
 def not_reporting(table: Table, sensors: frozenset[str]) -> tuple[Table, list[Effect]]:

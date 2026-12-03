@@ -1376,11 +1376,52 @@ class Record:
     def disputed_blocks(self) -> frozenset[str]:
         """The blocks of the sensors whose `occupied` reading no train
         explained when it was heard (`explains`), each until the sensor reads
-        `clear` or a train is placed in the block (#1492). None on a railroad
-        run without sensors, whose readings are ignored (#1314)."""
+        `clear` or a train is placed in the block (#1492); and the blocks that
+        read occupied where nothing explains a reading by the wider rule
+        (`_accounts`): whatever explained the reading has ended. None on a
+        railroad run without sensors, whose readings are ignored (#1314)."""
         if self.without_sensors:
             return frozenset()
-        return frozenset(block_of(sensor) for sensor in self.unexplained)
+        return frozenset(block_of(sensor) for sensor in self.unexplained) | {
+            block for block in self._reading_occupied() if not self._accounts(block)
+        }
+
+    def _restored(self, block: str) -> bool:
+        """Line 6 of `explains`: `block` is left held by a removal, or is at
+        either end of the transit a restored crossing names."""
+        if block in self.residue:
+            return True
+        for train, transit in self.crossing.items():
+            if not self.moves.get(train):
+                connection, _, name = transit.partition(".")
+                held = self.layout.connections.get(connection)
+                if held is not None and block in (
+                    block_of(end) for end in held.transits.get(name, ())
+                ):
+                    return True
+        return False
+
+    def _occupying(self, block: str) -> list[str]:
+        """The trains that occupy `block`."""
+        return [
+            train
+            for train, standing in self.trains.items()
+            if block == standing
+            or block in self.occupied.get(train, ())
+            or block in self.came.get(train, {})
+        ]
+
+    def _accounts(self, block: str) -> bool:
+        """Whether a train explains a reading in `block` by the wider rule of
+        `explains`: line 6 holds, a train occupies `block`, or a train is
+        followed on a move into it."""
+        return (
+            self._restored(block)
+            or bool(self._occupying(block))
+            or any(
+                move.into == block for moves in self.moves.values() for move in moves
+            )
+        )
 
     def explains(self, sensor: str) -> bool:
         """Whether a train explains `sensor`, of block B, reading `occupied`,
@@ -1405,30 +1446,14 @@ class Record:
         them: the first one heard for a sensor, and one heard while
         `state/unknown_sensors` lists the sensor. By it line 6 holds, and any
         train that occupies B, or is followed on a move into it, explains the
-        reading, whatever the order of that move's sensors."""
+        reading, whatever the order of that move's sensors (`_accounts`)."""
         block = block_of(sensor)
-        if block in self.residue:
-            return True
-        for train, transit in self.crossing.items():
-            if not self.moves.get(train):
-                connection, _, name = transit.partition(".")
-                held = self.layout.connections.get(connection)
-                if held is not None and block in (
-                    block_of(end) for end in held.transits.get(name, ())
-                ):
-                    return True
-        occupying = [
-            train
-            for train, standing in self.trains.items()
-            if block == standing
-            or block in self.occupied.get(train, ())
-            or block in self.came.get(train, {})
-        ]
         listed = unknown_sensors(self.rows.get(UNKNOWN_SENSORS)) or frozenset()
         if sensor in listed or sensor not in self.readings:
-            return bool(occupying) or any(
-                move.into == block for moves in self.moves.values() for move in moves
-            )
+            return self._accounts(block)
+        if self._restored(block):
+            return True
+        occupying = self._occupying(block)
         if any(
             sensor in (move.exit, move.entry, move.far)
             and (sensor != move.exit or train in occupying)
@@ -2664,7 +2689,9 @@ def adr_0048_disputed_lists_contradictions(
     reading no train explained when it came (`Record.explains`), a move
     explaining a reading only in the order its train reaches its sensors,
     each until
-    that sensor reads `clear` or a train is placed in the block, at every
+    that sensor reads `clear` or a train is placed in the block, and the
+    blocks that read `occupied` where nothing explains a reading by the wider
+    rule (`Record.disputed_blocks`), at every
     power value, and the row has no `trains` (#1154, #1164, #1492, amending
     [ADR-0048](../../../docs/adr/0048-an-unexplained-reading-holds-the-run.md)).
     A move `layout` took back explains no reading heard after its

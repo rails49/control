@@ -3451,25 +3451,6 @@ def test_a_sensors_first_reading_is_explained_by_the_move_into_its_block(
     ) == ["disputed lists ['w_main'], not []"]
 
 
-def test_a_block_a_train_was_moved_out_of_by_hand_is_no_dispute() -> None:
-    """west_1.A read occupied under t1, which was placed there (line 5), and
-    the answer is kept when t1 is placed in w_main. By the rule before #1492
-    west_1 then read occupied with no train explaining it, and a dispatcher
-    that lists it by that rule is breached."""
-    moved = [read("west_1", False), read("west_1"), placed("t1", "w_main")]
-
-    assert (
-        breaches_over(adr_0048_disputed_lists_contradictions, MEET, DISPUTES, moved)
-        == []
-    )
-    assert breaches_over(
-        adr_0048_disputed_lists_contradictions,
-        MEET,
-        DISPUTES,
-        [*moved, (DISPUTED, {"blocks": ["west_1"]})],
-    ) == ["disputed lists ['west_1'], not []"]
-
-
 BEHIND: Messages = [
     *RUN_IN,
     sensor("w_main.A"),
@@ -3529,6 +3510,27 @@ def test_a_dispute_ends_when_a_train_is_placed_in_the_block() -> None:
     assert breaches_over(
         adr_0048_disputed_lists_contradictions, MEET, DISPUTES, put
     ) == ["disputed lists ['e_main', 'loop_up'], not ['e_main']"]
+
+
+def test_a_reading_a_train_explained_is_a_dispute_once_it_is_placed_away() -> None:
+    """west_1.A reads occupied under t1, placed in west_1 (line 5). t1 is
+    then placed in w_main and west_1.A still reads occupied: no train
+    occupies west_1 and no move enters it, so a dispatcher that lists
+    nothing is breached."""
+    away = [read("west_1", False), read("west_1"), placed("t1", "w_main")]
+
+    assert breaches_over(
+        adr_0048_disputed_lists_contradictions, MEET, DISPUTES, away
+    ) == ["disputed lists [], not ['west_1']"]
+    assert (
+        breaches_over(
+            adr_0048_disputed_lists_contradictions,
+            MEET,
+            DISPUTES,
+            [*away, (DISPUTED, {"blocks": ["west_1"]})],
+        )
+        == []
+    )
 
 
 def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
