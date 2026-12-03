@@ -1849,14 +1849,17 @@ class Record:
     def turns_out(self, train: str) -> bool:
         """Whether the scheduler turns `train` at rest for a move out of a
         terminal block: the nose of the facing it holds is at an end no
-        transit leaves, and a move granted to it is outstanding (#1509)."""
+        transit leaves, and the move granted to it that is outstanding leaves
+        by the other end of that block (#1509). A train is not turned on its
+        arrival there (#1518)."""
         facing = (kept_facing(self.rows.get(FACING)) or {}).get(train)
-        return (
-            facing is not None
-            and end_letter(facing) in FACINGS
-            and not self.layout.transits_at(facing_ends(facing)[1])
-            and train in self.going
-        )
+        going = self.going.get(train)
+        if facing is None or end_letter(facing) not in FACINGS or going is None:
+            return False
+        tail, nose = facing_ends(facing)
+        return not self.layout.transits_at(nose) and opposite_end(going.far) in {
+            across for _, across in self.layout.transits_at(tail)
+        }
 
     def starts(self, addr: str) -> list[tuple[str, Command]]:
         """The moves a nonzero speed on `addr` starts: each `move` heard and
@@ -2168,9 +2171,10 @@ def adr_0019_facing_turns_on_a_move(
     block and the other run, and its leading end changes to the other value.
 
     - Out of a terminal block: the nose of the facing the train held is at an
-      end no transit leaves, and a move granted to the train is outstanding
-      (`Record.turns_out`). The grant still allows the facing change of the
-      arrival.
+      end no transit leaves, and a move granted to the train out of that
+      block by its other end is outstanding (`Record.turns_out`). The grant
+      still allows the facing change of the arrival. The grant of the move
+      into the block allows no turn (#1518).
     - In a timetable start block: the last `tc49/schedule/state/timetable`
       row's `trains` records the new facing for the train.
     """
