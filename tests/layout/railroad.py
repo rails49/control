@@ -46,7 +46,6 @@ from tc49.lib.speed_curve import (
     SpeedCurve,
     curve_topic,
     said_curve,
-    top_speed,
 )
 
 ALIGN = "tc49/layout/align"
@@ -423,20 +422,16 @@ def line(kmh: float) -> Points:
     return ((1.0, mm_per_s(kmh, "N")),)
 
 
-def curve(addr: str, forward: Points, reverse: Points | None = None) -> Payload:
-    """The speed curve row of the locomotive at `addr`, less its stamp: the
-    same both ways unless `reverse` is given (rails49/.github#90)."""
-    reverse = forward if reverse is None else reverse
-    return said_curve(
-        SpeedCurve(addr, forward, reverse, 1, top_speed(forward, reverse))
-    )
+def curve(addr: str, points: Points) -> Payload:
+    """The speed curve row of the locomotive at `addr`, less its stamp,
+    measured up to its top (rails49/.github#90, #1534)."""
+    top = points[-1][1]
+    return said_curve(SpeedCurve(addr, points, top, 1, top))
 
 
-def fitted(
-    bus: InProcessBus, addr: str, forward: Points, reverse: Points | None = None
-) -> None:
+def fitted(bus: InProcessBus, addr: str, points: Points) -> None:
     """`curves` saying the speed curve of the locomotive at `addr`."""
-    bus.publish(curve_topic(addr), curve(addr, forward, reverse))
+    bus.publish(curve_topic(addr), curve(addr, points))
     bus.drain()
 
 

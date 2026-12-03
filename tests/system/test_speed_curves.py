@@ -13,7 +13,7 @@ from itertools import pairwise
 import pytest
 
 from tc49.curves import Curves
-from tc49.lib.roster import Colour, Coupled, Roster, Train
+from tc49.lib.roster import REVERSE, Colour, Coupled, Roster, Train
 from tc49.lib.speed_curve import CURVE, speed_curve
 from tests.curves.test_curves import Store
 from tests.layout.railroad import (
@@ -45,6 +45,18 @@ def test_a_train_starts_at_the_fraction_its_curve_gives_for_the_grant() -> None:
     assert speeds(railroad.written)[-1] == ("3", 0.25)
 
 
+def test_a_train_run_the_other_way_starts_at_the_same_fraction_negative() -> None:
+    """The locomotive coupled `reverse` runs the decoder the other way on the
+    same move: one curve for both ways (#1534)."""
+    railroad = Railroad(orientation=REVERSE)
+    fitted(railroad.bus, "3", line(120))
+
+    railroad.requests("b.A")
+    steps(railroad, TO_GRANTED_S)
+
+    assert speeds(railroad.written)[-1] == ("3", -0.25)
+
+
 def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
     railroad = Railroad()
     railroad.requests("b.A")
@@ -73,8 +85,8 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
 def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() -> None:
     """`curves` is on the bus with a store that keeps what it is handed. The
     train runs through `b`, 1000 mm, in 40 s at fraction 0.12: 25 mm/s, so
-    its curve is a straight line to 208.33 mm/s at full, 120 km/h in N. The
-    far sensor's report publishes the pass and starts the braking over 100
+    its curve runs from there to the assumed 434.03 mm/s at full, 250 km/h in
+    N (#1534). The far sensor's report publishes the pass and starts the braking over 100
     mm, and the row comes in that turn. The braking goes on along the curve
     it started on, and the next start runs on the new one."""
     railroad = Railroad(B_100)
@@ -96,16 +108,20 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     assert len(store.added) == 1
     fitted_to = speed_curve(rows[-1][1])
     assert fitted_to is not None
-    assert fitted_to.top == pytest.approx(208.33, abs=0.01)
+    assert fitted_to.points == (
+        (0.12, 25.0),
+        (1.0, pytest.approx(434.03, abs=0.01)),
+    )
     steps(railroad, 5.0)
     braked = [speed for _addr, speed in speeds(railroad.written)]
     assert braked[-1] == 0.0
     assert all(after < before for before, after in pairwise(braked))
 
-    # The next start is on the new curve: 0.5 km/h is 0.868 mm/s, a 240th of
-    # its top, and 30 km/h a quarter of it.
+    # The next start is on the new curve: 0.5 km/h is 0.868 mm/s, on the line
+    # from the origin to the pass, and 30 km/h, 52.08 mm/s, on the line from
+    # the pass to the top: 0.12 + 0.88 × 27.08 / 409.03.
     del railroad.written[:]
     railroad.requests("c.A")
     assert speeds(railroad.written)[0] == ("3", pytest.approx(0.004167, abs=1e-6))
     steps(railroad, TO_GRANTED_S)
-    assert speeds(railroad.written)[-1] == ("3", 0.25)
+    assert speeds(railroad.written)[-1] == ("3", pytest.approx(0.178268, abs=1e-6))

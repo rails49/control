@@ -735,25 +735,25 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
 
 
 def test_two_locomotives_in_one_train_run_one_speed_on_their_own_curves() -> None:
-    """Each car's fraction comes off the speed curve for its own address, on
-    the points of the way that car runs: car 4 is coupled `reverse`, so a
-    nose-first move runs it on its `reverse` points (rails49/.github#90)."""
+    """Each car's fraction comes off the speed curve for its own address: car
+    4 is coupled `reverse`, so a nose-first move gives it the other sign
+    (rails49/.github#90)."""
     bus, app, clock = ready("topped", "up_w.A-to-B")
     fitted(bus, "8", line(120))
-    fitted(bus, "4", line(150), line(200))
+    fitted(bus, "4", line(150))
     written = commanded(bus)
     move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
     runs(bus, app, clock, 6.0)
 
-    assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.3)]
+    assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.4)]
 
 
-def test_a_propelled_train_runs_each_locomotive_on_its_other_points() -> None:
-    """The same train pushed out: car 8 on its `reverse` points and car 4 on
-    its `forward`."""
+def test_a_propelled_train_turns_each_sign_and_keeps_each_fraction() -> None:
+    """The same train pushed out: one curve each, whichever way a car runs
+    (#1534)."""
     bus, app, clock = ready("topped", "up_w.B-to-A")
     fitted(bus, "8", line(120))
-    fitted(bus, "4", line(150), line(200))
+    fitted(bus, "4", line(150))
     written = commanded(bus)
     move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
     runs(bus, app, clock, 6.0)
@@ -776,12 +776,12 @@ def test_a_train_asked_above_its_top_speed_runs_at_it() -> None:
     and every car is given the fraction for it."""
     bus, app, clock = ready("topped", "up_w.A-to-B")
     fitted(bus, "8", line(120))
-    fitted(bus, "4", line(150), line(200))
+    fitted(bus, "4", line(150))
     written = commanded(bus)
     move(bus, "topped", "crossover", "to_dn", "dn_e", 200)
     runs(bus, app, clock, 12.0)
 
-    assert speeds(written)[-2:] == [("8", 1.0), ("4", -0.6)]
+    assert speeds(written)[-2:] == [("8", 1.0), ("4", -0.8)]
 
 
 def test_an_addressed_car_of_another_kind_runs_on_its_curve_and_sets_no_top() -> None:
@@ -894,15 +894,16 @@ def test_a_speed_given_back_is_read_off_the_curve_held_then() -> None:
 
 
 def test_a_curve_row_that_cannot_be_read_leaves_the_curve_held_standing() -> None:
-    """Read and never trusted (BUS.md, rule 4): a row with no points, and one
-    whose `addr` is not its topic's address, are dropped, and neither
-    address's curve moves."""
+    """Read and never trusted (BUS.md, rule 4): a row whose points do not end
+    at fraction 1, one each way, and one whose `addr` is not its topic's
+    address, are dropped, and neither address's curve moves (#1534)."""
     bus, app, clock = ready("topped", "up_w.A-to-B")
     fitted(bus, "8", line(120))
     fitted(bus, "4", line(120))
+    bus.publish(curve_topic("8"), {**curve("8", line(240)), "points": [[0.5, 9.0]]})
+    each_way = {"forward": [[1.0, 9.0]], "reverse": [[1.0, 9.0]]}
     bus.publish(
-        curve_topic("8"),
-        {"addr": "8", "forward": [], "reverse": [], "measurements": 0, "top": 1.0},
+        curve_topic("8"), {"addr": "8", **each_way, "measurements": 0, "top": 9.0}
     )
     bus.publish(curve_topic("8"), curve("4", line(240)))
     bus.drain()

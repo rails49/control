@@ -1,4 +1,4 @@
-"""The `curves` app on the in-process bus (rails49/control#1478).
+"""The `curves` app on the in-process bus (rails49/control#1478, #1534).
 
 A `Curves` is built on a roster, the records read at the build and a store
 client the test supplies, which records each measurement it is handed and
@@ -9,7 +9,10 @@ The roster is a train `freight` of a locomotive at `"11"`, a locomotive with
 no address and a freight car at `"12"`.
 """
 
+import random
 from datetime import UTC, datetime
+
+import pytest
 
 from tc49.curves import Curves
 from tc49.curves.fit import fitted
@@ -17,7 +20,8 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.decoders import Decoder, Measurement, appended
 from tc49.lib.roster import LOCOMOTIVE, Car, Colour, Coupled, Roster, Train
-from tc49.lib.speed_curve import SpeedCurve, assumed, speed_curve
+from tc49.lib.settings import mm_per_s
+from tc49.lib.speed_curve import SpeedCurve, assumed, fraction_for, speed_curve
 
 NOW = datetime(2026, 12, 2, 20, 14, 5, tzinfo=UTC)
 CURVES = "tc49/curves/state/curve/#"
@@ -112,7 +116,7 @@ def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
         ),
     )
     running = Running(Store(), read)
-    expected = fitted("11", [(0.5, 100.0)], [(0.3, 50.0)], None, "N")
+    expected = fitted("11", [(0.5, 100.0), (0.3, 50.0)], None, "N")
     assert running.curves() == [("tc49/curves/state/curve/11", expected)]
 
 
@@ -144,7 +148,8 @@ def test_a_pass_is_added_in_the_store_and_its_row_published_again() -> None:
     assert topic == "tc49/curves/state/curve/11"
     assert curve is not None
     assert curve.measurements == 1
-    assert curve.reverse == ((0.3, 250.0),)
+    assert curve.points[0] == (0.3, 250.0)
+    assert curve.measured == 250.0
 
 
 def test_a_pass_for_an_address_with_no_row_publishes_one() -> None:
@@ -156,7 +161,7 @@ def test_a_pass_for_an_address_with_no_row_publishes_one() -> None:
     [(topic, curve)] = running.curves()
     assert topic == "tc49/curves/state/curve/7"
     assert curve is not None
-    assert curve.forward == ((0.5, 250.0),)
+    assert curve.points[0] == (0.5, 250.0)
 
 
 def test_the_row_after_a_pass_is_fitted_from_the_stores_answer() -> None:
@@ -249,3 +254,89 @@ def test_each_direction_keeps_its_last_200_passes() -> None:
     curve = running.curves()[-1][1]
     assert curve is not None
     assert curve.measurements == 200
+
+
+def test_passes_of_both_directions_give_one_curve() -> None:
+    """1000 mm in 4 s is 250 mm/s; in 5 s, 200 mm/s. The two passes at 0.3
+    fall in one bin, so the curve has one point there at their mean."""
+    running = Running(Store())
+
+    running.say(PASS_TIMED, timed(fraction=0.3))
+    running.say(PASS_TIMED, timed(fraction=-0.3, seconds=5.0))
+
+    curve = running.curves()[-1][1]
+    assert curve is not None
+    assert curve.measurements == 2
+    assert curve.points[:-1] == ((0.3, 225.0),)
+    assert curve.measured == 225.0
+
+
+def test_passes_one_way_give_the_curve_for_a_speed_the_other_way() -> None:
+    """Every pass forward, and the speed asked of the locomotive run in
+    reverse is read off the same curve, at the fraction of the pass."""
+    running = Running(Store())
+    for _ in range(3):
+        running.say(PASS_TIMED, timed(fraction=0.3))
+
+    curve = running.curves()[-1][1]
+    assert curve is not None
+    assert fraction_for(curve, 250.0) == pytest.approx(0.3)
+
+
+def test_above_the_highest_pass_the_curve_runs_to_the_records_top_speed() -> None:
+    """120 km/h in N is 208.33 mm/s; the pass is 1000 mm in 20 s at 0.5, so
+    the line through it reaches only 100 mm/s at full."""
+    running = Running(Store(Decoder("11", 120.0, ())), Decoder("11", 120.0, ()))
+
+    running.say(PASS_TIMED, timed(fraction=0.5, seconds=20.0))
+
+    curve = running.curves()[-1][1]
+    assert curve is not None
+    assert curve.points == ((0.5, 50.0), (1.0, pytest.approx(208.33, abs=0.005)))
+    assert curve.measured == 50.0
+
+
+def test_a_record_with_no_measurements_says_no_measured() -> None:
+    running = Running(Store())
+    curve = running.curves()[-1][1]
+    assert curve is not None
+    assert curve.measured is None
+
+
+def a_new_locomotive(trial: int) -> list[tuple[float, float]]:
+    """One trial of a made-up locomotive's first 40 passes, each asked for 40
+    or 60 km/h in N: the speed asked and the speed it ran, in mm/s.
+
+    It runs at 170 f + 128 f² mm/s at fraction f, 298 mm/s at full. Each pass
+    is through one of seven blocks, each with its own bias, and measured with
+    noise drawn evenly from ±2 %. The fraction for the speed asked is read off
+    the newest row, either way at random, as `layout` reads it."""
+    draw = random.Random(trial)
+    biases = (0.043, 0.041, 0.010, -0.020, -0.049, -0.050, -0.051)
+    running = Running(Store())
+    ran: list[tuple[float, float]] = []
+    for _ in range(40):
+        asked = mm_per_s(draw.choice((40, 60)), "N")
+        curve = running.curves()[-1][1]
+        assert curve is not None
+        fraction = fraction_for(curve, asked)
+        speed = 170 * fraction + 128 * fraction**2
+        timed_at = speed * (1 + draw.choice(biases)) * (1 + draw.uniform(-0.02, 0.02))
+        sign = draw.choice((1, -1))
+        running.say(
+            PASS_TIMED,
+            timed(fraction=sign * fraction, seconds=2.0, length=round(2 * timed_at)),
+        )
+        ran.append((asked, speed))
+    return ran
+
+
+def test_a_new_locomotive_never_runs_more_than_10_percent_over() -> None:
+    """Over 200 trials no pass runs more than 10 % over the speed asked, and
+    passes 30 to 40 run within 10 % of it either way."""
+    for trial in range(200):
+        ran = a_new_locomotive(trial)
+        for n, (asked, speed) in enumerate(ran, start=1):
+            assert speed <= 1.1 * asked, (trial, n, speed / asked)
+            if n >= 30:
+                assert speed >= 0.9 * asked, (trial, n, speed / asked)

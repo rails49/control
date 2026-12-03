@@ -2,23 +2,24 @@
 per decoder address, which `curves` publishes and keeps (GLOSSARY.md,
 **Speed curve**; rails49/.github#90).
 
-A row holds the curve each way, `forward` for the way a positive
-`wanted/traction` speed runs the decoder and `reverse` for the way a negative
-one does. Each is a list of `[fraction, speed]` points, the fraction of the
-locomotive's maximum above 0 and at most 1 and the speed in mm/s on the track,
-both rising strictly from each point to the next. Beside them, `measurements`
-counts what the curve was fitted from, both ways together, and `top` is the
-speed at fraction 1, the lower of the two ways.
+A row holds one curve for both ways a decoder runs: `points`, a list of
+`[fraction, speed]` points, the fraction of the locomotive's maximum above 0
+and at most 1 and the speed in mm/s on the track, both rising strictly from
+each point to the next, the last at fraction 1. Beside them, `measured` is
+the speed of the highest point fitted from measurements, absent where the
+decoder has none, `measurements` counts what the curve was fitted from, and
+`top` is the speed at fraction 1. Above `measured` the curve is assumed, and
+assumed fast (#1534).
 
 Reading a curve: fraction 0 is speed 0. Between two points, and between the
 origin and the first point, the speed lies on the straight line joining them.
-Above the last point it lies on the line from the origin through the last
-point.
+Nothing is read above the last point, since it is at fraction 1. A payload
+whose points do not end at fraction 1 is no row.
 
-An address with no row reads as the assumed curve: one point each way, at
-fraction 1 and 250 km/h at the installation's scale. Every decoder runs slower
-than that at full speed, so a locomotive with no measurements runs slower than
-asked, and its first stops fall short of the sensor.
+An address with no row reads as the assumed curve: one point, at fraction 1
+and 250 km/h at the installation's scale. Every decoder runs slower than that
+at full speed, so a locomotive with no measurements runs slower than asked,
+and its first stops fall short of the sensor.
 """
 
 import math
@@ -26,7 +27,6 @@ from dataclasses import dataclass
 from typing import cast
 
 from tc49.lib.bus import Payload
-from tc49.lib.roster import FORWARD
 from tc49.lib.settings import mm_per_s
 
 CURVE = "tc49/curves/state/curve"
@@ -49,30 +49,33 @@ class SpeedCurve:
     """One row, read."""
 
     addr: str
-    forward: Points
-    reverse: Points
+    points: Points
+    measured: float | None
     measurements: int
     top: float
 
 
 def speed_curve(payload: object) -> SpeedCurve | None:
     """The curve a row states, or None where it states none the contract
-    allows. `top` is read as stated and not checked against the points."""
+    allows. `top` is read as stated and not checked against the points;
+    `measured`, where given, is above 0 and at most `top`."""
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
     addr = row.get("addr")
-    forward = _points(row.get("forward"))
-    reverse = _points(row.get("reverse"))
+    points = _points(row.get("points"))
     measurements = row.get("measurements")
     top = _number(row.get("top"))
-    if not isinstance(addr, str) or not addr or forward is None or reverse is None:
+    if not isinstance(addr, str) or not addr or points is None:
         return None
     if isinstance(measurements, bool) or not isinstance(measurements, int):
         return None
     if measurements < 0 or top is None or not top > 0:
         return None
-    return SpeedCurve(addr, forward, reverse, measurements, top)
+    measured = _number(row.get("measured")) if "measured" in row else None
+    if "measured" in row and (measured is None or not 0 < measured <= top):
+        return None
+    return SpeedCurve(addr, points, measured, measurements, top)
 
 
 def _points(stated: object) -> Points | None:
@@ -91,6 +94,8 @@ def _points(stated: object) -> Points | None:
             return None
         last = (fraction, speed)
         points.append(last)
+    if last[0] != 1:
+        return None
     return tuple(points)
 
 
@@ -105,39 +110,39 @@ def _number(stated: object) -> float | None:
 
 def said_curve(curve: SpeedCurve) -> Payload:
     """The row's payload without `at`, which the binding stamps."""
-    return {
+    said: Payload = {
         "addr": curve.addr,
-        "forward": [list(point) for point in curve.forward],
-        "reverse": [list(point) for point in curve.reverse],
-        "measurements": curve.measurements,
-        "top": curve.top,
+        "points": [list(point) for point in curve.points],
     }
+    if curve.measured is not None:
+        said["measured"] = curve.measured
+    said["measurements"] = curve.measurements
+    said["top"] = curve.top
+    return said
 
 
 def speed_at(points: Points, fraction: float) -> float:
-    """mm/s at `fraction`, from 0 to 1."""
+    """mm/s at `fraction`, from 0 to 1, on points whose last is at fraction 1."""
     last = (0.0, 0.0)
     for point in points:
         if fraction <= point[0]:
             return _between(last, point, fraction)
         last = point
-    return fraction * last[1] / last[0]
+    return last[1]
 
 
-def fraction_for(curve: SpeedCurve, speed: float, direction: str) -> float:
-    """The fraction from 0 to 1 that gives `speed` mm/s, a magnitude, on the
-    points of `direction`: 0 for no speed, 1 for a speed above the curve's at
-    fraction 1."""
+def fraction_for(curve: SpeedCurve, speed: float) -> float:
+    """The fraction from 0 to 1 that gives `speed` mm/s, a magnitude, either
+    way the decoder runs: 0 for no speed, 1 for a speed at or above `top`."""
     if speed <= 0:
         return 0.0
-    points = curve.forward if direction == FORWARD else curve.reverse
     last = (0.0, 0.0)
-    for point in points:
+    for point in curve.points:
         if speed <= point[1]:
             # The same line read the other way, speed to fraction.
             return _between((last[1], last[0]), (point[1], point[0]), speed)
         last = point
-    return min(1.0, speed * last[0] / last[1])
+    return 1.0
 
 
 def _between(start: tuple[float, float], end: tuple[float, float], x: float) -> float:
@@ -145,13 +150,8 @@ def _between(start: tuple[float, float], end: tuple[float, float], x: float) -> 
     return start[1] + (x - start[0]) * (end[1] - start[1]) / (end[0] - start[0])
 
 
-def top_speed(forward: Points, reverse: Points) -> float:
-    """mm/s at fraction 1, the lower of the two ways: a row's `top`."""
-    return min(speed_at(forward, 1.0), speed_at(reverse, 1.0))
-
-
 def assumed(addr: str, scale: str, top_kmh: float = ASSUMED_TOP_KMH) -> SpeedCurve:
-    """The curve of an address with no measurements: `top_kmh` at fraction 1
-    each way, at `scale`."""
+    """The curve of an address with no measurements: `top_kmh` at fraction 1,
+    at `scale`."""
     top = mm_per_s(top_kmh, scale)
-    return SpeedCurve(addr, ((1.0, top),), ((1.0, top),), 0, top)
+    return SpeedCurve(addr, ((1.0, top),), None, 0, top)

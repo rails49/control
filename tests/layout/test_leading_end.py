@@ -94,20 +94,17 @@ def test_a_move_signs_a_top_and_tail_set_opposite(
 
 
 @pytest.mark.parametrize(("facing", "leading", "sign"), COMBINATIONS)
-def test_each_car_reads_the_points_of_the_way_it_runs(
+def test_each_car_reads_one_curve_whichever_way_it_runs(
     facing: str, leading: str, sign: float
 ) -> None:
-    """At 60 km/h car 8 runs 0.5 on its `forward` points and 0.3 on its
-    `reverse` ones, and car 4 runs 0.4 and 0.3."""
+    """At 60 km/h car 8 runs 0.5 and car 4 0.4, each way (#1534)."""
     bus, app, clock, written = placed("topped", facing, leading)
-    fitted(bus, "8", line(120), line(200))
-    fitted(bus, "4", line(150), line(200))
+    fitted(bus, "8", line(120))
+    fitted(bus, "4", line(150))
     move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
     runs(bus, app, clock, 6.0)
 
-    head_first = [("8", 0.5), ("4", -0.3)]
-    rear_first = [("8", -0.3), ("4", 0.4)]
-    assert speeds(written)[-2:] == (head_first if sign > 0 else rear_first)
+    assert speeds(written)[-2:] == [("8", sign * 0.5), ("4", -sign * 0.4)]
 
 
 def test_a_train_with_a_facing_and_no_leading_end_has_its_move_held() -> None:

@@ -31,7 +31,7 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
-from tc49.lib.roster import Colour, Coupled, Roster, Train
+from tc49.lib.roster import FORWARD, Colour, Coupled, Roster, Train
 from tc49.scheduler import Scheduler
 from tests.invariants import checked
 from tests.layout.railroad import (
@@ -82,13 +82,17 @@ def line(stopping: dict[str, dict[str, int]] | None = None) -> Layout:
 
 class Railroad:
     """Every app on one bus, `freight` standing in `a` nose to `a.B`, with its
-    whole length at that end and the railroad live and in `automatic`."""
+    whole length at that end and the railroad live and in `automatic`. Its
+    one locomotive is coupled `orientation`, `forward` unless given."""
 
-    def __init__(self, stopping: dict[str, dict[str, int]] | None = None) -> None:
+    def __init__(
+        self,
+        stopping: dict[str, dict[str, int]] | None = None,
+        orientation: str = FORWARD,
+    ) -> None:
         layout = line(stopping)
-        roster = Roster(
-            "line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)}
-        )
+        engine = Coupled(loco("3"), orientation)
+        roster = Roster("line", {TRAIN: Train((engine,), colour=Colour.ORANGE)})
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
         stood = {TRAIN: "a"}
