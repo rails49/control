@@ -432,14 +432,16 @@ def test_the_far_sensor_gives_nothing_before_the_head_is_in() -> None:
 def test_the_head_coming_in_under_that_reading_does_not_end_the_move() -> None:
     """`dn_e.B` still reads `occupied` as the head comes in by `dn_e.A`. Its
     reading stays unexplained until it reads `clear`, and counts for `t`
-    once it has read `occupied` again."""
+    once it has read `occupied` again. It is kept with `dn_e` all the same:
+    `dn_e.B` has read `occupied` as the head came in, whatever made the
+    reading."""
     table = read(running_on(far_read=True), ("dn_e.B", True))
 
     table, effects = reading(table, "dn_e.A", True)
 
     assert effects == [Disputed(frozenset({"dn_e"})), HeadIn("t", "dn_e")]
     assert not table.following["t"][0].at_far
-    assert table.by_move["t"][-1] == ByMove("dn_e.A", "dn_e.B")
+    assert table.by_move["t"][-1] == ByMove("dn_e.A", "dn_e.B", far_read=True)
 
     table, effects = reading(table, "dn_e.B", False)
 
@@ -504,6 +506,53 @@ def test_no_move_is_asked_back_where_the_exit_sensor_is_unknown() -> None:
     _, effects = reading(table, "dn_e.B", True)
 
     assert effects == [Disputed(frozenset({"dn_e"}))]
+
+
+def came_in_under_a_reading() -> Table:
+    """`t` run from `yard_w` into `dn_w` on its first move while `dn_w.B`,
+    the far sensor, already read `occupied`: the first reading the table took
+    for that sensor, which the move into `dn_w` explained. Its tail is in,
+    and it is granted on over T2 into `dn_e`, whose sensors last read
+    `clear`. `dn_w.B` has read `occupied` ever since, so `t` reaching it
+    gives no new reading."""
+    table = read_clear(granted(), "dn_w.A", "dn_e.A", "dn_e.B")
+    table = read(
+        table,
+        ("dn_w.B", True),
+        ("dn_w.A", True),
+        ("yard_w.B", False),
+        ("dn_w.A", False),
+    )
+    assert table.unexplained == frozenset()
+    table, _ = granting(table, "t", Move("dn_w", T2, "dn_e", [T2, "dn_e"], []))
+    return table
+
+
+def test_a_far_sensor_reading_occupied_as_the_head_comes_in_has_read() -> None:
+    """The head is known to be short of the exit sensor only while that
+    sensor has not read `occupied` as the head came in or since (#1492).
+    `dn_w.B` read `occupied` as the head of `t` came into `dn_w`, so `t` is
+    not known to be short of it: `dn_e.B` reading `occupied` before the head
+    is in `dn_e` disputes `dn_e` and asks no move back."""
+    table = came_in_under_a_reading()
+
+    assert broken(table) == []
+    assert table.by_move == {
+        "t": [ByMove("dn_w.A", "dn_w.B", tail_in=True, far_read=True)]
+    }
+
+    _, effects = reading(table, "dn_e.B", True)
+
+    assert effects == [Disputed(frozenset({"dn_e"}))]
+
+
+def test_the_entry_sensor_counts_for_a_train_that_came_in_under_a_reading() -> None:
+    """`t` can stand on `dn_w.B`, which has read `occupied` since before its
+    head came into `dn_w`, so `dn_e.A` reading `occupied` is its head."""
+    new, effects = reading(came_in_under_a_reading(), "dn_e.A", True)
+
+    assert effects == [Disputed(frozenset()), HeadIn("t", "dn_e")]
+    assert new.block_of["t"] == "dn_e"
 
 
 def test_the_exit_sensor_clearing_before_the_head_is_in_releases_nothing() -> None:
