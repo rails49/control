@@ -69,7 +69,8 @@ row name the same trains, each leading end `head` or `rear`.
 `adr_0019_leading_end_changes_only_with_a_turn`: a leading end changes only in
 a facing row that also turns the train at rest, or after a
 `leading_end_wanted` naming the train, and never on a move. The `Record`
-counts each `leading_end_wanted` per train until a change spends it.
+counts the `leading_end_wanted` heard for each train, less one for each change
+of its leading end that is no turn at rest.
 
 `ADR-0026` holds only where the dispatcher locks `Incremental`. The strategy
 is not on the bus, so the `View` carries no field for it and the caller that
@@ -1202,8 +1203,8 @@ class Record:
         self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
         self.cancelled: set[str] = set()  # ids cancelled while a move ran
         self.turns: Counter[str] = Counter()  # facing changes a train is owed
-        # `leading_end_wanted` heard for a train, each until a leading end
-        # change spends it
+        # `leading_end_wanted` heard for a train, less its leading end
+        # changes that are no turn at rest
         self.fronts: Counter[str] = Counter()
         self.heard_occupied: set[str] = set()  # read so at the last quiet, and since
         self.overrun: set[str] = set()  # trains a reading crossed the grant of
