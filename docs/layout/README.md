@@ -353,12 +353,13 @@ them. A train with no locomotive gains speed at 30 up to 19.8 km/h, 33 % of
 acceleration 30, maximum speed 80 and `full_power` 25 gains 3 km/h a step up
 to 20 km/h, 1.5 a step at 40 and 0.75 a step at 80. All of these are read off
 the roster at each step, so a train the roster is read again for runs at what
-it reads. The throttle holding a train may replace its acceleration and
-deceleration on `momentum_wanted`, from the next step, a change under way
-included, until the train is released by anybody or the railroad is built
-again; then the train is back to its locomotives' rates. A tuned train keeps
-its locomotives' full-power speed. Tuned rates are never saved
-([#1566](https://github.com/rails49/control/issues/1566)). The first
+it reads. The throttle holding a train may replace its acceleration,
+deceleration and full-power speed on `momentum_wanted`, from the next step, a
+change under way included, until the train is released by anybody or the
+railroad is built again; then the train is back to its locomotives' values.
+Tuned values are never saved
+([#1566](https://github.com/rails49/control/issues/1566),
+[#1577](https://github.com/rails49/control/issues/1577)). The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
 grant's start, the `caution` drop, a speed given back and a lever's speed, its

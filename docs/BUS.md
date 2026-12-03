@@ -333,7 +333,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
-| `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration and deceleration until it is released ([#1566](https://github.com/rails49/control/issues/1566)) |
+| `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed, the rates in force and its full-power speed ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -946,16 +946,19 @@ what a drop would cost:
   [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
 - `tc49/layout/momentum_wanted` — browser-writable — `train`; `throttle`: the
   id of the throttle holding the train; `acceleration` and `deceleration`:
-  each a number above 0 and at most 500, in scale km/h per second. `layout`
-  applies it where that throttle holds the train, and drops a frame that
-  `tc49.lib.payload.wanted_momentum` cannot read, a rate out of range, and
-  one from any other throttle, as it drops a `throttle_wanted` frame. Applied,
-  the two rates replace the train's until the train is released by anybody
-  or the railroad is built again; then the train is back to its locomotives'
-  rates. Nothing saves them. A change applies from the next step, to a change
-  of speed under way included, and a `0` during a far-sensor braking uses the
-  higher of the braking's rate and the tuned deceleration
-  ([#1566](https://github.com/rails49/control/issues/1566)).
+  each a number above 0 and at most 500, in scale km/h per second;
+  `full_power_speed`: a number above 0 and at most 500, in scale km/h.
+  `layout` applies it where that throttle holds the train, and drops a frame
+  that `tc49.lib.payload.wanted_momentum` cannot read, one without
+  `full_power_speed`, a value out of range, and one from any other throttle,
+  as it drops a `throttle_wanted` frame. Applied, the three replace the
+  train's acceleration, deceleration and full-power speed until the train is
+  released by anybody or the railroad is built again; then the train is back
+  to its locomotives' values. Nothing saves them. A change applies from the
+  next step, to a change of speed under way included, and a `0` during a
+  far-sensor braking uses the higher of the braking's rate and the tuned
+  deceleration ([#1566](https://github.com/rails49/control/issues/1566),
+  [#1577](https://github.com/rails49/control/issues/1577)).
 - `tc49/layout/state/speeds` — `speeds`: map of train to `{speed, maximum,
   acceleration, deceleration, full_power_speed}`, one entry for each train
   `layout` holds a position for and no other, `{}` where it holds none.
@@ -968,8 +971,10 @@ what a drop would cost:
   `full_power_speed` is the train's full-power speed in force, in scale
   km/h: the speed up to which it gains speed at `acceleration`, worked out
   from its locomotives' as [layout/README.md](layout/README.md#the-traction-write)
-  says. It may be above `maximum`
-  ([#1576](https://github.com/rails49/control/issues/1576)).
+  says, or a throttle's tuned one while it holds (`momentum_wanted`). It may
+  be above `maximum`
+  ([#1576](https://github.com/rails49/control/issues/1576),
+  [#1577](https://github.com/rails49/control/issues/1577)).
   Published from the constructor, so a client that joins is served a value
   ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever a value in it changes: each step of a change of speed, a stop,
