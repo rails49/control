@@ -823,7 +823,7 @@ describe("edits that wait for power off", () => {
   const EDITS: [string, (one: Stock) => unknown][] = [
     ["carLength", (one) => one.carLength("krokodil-a", 130)],
     ["modelLength", (one) => one.modelLength("hopper", 110)],
-    ["modelMotion", (one) => one.modelMotion("arnold-ce68", "acceleration", 20)],
+    ["setModelMotion", (one) => one.setModelMotion("arnold-ce68", "acceleration", 20)],
     ["carMotion", (one) => one.carMotion("krokodil-a", "max_speed", 120)],
     ["carAddress", (one) => one.carAddress("krokodil-a", "7")],
     ["turn", (one) => one.turn("ore", 1)],
@@ -848,7 +848,7 @@ describe("edits that wait for power off", () => {
   const ANSWERS: Record<string, unknown> = {
     carLength: WORDS,
     modelLength: WORDS,
-    modelMotion: WORDS,
+    setModelMotion: WORDS,
     carMotion: WORDS,
     carAddress: WORDS,
     append: WORDS,
@@ -1433,22 +1433,22 @@ describe("a model's photo and notes", () => {
 describe("a locomotive's momentum and maximum speed", () => {
   it("writes a model's, and takes the key off where it is emptied", () => {
     const screen = stock();
-    expect(screen.modelMotion("arnold-ce68", "acceleration", 20)).toBeNull();
-    expect(screen.modelMotion("arnold-ce68", "deceleration", 35.5)).toBeNull();
-    expect(screen.modelMotion("arnold-ce68", "max_speed", 500)).toBeNull();
+    expect(screen.setModelMotion("arnold-ce68", "acceleration", 20)).toBeNull();
+    expect(screen.setModelMotion("arnold-ce68", "deceleration", 35.5)).toBeNull();
+    expect(screen.setModelMotion("arnold-ce68", "max_speed", 500)).toBeNull();
     expect(screen.model("arnold-ce68")).toMatchObject({
       acceleration: 20,
       deceleration: 35.5,
       max_speed: 500,
     });
     expect(screen.edits).toBe(true);
-    screen.modelMotion("arnold-ce68", "acceleration", null);
+    screen.setModelMotion("arnold-ce68", "acceleration", null);
     expect("acceleration" in screen.model("arnold-ce68")!).toBe(false);
   });
 
   it("draws a model's own values, null where it gives none", () => {
     const screen = stock();
-    screen.modelMotion("arnold-ce68", "max_speed", 75);
+    screen.setModelMotion("arnold-ce68", "max_speed", 75);
     const row = screen.modelRows().find((one) => one.model === "arnold-ce68")!;
     expect(row.motion).toEqual({
       acceleration: null,
@@ -1466,7 +1466,7 @@ describe("a locomotive's momentum and maximum speed", () => {
     (field, words) => {
       const screen = stock();
       for (const wrong of [0, -5, 501, Number.NaN]) {
-        expect(screen.modelMotion("arnold-ce68", field, wrong)).toBe(
+        expect(screen.setModelMotion("arnold-ce68", field, wrong)).toBe(
           `${words} must be a number above 0 and at most 500.`,
         );
         expect(screen.carMotion("krokodil-a", field, wrong)).toBe(
@@ -1489,7 +1489,7 @@ describe("a locomotive's momentum and maximum speed", () => {
 
   it("draws a car's own values, and its model's or the defaults beside them", () => {
     const screen = stock();
-    screen.modelMotion("arnold-ce68", "deceleration", 20);
+    screen.setModelMotion("arnold-ce68", "deceleration", 20);
     screen.carMotion("krokodil-a", "acceleration", 12);
     expect(screen.cars()[0]).toMatchObject({
       motion: { acceleration: 12, deceleration: null, max_speed: null },
