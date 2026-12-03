@@ -169,6 +169,7 @@ def test_a_braking_after_a_new_row_keeps_the_sign(facing: dict[str, str]) -> Non
     rig.crosses("x", 30)
     running(rig)
     leads(rig.bus, facing, {"single": "rear"})
+    reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     rig.runs(5.0)
 
