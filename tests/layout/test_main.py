@@ -356,11 +356,11 @@ def test_a_train_made_after_it_came_up_is_driven(
     witness.close()
 
 
-def test_a_build_brings_a_tuned_train_back_to_its_locomotives_rates(
+def test_a_build_brings_a_tuned_train_back_to_its_locomotives_values(
     broker: Broker, store: Store, app: App
 ) -> None:
-    """A throttle's tuned rates are never saved, so the railroad built again
-    says the train's locomotives' rates (#1566)."""
+    """A throttle's tuned rates and full-power speed are never saved, so the
+    railroad built again says the train's locomotives' (#1566, #1577)."""
     store.start()
     witness, heard = watching(broker)
     witness.publish(
@@ -398,7 +398,7 @@ def test_a_build_brings_a_tuned_train_back_to_its_locomotives_rates(
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
     assert drained(
         witness, lambda: len(rows(heard, RAILROAD)) >= 2 and rates() == own
-    ), "the next build kept the tuned rates"
+    ), "the next build kept the tuned values"
     witness.close()
 
 
