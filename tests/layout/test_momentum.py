@@ -452,3 +452,80 @@ def test_a_train_with_no_locomotive_runs_at_the_defaults() -> None:
     rig = rated(car("3", "passenger", up=20, down=40))
 
     assert ramps(rig) == ([1.5, 4.5, 7.5], [57.75, 53.25, 48.75])
+
+
+# -- under a grant a train runs no faster than its maximum speed ----------------
+
+
+TOP_40: Points = ((0.1, mm_per_s(4, "N")), (1.0, mm_per_s(40, "N")))
+"""A curve whose top speed is 40 km/h, in N."""
+
+
+def granted(maximum: float, far_clear: bool = True) -> Rig:
+    """`layout` driving a train whose locomotive's maximum speed is
+    `maximum`, standing in `w`, with `caution` at 40 km/h."""
+    rig = Rig(
+        train="rated",
+        far_clear=far_clear,
+        roster=rated_roster(car("3", maximum=maximum)),
+    )
+    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 40}})
+    rig.bus.drain()
+    return rig
+
+
+def test_a_grant_at_clear_runs_a_train_at_its_maximum_speed_where_lower() -> None:
+    rig = granted(50)
+
+    rig.crosses("x", 80)
+    passes(rig, 5.0)
+
+    assert kmh(rig)[-1] == 50.0
+
+
+def test_a_grant_at_clear_runs_a_train_at_clear_below_its_maximum_speed() -> None:
+    rig = granted(120)
+
+    rig.crosses("x", 80)
+    passes(rig, 5.0)
+
+    assert kmh(rig)[-1] == 80.0
+
+
+def test_a_grant_at_clear_runs_a_train_at_its_top_speed_below_both() -> None:
+    for maximum in (50, 120):
+        rig = granted(maximum)
+        has_curve(rig.bus, "3", TOP_40, measured=False)
+
+        rig.crosses("x", 80)
+        passes(rig, 5.0)
+
+        assert on_curve(rig, TOP_40)[-1] == 40.0
+
+
+def test_a_grant_at_caution_runs_a_train_at_its_maximum_speed_where_lower() -> None:
+    rig = granted(30)
+
+    rig.crosses("x", 40)
+    passes(rig, 5.0)
+
+    assert kmh(rig)[-1] == 30.0
+
+
+def test_the_caution_drop_goes_to_the_maximum_speed_where_lower() -> None:
+    """A person drives the train at 80 km/h inside its move at `clear` and
+    lets go, so it keeps the 80, its far end at `stop`. Its head entering
+    `x` drops it to 30, not to `caution`'s 40."""
+    rig = granted(30, far_clear=False)
+    takes(rig.bus, rig.train)
+    rig.crosses("x", 80)
+    turns(rig.bus, rig.train, 80)
+    rig.runs(5.0)
+    gives(rig.bus, rig.train)
+    assert kmh(rig)[-1] == 80.0
+    rig.takes_out()
+
+    reads(rig.bus, ENTRY, "occupied")
+    rig.runs(5.0)
+
+    assert kmh(rig)[-1] == 30.0

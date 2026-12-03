@@ -1651,8 +1651,9 @@ class LayoutInterface:
         **How fast** is the move's own speed, a magnitude in scale km/h — the
         sign is this app's to give and never the command's, so the magnitude
         is taken and whatever sign a publisher put on it is not (SYSTEM.md,
-        *Layout interface*). Each car's fraction is read off the speed curve
-        for its address (`_fractions`, rails49/.github#90).
+        *Layout interface*), and held to the train's maximum speed (`_rates`,
+        #1564). Each car's fraction is read off the speed curve for its
+        address (`_fractions`, rails49/.github#90).
 
         **Which way** is three facts composed. The first is whether the move
         leaves the end the train faces: `near` is the end of the origin block
@@ -1697,7 +1698,7 @@ class LayoutInterface:
             return None
         nose_first = facing_ends(facing)[1] == near
         head_first = self._head_first(commanded.train, nose_first)
-        speed = abs(commanded.speed)
+        speed = min(abs(commanded.speed), self._rates(commanded.train).maximum)
         return (
             speed if head_first else -speed,
             self._fractions(commanded.train, head_first, speed),
@@ -2145,12 +2146,17 @@ class LayoutInterface:
             and self._aspects.get(crossing.far, Aspect.STOP) == Aspect.STOP
         )
 
+    def _caution(self, train: str) -> float:
+        """The train's speed at `caution`, in scale km/h: the railroad's,
+        held to the train's maximum speed (`_rates`, #1564). Read as `caution`
+        now stands, a person's change holding from the next check."""
+        return min(self._settings.speeds["caution"], self._rates(train).maximum)
+
     def _lowered(self, crossing: _Crossing) -> _Crossing:
-        """The crossing with its speed brought down to `caution` where the drop
-        is due and it runs faster, the sign kept. It never raises a speed, and
-        reads `caution` as it now stands, a person's change holding from the
-        next check."""
-        caution = self._settings.speeds["caution"]
+        """The crossing with its speed brought down to the train's `caution`
+        (`_caution`) where the drop is due and it runs faster, the sign kept.
+        It never raises a speed."""
+        caution = self._caution(crossing.train)
         if not self._due(crossing) or abs(crossing.heading) <= caution:
             return crossing
         head_first = crossing.heading > 0.0
@@ -2168,8 +2174,9 @@ class LayoutInterface:
         (`_read_crossing`) and at each `state/aspects` (rails49/.github#88).
         Kept on the crossing, so whatever gives the speed later gives
         this one (`_give`), and asked of the train's momentum where the speed
-        asked of it is above `caution` the way the move takes it, so the
-        train slows to `caution` in steps (`_ask`). It never raises a speed
+        asked of it is above the train's `caution` (`_caution`) the way the
+        move takes it, so the train slows to that in steps (`_ask`). It never
+        raises a speed
         and is not given back: the entry
         sensor reading `clear` again before the confirm time, as under a short
         train, raises nothing. Measured on the speed asked of the train and
@@ -2182,7 +2189,7 @@ class LayoutInterface:
         crossing = self._lowered(crossing)
         self._crossing[block] = crossing
         train = crossing.train
-        caution = self._settings.speeds["caution"]
+        caution = self._caution(train)
         held = self._momentum.get(train)
         asked = held.asked if held is not None else 0.0
         if abs(asked) <= caution or (asked > 0.0) != (crossing.heading > 0.0):
