@@ -491,6 +491,86 @@ describe("the model editor", () => {
     expect(model(shell, "input.length").value).toBe("100");
   });
 
+  /** A locomotive's momentum and maximum speed, each empty where the model
+   *  gives none and reads as the default (#1567). */
+  describe("its acceleration, deceleration and maximum speed", () => {
+    const FIELDS = ["acceleration", "deceleration", "max-speed"] as const;
+
+    function engines(): void {
+      store.catalogue = {
+        re460: { model: "re460", name: "Re 460", kind: "locomotive", length: 189 },
+        coach: { model: "coach", name: "EW IV B", kind: "passenger", length: 280 },
+      };
+    }
+
+    /** Each of the three the model editor shows: its value and placeholder. */
+    function shown(shell: TcApp): [string, string, string][] {
+      return FIELDS.flatMap((field) => {
+        const one = screen(shell).renderRoot.querySelector<HTMLInputElement>(
+          `.model-editor input.${field}`,
+        );
+        return one === null
+          ? []
+          : [[field, one.value, one.placeholder] as [string, string, string]];
+      });
+    }
+
+    it("shows a locomotive's three, empty with the defaults as placeholders, and a coach's none", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      expect(shown(shell)).toEqual([
+        ["acceleration", "", "30"],
+        ["deceleration", "", "45"],
+        ["max-speed", "", "60"],
+      ]);
+      await chosen(shell, "EW IV B");
+      expect(shown(shell)).toEqual([]);
+    });
+
+    it("writes each typed under its key, 500 among them, and takes it off when emptied", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      await typed(shell, model(shell, "input.acceleration"), "20");
+      await typed(shell, model(shell, "input.deceleration"), "35.5");
+      await typed(shell, model(shell, "input.max-speed"), "500");
+      await saved(shell);
+      expect(store.saved[0]).toMatchObject({
+        path: "/catalogue/re460",
+        body: { acceleration: 20, deceleration: 35.5, max_speed: 500 },
+      });
+
+      store.saved.length = 0;
+      await typed(shell, model(shell, "input.acceleration"), "");
+      await saved(shell);
+      expect(store.saved[0]!.path).toBe("/catalogue/re460");
+      expect("acceleration" in (store.saved[0]!.body as object)).toBe(false);
+    });
+
+    it.each([
+      ["acceleration", "Acceleration"],
+      ["deceleration", "Deceleration"],
+      ["max-speed", "Maximum speed"],
+    ])(
+      "refuses a %s of 0, below 0 or over 500, naming it, and saves none",
+      async (field, words) => {
+        engines();
+        const shell = await opened();
+        await chosen(shell, "Re 460");
+        for (const wrong of ["0", "-5", "501"]) {
+          await typed(shell, model(shell, `input.${field}`), wrong);
+          expect(trouble(shell)).toBe(
+            `${words} must be a number above 0 and at most 500.`,
+          );
+          expect(model(shell, `input.${field}`).value).toBe("");
+        }
+        await saved(shell);
+        expect(store.saved).toEqual([]);
+      },
+    );
+  });
+
   describe("its decoder and functions", () => {
     async function decoded(shell: TcApp): Promise<void> {
       await product(shell, "Ae 6/6", "locomotive", "230");
@@ -813,6 +893,47 @@ describe("the car editor", () => {
     await typed(shell, await car(shell, "length"), "");
     await saved(shell);
     expect("length" in written()!.cars!["Re 460 001"]!).toBe(false);
+  });
+
+  it("shows a locomotive's three with its model's or the defaults as placeholders", async () => {
+    owned();
+    store.catalogue["re460"]!.max_speed = 140;
+    const shell = await opened();
+    const placeholders: string[] = [];
+    for (const field of ["acceleration", "deceleration", "max-speed"])
+      placeholders.push((await car(shell, field)).placeholder);
+    expect(placeholders).toEqual(["30", "45", "140"]);
+  });
+
+  it("writes a locomotive's own maximum speed, refuses 501, and removes it when emptied", async () => {
+    owned();
+    const shell = await opened();
+    await typed(shell, await car(shell, "max-speed"), "120");
+    await saved(shell);
+    expect(written()!.cars!["Re 460 001"]!.max_speed).toBe(120);
+
+    await typed(shell, await car(shell, "max-speed"), "501");
+    expect(trouble(shell)).toBe(
+      "Maximum speed must be a number above 0 and at most 500.",
+    );
+    expect((await car(shell, "max-speed")).value).toBe("120");
+
+    await typed(shell, await car(shell, "max-speed"), "");
+    await saved(shell);
+    expect("max_speed" in written()!.cars!["Re 460 001"]!).toBe(false);
+  });
+
+  it("shows a car of a coach none of the three", async () => {
+    owned();
+    store.documentOf = () => ({
+      roster: "toy",
+      cars: { "EW 1": { model: "coach" } },
+      trains: {},
+    });
+    const shell = await opened();
+    await tab(shell, "cars");
+    expect((await car(shell, "name")).value).toBe("EW 1");
+    expect(part(shell, ".car-editor input.acceleration")).toBeNull();
   });
 
   it("shows the model's functions, writes the car's own and removes them", async () => {
