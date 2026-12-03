@@ -1093,8 +1093,10 @@ export class Session {
       noses: model.noses(),
       aspects: model.aspects(),
       ahead: model.ahead(),
+      speeds: model.speeds(),
       stock: this.owned,
       tops: model.tops(),
+      measured: model.measured(),
       scale: this.settings?.scale ?? null,
     });
   }
