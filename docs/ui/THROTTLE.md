@@ -501,8 +501,8 @@ once `state/taken` names its throttle for that train. The selector sends
 `take-wanted` `{train, throttle}`, carried to the session's `pressTake`, and
 `release-wanted`, the train its detail, carried to `pressRelease`; the slider sends `throttle-wanted` `{train,
 speed, throttle}`, carried to `pressThrottle`, *Up*, *Down* and *Full power
-%* `momentum-wanted` `{train, throttle, acceleration, deceleration,
-fullPowerSpeed}`, carried to `pressMomentum`, and a function button
+%* `momentum-wanted` `{train, throttle, rates}`, the rates and full-power
+speed as a `Rates`, carried to `pressMomentum`, and a function button
 `function-wanted` `{train, throttle, function, on}`, carried to
 `pressFunction`. Neither works anything out: every train offered, the id of the
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
