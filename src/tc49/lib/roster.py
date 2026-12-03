@@ -47,6 +47,11 @@ MAX_SPEED_KMH = 60.0
 """How fast a locomotive may run, in scale km/h, where neither its car nor its
 model gives a maximum speed."""
 
+FULL_POWER_PERCENT = 33.0
+"""A locomotive's full-power speed, as a percentage of its maximum speed,
+where neither its car nor its model gives one (GLOSSARY.md, **Full-power
+speed**)."""
+
 MIXED = "mixed"
 LIGHT_ENGINE = "light engine"
 
@@ -155,8 +160,10 @@ class Model:
 
     `acceleration` and `deceleration`, in scale km/h per second, and
     `max_speed`, in scale km/h, are the product's momentum and the speed it
-    runs at, absent where the document gives none. Any kind may carry them;
-    only a locomotive's are read.
+    runs at, absent where the document gives none. `full_power` is its
+    full-power speed as a percentage of `max_speed`, above 0 and at most 100,
+    absent where the document gives none. Any kind may carry these; only a
+    locomotive's are read.
     """
 
     model: str
@@ -172,6 +179,7 @@ class Model:
     acceleration: float | None = None
     deceleration: float | None = None
     max_speed: float | None = None
+    full_power: float | None = None
 
 
 @dataclass(frozen=True)
@@ -202,9 +210,9 @@ class Car:
     `notes` are the car's own, about this item rather than the product, and
     are kept beside the model's rather than overriding them (#975).
 
-    `acceleration`, `deceleration` and `max_speed` are always set: the car's,
-    else the model's, else `ACCELERATION_KMH_S`, `DECELERATION_KMH_S` and
-    `MAX_SPEED_KMH`.
+    `acceleration`, `deceleration`, `max_speed` and `full_power` are always
+    set: the car's, else the model's, else `ACCELERATION_KMH_S`,
+    `DECELERATION_KMH_S`, `MAX_SPEED_KMH` and `FULL_POWER_PERCENT`.
     """
 
     model: str
@@ -220,6 +228,7 @@ class Car:
     acceleration: float = ACCELERATION_KMH_S
     deceleration: float = DECELERATION_KMH_S
     max_speed: float = MAX_SPEED_KMH
+    full_power: float = FULL_POWER_PERCENT
 
 
 @dataclass(frozen=True)

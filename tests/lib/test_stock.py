@@ -381,6 +381,73 @@ def test_an_entry_naming_a_model_carries_its_models_momentum() -> None:
     )
 
 
+def test_a_model_may_give_its_full_power_speed() -> None:
+    """A percentage of its maximum speed (#1574)."""
+    model = models({**RE460, "full_power": 25})["sbb-re460"]
+    assert model.full_power == 25.0
+
+
+@pytest.mark.parametrize(
+    "value", [True, "33", 0, -5, 100.1, float("inf"), float("nan")]
+)
+def test_full_power_is_above_0_and_at_most_100(value: Any) -> None:
+    """0 would keep a train from gaining speed, so each is refused naming the
+    field and the model."""
+    with pytest.raises(ValueError, match="model 'sbb-re460': full_power must be"):
+        validate_model({**RE460, "full_power": value}, "sbb-re460")
+
+
+def test_100_is_the_most_full_power_may_be() -> None:
+    """100 is a constant rate up to the maximum speed."""
+    assert validate_model({**RE460, "full_power": 100}, "sbb-re460").full_power == 100
+
+
+def test_a_car_whose_model_gives_no_full_power_speed_runs_at_33() -> None:
+    """Existing stock needs no editing."""
+    car = roster({"re460_1": {"model": "sbb-re460", "addr": "460"}}).cars["re460_1"]
+    assert car.full_power == 33.0
+
+
+def test_a_cars_own_full_power_speed_wins_over_its_models() -> None:
+    catalogue = models({**RE460, "full_power": 25})
+    stock = validate_roster(
+        {
+            "roster": "reversing-loops",
+            "cars": {
+                "re460_1": {"model": "sbb-re460", "addr": "460"},
+                "re460_2": {"model": "sbb-re460", "addr": "461", "full_power": 50},
+            },
+            "trains": {},
+        },
+        catalogue,
+    )
+    assert stock.cars["re460_1"].full_power == 25.0
+    assert stock.cars["re460_2"].full_power == 50.0
+
+
+def test_a_cars_out_of_range_full_power_is_refused_naming_the_car() -> None:
+    with pytest.raises(ValueError, match="car 're460_1': full_power must be"):
+        roster({"re460_1": {"model": "sbb-re460", "full_power": 101}})
+
+
+def test_an_entry_naming_a_model_carries_its_models_full_power_speed() -> None:
+    catalogue = models({**RE460, "full_power": 25}, IC2000)
+    stock = validate_roster(
+        {
+            "roster": "reversing-loops",
+            "trains": {
+                "ic": {
+                    "cars": [{"model": "sbb-re460"}, {"model": "sbb-ic2000"}],
+                    "colour": "orange",
+                }
+            },
+        },
+        catalogue,
+    )
+    loco, coach = (coupled.car for coupled in stock.trains["ic"].cars)
+    assert (loco.full_power, coach.full_power) == (25.0, 33.0)
+
+
 def test_a_car_with_no_overrides_is_its_model() -> None:
     """Zero overrides is the ordinary case, and the merged result is what is
     validated: the car is complete however little it was written with."""
