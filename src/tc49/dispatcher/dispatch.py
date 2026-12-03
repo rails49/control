@@ -1465,11 +1465,10 @@ class Dispatcher:
         Everything the train holds but the route's last block is released as
         one `lock_released`, the request completes, and `train_placed` says
         the train stands in that block. The requests chained after it depart
-        by the end opposite the one the route came in by, as after an arrival
-        followed by sensors (`_request_over`), and a sweep hands the released
-        track on. A payload with no readable id, an id the dispatcher does not
-        hold, a request still waiting, and any request while the railroad runs
-        by its sensors are dropped in silence and to the trace (ADR-0034).
+        as after an arrival followed by sensors (`_follow`), and a sweep hands
+        the released track on. A payload with no readable id, an id the
+        dispatcher does not hold, a request still waiting, and any request
+        while the railroad runs by its sensors are dropped in silence and to the trace (ADR-0034).
         """
         state = self._state
         rid = readable_id(payload)

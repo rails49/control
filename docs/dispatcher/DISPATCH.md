@@ -145,7 +145,7 @@ that changes it sweeps.
   (`request_completed`), and `train_placed` names the train and that block,
   which its `occupied` list then holds alone. A request chained after it departs
   from there at the sweep that follows, by the end opposite the one the route
-  came in by, as after any arrival. An id the dispatcher does not hold, a request
+  came in by, or a terminal block's connected end, as after any arrival. An id the dispatcher does not hold, a request
   still waiting, and any request while the setting is off are dropped.
 - **A cancel** ends the run at once: the train occupies its origin alone, the
   rest is released in one `lock_released`, and the request is cancelled
@@ -316,9 +316,12 @@ not idle, so its next simply cannot launch yet.
 It states no departure end, so admission settles nothing about its route: it
 is admitted and listed behind the request it follows, and waits. When that
 one arrives the request departs by the end of the arrival block opposite the
-end the train came in through, so the train carries on the way it was going;
-where that end leads nowhere, as at a terminal block, it is rejected
-`unreachable`. Where the request it follows arrived without moving, the
+end the train came in through, so the train carries on the way it was going.
+In a terminal block that end is the buffer, and the request departs by the
+block's connected end, the one the train came in through; the scheduler turns
+the train when that move is granted
+([#1523](https://github.com/rails49/control/issues/1523)). Where the request
+it follows arrived without moving, the
 request departs by the end that one would have. Where it is cancelled
 underway and the request was chained after it once the cancel was asked, the
 request departs the same way from the block the train stops in, or, where the
