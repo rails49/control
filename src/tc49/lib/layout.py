@@ -392,8 +392,9 @@ def connected_end(layout: Layout, candidate: str) -> str:
     a second wall. A train whose nose points at a stub's buffer departs by
     the one connected end (#1489), and the scheduler turns it when that move
     is granted, so it leaves nose-first (#1518). Both the scheduler, which
-    composes a drag from facing, and the dispatcher, which supplies a departure end for a
-    request queued behind a route it has yet to choose (#135), ask the same
+    composes a drag from facing, and the dispatcher, which supplies a
+    departure end for a request queued behind a route it has yet to choose
+    (#135), ask the same
     question, so it is answered once here.
     """
     return candidate if candidate in layout.end_connection else opposite_end(candidate)
