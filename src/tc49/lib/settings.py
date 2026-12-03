@@ -46,8 +46,7 @@ since how fast its trains should run depends on its stock and scale (#1130)."""
 
 SPEED_MAX_KMH = 500.0
 """The fastest speed a person may set, in scale km/h: one of the driver's
-speeds, a decoder's assumed top speed, and the speed a stop test drives
-at."""
+speeds, and the speed a stop test drives at."""
 
 THROTTLE_SILENCE_S = 5.0
 """How long a throttle holding a train may go unheard before `layout` lets go

@@ -22,10 +22,8 @@ rather than to an app of its own — a `ui` package could not import
     DELETE /catalogue/<name>    delete it and its photo, if no roster uses it
     GET  /catalogue/<name>/photo that model's photo, as the JPEG it is
     PUT  /catalogue/<name>/photo save it, replacing any before it
-    GET  /decoders              every decoder's measurements and top speed,
-                                by address
+    GET  /decoders              every decoder's measurements, by address
     GET  /decoders/<addr>       one decoder, as the document it is
-    PUT  /decoders/<addr>       set its assumed top speed, or remove it
     POST /decoders/<addr>/measurements add one measurement, keeping the
                                 newest of its bin of fraction
     GET  /scripts/<railroad>    the translator script that railroad carries
@@ -195,24 +193,23 @@ when a person sets it, so it is on no proxy either (#1132, #1188,
 rails49/.github#88, rails49/.github#90).
 
 `/decoders` is the installation's decoders, `decoders/<addr>.yaml` at the
-store root, one per address (#1476). `GET /decoders` answers `{"decoders":
-{<addr>: <document>}}`, `{}` where there are none, and `GET
-/decoders/<addr>` the one document, a 404 where there is none. `PUT` takes
-`{"top_speed": <km/h> | null}` and nothing else, sets or removes the
-assumed top speed and keeps the measurements, and answers `{"saved":
-<addr>}`. `POST .../measurements` takes one measurement, exactly `at`,
-`fraction`, `direction`, `speed`, `block`, `entry`, `seconds`, `length` and
-`cars`, appends it, drops the oldest of its bin of fraction while that bin
-holds more than `KEPT_PER_BIN` (`tc49.lib.decoders`), whatever their
-directions, and answers the document written. Either makes the file where there is none. An address
-that is empty or starts with `.` is a 400, and one holding `/` is no route,
-a 404. A file that does not read is a 400 at its own route and is left out
-of `GET /decoders` with a line on the log, so the others are still answered.
-The `curves` app reads every decoder at each build and posts a measurement
-at each timed pass; the stock view reads one and puts its top speed, and
-`/decoders` is on the proxy in front of a page. A `PUT` arms the backup. A
-`POST` does not: the push timer commits what it moved (BACKUP.md, "What
-moved without a save").
+store root, one per address (#1476, #1542). A document has exactly `addr`
+and `measurements`. `GET /decoders` answers `{"decoders": {<addr>:
+<document>}}`, `{}` where there are none, and `GET /decoders/<addr>` the one
+document, a 404 where there is none. `POST .../measurements` takes one
+measurement, exactly `at`, `fraction`, `direction`, `speed`, `block`,
+`entry`, `seconds`, `length` and `cars`, appends it, drops the oldest of its
+bin of fraction while that bin holds more than `KEPT_PER_BIN`
+(`tc49.lib.decoders`), whatever their directions, and answers the document
+written. It makes the file where there is none, and nothing else does. An
+address that is empty or starts with `.` is a 400, and one holding `/` is no
+route, a 404. A file that does not read is a 400 at its own route and is left
+out of `GET /decoders` with a line on the log, so the others are still
+answered. The `curves` app reads every decoder at each build and posts a
+measurement at each timed pass; the stock view reads one, and `/decoders` is
+on the proxy in front of a page. Nothing on `/decoders` arms the backup: the
+push timer commits what a `POST` moved (BACKUP.md, "What moved without a
+save").
 
 `review` takes a *document* rather than a name because the interesting drawing is
 the one being edited, which has not been saved and may not derive. Work in
@@ -487,14 +484,11 @@ def _route(
     decoder = route.removeprefix("/decoders/")
     if decoder != route:
         addr, _, below = decoder.partition("/")
-        if not below:
-            if method == "GET":
-                try:
-                    return 200, store.decoder(addr)
-                except FileNotFoundError:
-                    return 404, {"error": f"no decoder '{addr}'"}
-            if method == "PUT":
-                return _put_decoder(store, backup, addr, body)
+        if method == "GET" and not below:
+            try:
+                return 200, store.decoder(addr)
+            except FileNotFoundError:
+                return 404, {"error": f"no decoder '{addr}'"}
         if method == "POST" and below == "measurements":
             return _post_measurement(store, addr, body)
 
@@ -1032,17 +1026,6 @@ def _put_photo(store: AssetStore, backup: Backup, name: str, body: Any) -> Respo
     # file of the store that has moved (#626).
     backup.saved()
     return 200, {"saved": name}
-
-
-def _put_decoder(store: AssetStore, backup: Backup, addr: str, body: Any) -> Response:
-    """The assumed top speed of the decoder at `addr`, set or removed: the
-    body is `{"top_speed": <km/h> | null}` and nothing else (#1476)."""
-    if not isinstance(body, dict) or set(cast(dict[str, Any], body)) != {"top_speed"}:
-        return 400, {"error": 'a decoder takes {"top_speed": <km/h> | null}'}
-    store.put_top_speed(addr, cast(dict[str, Any], body)["top_speed"])
-    # A person's save, as a model's is.
-    backup.saved()
-    return 200, {"saved": addr}
 
 
 def _post_measurement(store: AssetStore, addr: str, body: Any) -> Response:

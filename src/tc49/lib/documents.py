@@ -137,7 +137,7 @@ class Documents:
 
     def decoders(self) -> dict[str, Decoder]:
         """Every decoder the installation keeps, by address: its
-        measurements and assumed top speed (#1476)."""
+        measurements (#1476)."""
         decoders = self._get("decoders").get("decoders")
         if not isinstance(decoders, dict):
             raise TypeError(f"{self._base}/decoders: no decoders in the reply")

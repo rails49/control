@@ -1,6 +1,6 @@
 """The shape of a decoder's document, `decoders/<addr>.yaml` at the store
-root: what the `curves` app has measured of the locomotive at one address,
-and a person's assumed top speed (#1476).
+root: what the `curves` app has measured of the locomotive at one address
+(#1476, #1542).
 
 The store checks each document with it, and the store's client reads the
 store's answers with it, so the shape is here and not in either (ADR-0013).
@@ -9,9 +9,7 @@ direction it was written in, the speed the train ran at, in mm/s on the
 track, and where and how it was timed: the block, the end entered by, the
 seconds and the length the speed comes from, and the train's cars (#1536).
 A record keeps the newest `KEPT_PER_BIN` measurements in each bin of
-fraction, whatever their direction. The assumed top speed is in scale km/h
-and is the top of the speed curve until a pass at full speed measures it
-(GLOSSARY.md, **Speed curve**).
+fraction, whatever their direction.
 """
 
 import math
@@ -20,7 +18,6 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
-from tc49.lib.settings import SPEED_MAX_KMH
 from tc49.lib.timetable import segment
 
 BINS = 20
@@ -90,20 +87,18 @@ class Measurement:
 
 @dataclass(frozen=True)
 class Decoder:
-    """What the store keeps of one decoder address: the assumed top speed, or
-    None, and the measurements, newest last."""
+    """What the store keeps of one decoder address: the measurements, newest
+    last."""
 
     addr: str
-    top_speed: float | None
     measurements: tuple[Measurement, ...]
 
     def document(self) -> dict[str, object]:
-        """The store's document: `top_speed` only where there is one."""
-        doc: dict[str, object] = {"addr": self.addr}
-        if self.top_speed is not None:
-            doc["top_speed"] = self.top_speed
-        doc["measurements"] = [one.document() for one in self.measurements]
-        return doc
+        """The store's document."""
+        return {
+            "addr": self.addr,
+            "measurements": [one.document() for one in self.measurements],
+        }
 
 
 def _number(value: object) -> bool:
@@ -200,41 +195,18 @@ def _a_time(at: str) -> bool:
     return True
 
 
-def top_speed(value: object) -> float | None:
-    """`value` as an assumed top speed: None for None, or a number above 0
-    and at most `SPEED_MAX_KMH`; anything else a `ValueError`."""
-    if value is None:
-        return None
-    if not _number(value) or not 0 < cast(float, value) <= SPEED_MAX_KMH:
-        raise ValueError(
-            f"'top_speed' is {value!r}, not a number of km/h above 0 and at"
-            f" most {SPEED_MAX_KMH:g}"
-        )
-    return float(cast(float, value))
-
-
 def kept_decoder(doc: object, addr: str) -> Decoder:
     """The `Decoder` a store document filed under `addr` says, or
     `ValueError` or `TypeError` naming what is wrong: `addr` that is `addr`,
-    `top_speed` where given, `measurements` each as `measurement` reads it
-    and at most `KEPT_PER_BIN` in each bin of fraction, and nothing else."""
+    `measurements` each as `measurement` reads it and at most `KEPT_PER_BIN`
+    in each bin of fraction, and nothing else."""
     if not isinstance(doc, dict):
-        raise TypeError(
-            f"decoder '{addr}': a document of 'addr', 'top_speed' and 'measurements'"
-        )
+        raise TypeError(f"decoder '{addr}': a document of 'addr' and 'measurements'")
     fields = cast(dict[str, Any], doc)
-    if (
-        not {"addr", "measurements"}
-        <= set(fields)
-        <= {
-            "addr",
-            "top_speed",
-            "measurements",
-        }
-    ):
+    if set(fields) != {"addr", "measurements"}:
         raise ValueError(
-            f"decoder '{addr}' has 'addr', 'measurements' and may have"
-            f" 'top_speed', not {sorted(map(str, fields))}"
+            f"decoder '{addr}' has exactly 'addr' and 'measurements', not"
+            f" {sorted(map(str, fields))}"
         )
     if fields["addr"] != addr:
         raise ValueError(
@@ -251,7 +223,7 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
                 f"decoder '{addr}': {count} measurements in the bin of fraction"
                 f" {each / BINS:g} to {(each + 1) / BINS:g}, more than {KEPT_PER_BIN}"
             )
-    return Decoder(addr, top_speed(fields.get("top_speed")), measurements)
+    return Decoder(addr, measurements)
 
 
 def appended(decoder: Decoder, one: Measurement) -> Decoder:
