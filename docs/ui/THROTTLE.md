@@ -328,8 +328,9 @@ one `tc49/layout/throttle_wanted` `{train, speed}`: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
-**Momentum**): `layout` changes its speed at the train's acceleration up and
-its deceleration down, the slider's `0` and the stop included, so the reading
+**Momentum**): `layout` raises its speed at the train's acceleration, more
+slowly above its full-power speed, and lowers it at its deceleration, the
+slider's `0` and the stop included, so the reading
 above the slider
 is the speed asked and the train follows it, as the speed now under it shows
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way

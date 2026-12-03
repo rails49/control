@@ -321,7 +321,9 @@ are too, and the `caution` drop goes to the lower of `caution` and the maximum
 speed. At `clear` a train therefore runs at the lowest of its maximum speed,
 the railroad's `speeds.clear` and its top speed, and at `caution` at the lower
 of `speeds.caution` and its maximum speed. A lever is held to the top speed
-only. A fraction is written to six decimal places. A
+only. How quickly a train gets to the speed is *How soon*: above its
+full-power speed it gains speed more slowly the faster it runs, up to any
+speed asked. A fraction is written to six decimal places. A
 row that arrives writes nothing. It takes effect on a train at the next speed
 asked of it while the train stands or runs at the speed last asked: a grant's
 start, the `caution` drop, a speed given back or a lever's speed. A change of
@@ -332,17 +334,30 @@ speed. The installation's scale is read at each write.
 **How soon** is momentum
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)). This app
 holds, for each train, the speed it last wrote and the speed asked, both in
-scale km/h, and changes the one towards the other in steps 0.1 s apart: at the
-train's acceleration where the magnitude grows and its deceleration where it
-shrinks, both in scale km/h per second. A train's rates are the lowest
-`acceleration` and the lowest `deceleration` of its cars whose kind is
-locomotive, or 30 and 45 for a train with none
-([#1564](https://github.com/rails49/control/issues/1564)). They are read off the
-roster at each step, so a train the roster is read again for runs at the rates
-it reads. The throttle holding a train may replace both on `momentum_wanted`,
-from the next step, a change under way included, until the train is released
-by anybody or the railroad is built again; then the train is back to its
-locomotives' rates. They are never saved
+scale km/h, and changes the one towards the other in steps 0.1 s apart. Where
+the magnitude shrinks it falls at the train's deceleration, in scale km/h per
+second. Where it grows it rises at the train's rate at the speed the step
+starts from: its acceleration `A`, in scale km/h per second, up to its
+**full-power speed** `K`, in scale km/h, and `A` × `K` ÷ `v` at a speed `v`
+above it, at the maximum speed and above it too
+([#1575](https://github.com/rails49/control/issues/1575)). A locomotive's
+full-power speed is its `full_power` percentage of its `max_speed`
+([LAYOUT.md](../store/LAYOUT.md)). A train gains speed, at each speed, at the
+lowest rate any of its locomotives has there: `A` is the lowest `acceleration`
+of its cars whose kind is locomotive, and `K` the lowest of their
+`acceleration` × full-power speed, divided by `A`, which may be above the
+train's maximum speed. Its deceleration is the lowest `deceleration` among
+them. A train with no locomotive gains speed at 30 up to 19.8 km/h, 33 % of
+60, and falls at 45
+([#1564](https://github.com/rails49/control/issues/1564)). A locomotive of
+acceleration 30, maximum speed 80 and `full_power` 25 gains 3 km/h a step up
+to 20 km/h, 1.5 a step at 40 and 0.75 a step at 80. All of these are read off
+the roster at each step, so a train the roster is read again for runs at what
+it reads. The throttle holding a train may replace its acceleration and
+deceleration on `momentum_wanted`, from the next step, a change under way
+included, until the train is released by anybody or the railroad is built
+again; then the train is back to its locomotives' rates. A tuned train keeps
+its locomotives' full-power speed. Tuned rates are never saved
 ([#1566](https://github.com/rails49/control/issues/1566)). The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
@@ -360,7 +375,7 @@ point report, a cut and the reverser's.
 
 The first step from standstill goes to the train's **starting speed**, or to
 the speed asked where that is lower, so the motor turns at once. The steps
-after it go on at the rate up. A locomotive's starting speed is the speed at
+after it go on at the train's rate at the speed each starts from. A locomotive's starting speed is the speed at
 the first point of its address's curve row, where that row has `measured`.
 The train's is the highest of its locomotives', so every motor turns, read
 off the rows the change began with. A train none of whose locomotives has such
