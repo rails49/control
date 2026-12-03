@@ -147,7 +147,7 @@ def test_a_lever_is_not_held_to_the_trains_maximum_speed() -> None:
     runs it at 100, 0.1 + 0.9 × 85 / 135 of full (#1564)."""
     bus, app, clock = wired(
         driving=MANUAL,
-        reread=lambda: rated_roster(car("3", maximum=50)),
+        reread=lambda: rated_roster(car("3", maximum=50, full_power=100)),
         sensor_silence_s=NEVER_SILENT_S,
         throttle_silence_s=NEVER_SILENT_S,
     )
@@ -184,6 +184,37 @@ def test_the_lever_says_which_way_and_the_facing_does_not() -> None:
     runs(bus, app, clock, 12.5)
 
     assert speeds(written)[-2:] == [("8", 0.5), ("4", -0.5)]
+
+
+def test_a_lever_lowered_falls_at_the_deceleration_whatever_the_full_power_speed() -> (
+    None
+):
+    """A locomotive at 40 km/h per second down whose full-power speed is
+    20 km/h, 25 % of 80: from 60 km/h a lever's `0` takes off 4 km/h a step,
+    the first a half step, above that speed and below it (#1575)."""
+    bus, app, clock = wired(
+        driving=MANUAL,
+        reread=lambda: rated_roster(car("3", down=40, maximum=80, full_power=25)),
+        sensor_silence_s=NEVER_SILENT_S,
+        throttle_silence_s=NEVER_SILENT_S,
+    )
+    energised(bus)
+    stand(bus, "rated", "up_w")
+    faces(bus, rated="up_w.A-to-B")
+    takes(bus, "rated")
+    turns(bus, "rated", 60)
+    runs(bus, app, clock, 5.0)
+    written = commanded(bus)
+    bus.drain()
+    written.clear()
+
+    turns(bus, "rated", 0)
+    runs(bus, app, clock, 2.0)
+
+    assert [round(speed * 250, 3) for _addr, speed in speeds(written)] == [
+        *(58.0 - 4.0 * step for step in range(15)),
+        0.0,
+    ]
 
 
 def test_centring_the_lever_stops_every_car() -> None:

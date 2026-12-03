@@ -631,11 +631,21 @@ class _Count:
 @dataclass(frozen=True)
 class _Rates:
     """A train's acceleration and deceleration, in scale km/h per second, and
-    its maximum speed, in scale km/h (`LayoutInterface._rates`, #1564)."""
+    its maximum speed and full-power speed, in scale km/h
+    (`LayoutInterface._rates`, #1564, #1575)."""
 
     acceleration: float
     deceleration: float
     maximum: float
+    full_power: float
+
+    def up(self, speed: float) -> float:
+        """The rate the train gains speed at from `speed`, a magnitude in
+        scale km/h: its acceleration up to its full-power speed, and
+        acceleration × full-power speed ÷ `speed` above it."""
+        if speed <= self.full_power:
+            return self.acceleration
+        return self.acceleration * self.full_power / speed
 
 
 @dataclass(frozen=True)
@@ -1838,7 +1848,16 @@ class LayoutInterface:
         address or not, as the roster holds them now, and the roster's
         defaults for a train with no such car (#1564). The acceleration and
         deceleration a throttle tuned the train to replace its locomotives'
-        while they hold (`_on_momentum_wanted`, #1566)."""
+        while they hold (`_on_momentum_wanted`, #1566).
+
+        Its full-power speed is the speed up to which it gains speed at its
+        acceleration (`_Rates.up`, #1575). A locomotive's is its `full_power`
+        percentage of its maximum speed, and it gains speed at the lowest
+        rate any of them has at each speed: the lowest of acceleration ×
+        full-power speed among them, divided by the train's acceleration.
+        It may lie above the train's maximum speed. A train with no
+        locomotive has the default percentage of the default maximum speed,
+        and a tuned train keeps its locomotives'."""
         made_up = self._roster.trains.get(train)
         cars = [
             coupled.car
@@ -1846,13 +1865,27 @@ class LayoutInterface:
             if coupled.car.kind == LOCOMOTIVE
         ]
         maximum = min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH)
+        acceleration = min(
+            (car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S
+        )
+        full_power = (
+            min(
+                (car.acceleration * car.full_power / 100 * car.max_speed for car in cars),
+                default=rosters.ACCELERATION_KMH_S
+                * rosters.FULL_POWER_PERCENT
+                / 100
+                * rosters.MAX_SPEED_KMH,
+            )
+            / acceleration
+        )
         tuned = self._tuned.get(train)
         if tuned is not None:
-            return _Rates(tuned.acceleration, tuned.deceleration, maximum)
+            return _Rates(tuned.acceleration, tuned.deceleration, maximum, full_power)
         return _Rates(
-            min((car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S),
+            acceleration,
             min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
             maximum,
+            full_power,
         )
 
     def _starting(self, train: str, curves: Mapping[str, SpeedCurve]) -> float | None:
@@ -1973,8 +2006,9 @@ class LayoutInterface:
     def _take_step(self, train: str, at: float, part: float = 1.0) -> None:
         """The next step of the train's speed towards the one asked, written
         to each of its addressed cars and held as due at `at`
-        (`_Momentum.at`): the train's acceleration × `STEP_S` where the
-        magnitude grows and its deceleration × `STEP_S` where it shrinks, or
+        (`_Momentum.at`): the train's rate at the speed it steps from × `STEP_S`
+        where the magnitude grows (`_Rates.up`) and its deceleration ×
+        `STEP_S` where it shrinks, or
         the momentum's `down` × `STEP_S` during a braking (`_brake`), or the
         higher of it and the deceleration once the throttle sent `0`
         (`_Momentum.zeroed`), each rate as it stands at this step (`_rates`),
@@ -1995,7 +2029,7 @@ class LayoutInterface:
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
             starting = self._starting(train, held.curves) if speed == 0.0 else None
             if starting is None:
-                reached = abs(speed) + rates.acceleration * STEP_S * part
+                reached = abs(speed) + rates.up(abs(speed)) * STEP_S * part
             else:
                 reached = starting
             reached = min(reached, abs(asked))

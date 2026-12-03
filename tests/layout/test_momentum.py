@@ -8,11 +8,14 @@ the 250 km/h assumed at full. The tests of a start from standstill publish
 rows, and read each write back off the row's points.
 """
 
+import pytest
+
 from tc49.lib.bus import InProcessBus
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import (
     ACCELERATION_KMH_S,
     DECELERATION_KMH_S,
+    FULL_POWER_PERCENT,
     LOCOMOTIVE,
     MAX_SPEED_KMH,
     Car,
@@ -25,18 +28,24 @@ from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
 from tests.layout.railroad import (
+    NEVER_SILENT_S,
     SETTINGS_WANTED,
     SPEEDS,
     THROTTLE,
+    commanded,
+    energised,
+    faces,
     gives,
     reads,
     removed,
     runs,
     settle,
+    speeds,
     stand,
     takes,
     tunes,
     turns,
+    wired,
 )
 from tests.layout.test_arrival import ENTRY, FAR, Rig
 
@@ -398,10 +407,12 @@ def car(
     up: float = ACCELERATION_KMH_S,
     down: float = DECELERATION_KMH_S,
     maximum: float = MAX_SPEED_KMH,
+    full_power: float = FULL_POWER_PERCENT,
 ) -> Car:
-    """A car at `addr` with `up` and `down`, in km/h per second, and its
-    `maximum` speed, in km/h: the roster's defaults where not given, as for a
-    car whose model states none."""
+    """A car at `addr` with `up` and `down`, in km/h per second, its
+    `maximum` speed, in km/h, and its `full_power`, a percentage of the
+    maximum: the roster's defaults where not given, as for a car whose model
+    states none."""
     return Car(
         "rated",
         kind,
@@ -410,6 +421,7 @@ def car(
         acceleration=up,
         deceleration=down,
         max_speed=maximum,
+        full_power=full_power,
     )
 
 
@@ -438,7 +450,7 @@ def ramps(rig: Rig) -> tuple[list[float], list[float]]:
     turns(rig.bus, rig.train, 60)
     passes(rig, 0.2)
     up = written()
-    passes(rig, 4.0)
+    rig.runs(6.0)
     assert written()[-1] == 60.0
     turns(rig.bus, rig.train, 0)
     passes(rig, 0.2)
@@ -473,6 +485,159 @@ def test_a_train_with_no_locomotive_runs_at_the_defaults() -> None:
     assert ramps(rig) == ([1.5, 4.5, 7.5], [57.75, 53.25, 48.75])
 
 
+# -- above its full-power speed a train gains speed more slowly ----------------
+
+
+def on_3(rig: Rig) -> list[float]:
+    """The speeds written to car 3 since last cleared, in scale km/h."""
+    return [round(speed * 250, 6) for addr, speed in rig.wrote() if addr == "3"]
+
+
+def near(expected: list[float]) -> object:
+    """`expected` as a write can carry it: a fraction of full to six places,
+    which is 0.00025 km/h over the 250 km/h assumed at full."""
+    return pytest.approx(expected, abs=0.001)
+
+
+def powered() -> Car:
+    """A locomotive at acceleration 30 km/h per second and maximum speed
+    80 km/h whose full-power speed is 25 % of it, 20 km/h."""
+    return car("3", maximum=80, full_power=25)
+
+
+FROM_STANDSTILL = [1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 19.5, 22.5, 25.166667]
+"""The first nine steps of `powered` from standstill: a half step, then 3 km/h
+a step up to 20 km/h, then 30 × 20 ÷ `v` km/h per second from 22.5."""
+
+
+def test_a_train_gains_speed_more_slowly_above_its_full_power_speed() -> None:
+    """3 km/h a step below 20 km/h, 1.5 a step at 40 and 0.75 a step at 80.
+    Each lever starts a change, so its first step is half a step."""
+    rig = rated(powered())
+
+    turns(rig.bus, rig.train, 40)
+    passes(rig, 0.8)
+    assert on_3(rig) == near(FROM_STANDSTILL)
+    rig.runs(5.0)
+    assert on_3(rig)[-1] == 40.0
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 80)
+    passes(rig, 0.1)
+    assert on_3(rig) == near([40.75, 42.222393])
+    rig.runs(15.0)
+    assert on_3(rig)[-1] == 80.0
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 100)
+    passes(rig, 0.1)
+    assert on_3(rig) == near([80.375, 81.121501])
+
+
+def test_a_lever_above_the_maximum_speed_keeps_gaining_more_slowly() -> None:
+    """At 100 km/h, above the maximum of 80, the rate is 30 × 20 ÷ 100,
+    6 km/h per second."""
+    rig = rated(powered())
+    turns(rig.bus, rig.train, 100)
+    rig.runs(12.0)
+    assert on_3(rig)[-1] == 100.0
+    rig.takes_out()
+
+    turns(rig.bus, rig.train, 120)
+    passes(rig, 0.1)
+
+    assert on_3(rig) == near([100.3, 100.898205])
+
+
+def test_a_grants_start_gains_speed_more_slowly_above_the_full_power_speed() -> None:
+    rig = Rig(train="rated", roster=rated_roster(powered()))
+
+    rig.crosses("x", 60)
+    passes(rig, 0.8)
+
+    assert on_3(rig) == near(FROM_STANDSTILL)
+
+
+def test_a_speed_given_back_gains_speed_more_slowly_above_the_full_power_speed() -> (
+    None
+):
+    """The train is stopped for both sensors going unknown, and given its
+    speed back when the entry sensor reads `clear`."""
+    rig = Rig(train="rated", roster=rated_roster(powered()))
+    rig.crosses("x", 60)
+    rig.runs(6.0)
+    assert on_3(rig)[-1] == 60.0
+    rig.unknown(ENTRY, FAR)
+    assert on_3(rig)[-1] == 0.0
+    rig.takes_out()
+
+    rig.read(ENTRY, "clear")
+    passes(rig, 0.8)
+
+    assert on_3(rig) == near(FROM_STANDSTILL)
+
+
+def test_a_train_of_two_locomotives_gains_speed_at_the_lower_rate_at_each_speed() -> (
+    None
+):
+    """Car 3 gains 30 km/h per second up to 20 km/h and 600 ÷ `v` above. Car
+    4 gains 20 up to 60 km/h, 50 % of 120, and 1200 ÷ `v` above. The lower
+    is 20 up to 30 km/h and 600 ÷ `v` above."""
+    rig = rated(powered(), car("4", up=20, maximum=120, full_power=50))
+
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 1.6)
+
+    assert on_3(rig) == near(
+        [*(1.0 + 2.0 * step for step in range(16)), 32.935484]
+    )
+
+
+def test_a_full_power_of_100_gains_speed_at_one_rate_up_to_the_maximum() -> None:
+    rig = rated(car("3", full_power=100))
+
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 2.0)
+
+    assert on_3(rig) == [*(1.5 + 3.0 * step for step in range(20)), 60.0]
+
+
+def test_a_train_with_no_locomotive_gains_speed_at_the_defaults() -> None:
+    """30 km/h per second up to 19.8 km/h, 33 % of 60, and 594 ÷ `v` above.
+    Its car's stated full-power speed is not a locomotive's, and counts for
+    nothing."""
+    rig = rated(car("3", "passenger", maximum=80, full_power=25))
+
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 0.8)
+
+    assert on_3(rig) == near([1.5, 4.5, 7.5, 10.5, 13.5, 16.5, 19.5, 22.5, 25.14])
+
+
+def test_a_roster_read_again_gives_a_train_the_full_power_speed_it_reads() -> None:
+    """The train was made in the stock view after the build, its locomotive
+    at 50 % of 80, 40 km/h: it gains 3 km/h a step up to 40, not up to the
+    26.4 km/h of the default 33 %."""
+    bus, app, clock = wired(
+        driving=MANUAL,
+        reread=lambda: rated_roster(car("3", maximum=80, full_power=50)),
+        sensor_silence_s=NEVER_SILENT_S,
+        throttle_silence_s=NEVER_SILENT_S,
+    )
+    energised(bus)
+    stand(bus, "rated", "up_w")
+    faces(bus, rated="up_w.A-to-B")
+    takes(bus, "rated")
+    written = commanded(bus)
+
+    turns(bus, "rated", 60)
+    runs(bus, app, clock, 1.5)
+
+    assert [speed * 250 for _addr, speed in speeds(written)] == near(
+        [*(1.5 + 3.0 * step for step in range(14)), 43.462963, 46.223934]
+    )
+
+
 # -- under a grant a train runs no faster than its maximum speed ----------------
 
 
@@ -486,7 +651,7 @@ def granted(maximum: float, far_clear: bool = True) -> Rig:
     rig = Rig(
         train="rated",
         far_clear=far_clear,
-        roster=rated_roster(car("3", maximum=maximum)),
+        roster=rated_roster(car("3", maximum=maximum, full_power=100)),
     )
     rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 40}})
     rig.bus.drain()
@@ -586,7 +751,7 @@ def test_a_tuned_rate_applies_from_the_next_step_of_a_change_under_way() -> None
 def test_a_tuned_deceleration_applies_to_a_slowing_under_way() -> None:
     rig = rated(car("3", up=20, down=40))
     turns(rig.bus, rig.train, 60)
-    passes(rig, 4.0)
+    rig.runs(6.0)
     turns(rig.bus, rig.train, 0)
     rig.takes_out()
 
