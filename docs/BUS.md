@@ -333,6 +333,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
+| `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration and deceleration until it is released ([#1566](https://github.com/rails49/control/issues/1566)) |
 | `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed and the rates in force ([#1565](https://github.com/rails49/control/issues/1565)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -392,7 +393,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
 | Driver | `tc49/dispatch/move_granted` |
 | Curves | `tc49/layout/pass_timed` **and** `tc49/layout/state/settings` |
-| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
+| Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
 | Trace tap | `tc49/#` |
 
@@ -943,6 +944,18 @@ what a drop would cost:
   the way it was, so a frame of the other sign in that time is refused too
   ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
   [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)).
+- `tc49/layout/momentum_wanted` — browser-writable — `train`; `throttle`: the
+  id of the throttle holding the train; `acceleration` and `deceleration`:
+  each a number above 0 and at most 500, in scale km/h per second. `layout`
+  applies it where that throttle holds the train, and drops a frame that
+  `tc49.lib.payload.wanted_momentum` cannot read, a rate out of range, and
+  one from any other throttle, as it drops a `throttle_wanted` frame. Applied,
+  the two rates replace the train's until the train is released by anybody
+  or the railroad is built again; then the train is back to its locomotives'
+  rates. Nothing saves them. A change applies from the next step, to a change
+  of speed under way included, and a `0` during a far-sensor braking uses the
+  higher of the braking's rate and the tuned deceleration
+  ([#1566](https://github.com/rails49/control/issues/1566)).
 - `tc49/layout/state/speeds` — `speeds`: map of train to `{speed, maximum,
   acceleration, deceleration}`, one entry for each train `layout` holds a
   position for and no other, `{}` where it holds none. `speed` is the speed
@@ -950,7 +963,8 @@ what a drop would cost:
   `throttle_wanted` signs it: positive the way the train faces. 0 for a train
   standing. `maximum` is the train's maximum speed, in scale km/h.
   `acceleration` and `deceleration` are the rates in force, in scale km/h per
-  second: the lowest of the train's locomotives', as `throttle_wanted` says.
+  second: the lowest of the train's locomotives', as `throttle_wanted` says,
+  or a throttle's tuned rates while they hold (`momentum_wanted`).
   Published from the constructor, so a client that joins is served a value
   ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever a value in it changes: each step of a change of speed, a stop,
@@ -1231,9 +1245,9 @@ what a drop would cost:
 
 #### `schedule`
 
-The twenty-one browser-writable rows — the seven here, the five under
+The twenty-four browser-writable rows — the nine here, the five under
 `dispatch`
-and the nine under `layout` above — are where rule 4 bites hardest: each
+and the ten under `layout` above — are where rule 4 bites hardest: each
 payload is read defensively, and one that fails the read is dropped.
 
 - `tc49/schedule/request_wanted` — browser-writable — `train`; `dest`: list,
