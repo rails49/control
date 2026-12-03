@@ -58,7 +58,7 @@ from tc49.lib.roster import (
     Roster,
     Train,
 )
-from tc49.lib.settings import SPEED_MAX_KMH, speed
+from tc49.lib.settings import SPEED_MAX_KMH
 
 
 def validate_model(doc: Any, name: str) -> Model:
@@ -95,7 +95,7 @@ def validate_model(doc: Any, name: str) -> Model:
         decoder,
         _notes(spec.get("notes"), where),
         *(_rate(spec.get(key), key, where) for key in MOTION),
-        full_power=_full_power(spec.get("full_power"), where),
+        full_power=_rate(spec.get("full_power"), "full_power", where, 100),
     )
 
 
@@ -321,34 +321,21 @@ MOTION = ("acceleration", "deceleration", "max_speed")
 """A model's momentum and maximum speed, which a car may override."""
 
 
-def _rate(value: Any, key: str, where: str) -> float | None:
-    """One of `MOTION`, absent where unstated: a number above 0 and at most
-    `SPEED_MAX_KMH`, in scale km/h per second for a rate and scale km/h for
-    the maximum speed."""
-    if value is None:
-        return None
-    held = speed(value)
-    if held is None:
-        raise ValueError(
-            f"{where}: {key} must be a number above 0 and at most"
-            f" {SPEED_MAX_KMH:g}, got {value!r}"
-        )
-    return held
-
-
-def _full_power(value: Any, where: str) -> float | None:
-    """A full-power speed, absent where unstated: a percentage of the maximum
-    speed, a number above 0 and at most 100."""
+def _rate(value: Any, key: str, where: str, top: float = SPEED_MAX_KMH) -> float | None:
+    """One of `MOTION` or `full_power`, absent where unstated: a number above
+    0 and at most `top`. For `MOTION` that is `SPEED_MAX_KMH`, in scale km/h
+    per second for a rate and scale km/h for the maximum speed; `full_power`
+    is a percentage of the maximum speed, at most 100."""
     if value is None:
         return None
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
         # Written so that `nan`, which compares false with everything, fails.
-        or not 0 < value <= 100
+        or not 0 < value <= top
     ):
         raise ValueError(
-            f"{where}: full_power must be a number above 0 and at most 100,"
+            f"{where}: {key} must be a number above 0 and at most {top:g},"
             f" got {value!r}"
         )
     return float(value)
@@ -363,7 +350,7 @@ def _motion(
     acceleration, deceleration, max_speed = (
         _rate(spec.get(key), key, where) for key in MOTION
     )
-    full_power = _full_power(spec.get("full_power"), where)
+    full_power = _rate(spec.get("full_power"), "full_power", where, 100)
     return (
         acceleration or model.acceleration or ACCELERATION_KMH_S,
         deceleration or model.deceleration or DECELERATION_KMH_S,
