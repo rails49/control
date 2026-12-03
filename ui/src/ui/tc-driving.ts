@@ -3,9 +3,10 @@
  * out as `docs/ui/images/throttle-mockup.html` draws a held panel
  * ([#968](https://github.com/rails49/control/issues/968)): the train's
  * picture across the top, and below it two columns — the clock, the blocks
- * the train is at and heading for, the signal it reads and its functions on
- * the left, and the speed, the slider and the one button under it on the
- * right, where a right thumb is. The same layout at every width a panel is
+ * the train is at and heading for, the signal it reads, its maximum and top
+ * speeds, the two fields that tune its momentum and its functions on the
+ * left, and the speed asked, the speed now, the slider and the one button
+ * under it on the right, where a right thumb is. The same layout at every width a panel is
  * drawn at, 360–440 px (ADR-0089).
  *
  * `tc-throttle` draws one in each panel whose throttle holds a train
@@ -615,8 +616,9 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as whole scale km/h, with no sign — which way the
-   * reverser is set is said under it. The slider runs from 0 at the bottom
+   * The speed reads as whole scale km/h, with no sign — under it *now*, the
+   * speed the train runs at now from `state/speeds` (#1569), and under that
+   * which way the reverser is set. The slider runs from 0 at the bottom
    * to the train's top speed at the top in steps of 1 km/h (#1480) and is
    * live whenever this throttle holds the train over live rails, granted
    * move or not (ADR-0081). A drag on the thumb moves it by the distance the
