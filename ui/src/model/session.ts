@@ -1114,17 +1114,20 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     was.trouble === now.trouble &&
     same(was.faults, now.faults) &&
     same(was.placed, now.placed) &&
-    sameTops(was.tops, now.tops) &&
-    sameTops(was.measured, now.measured) &&
-    sameTops(was.counts, now.counts)
+    sameByAddress(was.tops, now.tops) &&
+    sameByAddress(was.measured, now.measured) &&
+    sameByAddress(was.counts, now.counts)
   );
 }
 
 /** Whether two maps of a number an address say the same thing, entry by
  *  entry: the top speeds, the highest speeds measured, and the counts of
  *  measurements. */
-function sameTops(was: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): boolean {
-  return was.size === now.size && [...was].every(([addr, top]) => now.get(addr) === top);
+function sameByAddress(
+  was: ReadonlyMap<string, number>,
+  now: ReadonlyMap<string, number>,
+): boolean {
+  return was.size === now.size && [...was].every(([addr, value]) => now.get(addr) === value);
 }
 
 /** Whether two settings rows say the same thing, field by field. */

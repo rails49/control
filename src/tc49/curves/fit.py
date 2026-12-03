@@ -8,17 +8,15 @@ or to 250 km/h where that is None, at the installation's scale.
 
 The measurements are fitted as follows. Each goes to its bin of fraction,
 `fraction_bin` of `tc49.lib.decoders`, the bins the store keeps measurements
-by: 0.05 wide, the last taking fraction 1. Each non-empty bin gives one
-point, the mean of its fractions and of its speeds, weighted by its count. In
+by. Each non-empty bin gives one point, the mean of its fractions and of its
+speeds, weighted by its count. In
 order of fraction, a point whose speed is not above the one before it is
 pooled with it, the pool being the weighted mean of their fractions and of
 their speeds, until the speeds rise strictly (pool adjacent violators).
 
 Above the highest fitted point `(f, s)`, where `f` is under 1, the curve is
 assumed fast: one more point at fraction 1, at the higher of the assumed top
-speed and `s / f`, the line from the origin through the highest point. So a
-locomotive asked for a speed above `s` runs slower than asked, never faster,
-and each pass there moves the highest point up.
+speed and `s / f`, the line from the origin through the highest point.
 """
 
 import math
@@ -34,29 +32,31 @@ type Point = tuple[float, float]
 
 def fitted(
     addr: str,
-    measured: Sequence[Point],
+    measurements: Sequence[Point],
     top_kmh: float | None,
     scale: str,
 ) -> SpeedCurve:
     """The curve of the locomotive at `addr` from its measurements, in any
     order."""
     top_kmh = ASSUMED_TOP_KMH if top_kmh is None else top_kmh
-    fitted_points = points(measured)
+    fitted_points = points(measurements)
     if not fitted_points:
         return assumed(addr, scale, top_kmh)
-    fraction, speed = fitted_points[-1]
+    fraction, highest_measured = fitted_points[-1]
     if fraction < 1:
-        top = max(mm_per_s(top_kmh, scale), speed / fraction)
+        top = max(mm_per_s(top_kmh, scale), highest_measured / fraction)
         fitted_points = (*fitted_points, (1.0, top))
-    return SpeedCurve(addr, fitted_points, speed, len(measured), fitted_points[-1][1])
+    return SpeedCurve(
+        addr, fitted_points, highest_measured, len(measurements), fitted_points[-1][1]
+    )
 
 
-def points(measured: Sequence[Point]) -> Points:
+def points(measurements: Sequence[Point]) -> Points:
     """The fitted points: empty where nothing is measured. A
     measurement with a fraction not above 0 or above 1, or a speed not above
     0, is left out."""
     bins: list[list[Point]] = [[] for _ in range(BINS)]
-    for fraction, speed in measured:
+    for fraction, speed in measurements:
         if 0 < fraction <= 1 and speed > 0:
             bins[fraction_bin(fraction)].append((fraction, speed))
     # Each pool is (weight, fraction, speed).
