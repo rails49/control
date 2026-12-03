@@ -15,8 +15,9 @@ NONE = "—"
 class Run:
     """One run: into `block`, stopping at its far end `end`, `<block>.<end>`,
     `forward` where the locomotive's decoder was told a positive speed and
-    `reverse` where it was told a negative one, at `speed_kmh` asked. `stop_mm` is how far past the far sensor the train
-    stands, None where no point of the row read occupied; `measured_kmh` is
+    `reverse` where it was told a negative one, at `speed_kmh` asked.
+    `stop_mm` is how far past the far sensor the train stands, None where no
+    point of the row read occupied; `measured_kmh` is
     the speed of the pass into the block, None where none was timed.
     `stopping_mm` is the far end's stopping distance, and `frame` the name of
     the frame occupancy-service scored the row on."""

@@ -151,7 +151,8 @@ class _RunUnderWay:
     than `0.0` written to the locomotive after the lever was turned, None
     until one is, and `stood` the clock's reading at the `0.0` after it.
     `measured_kmh` is the speed of the pass timed into `target`, and `run`
-    the run measured, kept once the train stands in `target`."""
+    the run measured, kept once the train stands in `target` and its
+    request has ended."""
 
     number: int
     origin: str
