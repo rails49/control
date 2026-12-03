@@ -1323,9 +1323,7 @@ describe("the blocks", () => {
       functions: [],
       top: 250,
       assumed: true,
-      now: null,
-      maximum: null,
-      rates: null,
+      speeds: null,
       ...cab,
     };
     controls.throttle = "here";

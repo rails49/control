@@ -127,17 +127,20 @@ export interface Cab {
   /** Whether that top speed is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
+  /** Its entry in `state/speeds`, `null` where the row has none. */
+  speeds: CabSpeeds | null;
+}
+
+/** A train's entry in `state/speeds`, as a throttle shows it. */
+export interface CabSpeeds {
   /** The speed it runs at now in whole scale km/h, with no sign: the speed
-   *  `layout` last wrote for it (`state/speeds`, #1565). `null` where the
-   *  row has no entry for it. */
-  now: number | null;
-  /** Its maximum speed in scale km/h (`state/speeds`), `null` where the row
-   *  has no entry for it. */
-  maximum: number | null;
-  /** The rates and full-power speed in force (`state/speeds`): its
-   *  locomotives', or a throttle's tuned ones while they hold. `null` where
-   *  the row has no entry for it. */
-  rates: Rates | null;
+   *  `layout` last wrote for it (#1565). */
+  now: number;
+  /** Its maximum speed in scale km/h. */
+  maximum: number;
+  /** The rates and full-power speed in force: its locomotives', or a
+   *  throttle's tuned ones while they hold. */
+  rates: Rates;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -216,15 +219,17 @@ export function cabs(driving: Driving): Cab[] {
         camera: stock[train]?.camera === true,
         top: topKmh(addresses, tops, scale),
         assumed: !addresses.some((addr) => measured.has(addr)),
-        now: running === undefined ? null : Math.round(Math.abs(running.speed)),
-        maximum: running === undefined ? null : running.maximum,
-        rates:
+        speeds:
           running === undefined
             ? null
             : {
-                acceleration: running.acceleration,
-                deceleration: running.deceleration,
-                fullPowerSpeed: running.full_power_speed,
+                now: Math.round(Math.abs(running.speed)),
+                maximum: running.maximum,
+                rates: {
+                  acceleration: running.acceleration,
+                  deceleration: running.deceleration,
+                  fullPowerSpeed: running.full_power_speed,
+                },
               },
       };
     });

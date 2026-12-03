@@ -470,7 +470,7 @@ export class TcDriving extends LitElement {
    */
   private limits(cab: Cab) {
     return html`<div class="limits">
-      <span class="maximum">${this.figure("max", cab.maximum)}</span>
+      <span class="maximum">${this.figure("max", cab.speeds?.maximum ?? null)}</span>
       <span class="top"
         >${this.figure("top", cab.top)}
         ${cab.assumed ? html`<span class="assumed">assumed</span>` : nothing}</span
@@ -487,7 +487,7 @@ export class TcDriving extends LitElement {
    * #1578).
    */
   private tuning(cab: Cab) {
-    const rates = cab.rates;
+    const rates = cab.speeds?.rates ?? null;
     const field = (
       label: string,
       which: "up" | "down" | "full-power",
@@ -520,7 +520,10 @@ export class TcDriving extends LitElement {
 
   /** What *Full power %* shows for the train, `undefined` without a row. */
   private percent(cab: Cab): number | undefined {
-    return cab.rates === null ? undefined : fullPowerPercent(cab.rates.fullPowerSpeed, cab.maximum!);
+    const speeds = cab.speeds;
+    return speeds === null
+      ? undefined
+      : fullPowerPercent(speeds.rates.fullPowerSpeed, speeds.maximum);
   }
 
   /** A small label and a whole km/h after it, or *—* for `null`. */
@@ -666,7 +669,7 @@ export class TcDriving extends LitElement {
     const moving = this.slider > 0;
     return html`
       <div class="reading">${this.slider}<span class="unit">km/h</span></div>
-      <div class="now">${this.figure("now", cab.now)}</div>
+      <div class="now">${this.figure("now", cab.speeds?.now ?? null)}</div>
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <div
         class="track"
@@ -788,8 +791,9 @@ export class TcDriving extends LitElement {
    *  a value it can send (`rate`, `fullPower`) publishes nothing and shows
    *  the value in force again. */
   private tuned(cab: Cab): void {
-    const rates = cab.rates;
-    if (!this.live || rates === null) return;
+    const speeds = cab.speeds;
+    if (!this.live || speeds === null) return;
+    const rates = speeds.rates;
     const up = this.renderRoot.querySelector<HTMLInputElement>("input.up")!;
     const down = this.renderRoot.querySelector<HTMLInputElement>("input.down")!;
     const power = this.renderRoot.querySelector<HTMLInputElement>("input.full-power")!;
@@ -798,7 +802,7 @@ export class TcDriving extends LitElement {
     const fullPowerSpeed =
       power.value === String(this.percent(cab))
         ? rates.fullPowerSpeed
-        : fullPower(power.value, cab.maximum!);
+        : fullPower(power.value, speeds.maximum);
     if (acceleration === null) up.value = String(rates.acceleration);
     if (deceleration === null) down.value = String(rates.deceleration);
     if (fullPowerSpeed === null) power.value = String(this.percent(cab));
