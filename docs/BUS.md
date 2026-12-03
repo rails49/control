@@ -830,11 +830,11 @@ what a drop would cost:
   dispatcher publishes it in two cases, in either driving mode, and `layout`
   answers it. One: a `cancel_wanted` lands on a request with a move
   outstanding. Two: a reading on the entry sensor or the far sensor of the
-  block an outstanding move enters is unexplained, and the train's head is
+  block an outstanding move enters is unexplained, and the train's nose is
   known to be short of the sensor it leaves its own block by. It is published
-  once for each such reading. The head is known to be short where a move
+  once for each such reading. The nose is known to be short where a move
   brought the train into its block through the other end, and the sensor it
-  leaves by has not read `occupied` since the head came in and is not on
+  leaves by has not read `occupied` since the nose came in and is not on
   `state/unknown_sensors`
   ([#1499](https://github.com/rails49/control/issues/1499)). A train is driven if it was running when the move
   was acted on — the last speed `layout` wrote on some addressed car not
@@ -847,7 +847,7 @@ what a drop would cost:
   train still brakes at its arrival, that is at the `0.0` its braking ends
   with. A running train also gives back a move out of block X into block Y
   where `layout` brought it into X and is carrying it through, and X's far
-  sensor has had no `occupied` report since the head came into X and is not
+  sensor has had no `occupied` report since the nose came into X and is not
   `unknown`. `layout` drops its record of the move into Y, and the move into X
   is the train's outstanding one again, so the train is handled as one with
   no further grant: the `caution` drop where it is due, and the stop at X's
@@ -1464,7 +1464,7 @@ payload is read defensively, and one that fails the read is dropped.
   and asks `layout` for the move back on `withdraw_wanted`: it is cancelled
   at once on the `move_withdrawn` that answers it, where the train is still
   in its block (`withdraw_wanted` says what that is), and otherwise when the
-  move ends at its sensor. A train running through its block with its head
+  move ends at its sensor. A train running through its block with its nose
   short of that block's far sensor gives its move back, and runs on to stop
   at that sensor after the request is cancelled
   ([ADR-0049](adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md),
