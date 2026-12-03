@@ -317,22 +317,11 @@ curve row's highest speed measured in scale km/h rounded down as the
 throttle's lever rounds it, `m` the record's count of measurements. It reads
 *Not measured yet* where the record has no measurement, the curve row for
 the address gives no highest speed measured, or the settings row has not
-said the scale. **Assumed top speed, km/h** is a field
-showing the record's, empty where it has none, committed when the field is
-left or on Enter: empty takes it off, a number above 0 and at most 500 puts
-it with `PUT /decoders/<addr>`, and anything else is refused — *A top speed is
-a number of km/h above 0 and at most 500.* — the field put back and nothing
-sent. A refusal from the store shows its words under the field, and the field
-is put back. The hint under it: *The top of the speed curve until a pass at
-full speed measures it. Never set it below the locomotive's real top speed.
-Takes effect when a railroad is next loaded.* The section reads the record
-when it is shown, when the curve row's highest speed measured, its top or its
-count of measurements changes, and after its own save. While the record of
-another locomotive is being read it shows none: *Not measured yet* and an
-empty field. Where the record cannot be read it shows the store's words and
-the field is disabled. It does
-not wait for power off: the assumed top speed moves nothing the apps built
-from the roster.
+said the scale. The section reads the record when it is shown, and when the
+curve row's highest speed measured, its top or its count of measurements
+changes. While the record of another locomotive is being read it shows none:
+*Not measured yet*. Where the record cannot be read it shows the store's
+words under the **Measured** line.
 
 **Camera address**, always shown, under the address: as above, empty where
 the car carries no camera.
@@ -378,10 +367,9 @@ is no separate measuring run. A pass under 1 s is not counted. A speed not yet
 measured is approached from below. Above the highest speed measured the curve
 is assumed, and assumed fast, so the locomotive runs slower than asked there
 and never faster, and its stops fall short of the sensor. Each pass moves the
-measured part up. A locomotive with no measurement runs on its assumed top
-speed, 250 km/h unless set in the car editor. The assumed top speed stays the
-top of the curve until a pass at full speed measures it. Set below the
-locomotive's real top speed, it makes the locomotive run faster than asked.
+measured part up. A locomotive with no measurement runs on a curve that
+assumes 250 km/h at full. A locomotive faster than that at full runs faster
+than asked until its first pass.
 The measurements are the installation's, one record per address, shared by
 every railroad whose roster has a car at that address, and backed up with the
 store.
@@ -749,9 +737,9 @@ to a photo camera the way it proxies the store's prefixes, so the page fetches b
 origin.
 
 `ui/src/ui/tc-decoder.ts` is a locomotive's decoder section in the car editor,
-a component of its own because it is the one part of this view that reads and
-writes a document: `readDecoder` and `saveTopSpeed` in
-`ui/src/model/store.ts`, `GET` and `PUT /decoders/<addr>`. The view hands it
+a component of its own because it is the one part of this view that reads a
+document: `readDecoder` in `ui/src/model/store.ts`,
+`GET /decoders/<addr>`. The view hands it
 the car's address, the curve row's top (`RunStatus.tops`), highest speed
 measured (`RunStatus.measured`) and count of measurements
 (`RunStatus.counts`) for it, and the settings row's scale, as the app hands
@@ -832,15 +820,13 @@ the store fails as this screen shows them. The words themselves are
 
 `ui/test/decoder.test.ts` mounts the same app with the Re 460 at address 460:
 the decoder section in its car editor and in no coach's or unaddressed
-locomotive's, a **Measured** line and no other, *Not measured yet* with no
-record, with a record of no measurement, with a curve row that gives no
-highest speed measured and with no settings row, *Up to <n> km/h, 1 pass*
+locomotive's, a **Measured** line, no other and no input, *Not measured yet*
+with no record, with a record of no measurement, with a curve row that gives
+no highest speed measured and with no settings row, *Up to <n> km/h, 1 pass*
 and *<m> passes*, `n` rounded down as the throttle's lever rounds it, the
-hint's words, the assumed top speed put and taken off, `0`, `501` and `fast`
-refused in the field's words with nothing sent, the store's refusal shown
-with the field put back, the record read again on a new curve row, on a new
-count alone and on a new highest speed measured alone, and a record that
-cannot be read. `ui/test/curve.test.ts` and `ui/test/panel.test.ts` read a
+record read again on a new curve row, on a new count alone and on a new
+highest speed measured alone, and a record that cannot be read.
+`ui/test/curve.test.ts` and `ui/test/panel.test.ts` read a
 row's highest speed measured, and none from a row without one or with one
 that is not a finite number above 0. `ui/test/session.test.ts` has a status
 whose `tops`, `measured` or `counts` differ be a change, and one with the
