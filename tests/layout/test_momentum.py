@@ -10,6 +10,17 @@ rows, and read each write back off the row's points.
 
 from tc49.lib.bus import InProcessBus
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.roster import (
+    ACCELERATION_KMH_S,
+    DECELERATION_KMH_S,
+    LOCOMOTIVE,
+    MAX_SPEED_KMH,
+    Car,
+    Colour,
+    Coupled,
+    Roster,
+    Train,
+)
 from tc49.lib.settings import kmh as to_kmh
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import Points, SpeedCurve, curve_topic, said_curve, speed_at
@@ -357,3 +368,87 @@ def test_a_start_after_a_change_of_direction_through_0_goes_to_the_lowest_speed(
 
     written = on_curve(rig, starts_at(20))
     assert written[written.index(0.0) + 1 :][:3] == [20.0, 21.0, 22.0]
+
+
+# -- a train's rates are its locomotives' --------------------------------------
+
+
+def car(
+    addr: str,
+    kind: str = LOCOMOTIVE,
+    up: float = ACCELERATION_KMH_S,
+    down: float = DECELERATION_KMH_S,
+    maximum: float = MAX_SPEED_KMH,
+) -> Car:
+    """A car at `addr` with `up` and `down`, in km/h per second, and its
+    `maximum` speed, in km/h: the roster's defaults where not given, as for a
+    car whose model states none."""
+    return Car(
+        "rated",
+        kind,
+        600,
+        addr=addr,
+        acceleration=up,
+        deceleration=down,
+        max_speed=maximum,
+    )
+
+
+def rated_roster(*cars: Car) -> Roster:
+    """A roster of one train, `rated`, made up of `cars`, each coupled
+    forward."""
+    train = Train(tuple(Coupled(each) for each in cars), colour=Colour.ORANGE)
+    return Roster("rated", {"rated": train})
+
+
+def rated(*cars: Car) -> Rig:
+    """A throttle holding the train `rated_roster` makes up of `cars`."""
+    rig = Rig(MANUAL, train="rated", roster=rated_roster(*cars))
+    takes(rig.bus, rig.train)
+    return rig
+
+
+def ramps(rig: Rig) -> tuple[list[float], list[float]]:
+    """The first three speeds written to car 3 as the lever takes the train
+    from standstill to 60 km/h, and the first three as it brings it back to
+    0."""
+
+    def written() -> list[float]:
+        return [round(speed * 250, 6) for addr, speed in rig.takes_out() if addr == "3"]
+
+    turns(rig.bus, rig.train, 60)
+    passes(rig, 0.2)
+    up = written()
+    passes(rig, 4.0)
+    assert written()[-1] == 60.0
+    turns(rig.bus, rig.train, 0)
+    passes(rig, 0.2)
+    return up, written()
+
+
+def test_a_train_speeds_up_and_slows_down_at_its_locomotives_rates() -> None:
+    assert ramps(rated(car("3", up=20, down=40))) == (
+        [1.0, 3.0, 5.0],
+        [58.0, 54.0, 50.0],
+    )
+
+
+def test_a_train_of_two_locomotives_takes_the_lower_of_each_rate() -> None:
+    rig = rated(car("3", up=30, down=40), car("4", up=20, down=60))
+
+    assert ramps(rig) == ([1.0, 3.0, 5.0], [58.0, 54.0, 50.0])
+
+
+def test_a_train_whose_locomotives_state_no_rates_runs_at_the_defaults() -> None:
+    assert ramps(rated(car("3"), car("4"))) == (
+        [1.5, 4.5, 7.5],
+        [57.75, 53.25, 48.75],
+    )
+
+
+def test_a_train_with_no_locomotive_runs_at_the_defaults() -> None:
+    """Its cars' stated rates are not a locomotive's, and count for
+    nothing."""
+    rig = rated(car("3", "passenger", up=20, down=40))
+
+    assert ramps(rig) == ([1.5, 4.5, 7.5], [57.75, 53.25, 48.75])

@@ -321,6 +321,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from tc49.layout.set_transits import SetTransits
+from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.clock import Clock
@@ -377,7 +378,7 @@ from tc49.lib.payload import (
     withdrawal,
 )
 from tc49.lib.power import TrackPower
-from tc49.lib.roster import FORWARD, MOMENTARY, Roster
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, MOMENTARY, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
     SPEEDS,
@@ -456,14 +457,6 @@ ARRIVAL_ALLOWANCE_S = settings.ARRIVAL_ALLOWANCE_S
 """How long a move this app drives may run without arriving, in seconds, by
 default: an installation keeps its own, which a person sets on
 `settings_wanted` (#1188)."""
-
-ACCELERATION_KMH_S = 10.0
-"""How fast a train's speed goes up under momentum, its magnitude growing, in
-scale km/h per second (rails49/.github#90)."""
-
-DECELERATION_KMH_S = 15.0
-"""How fast a train's speed goes down under momentum, its magnitude
-shrinking, in scale km/h per second."""
 
 STEP_S = 0.1
 """How long after one step of a speed changing under momentum the next is
@@ -616,6 +609,16 @@ class _Count:
 
 
 @dataclass(frozen=True)
+class _Rates:
+    """A train's acceleration and deceleration, in scale km/h per second, and
+    its maximum speed, in scale km/h (`LayoutInterface._rates`, #1564)."""
+
+    up: float
+    down: float
+    maximum: float
+
+
+@dataclass(frozen=True)
 class _Momentum:
     """A train's speed under momentum (rails49/.github#90): `speed` is the
     one last written, `asked` the one the train is to reach, both in scale
@@ -629,11 +632,12 @@ class _Momentum:
 
     `braking` is the far sensor the train brakes for, and None where it does
     not brake: a braking asks 0 and ends with `0.0`. `down` is the rate its
-    speed falls at, in scale km/h per second: `DECELERATION_KMH_S`, bar a
-    braking, whose rate brings the train to rest over that end's stopping
-    distance (`_brake`), or `DECELERATION_KMH_S` where that is higher and the
-    train's throttle sent `0` during the braking (`_on_throttle_wanted`). A
-    speed asked sets both back (`_ask`).
+    speed falls at during a braking, in scale km/h per second: the rate that
+    brings the train to rest over that end's stopping distance (`_brake`), or
+    the train's deceleration where that is higher and the train's throttle
+    sent `0` during the braking (`_on_throttle_wanted`). None where the speed
+    falls at the train's deceleration (`_rates`). A speed asked sets both back
+    (`_ask`).
 
     `curves` is the speed curve row held for each of the train's addresses
     when the change of speed began, an address with no row left out: every
@@ -644,7 +648,7 @@ class _Momentum:
     asked: float
     at: float
     braking: str | None = None
-    down: float = DECELERATION_KMH_S
+    down: float | None = None
     curves: Mapping[str, SpeedCurve] = field(default_factory=dict[str, SpeedCurve])
 
 
@@ -680,8 +684,9 @@ class LayoutInterface:
         the decoders that answer for it is this app's, and each car's
         orientation — the way round it is coupled — is half of the sign the
         traction write carries (ADR-0045). A car's kind is read for the
-        train's top speed (`_top`) and for whether it has one locomotive,
-        whose pass is timed (`_one_locomotive`), and for nothing else.
+        train's top speed (`_top`), for its rates and maximum speed
+        (`_rates`) and for whether it has one locomotive, whose pass is timed
+        (`_one_locomotive`), and for nothing else.
 
         `clock`: the run clock, read and never advanced here — the one thing
         the confirm time and the clear hold are measured against. Required
@@ -1667,8 +1672,8 @@ class LayoutInterface:
         **Which cars.** Every car with an `addr`, in the train's own order. No
         `kind` is read: a powered van is a real thing, and the address is what
         says a car can be told a speed. A kind counts only for the train's
-        top speed (`_top`) and for whether it has one locomotive
-        (`_one_locomotive`).
+        top speed (`_top`), its rates and maximum speed (`_rates`) and for
+        whether it has one locomotive (`_one_locomotive`).
 
         **No address, no command**, and it is not a failure: a train whose
         cars carry no address at all — the simulator's trains are like this,
@@ -1713,8 +1718,8 @@ class LayoutInterface:
         no address, which are the same answer arrived at a step apart: either
         way there are no wheels here to turn. No `kind` is read — a powered
         van is a real thing, and the address is what says a car can be told
-        anything (ADR-0045). A kind is read in two places, `_top` and
-        `_one_locomotive`."""
+        anything (ADR-0045). A kind is read in three places, `_top`, `_rates`
+        and `_one_locomotive`."""
         made_up = self._roster.trains.get(train)
         return tuple(
             (coupled.car.addr, coupled.orientation)
@@ -1781,9 +1786,9 @@ class LayoutInterface:
         speed curves of its cars whose kind is locomotive and that have an
         address, and `ASSUMED_TOP_KMH` for a train with no such car. The
         curves are read as `_curve` reads them. One of
-        the two places a car's kind is read, `_one_locomotive` being the
-        other: an addressed car of another kind is written a speed and does
-        not count here (rails49/.github#90)."""
+        the three places a car's kind is read, `_rates` and `_one_locomotive`
+        being the others: an addressed car of another kind is written a speed
+        and does not count here (rails49/.github#90)."""
         made_up = self._roster.trains.get(train)
         tops = [
             self._curve(addr, curves).top
@@ -1792,6 +1797,23 @@ class LayoutInterface:
         if not tops:
             return ASSUMED_TOP_KMH
         return kmh(min(tops), self._installation.scale)
+
+    def _rates(self, train: str) -> _Rates:
+        """The train's acceleration, deceleration and maximum speed: the
+        lowest of each among its cars whose kind is locomotive, with an
+        address or not, as the roster holds them now, and the roster's
+        defaults for a train with no such car (#1564)."""
+        made_up = self._roster.trains.get(train)
+        cars = [
+            coupled.car
+            for coupled in (made_up.cars if made_up is not None else ())
+            if coupled.car.kind == LOCOMOTIVE
+        ]
+        return _Rates(
+            min((car.acceleration for car in cars), default=rosters.ACCELERATION_KMH_S),
+            min((car.deceleration for car in cars), default=rosters.DECELERATION_KMH_S),
+            min((car.max_speed for car in cars), default=rosters.MAX_SPEED_KMH),
+        )
 
     def _starting(self, curves: Mapping[str, SpeedCurve]) -> float | None:
         """The train's starting speed, in scale km/h: the highest among
@@ -1893,7 +1915,7 @@ class LayoutInterface:
             }
         top = self._top(train, curves)
         asked = max(-top, min(top, speed))
-        held = replace(held, braking=None, down=DECELERATION_KMH_S)
+        held = replace(held, braking=None, down=None)
         if asked == held.speed:
             if asked == 0.0:
                 self._momentum.pop(train, None)
@@ -1908,10 +1930,11 @@ class LayoutInterface:
     def _take_step(self, train: str, at: float, part: float = 1.0) -> None:
         """The next step of the train's speed towards the one asked, written
         to each of its addressed cars and held as due at `at`
-        (`_Momentum.at`): `ACCELERATION_KMH_S` × `STEP_S` where
-        the magnitude grows and the momentum's `down` × `STEP_S` where it
-        shrinks, which is `DECELERATION_KMH_S` bar a braking (`_brake`),
-        times `part`, which is a half for the first step of a change. A step
+        (`_Momentum.at`): the train's acceleration × `STEP_S` where the
+        magnitude grows and its deceleration × `STEP_S` where it shrinks, or
+        the momentum's `down` × `STEP_S` during a braking (`_brake`), each
+        rate as it stands at this step (`_rates`), times `part`, which is a
+        half for the first step of a change. A step
         up from 0 goes to the train's starting speed instead, where its curves
         give one (`_starting`), whichever step of the change it is.
 
@@ -1924,10 +1947,11 @@ class LayoutInterface:
         `_reverses`)."""
         held = self._momentum[train]
         speed, asked = held.speed, held.asked
+        rates = self._rates(train)
         if speed == 0.0 or (speed > 0.0) == (asked > 0.0) and abs(asked) > abs(speed):
             starting = self._starting(held.curves) if speed == 0.0 else None
             if starting is None:
-                reached = abs(speed) + ACCELERATION_KMH_S * STEP_S * part
+                reached = abs(speed) + rates.up * STEP_S * part
             else:
                 reached = starting
             reached = min(reached, abs(asked))
@@ -1935,7 +1959,8 @@ class LayoutInterface:
         else:
             # Down to the speed asked, or to 0 where that lies the other way.
             floor = abs(asked) if (speed > 0.0) == (asked > 0.0) else 0.0
-            reached = abs(speed) - held.down * STEP_S * part
+            down = rates.down if held.down is None else held.down
+            reached = abs(speed) - down * STEP_S * part
             reached = max(reached, floor)
             speed = reached if speed > 0.0 else -reached
         if speed == 0.0 and asked == 0.0:
@@ -2570,9 +2595,9 @@ class LayoutInterface:
         of a frame** (rails49/.github#90). Every nonzero frame is dropped
         until the step that writes its `0.0`, one of the other sign included.
         A `0` ends the wait below, and from the braking's next step the speed
-        falls at the higher of the braking's own rate and
-        `DECELERATION_KMH_S`, the lever's: the train stops no later than the
-        lever's `0` asks, and inside its stopping distance.
+        falls at the higher of the braking's own rate and the train's
+        deceleration (`_rates`): the train stops no later than the lever's `0`
+        asks, and inside its stopping distance.
 
         **A train stopped running at its far sensor stands until its throttle
         sends `0`** (#1421). Once its braking is over, every nonzero frame
@@ -2614,9 +2639,10 @@ class LayoutInterface:
             if speed == 0.0:
                 self._wait_for_zero.discard(train)
                 held = self._momentum[train]
-                self._momentum[train] = replace(
-                    held, down=max(held.down, DECELERATION_KMH_S)
-                )
+                down = self._rates(train).down
+                if held.down is not None:
+                    down = max(held.down, down)
+                self._momentum[train] = replace(held, down=down)
             return
         if train in self._wait_for_zero:
             if speed != 0.0:

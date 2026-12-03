@@ -13,11 +13,7 @@ here, so a reading has stood by the next whole second, and nothing sleeps.
 """
 
 from tc49.layout import LayoutInterface
-from tc49.layout.interface import (
-    ACCELERATION_KMH_S,
-    ARRIVAL_ALLOWANCE_S,
-    STEP_S,
-)
+from tc49.layout.interface import ARRIVAL_ALLOWANCE_S, STEP_S
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
@@ -25,6 +21,7 @@ from tc49.lib.layout import Layout
 from tests.layout.railroad import (
     ALIGN,
     ASPECTS,
+    BENCH_UP_KMH_S,
     DEVICE_TRACK,
     OVERDUE,
     POWER,
@@ -51,7 +48,7 @@ from tests.layout.railroad import (
 BLOCKS = ("w", "x", "y", "z")
 ENTRY = "x.A"
 FAR = "x.B"
-GRANTED_KMH = ACCELERATION_KMH_S * STEP_S / 2
+GRANTED_KMH = BENCH_UP_KMH_S * STEP_S / 2
 """The speed each move here states, in scale km/h: the first step of a start
 under momentum, half a step, so it is reached in the turn it is asked. The
 clock here runs a whole second a step, and a higher speed would be a step

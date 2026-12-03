@@ -121,11 +121,25 @@ def railroad() -> Layout:
     return Layout.from_document(document())
 
 
+BENCH_UP_KMH_S = 10.0
+BENCH_DOWN_KMH_S = 15.0
+"""The bench locomotives' acceleration and deceleration, in scale km/h per
+second, which the suites' timings are worked out from. The defaults are
+`tests/layout/test_momentum.py`'s."""
+
+
 def loco(addr: str | None) -> Car:
     """One locomotive of the bench's stock, addressed or not. A car with no
     `addr` has no decoder and can be told nothing, which is a real car and the
     only kind the library rosters hold (ADR-0045)."""
-    return Car("bench-600", "locomotive", 600, addr=addr)
+    return Car(
+        "bench-600",
+        "locomotive",
+        600,
+        addr=addr,
+        acceleration=BENCH_UP_KMH_S,
+        deceleration=BENCH_DOWN_KMH_S,
+    )
 
 
 def lit(addr: str | None, functions: dict[str, str]) -> Car:
@@ -141,6 +155,8 @@ def lit(addr: str | None, functions: dict[str, str]) -> Car:
             for number, name in functions.items()
         },
         addr=addr,
+        acceleration=BENCH_UP_KMH_S,
+        deceleration=BENCH_DOWN_KMH_S,
     )
 
 

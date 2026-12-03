@@ -18,6 +18,7 @@ from tc49.lib.clock import Clock
 from tc49.lib.invariants import Record, View, adr_0084_sign_changes_through_zero
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.layout import Layout
+from tc49.lib.roster import Roster
 from tests.layout.railroad import (
     ASPECTS,
     PLACED,
@@ -92,6 +93,7 @@ def line(stopping: dict[str, dict[str, int]] | None = None) -> Layout:
 
 class Rig:
     """The app on the line, a train standing in `w` and every far end `clear`.
+    The trains are the bench's (`stock`) unless a test gives its own `roster`.
 
     `heard` is every traction write since the rig was built, or since a test
     cleared it."""
@@ -102,13 +104,14 @@ class Rig:
         train: str = "single",
         far_clear: bool = True,
         stopping: dict[str, dict[str, int]] | None = None,
+        roster: Roster | None = None,
     ) -> None:
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
         self.app = LayoutInterface(
             self.bus,
             line(stopping),
-            stock(),
+            roster or stock(),
             self.clock,
             point_gap=0.0,
             sensor_silence_s=NEVER_SILENT_S,
