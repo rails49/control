@@ -306,7 +306,9 @@ one value, the train's. Committing any of the three, with Enter or by leaving
 it, publishes one `tc49/layout/momentum_wanted` `{train, throttle,
 acceleration, deceleration, full_power_speed}` with the panel's throttle id
 and all three values, the others as their fields show them. *Full power %* is
-sent as `value / 100 × maximum`, in scale km/h. `layout` applies them from
+sent as `value / 100 × maximum`, in scale km/h, and while it still shows
+the full-power speed in force it sends that speed, not the whole percentage
+read back. `layout` applies them from
 its next step until the train is released, and answers on `state/speeds`
 (BUS.md). A rate that is not a number above 0 and at most 500, or a *Full
 power %* that is not a number above 0 or whose km/h is over 500, publishes
@@ -642,7 +644,9 @@ that *Up* and *Down* show the entry's rates, that a commit of *Up* writes one
 negative value and an empty field write nothing and show the rate in force
 again, that *Full power %* shows the entry's full-power speed as a whole
 percentage of its maximum speed, more than 100 included, and nothing without
-an entry, that a commit of it writes the km/h with both rates, and that 0, a
+an entry, that a commit of *Up* or *Down* writes the full-power speed in
+force where the field shows its percentage unchanged, 38 % for 30 of 80 km/h
+and 0 % for 0.3, that a commit of it writes the km/h with both rates, and that 0, a
 value over 500 km/h, a negative value, an empty field and text write nothing
 and show the value in force again, that the speed reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
