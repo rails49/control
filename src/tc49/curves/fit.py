@@ -47,7 +47,7 @@ speed ÷ fraction stalled, and is left out of the fit."""
 
 def fitted(addr: str, measurements: Sequence[Point], scale: str) -> SpeedCurve:
     """The curve of the locomotive at `addr` from its measurements, in any
-    order, and the count of the measurements kept."""
+    order. Its `measurements` counts the measurements kept."""
     kept = _kept(measurements)
     fitted_points = _points(kept)
     if not fitted_points:
