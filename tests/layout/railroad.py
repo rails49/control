@@ -126,6 +126,9 @@ BENCH_DOWN_KMH_S = 15.0
 """The bench locomotives' acceleration and deceleration, in scale km/h per
 second, which the suites' timings are worked out from. The defaults are
 `tests/layout/test_momentum.py`'s."""
+BENCH_MAX_KMH = 500.0
+"""The bench locomotives' maximum speed, in scale km/h: the highest a person
+may set, so no move here is held to it but `test_momentum.py`'s."""
 
 
 def loco(addr: str | None) -> Car:
@@ -139,6 +142,7 @@ def loco(addr: str | None) -> Car:
         addr=addr,
         acceleration=BENCH_UP_KMH_S,
         deceleration=BENCH_DOWN_KMH_S,
+        max_speed=BENCH_MAX_KMH,
     )
 
 
@@ -157,6 +161,7 @@ def lit(addr: str | None, functions: dict[str, str]) -> Car:
         addr=addr,
         acceleration=BENCH_UP_KMH_S,
         deceleration=BENCH_DOWN_KMH_S,
+        max_speed=BENCH_MAX_KMH,
     )
 
 

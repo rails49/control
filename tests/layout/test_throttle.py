@@ -34,6 +34,7 @@ from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.settings import mm_per_s
 from tests.layout.railroad import (
     NEVER_SILENT_S,
     POWER_WANTED,
@@ -44,6 +45,7 @@ from tests.layout.railroad import (
     drains,
     energised,
     faces,
+    fitted,
     gives,
     leads,
     levels,
@@ -58,6 +60,7 @@ from tests.layout.railroad import (
     turns,
     wired,
 )
+from tests.layout.test_momentum import car, rated_roster
 
 FIRST_STEP = 0.002
 """What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
@@ -136,6 +139,29 @@ def test_a_lever_past_the_top_speed_runs_the_train_at_its_top_speed() -> None:
     assert speeds(written)[-1:] == [("3", -1.0)]
     runs(bus, app, clock, 1.0)
     assert len(written) == 251
+
+
+def test_a_lever_is_not_held_to_the_trains_maximum_speed() -> None:
+    """A train of maximum speed 50 km/h whose curve runs 15 km/h at 0.1 and
+    150 at full, read off the roster when it is placed: a lever asking 100
+    runs it at 100, 0.1 + 0.9 × 85 / 135 of full (#1564)."""
+    bus, app, clock = wired(
+        driving=MANUAL,
+        reread=lambda: rated_roster(car("3", maximum=50)),
+        sensor_silence_s=NEVER_SILENT_S,
+        throttle_silence_s=NEVER_SILENT_S,
+    )
+    fitted(bus, "3", ((0.1, mm_per_s(15, "N")), (1.0, mm_per_s(150, "N"))))
+    energised(bus)
+    stand(bus, "rated", "up_w")
+    faces(bus, rated="up_w.A-to-B")
+    takes(bus, "rated")
+    written = commanded(bus)
+
+    turns(bus, "rated", 100)
+    runs(bus, app, clock, 10.0)
+
+    assert speeds(written)[-1:] == [("3", 0.666667)]
 
 
 def test_one_lever_drives_a_top_and_tail_set_opposite() -> None:
