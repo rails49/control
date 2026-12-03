@@ -494,7 +494,7 @@ describe("the model editor", () => {
   /** A locomotive's momentum and maximum speed, each empty where the model
    *  gives none and reads as the default (#1567). */
   describe("its acceleration, deceleration and maximum speed", () => {
-    const FIELDS = ["acceleration", "deceleration", "max-speed"] as const;
+    const FIELDS = ["acceleration", "deceleration", "max-speed", "full-power"] as const;
 
     function engines(): void {
       store.catalogue = {
@@ -523,6 +523,7 @@ describe("the model editor", () => {
         ["acceleration", "", "30"],
         ["deceleration", "", "45"],
         ["max-speed", "", "60"],
+        ["full-power", "", "33"],
       ]);
       await chosen(shell, "EW IV B");
       expect(shown(shell)).toEqual([]);
@@ -569,6 +570,46 @@ describe("the model editor", () => {
         expect(store.saved).toEqual([]);
       },
     );
+
+    /** Its full-power speed, a percentage of its maximum speed (#1579). */
+    it("labels full power as a percentage of the maximum speed", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      expect(model(shell, "input.full-power").closest("label")!.textContent).toMatch(
+        "Full power, % of maximum speed",
+      );
+    });
+
+    it("writes full power, 100 among it, and takes it off when emptied", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      await typed(shell, model(shell, "input.full-power"), "100");
+      await saved(shell);
+      expect(store.saved[0]).toMatchObject({
+        path: "/catalogue/re460",
+        body: { full_power: 100 },
+      });
+
+      store.saved.length = 0;
+      await typed(shell, model(shell, "input.full-power"), "");
+      await saved(shell);
+      expect("full_power" in (store.saved[0]!.body as object)).toBe(false);
+    });
+
+    it("refuses full power of 0, below 0 or over 100, naming it, and saves none", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      for (const wrong of ["0", "-5", "101"]) {
+        await typed(shell, model(shell, "input.full-power"), wrong);
+        expect(trouble(shell)).toBe("Full power must be a number above 0 and at most 100.");
+        expect(model(shell, "input.full-power").value).toBe("");
+      }
+      await saved(shell);
+      expect(store.saved).toEqual([]);
+    });
   });
 
   describe("its decoder and functions", () => {
@@ -900,9 +941,25 @@ describe("the car editor", () => {
     store.catalogue["re460"]!.max_speed = 140;
     const shell = await opened();
     const placeholders: string[] = [];
-    for (const field of ["acceleration", "deceleration", "max-speed"])
+    for (const field of ["acceleration", "deceleration", "max-speed", "full-power"])
       placeholders.push((await car(shell, field)).placeholder);
-    expect(placeholders).toEqual(["30", "45", "140"]);
+    expect(placeholders).toEqual(["30", "45", "140", "33"]);
+  });
+
+  it("shows the model's full power as a car's placeholder, and writes the car's own", async () => {
+    owned();
+    store.catalogue["re460"]!.full_power = 50;
+    const shell = await opened();
+    expect((await car(shell, "full-power")).placeholder).toBe("50");
+
+    await typed(shell, await car(shell, "full-power"), "25");
+    await saved(shell);
+    expect(written()!.cars!["Re 460 001"]!.full_power).toBe(25);
+    expect(store.catalogue["re460"]!.full_power).toBe(50);
+
+    await typed(shell, await car(shell, "full-power"), "101");
+    expect(trouble(shell)).toBe("Full power must be a number above 0 and at most 100.");
+    expect((await car(shell, "full-power")).value).toBe("25");
   });
 
   it("writes a locomotive's own maximum speed, refuses 501, and removes it when emptied", async () => {

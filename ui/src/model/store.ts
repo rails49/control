@@ -327,6 +327,7 @@ export interface CarDoc {
   acceleration?: number;
   deceleration?: number;
   max_speed?: number;
+  full_power?: number;
 }
 
 /** A train the railroad has made up: an ordered list, head first. Its length
@@ -439,11 +440,13 @@ export interface ModelDoc {
   /** Free text, the longer kind the stock view edits. */
   notes?: string;
   /** A locomotive's momentum, in scale km/h per second, and the fastest its
-   *  prototype may run, in scale km/h. Absent reads as the default
+   *  prototype may run, in scale km/h, and its full-power speed, as a
+   *  percentage of that. Absent reads as the default
    *  (`model/stock.ts`, `MOTION_DEFAULTS`). */
   acceleration?: number;
   deceleration?: number;
   max_speed?: number;
+  full_power?: number;
   /** Whether the product has a decoder. Absent reads as whether it lists
    *  functions: a function is a bit on a decoder, so a product with none has
    *  nothing for a number to name, and the store refuses functions on one. */
