@@ -639,6 +639,59 @@ def test_a_dispute_ends_when_a_train_is_placed_in_the_block() -> None:
     assert new.disputed_blocks == {"up_w"}
 
 
+def test_a_reading_a_train_explained_disputes_its_block_once_the_train_left() -> None:
+    """`yard_w.A` reads `occupied` under `t`, placed in `yard_w` (line 5),
+    and still does when `t` has run on into `dn_w` and `yard_w` is released:
+    no train occupies `yard_w` and no move enters it."""
+    table, _ = reading(read_clear(granted(), "yard_w.A", "dn_w.A"), "yard_w.A", True)
+    assert table.disputed_blocks == frozenset()
+
+    new = read(table, ("dn_w.A", True), ("yard_w.B", False))
+
+    assert "yard_w" not in new.locks
+    assert new.disputed_blocks == {"yard_w"}
+
+
+def test_a_reading_a_train_explained_disputes_its_block_once_it_is_placed_away() -> (
+    None
+):
+    table, _ = placing(read_clear(a_route()[0], "dn_w.A"), "t", "dn_w")
+    table, _ = reading(table, "dn_w.A", True)
+    assert table.disputed_blocks == frozenset()
+
+    new, _ = placing(table, "t", "dn_e")
+
+    assert new.disputed_blocks == {"dn_w"}
+
+
+def test_a_reading_under_a_run_without_sensors_is_judged_when_sensors_return() -> None:
+    """`dn_w.A` reads `occupied` while `t` runs without sensors. `t` arrives
+    in `yard_e`, and the railroad runs with sensors again: nothing explains
+    `dn_w.A`."""
+    table, route = a_route()
+    table, _ = setting_without_sensors(table, True)
+    table, _ = placing(table, "t", "yard_w")
+    table, _ = committing_whole(
+        table, "t", "t-1", route, [T1, "dn_w", T2, "dn_e", T3, "yard_e"]
+    )
+    table, _ = reading(table, "dn_w.A", True)
+    table, _ = arriving(table, "t")
+
+    new, _ = setting_without_sensors(table, False)
+
+    assert new.disputed_blocks == {"dn_w"}
+
+
+def test_a_removal_leaves_what_still_reads_occupied_explained_as_residue() -> None:
+    table, _ = placing(read_clear(a_route()[0], "dn_w.A"), "t", "dn_w")
+    table, _ = reading(table, "dn_w.A", True)
+
+    new, _ = removing(table, "t")
+
+    assert new.residue == {"dn_w"}
+    assert new.disputed_blocks == frozenset()
+
+
 def came_in(tail_in: bool) -> Table:
     """`t` in `dn_w`, which it came into by a move: by `dn_w.A`, with `dn_w.B`
     the far sensor. The move is followed no more, and both sensors last read
@@ -841,6 +894,7 @@ def test_a_train_run_into_a_block_disputes_it_at_its_entry_sensor_again() -> Non
     table = read_clear(granted(), "dn_w.A", "dn_w.B")
     for sensor, occupied in [
         ("dn_w.A", True),
+        ("yard_w.B", False),
         ("dn_w.A", False),
         ("dn_w.B", True),
         ("dn_w.B", False),
