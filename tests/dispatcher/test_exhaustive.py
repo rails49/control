@@ -43,8 +43,11 @@ it.
 
 **The checks, at every state:** each piece a train covers is locked to that
 train, so nothing was released under it and no two trains cover one piece;
-`broken()` returns nothing (ADR-0076); and a `clear` reading changed nothing
-but what the reading table gives the move that expected it (`unexpected`).
+`broken()` returns nothing (ADR-0076); a `clear` reading changed nothing
+but what the reading table gives the move that expected it (`unexpected`);
+no block is disputed; and no reading asked a move back (`WithdrawWanted`).
+The last two say that trains running on granted moves over truthful sensors
+are never held by the rule for what explains a reading (#1492).
 
 **The faults.** The search keeps every fault it finds and goes on from a
 state with one, so one fault does not hide another. Each case asserts there
@@ -69,6 +72,7 @@ from tc49.dispatcher.table import (
     MoveEnded,
     Route,
     Table,
+    WithdrawWanted,
     broken,
     committing,
     completing,
@@ -208,10 +212,16 @@ def sensed(table: Table, sensor: str, occupied: bool, faults: list[Fault]) -> Ta
     """A settled reading taken as the dispatcher takes it: the reading, a run
     whose newest move ended at its last block completing, then residue
     opening. What a clear reading changed that no move expecting it accounts
-    for is a fault (`unexpected`)."""
+    for is a fault (`unexpected`), and so is a reading that asks a move back
+    (`withdraw`)."""
     new, effects = reading(table, sensor, occupied)
     if not occupied:
         faults += unexpected(table, new, sensor)
+    faults += [
+        Fault("withdraw", f"{sensor}: the move of {each.train} is asked back")
+        for each in effects
+        if isinstance(each, WithdrawWanted)
+    ]
     new = _ended(new, effects)
     return opening(new)[0]
 
@@ -459,8 +469,8 @@ def _grants(
 
 def checked(case: Case, state: State) -> list[Fault]:
     """What the state breaks: a piece two trains cover (`collision`), a piece
-    a train covers not locked to it (`lock`), and the table's own rules
-    (`broken`)."""
+    a train covers not locked to it (`lock`), the table's own rules
+    (`broken`), and a block that is disputed (`disputed`)."""
     table, steel = state
     faults: list[Fault] = []
     covering: dict[str, str] = {}
@@ -481,6 +491,10 @@ def checked(case: Case, state: State) -> list[Fault]:
                     )
                 )
     faults += [Fault("broken", line) for line in broken(table)]
+    faults += [
+        Fault("disputed", f"{block} is disputed")
+        for block in sorted(table.disputed_blocks)
+    ]
     return faults
 
 
@@ -589,7 +603,8 @@ CASES = {
 )
 def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) -> None:
     """No fault, and the count of states visited, so a change that shrinks
-    the search shows. A short train keeps the block it leaves until its head
+    the search shows. No fault includes no disputed block and no move asked
+    back, at any state (#1492). A short train keeps the block it leaves until its head
     is in the next (#1492), so the other train has fewer moves to be granted
     meanwhile than under the rule before; a long train's head is in before
     its tail is out, and its count is as it was."""
