@@ -10,7 +10,9 @@ and surfaces what git said. It never runs `git init`, never makes a remote,
 never resolves a conflict and never moves a branch. Owning the repository
 would put a model railroad program in the business of detached heads and
 credentials for what is one button; knowing nothing about git would mean
-reinventing versioning worse than git already does it (ADR-0053).
+reinventing versioning worse than git already does it (ADR-0053). A store
+that starts over a lock file a stopped git left removes it
+(:meth:`Backup.unlock`, #1543).
 
 **A store that is not a git repository is a normal state.** Every operation
 answers what is missing in words, saving is untouched, and nothing is created
@@ -1086,6 +1088,28 @@ class Backup:
             found.add(document(relative.as_posix()))
         return sorted(found)
 
+    def unlock(self) -> None:
+        """Remove the lock files a git that was stopped left in this store's
+        repository: every `*.lock` directly in `.git` and under `.git/refs`.
+
+        Called when the store starts (:meth:`Watch.start`). None of the
+        store's git commands is running then, and the store is the one
+        program that runs git in its repository, so a lock file found there
+        belongs to a git that is gone (#1543). Each removal is logged. A store
+        that is no repository is left as it is.
+        """
+        if not self.repository():
+            return
+        held = self.root / ".git"
+        for lock in (*held.glob("*.lock"), *(held / "refs").rglob("*.lock")):
+            name = lock.relative_to(self.root)
+            try:
+                lock.unlink()
+            except OSError as refused:
+                self._log(f"backup: {name} could not be removed: {refused.strerror}")
+            else:
+                self._log(f"backup: removed {name}, left by a git that was stopped")
+
     def commit(self) -> Said:
         """Commit what has moved, under a message naming the documents.
 
@@ -1313,6 +1337,9 @@ class Watch:
         self._thread = threading.Thread(target=self._tick, name="backup", daemon=True)
 
     def start(self) -> None:
+        """Remove the lock files a stopped git left (:meth:`Backup.unlock`),
+        then start ticking."""
+        self._backup.unlock()
         self._thread.start()
 
     def stop(self) -> None:
