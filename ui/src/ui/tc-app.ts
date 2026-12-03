@@ -91,7 +91,7 @@ import type { TcBackup } from "./tc-backup.js";
 import type { TcEditor } from "./tc-editor.js";
 import type { TcPanel } from "./tc-panel.js";
 import type { TcStock } from "./tc-stock.js";
-import type { FunctionWanted, ThrottleWanted } from "./tc-driving.js";
+import type { FunctionWanted, MomentumWanted, ThrottleWanted } from "./tc-driving.js";
 import type { TakeWanted } from "./tc-train-picker.js";
 import { editable } from "./tc-properties.js";
 
@@ -393,6 +393,13 @@ export class TcApp extends LitElement {
             event.detail.train,
             event.detail.speed,
             event.detail.throttle,
+          )}
+        @momentum-wanted=${(event: CustomEvent<MomentumWanted>) =>
+          this.session?.pressMomentum(
+            event.detail.train,
+            event.detail.throttle,
+            event.detail.acceleration,
+            event.detail.deceleration,
           )}
         @function-wanted=${(event: CustomEvent<FunctionWanted>) =>
           this.session?.pressFunction(

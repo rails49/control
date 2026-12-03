@@ -364,6 +364,22 @@ export function throttleWanted(train: string, speed: number, throttle?: string):
   };
 }
 
+/** A `momentum_wanted` frame: the throttle holding the train tunes its
+ *  acceleration and deceleration, in scale km/h per second, until the train
+ *  is released. `layout` drops it from a throttle not holding the train, and
+ *  the fields read the rates in force off `state/speeds` (#1566, #1569). */
+export function momentumWanted(
+  train: string,
+  throttle: string,
+  acceleration: number,
+  deceleration: number,
+): Frame {
+  return {
+    topic: MOMENTUM_WANTED,
+    payload: { train, throttle, acceleration, deceleration },
+  };
+}
+
 /** A `take_wanted` frame: this throttle is to hold the train, or, with
  *  `null`, the train is released whoever holds it — the force release a panel
  *  makes is the same frame. A take of a train another throttle holds is

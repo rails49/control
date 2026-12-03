@@ -40,6 +40,7 @@ import {
   drivingWanted,
   functionWanted,
   Live,
+  momentumWanted,
   powerWanted,
   railroadWanted,
   sensorReport,
@@ -885,6 +886,18 @@ export class Session {
    *  `layout`'s (GLOSSARY.md, **Throttle**). */
   pressThrottle(train: string, speed: number, throttle: string): void {
     this.send(throttleWanted(train, speed, throttle));
+  }
+
+  /** A tuning field committed: one `momentum_wanted` carrying both rates and
+   *  the panel's throttle id. `layout` answers on `state/speeds`, which the
+   *  fields read (#1569). */
+  pressMomentum(
+    train: string,
+    throttle: string,
+    acceleration: number,
+    deceleration: number,
+  ): void {
+    this.send(momentumWanted(train, throttle, acceleration, deceleration));
   }
 
   /** One frame, published on its own topic: the presses above, and the

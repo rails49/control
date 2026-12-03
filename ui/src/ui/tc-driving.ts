@@ -34,7 +34,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { watchPicture, type Watching } from "../model/picture.js";
 import type { Ahead } from "../model/panel.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
-import { driveRefusal, type Cab, type CabFunction } from "../model/throttle.js";
+import { driveRefusal, rate, type Cab, type CabFunction } from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
 import type { Power } from "../model/trace.js";
 import "./tc-clock.js";
@@ -58,6 +58,16 @@ export interface FunctionWanted {
   throttle: string;
   function: string;
   on: boolean;
+}
+
+/** A tuning field committed: the train, the panel's throttle id, and both
+ *  rates in scale km/h per second, the one committed and the other as its
+ *  field shows it. The app carries it to `Session.pressMomentum`. */
+export interface MomentumWanted {
+  train: string;
+  throttle: string;
+  acceleration: number;
+  deceleration: number;
 }
 
 /** What an arrow key moves it by, in km/h: one step, the whole km/h a person
@@ -307,7 +317,7 @@ export class TcDriving extends LitElement {
             <tc-clock .time=${this.clock}></tc-clock>
             ${this.blocks(cab)} ${this.signal(cab)}
           </div>
-          ${this.limits(cab)} ${this.functions(cab)}
+          ${this.limits(cab)} ${this.tuning(cab)} ${this.functions(cab)}
         </div>
         <div class="right">${this.driving(cab)}</div>
         ${still === null ? nothing : html`<p class="still">${still}</p>`}
@@ -455,6 +465,35 @@ export class TcDriving extends LitElement {
         >${this.figure("top", cab.top)}
         ${cab.assumed ? html`<span class="assumed">assumed</span>` : nothing}</span
       >
+    </div>`;
+  }
+
+  /**
+   * *Up* and *Down*, two number fields in km/h per second showing the rates
+   * in force from `state/speeds`, empty while the row has no entry for the
+   * train. They tune the train's momentum while it is driven and save
+   * nothing (#1569).
+   */
+  private tuning(cab: Cab) {
+    const rates = cab.rates;
+    const field = (label: string, which: "up" | "down", rate: number | undefined) =>
+      html`<label
+        ><span class="label">${label}</span
+        ><input
+          class=${which}
+          type="number"
+          inputmode="decimal"
+          min="0"
+          max="500"
+          step="any"
+          aria-label=${`${label}, km/h per second`}
+          .value=${rate === undefined ? "" : String(rate)}
+          ?disabled=${!this.live || rates === null}
+          @change=${() => this.tuned(cab)}
+      /></label>`;
+    return html`<div class="tuning">
+      ${field("up", "up", rates?.acceleration)} ${field("down", "down", rates?.deceleration)}
+      <span class="unit">km/h/s</span>
     </div>`;
   }
 
@@ -712,6 +751,27 @@ export class TcDriving extends LitElement {
       train,
       speed: this.reverse && speed !== 0 ? -speed : speed,
       throttle: this.throttle,
+    });
+  }
+
+  /** A tuning field committed: one `momentum_wanted` with what both fields
+   *  show. A field that does not show a rate (`rate`) publishes nothing and
+   *  shows the rate in force again. */
+  private tuned(cab: Cab): void {
+    const rates = cab.rates;
+    if (!this.live || rates === null) return;
+    const up = this.renderRoot.querySelector<HTMLInputElement>("input.up")!;
+    const down = this.renderRoot.querySelector<HTMLInputElement>("input.down")!;
+    const acceleration = rate(up.value);
+    const deceleration = rate(down.value);
+    if (acceleration === null) up.value = String(rates.acceleration);
+    if (deceleration === null) down.value = String(rates.deceleration);
+    if (acceleration === null || deceleration === null) return;
+    this.say<MomentumWanted>("momentum-wanted", {
+      train: cab.train,
+      throttle: this.throttle,
+      acceleration,
+      deceleration,
     });
   }
 
