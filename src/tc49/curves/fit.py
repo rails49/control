@@ -15,7 +15,7 @@ pooled with it, the pool being the weighted mean of their fractions and of
 their speeds, until the speeds rise strictly (pool adjacent violators).
 
 Above the highest fitted point `(f, s)`, where `f` is under 1, the curve is
-assumed fast: one more point at fraction 1, at the higher of
+assumed: one more point at fraction 1, at the higher of
 `ASSUMED_TOP_KMH` at the scale and `s / f`, the line from the origin through
 the highest point. Where the highest fitted point is at fraction 1, the curve
 ends there.

@@ -363,13 +363,12 @@ of the range that is used.
 
 Each locomotive's speed curve is measured as it runs: every steady pass
 through a block with one locomotive in the train is a measurement, and there
-is no separate measuring run. A pass under 1 s is not counted. A speed not yet
-measured is approached from below. Above the highest speed measured the curve
-is assumed, and assumed fast, so the locomotive runs slower than asked there
-and never faster, and its stops fall short of the sensor. Each pass moves the
-measured part up. A locomotive with no measurement runs on a curve that
-assumes 250 km/h at full. A locomotive faster than that at full runs faster
-than asked until its first pass.
+is no separate measuring run. A pass under 1 s is not counted. A locomotive
+with no measurement runs on a curve that assumes 250 km/h at full. Above the
+highest speed measured the curve is assumed. A locomotive slower than 250 km/h
+at full runs slower than asked there, and its stops fall short of the sensor.
+One faster than that runs faster than asked there until its first pass. Each
+pass moves the measured part up.
 The measurements are the installation's, one record per address, shared by
 every railroad whose roster has a car at that address, and backed up with the
 store.
