@@ -197,6 +197,26 @@ def test_a_frame_that_does_not_read_writes_and_publishes_nothing() -> None:
     assert running.heard == []
 
 
+def test_a_pass_under_1_s_writes_and_publishes_nothing() -> None:
+    running = Running(Store())
+    running.heard.clear()
+
+    running.say(PASS_TIMED, timed(seconds=0.999))
+
+    assert running.store.added == []
+    assert running.heard == []
+
+
+def test_a_pass_of_1_s_is_written_and_published() -> None:
+    running = Running(Store())
+    running.heard.clear()
+
+    running.say(PASS_TIMED, timed(seconds=1.0))
+
+    assert len(running.store.added) == 1
+    assert len(running.heard) == 1
+
+
 def test_a_new_scale_publishes_the_rows_again_at_it() -> None:
     running = Running(Store())
     running.heard.clear()
