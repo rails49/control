@@ -784,9 +784,11 @@ export class TcDriving extends LitElement {
   }
 
   /** A tuning field committed: one `momentum_wanted` with what the three
-   *  fields show, *Full power %* as km/h of the maximum speed. A field that
-   *  does not show a value it can send (`rate`, `fullPower`) publishes
-   *  nothing and shows the value in force again. */
+   *  fields show, *Full power %* as km/h of the maximum speed. A *Full
+   *  power %* that still shows the full-power speed in force sends that
+   *  speed, not the whole percentage read back. A field that does not show
+   *  a value it can send (`rate`, `fullPower`) publishes nothing and shows
+   *  the value in force again. */
   private tuned(cab: Cab): void {
     const rates = cab.rates;
     if (!this.live || rates === null) return;
@@ -795,7 +797,10 @@ export class TcDriving extends LitElement {
     const power = this.renderRoot.querySelector<HTMLInputElement>("input.full-power")!;
     const acceleration = rate(up.value);
     const deceleration = rate(down.value);
-    const fullPowerSpeed = fullPower(power.value, cab.maximum!);
+    const fullPowerSpeed =
+      power.value === String(this.percent(cab))
+        ? rates.fullPowerSpeed
+        : fullPower(power.value, cab.maximum!);
     if (acceleration === null) up.value = String(rates.acceleration);
     if (deceleration === null) down.value = String(rates.deceleration);
     if (fullPowerSpeed === null) power.value = String(this.percent(cab));

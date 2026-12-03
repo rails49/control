@@ -1042,6 +1042,33 @@ describe("the speeds", () => {
     ]);
   });
 
+  /** 30 km/h of 80 shows as 38 %, which reads back as 30.4 km/h: an
+   *  unchanged *Full power %* sends the full-power speed in force. */
+  it("publishes the full-power speed in force on a commit of Up, not the % shown", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 30 } },
+    });
+    expect(tuning(shell, "full-power").value).toBe("38");
+    const before = written().length;
+
+    await committed(shell, "up", "12.5");
+
+    expect(written().slice(before)).toEqual([
+      {
+        topic: MOMENTUM_WANTED,
+        payload: {
+          train: "goods",
+          throttle: mine(),
+          acceleration: 12.5,
+          deceleration: 45,
+          full_power_speed: 30,
+        },
+      },
+    ]);
+  });
+
   /** 50 % of a maximum speed of 80 km/h is 40 km/h. */
   it("publishes Full power % as km/h of the maximum speed, with both rates", async () => {
     const shell = await driving();
