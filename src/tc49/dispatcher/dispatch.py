@@ -1468,7 +1468,8 @@ class Dispatcher:
         as after an arrival followed by sensors (`_follow`), and a sweep hands
         the released track on. A payload with no readable id, an id the
         dispatcher does not hold, a request still waiting, and any request
-        while the railroad runs by its sensors are dropped in silence and to the trace (ADR-0034).
+        while the railroad runs by its sensors are dropped in silence and to
+        the trace (ADR-0034).
         """
         state = self._state
         rid = readable_id(payload)
