@@ -54,11 +54,14 @@ import {
   LATCHING,
   modelName,
   MOMENTARY,
+  MOTION,
+  MOTION_DEFAULTS,
   SCALES,
   Stock,
   type CarRow,
   type FnOwner,
   type ModelRow,
+  type Motion,
   taken,
   type TrainRow,
 } from "../model/stock.js";
@@ -104,6 +107,14 @@ const KIND: Record<string, string> = {
 
 /** How long *Saved* stands in the bar once a save lands, and how long what
  *  the picker did stands at the foot of the view. */
+/** What each of a locomotive's acceleration, deceleration and maximum speed
+ *  is labelled, with its unit. */
+const MOTION_LABEL: Record<Motion, string> = {
+  acceleration: "Acceleration, km/h per second",
+  deceleration: "Deceleration, km/h per second",
+  max_speed: "Maximum speed, km/h",
+};
+
 const SAVED_MS = 2500;
 const TOLD_MS = 4000;
 
@@ -776,6 +787,17 @@ export class TcStock extends LitElement {
                 : why(row.held)
             }
           </label>
+          ${
+            model.kind === "locomotive"
+              ? this.motion(
+                  `model:${key}`,
+                  row.motion,
+                  MOTION_DEFAULTS,
+                  row.held,
+                  (field, wanted) => stock.modelMotion(key, field, wanted),
+                )
+              : nothing
+          }
         </div>
         <label class="field">
           <span class="label">Notes</span>
@@ -1189,6 +1211,44 @@ export class TcStock extends LitElement {
     `;
   }
 
+  /**
+   * A locomotive's acceleration, deceleration and maximum speed, in a row:
+   * each its own value or empty, with what empty reads as for its
+   * placeholder, and waiting for power off as a length does (#1567).
+   */
+  private motion(
+    owner: string,
+    own: Record<Motion, number | null>,
+    reads: Record<Motion, number>,
+    held: string | null,
+    edit: (field: Motion, wanted: number | null) => string | null | undefined,
+  ) {
+    return html`
+      <div class="motion">
+        ${MOTION.map(
+          (field) => html`
+            <label class="field">
+              <span class="label">${MOTION_LABEL[field]}</span>
+              <input
+                class=${field.replace("_", "-")}
+                inputmode="decimal"
+                .value=${this.putting(
+                  `${owner}:${field}`,
+                  own[field] === null ? "" : String(own[field]),
+                )}
+                placeholder=${String(reads[field])}
+                ?disabled=${held !== null}
+                @change=${(event: Event) =>
+                  this.did(edit(field, kmh(event)), `${owner}:${field}`)}
+              />
+            </label>
+          `,
+        )}
+        ${why(held)}
+      </div>
+    `;
+  }
+
   // --- the car's editor -----------------------------------------------------
 
   /**
@@ -1304,6 +1364,17 @@ export class TcStock extends LitElement {
                 : why(car.held)
             }
           </label>
+          ${
+            car.kind === "locomotive"
+              ? this.motion(
+                  `car:${name}`,
+                  car.motion,
+                  car.modelMotion,
+                  car.held,
+                  (field, wanted) => this.stock?.carMotion(name, field, wanted),
+                )
+              : nothing
+          }
           ${car.decoder || car.addr !== null ? this.carFunctions(car) : nothing}
           <div class="field">
             <span class="label">Notes</span>
@@ -2153,6 +2224,13 @@ function value(event: Event): string {
 /** A length as typed, `null` for a field left empty — which is a car reading
  *  its model's length again rather than a number this could not parse. */
 function millimetres(event: Event): number | null {
+  const typed = value(event).trim();
+  return typed === "" ? null : Number(typed);
+}
+
+/** A speed or a rate as typed, `null` for a field left empty — which reads
+ *  as the model's or the default rather than a number this could not parse. */
+function kmh(event: Event): number | null {
   const typed = value(event).trim();
   return typed === "" ? null : Number(typed);
 }

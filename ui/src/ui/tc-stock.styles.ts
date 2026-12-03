@@ -511,8 +511,21 @@ export const stockStyles = css`
 
   input.length,
   input.addr,
-  input.number {
+  input.number,
+  .motion input {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* A locomotive's acceleration, deceleration and maximum speed, in a row. */
+  .motion {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+
+  .motion .why {
+    grid-column: 1 / -1;
   }
 
   .seg {
