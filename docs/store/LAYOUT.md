@@ -391,8 +391,9 @@ trains:
   ([#1067](https://github.com/rails49/control/issues/1067)). An entry naming a
   model builds its own car and is not counted.
 - **`cars:` under a train is ordered, head first.** `orientation` is `forward`
-  or `reverse` and defaults to `forward`; `reverse` says the car's nose points
-  toward the tail, so a top-and-tail set is a reversed locomotive at the end.
+  or `reverse` and defaults to `forward`; `reverse` says the car's forward
+  end points toward the train's rear, so a top-and-tail set is a reversed
+  locomotive at the end.
   The word rather than a boolean: `forward`/`reverse` is self-documenting
   where `true`/`false` is cryptic.
 - **`colour` is required**: what the train's route and marks wear on the
@@ -590,8 +591,8 @@ requests:
   train then departs by the connected end, and the scheduler turns it when
   that move is granted, so it leaves nose-first
   ([#1518](https://github.com/rails49/control/issues/1518)). Refused at load
-  where it is anything but those two values, a bare end letter included. Routes are
-  strict pass-throughs
+  where it is anything but those two values, a bare end letter included.
+  Routes are strict pass-throughs
   ([ADR-0001](../adr/0001-no-reversal-within-a-route.md)), so after placement
   facing follows from the routes run and only a scheduler tracks it: the
   dispatcher never reads it, and a file scenario's `from` is free to

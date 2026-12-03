@@ -771,7 +771,7 @@ that one ends
 [#827](https://github.com/rails49/control/issues/827)). The departure end
 is `lib`'s `departure_end` of the facing: the end the nose points at, or a
 terminal block's one connected end where the nose is at the buffer
-([#1489](https://github.com/rails49/control/issues/1489)). After that four
+([#1489](https://github.com/rails49/control/issues/1489)). After that five
 rules change facing, each for something the stock did. Routes are strict
 pass-throughs, so a train that left nose-first faces away from the end it
 entered through, in a terminal block too. A train **propelled**, pushed out
@@ -789,10 +789,13 @@ its nose at the buffer until a move out is granted. Where the train holds the
 facing it turns, the turned row goes out at the grant. Where the grant
 overtook the allocation that records the arrival in the terminal block, the
 turn goes out in the row after the one that moves the facing there. The turn
-is not recorded. Committing to
+is not recorded. A train in its timetable start block facing the other run
+than recorded is turned by the scheduler, as a reversal at rest turns it
+(**Facing as recorded**, below). Committing to
 a route changes nothing
 ([#295](https://github.com/rails49/control/issues/295)), and nor does a
-grant: the first two rules are worked out on `move_granted` and kept, and
+grant but for the turn out of a terminal block: the first two rules are worked
+out on `move_granted` and kept, and
 the facing moves when `tc49/dispatch/state/allocation` names the train in the
 block the move entered, the train's nose past the signal it left by
 ([#1025](https://github.com/rails49/control/issues/1025)). The dispatcher
@@ -837,7 +840,8 @@ neither word, has no facing. One message on `tc49/schedule/state/facing`
 states both maps, and goes out when either changes.
 
 **Turn around** arrives on `tc49/schedule/reversal_wanted`, naming the
-train, and so does a turn-round entry of the loaded timetable
+train. A turn-round entry of the loaded timetable is applied the same way, by
+the scheduler with no message on that topic
 ([#1515](https://github.com/rails49/control/issues/1515)). The train's facing
 becomes the other run across its block and its leading end the other value,
 in one message. It applies in every block, a terminal block included, where
@@ -1738,11 +1742,11 @@ through the same traction write a `move` does
 ([#296](https://github.com/rails49/control/issues/296)) — a lever states
 nose-first, positive being the way the train faces, where a move states the
 block it is going into, and the sign each decoder is given is composed the
-same way from there, with the leading end held when each frame arrives. They are not on the
-*Subscribes* line above because that is the **role's** footprint and this is
-the physical binding's alone: the simulator has no person's hand on
-it, every train it runs is driven on its grant, and a railroad running under it
-publishes no `state/driving` or `state/taken` at all.
+same way from there, with the leading end held when each frame arrives.
+They are not on the *Subscribes* line above because that is the **role's**
+footprint and this is the physical binding's alone: the simulator has no
+person's hand on it, every train it runs is driven on its grant, and a
+railroad running under it publishes no `state/driving` or `state/taken` at all.
 
 On the physical railroad the layout interface is the core app `layout`, and
 hardware sits under it by address, as thin translators speaking a device-level

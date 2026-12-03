@@ -1221,7 +1221,10 @@ payload is read defensively, and one that fails the read is dropped.
   change in one message. A reader takes a train named in one map and not the
   other, or whose leading end is neither word, as a train with no facing. A
   move changes the facing when the dispatcher records the train in the block
-  entered, not at the grant, and never changes the leading end. A bare end
+  entered, not at the grant, and never changes the leading end. The one change
+  at a grant is a turn: a train whose nose is at the buffer of a terminal
+  block, granted a move out of it, gets the other run and the other leading
+  end ([#1518](https://github.com/rails49/control/issues/1518)). A bare end
   letter is refused rather than read, the row losing that train's facing
   rather than turning it round. Kept through a rebuild under the same
   railroad name and adopted as after a restart; cleared when another railroad
@@ -1584,10 +1587,10 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/state/allocation` — `trains`: map of train to standing
   block; `crossing`: map of crossing train to its transit, from the grant until
   the nose is in; `locks`: map of resource to holding train; `occupied`: map of
-  train to the blocks and transits it occupies, tail to nose; a lock on no train's
-  list is held ahead. While `without_sensors` is `true`, a train running a
-  route occupies all of it, origin first, after what it held before off the
-  route, and is recorded in its origin and not crossing
+  train to the blocks and transits it occupies, tail to nose; a lock on no
+  train's list is held ahead. While `without_sensors` is `true`, a train
+  running a route occupies all of it, origin first, after what it held before
+  off the route, and is recorded in its origin and not crossing
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
   `{id, train, depart, dest, after, route, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
@@ -1722,8 +1725,8 @@ with them, and where it cannot, is in that translator's own repository.
 `align`, `wanted/signal` on each aspect the dispatcher shows, `wanted/track` on
 each press of the power (#287), `wanted/traction` on each `move` it acts on,
 on the `caution` drop (#1169) and again from the far sensor's first `occupied`
-report, where it brakes the train, its sign composed from the train's facing and the
-way round each car is coupled
+report, where it brakes the train, its sign composed from the train's facing,
+its leading end and the way round each car is coupled
 ([#296](https://github.com/rails49/control/issues/296)) and its fraction each
 car's own, read off the speed curve for its address
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).

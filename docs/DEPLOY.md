@@ -490,8 +490,9 @@ the far sensor. Two seconds after the train stands it puts the lever back to
 `0` and asks for the row past that sensor. The run is kept once the train
 stands in the block it ran into and its request has ended. A run that has not
 arrived 120 s after it started, or a row the service cannot give, ends the
-test: a refusal, an answer cut short and no answer are each no row. The railroad switched out of
-`manual` and `state/power` leaving `on` end it too, and the stop a cut makes
+test: a refusal, an answer cut short and no answer are each no row. The
+railroad switched out of `manual` and `state/power` leaving `on` end it too,
+and the stop a cut makes
 is no run.
 
 `ctrl-c` puts the lever to `0`, releases the train, which in `manual` stops it

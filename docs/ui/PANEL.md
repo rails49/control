@@ -25,9 +25,9 @@ the same canvas the editor draws on, one of two modes of one component
 ([EDITOR.md](EDITOR.md#canvas),
 [#168](https://github.com/rails49/control/issues/168)). Everything below is
 what run mode adds over the drawing both modes paint: the state colours, the
-labels, the arrows and dots, the aspects, the markers and the drag's shade. It arrives
-as one overlay object worked out in `model/panel.ts`, so the component still
-computes nothing.
+labels, the arrows and dots, the aspects, the markers and the drag's shade.
+It arrives as one overlay object worked out in `model/panel.ts`, so the
+component still computes nothing.
 
 **So the run view has zoom, pan and fit**, on the same keys and the same rail
 buttons as the editor — `+`, `−`, `0`. It had none of the three while it drew
@@ -796,7 +796,8 @@ drawn grey still shows its widgets, each as it would with no row.
 The panel is read-only apart from gesturing, and it gestures in three ways: a
 drag on the canvas, which asks for a train to be moved; a drag between the
 canvas and the roster pane, which says where a train actually is; and a
-right-click, which turns one around where it stands.
+right-click, which offers Turn around and Front at other end for the train
+where it stands.
 
 **Where a drag began is what it means**, never the run's state:
 
@@ -971,9 +972,8 @@ around and stay put", which is the whole case. A menu also says what it does
 before you commit, which suits a gesture whose entire effect is one arrow
 rotating, and no motion the drag uses can reach it: a plain click on a train's
 own block is already the drag's cancel. Not "Reverse", which is the throttle's
-word; this moves nothing. The same gesture is offered in the throttle view,
-where the slider it must be at rest for is ([THROTTLE.md](THROTTLE.md)); the
-human driver's controls hang there rather than on this menu.
+word; this moves nothing. The human driver's controls are in the throttle
+view ([THROTTLE.md](THROTTLE.md)), not on this menu.
 
 Over bare paper, over an empty block, or with no session joined no menu opens,
 and neither does the browser's own, which the drawing suppresses throughout.
@@ -993,12 +993,12 @@ between to be drawn ([#186](https://github.com/rails49/control/issues/186)).
 
 **Turn around** and **Front at other end** are **greyed while that train has
 a request in flight**, meaning any request from submit to completion, and
-**Cancel request** is greyed while it has none. This is the panel's one pre-judgement of a
-gesture, against the filter-free drag, and it earns the exception: a disabled
-item says the train is busy, where silence says nothing. Reversing under a
-queued request would produce a lie, since the request still departs the end the
-facing named when it was composed: the train the arrow now points one way would
-leave the other
+**Cancel request** is greyed while it has none. This is the panel's one
+pre-judgement of a gesture, against the filter-free drag, and it earns the
+exception: a disabled item says the train is busy, where silence says
+nothing. Reversing under a queued request would produce a lie, since the
+request still departs the end the facing named when it was composed: the train
+the arrow now points one way would leave the other
 ([#295](https://github.com/rails49/control/issues/295)). A **rejected**
 request leaves the train idle, its marker still on screen but nothing left to
 move it, and that is precisely when you want to turn around. The scheduler
@@ -1312,8 +1312,9 @@ the bus stays this view's, the model naming the train and the ends and nothing
 else. `tc-menu` renders the items it is given, the editor and the run view
 each working out their own list. `model/scene.ts` is what the drawing alone
 answers: the frame a fit and an export are drawn in, an arrow's pose, the
-place of the head's dot, and which symbol an address is worn by. The session is `model/session.ts`, held by
-the app ([#756](https://github.com/rails49/control/issues/756)): the page's one
+place of the head's dot, and which symbol an address is worn by. The session
+is `model/session.ts`, held by the app
+([#756](https://github.com/rails49/control/issues/756)): the page's one
 connection, the railroad the row names, the rows held until the documents
 land, the panel model it feeds, power and the driving mode, and every frame
 the page sends. `tc-panel` reads the model
