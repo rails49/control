@@ -31,6 +31,7 @@ from tests.layout.railroad import (
     stand,
     switches,
     takes,
+    tunes,
     turns,
 )
 from tests.layout.test_arrival import (
@@ -320,6 +321,26 @@ def test_a_levers_0_during_a_braking_falls_at_the_trains_deceleration_above_it()
     written = kmh(rig)
     assert written[-1] == 0.0
     assert falls([58.4375, *written])[:-1] == [pytest.approx(4.0, abs=ROUNDED)] * 14
+
+
+def test_a_deceleration_tuned_after_a_levers_0_during_a_braking_applies_next() -> None:
+    """The braking over 100 mm, its throttle's `0` a second in: the speed
+    falls at the train's 15 km/h per second, 1.5 km/h a step, and from the
+    step after its throttle tunes it to 30 down, 3 km/h a step."""
+    rig = braking(MANUAL)
+    rig.runs(1.0)
+    rig.takes_out()
+    turns(rig.bus, rig.train, 0)
+    rig.runs(0.2)
+    before = kmh(rig)
+    rig.takes_out()
+
+    tunes(rig.bus, rig.train, 10, 30)
+    rig.runs(0.2)
+
+    assert falls([21.797, *before, *kmh(rig)]) == [
+        pytest.approx(fall, abs=ROUNDED) for fall in (1.5, 1.5, 3.0, 3.0)
+    ]
 
 
 # -- what leaves a braking as it is ----------------------------------------------
