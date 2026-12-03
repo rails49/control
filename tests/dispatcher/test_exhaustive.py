@@ -89,6 +89,21 @@ are never held by the rule for what explains a reading (#1492). With the
 false reading a block may be disputed and a move may be asked back, but only
 from a train whose head is short of the sensor it leaves its block by.
 
+**The closing check.** A false reading changes nothing for good. From every
+state the search with the false reading visits with no false reading
+outstanding and every run complete, some sequence of steps with every sensor
+truthful leads to a state the search of the same case without the false
+reading visits (`lasting`). So every lock and every dispute a false reading
+left behind ends as the train runs on.
+
+One more step is allowed on the way: a train that has no run and stands in a
+disputed block is placed again. #1492 says of an unexplained reading: "It
+stays unexplained until the sensor reads `clear`, or until a train is placed
+in its block." A train that ran on to its block's far sensor while a false
+reading there was unexplained keeps that sensor from reading `clear` once the
+false reading has ended, and #1496 holds the train in the disputed block
+until it is placed.
+
 **The faults.** The search keeps every fault it finds and goes on from a
 state with one, so one fault does not hide another. Each case of two trains
 is searched with every sensor truthful, asserts there is no fault and pins
@@ -98,7 +113,8 @@ For the false reading the railroad is made smaller: the second train is
 removed. Two short trains with the step are about 2.7 million states, 250 s
 and 7 GB, which is too much for the gate. One short train and one long train are
 each searched whole with the step, on every sensor at every state, with no
-fault and the count pinned. So a false reading is tried against every
+fault and the count pinned, and the closing check is made on both. So a
+false reading is tried against every
 position and every move of one train, and not against a second train's
 grants and locks.
 
@@ -858,6 +874,65 @@ def search(name: str, false_readings: bool = False) -> Searched:
     return searched(CASES[name], false_readings)
 
 
+def settled(found: Searched) -> list[State]:
+    """The states visited with no false reading outstanding and every run
+    complete, nearest the placements first."""
+    return [state for state in found.parent if not state[2] and not state[0].active]
+
+
+def lasting(case: Case, truthful: Searched, found: Searched) -> list[State]:
+    """The states of `found`, a search with the false reading, that a false
+    reading changed for good: the state is `settled`, and nothing that can
+    follow with every sensor truthful leads from it to a state of `truthful`,
+    the search of the same case without the false reading. What can follow is
+    every step of `steps`, and a train placed again (`_placed_again`)."""
+    before: dict[State, list[State]] = {}
+    seen = set(settled(found))
+    back: list[State] = []
+    queue = deque(settled(found))
+    while queue:
+        state = queue.popleft()
+        if state in truthful.parent:
+            back.append(state)
+            continue
+        for _, new, _ in (*steps(case, state), *_placed_again(case, state)):
+            before.setdefault(new, []).append(state)
+            if new not in seen:
+                seen.add(new)
+                queue.append(new)
+    leads = set(back)
+    queue = deque(back)
+    while queue:
+        for state in before.get(queue.popleft(), ()):
+            if state not in leads:
+                leads.add(state)
+                queue.append(state)
+    return [state for state in settled(found) if state not in leads]
+
+
+def _placed_again(case: Case, state: State) -> Iterator[Step]:
+    """A person placing again each train that has no run and stands in a
+    disputed block. #1492 says of an unexplained reading: "It stays
+    unexplained until the sensor reads `clear`, or until a train is placed in
+    its block." A train standing on the sensor keeps it from reading `clear`,
+    and is granted no move out of a disputed block (#1496), so it stands
+    there until it is placed."""
+    table, steel, false = state
+    for i, train in enumerate(sorted(case.placed)):
+        block = table.block_of[train]
+        if train not in table.active and block in table.disputed_blocks:
+            again = replace(steel[i], entered="", far_read=False)
+            yield (
+                f"{train} placed again in {block}",
+                (
+                    placing(table, train, block)[0],
+                    (*steel[:i], again, *steel[i + 1 :]),
+                    false,
+                ),
+                [],
+            )
+
+
 def _steel(*cuts: str, facing: str) -> Steel:
     return Steel(tuple(cuts), (), facing)
 
@@ -933,6 +1008,23 @@ def test_no_false_reading_releases_track_under_a_train(name: str, visited: int) 
 
     assert not found.faults, found.told(found.faults[0])
     assert found.visited == visited
+
+
+@pytest.mark.parametrize(
+    ("name", "count"), [("one short train", 86), ("one long train", 220)]
+)
+def test_a_false_reading_changes_nothing_for_good(name: str, count: int) -> None:
+    """The closing check: from every state with no false reading outstanding
+    and every run complete, running on with every sensor truthful leads to a
+    state the search without the false reading visits. A train held in a
+    disputed block may be placed again on the way (`_placed_again`). The
+    count is of the states checked."""
+    found = search(name, True)
+
+    left = lasting(CASES[name], search(name), found)
+
+    assert len(settled(found)) == count
+    assert not left, "\n".join(found.reached(left[0]))
 
 
 def test_the_search_finds_a_reading_that_releases_too_much(
