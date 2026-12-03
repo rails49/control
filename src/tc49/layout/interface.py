@@ -373,7 +373,7 @@ from tc49.lib.payload import (
     withdrawal,
 )
 from tc49.lib.power import TrackPower
-from tc49.lib.roster import FORWARD, MOMENTARY, REVERSE, Roster
+from tc49.lib.roster import FORWARD, MOMENTARY, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
     SPEEDS,
@@ -1748,9 +1748,9 @@ class LayoutInterface:
         A person's lever is converted at each frame (`_on_throttle_wanted`).
 
         Each car's fraction is read off the speed curve for its own address,
-        on the points of the way that car runs, and rounded to six decimal
-        places. A train asked for more than its top speed runs at it (`_top`).
-        The curves are `curves`, the rows a change of speed began with
+        the same either way the car runs, and rounded to six decimal places.
+        A train asked for more than its top speed runs at it (`_top`). The
+        curves are `curves`, the rows a change of speed began with
         (`_Momentum.curves`), or the rows now held where none is given. The
         installation's scale is read at each call (rails49/.github#90)."""
         scale = self._installation.scale
@@ -1758,14 +1758,7 @@ class LayoutInterface:
         fractions: list[tuple[str, float]] = []
         for addr, orientation in self._addressed(train):
             forward = (orientation == FORWARD) == head_first
-            fraction = round(
-                fraction_for(
-                    self._curve(addr, curves),
-                    on_track,
-                    FORWARD if forward else REVERSE,
-                ),
-                6,
-            )
+            fraction = round(fraction_for(self._curve(addr, curves), on_track), 6)
             fractions.append((addr, fraction if forward else -fraction))
         return tuple(fractions)
 

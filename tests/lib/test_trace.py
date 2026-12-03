@@ -88,10 +88,10 @@ def test_a_curve_line_is_named_by_its_row_and_not_by_its_address() -> None:
     bus.publish(
         "tc49/curves/state/curve/11",
         {
-            "top": 240.0,
+            "top": 304.2,
             "measurements": 7,
-            "reverse": [[0.5, 120.0]],
-            "forward": [[0.3, 70.8], [0.6, 152.1]],
+            "measured": 152.1,
+            "points": [[0.3, 70.8], [0.6, 152.1], [1.0, 304.2]],
             "addr": "11",
         },
     )
@@ -99,8 +99,8 @@ def test_a_curve_line_is_named_by_its_row_and_not_by_its_address() -> None:
 
     assert out.getvalue() == (
         '{"time":0.0,"event":"curve","at":0.0,"addr":"11",'
-        '"forward":[[0.3,70.8],[0.6,152.1]],"reverse":[[0.5,120.0]],'
-        '"measurements":7,"top":240.0}\n'
+        '"points":[[0.3,70.8],[0.6,152.1],[1.0,304.2]],"measured":152.1,'
+        '"measurements":7,"top":304.2}\n'
     )
 
 

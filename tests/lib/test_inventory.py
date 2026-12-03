@@ -637,8 +637,8 @@ def test_every_addressed_row_repeats_the_address_after_the_stamp() -> None:
     assert ADDRESSED_TOPICS[CURVE].fields == (
         AT,
         "addr",
-        "forward",
-        "reverse",
+        "points",
+        "measured",
         "measurements",
         "top",
     )

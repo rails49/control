@@ -89,13 +89,13 @@ class Curves:
             self._publish(addr)
 
     def _publish(self, addr: str) -> None:
-        """The row for `addr`, fitted from the record held for it."""
+        """The row for `addr`, fitted from the record held for it, one curve
+        over the measurements of both directions."""
         record = self._decoders.get(addr)
         measurements = () if record is None else record.measurements
         curve = fitted(
             addr,
-            [(m.fraction, m.speed) for m in measurements if m.direction == FORWARD],
-            [(m.fraction, m.speed) for m in measurements if m.direction == REVERSE],
+            [(m.fraction, m.speed) for m in measurements],
             None if record is None else record.top_speed,
             self._scale,
         )

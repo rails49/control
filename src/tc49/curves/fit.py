@@ -1,24 +1,30 @@
 """A locomotive's speed curve fitted to its measurements (GLOSSARY.md, **Speed
-curve**; rails49/.github#90).
+curve**; rails49/.github#90, #1534).
 
-The curve each way is piecewise linear and rising, and passes through speed 0
-at fraction 0. Above its highest point it is the line from the origin through
-that point. A direction with no measurements takes the other direction's
-curve. With none either way, the curve is the assumed line to `top_kmh`, or to
-250 km/h where that is None, at the installation's scale.
+One curve per decoder, fitted over its measurements whatever their direction.
+It is piecewise linear and rising, passes through speed 0 at fraction 0, and
+ends at fraction 1. With no measurements it is the assumed line to `top_kmh`,
+or to 250 km/h where that is None, at the installation's scale.
 
-One direction is fitted as follows. Each measurement goes to a bin of fraction
-`BIN` wide, the last bin taking fraction 1. Each non-empty bin gives one point,
-the mean of its fractions and of its speeds, weighted by its count. In order of
+The measurements are fitted as follows. Each goes to a bin of fraction `BIN`
+wide, the last bin taking fraction 1. Each non-empty bin gives one point, the
+mean of its fractions and of its speeds, weighted by its count. In order of
 fraction, a point whose speed is not above the one before it is pooled with
 it, the pool being the weighted mean of their fractions and of their speeds,
 until the speeds rise strictly (pool adjacent violators).
+
+Above the highest fitted point `(f, s)`, where `f` is under 1, the curve is
+assumed fast: one more point at fraction 1, at the higher of the assumed top
+speed and `s / f`, the line from the origin through the highest point. So a
+locomotive asked for a speed above `s` runs slower than asked, never faster,
+and each pass there moves the highest point up.
 """
 
 import math
 from collections.abc import Sequence
 
-from tc49.lib.speed_curve import Points, SpeedCurve, assumed, top_speed
+from tc49.lib.settings import mm_per_s
+from tc49.lib.speed_curve import ASSUMED_TOP_KMH, Points, SpeedCurve, assumed
 
 type Point = tuple[float, float]
 """A fraction's magnitude and the speed measured at it, in mm/s."""
@@ -31,32 +37,25 @@ BIN = 1 / _BINS
 
 def fitted(
     addr: str,
-    forward: Sequence[Point],
-    reverse: Sequence[Point],
+    measured: Sequence[Point],
     top_kmh: float | None,
     scale: str,
 ) -> SpeedCurve:
-    """The curve of the locomotive at `addr` from its measurements each way,
-    in any order."""
-    forward_points = points(forward)
-    reverse_points = points(reverse)
-    if not forward_points and not reverse_points:
-        return (
-            assumed(addr, scale) if top_kmh is None else assumed(addr, scale, top_kmh)
-        )
-    forward_points = forward_points or reverse_points
-    reverse_points = reverse_points or forward_points
-    return SpeedCurve(
-        addr,
-        forward_points,
-        reverse_points,
-        len(forward) + len(reverse),
-        top_speed(forward_points, reverse_points),
-    )
+    """The curve of the locomotive at `addr` from its measurements, in any
+    order."""
+    top_kmh = ASSUMED_TOP_KMH if top_kmh is None else top_kmh
+    fitted_points = points(measured)
+    if not fitted_points:
+        return assumed(addr, scale, top_kmh)
+    fraction, speed = fitted_points[-1]
+    if fraction < 1:
+        top = max(mm_per_s(top_kmh, scale), speed / fraction)
+        fitted_points = (*fitted_points, (1.0, top))
+    return SpeedCurve(addr, fitted_points, speed, len(measured), fitted_points[-1][1])
 
 
 def points(measured: Sequence[Point]) -> Points:
-    """The fit of one direction: empty where nothing is measured. A
+    """The fitted points: empty where nothing is measured. A
     measurement with a fraction not above 0 or above 1, or a speed not above
     0, is left out."""
     bins: list[list[Point]] = [[] for _ in range(_BINS)]

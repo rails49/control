@@ -459,7 +459,7 @@ power, and nothing keeps it (ADR-0087 decisions 2 and 3)."""
 
 ADDRESSED_TOPICS: dict[str, Topic] = {
     "tc49/curves/state/curve": Topic(
-        (AT, "addr", "forward", "reverse", "measurements", "top"), address="addr"
+        (AT, "addr", "points", "measured", "measurements", "top"), address="addr"
     ),
 }
 """The rows outside the device vocabulary whose topic ends in an address,
