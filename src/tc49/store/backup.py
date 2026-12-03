@@ -51,17 +51,22 @@ reads for somebody who saves often, and a fixed interval cuts commits at clock
 ticks, so one edit straddles two and a quiet hour still ticks. A quiet store
 produces no commits at all, because a commit is made only where git says
 something moved. A commit git refuses is tried again on the next timer, and
-:meth:`Backup.needs` names it until a backup is made (#1548).
+:meth:`Backup.needs` names it until a backup is made (#1548). A file over
+:data:`LARGEST` is left out of every backup and named in the dialog, because
+the remote refuses a push that holds one (#1545).
 
 **Push on its own timer**, and never in the way of a save. The local commit is
 the backup that matters and the push is the off-machine copy, so an
 unreachable remote is logged and retried on the next timer, and no caller
-ever waits on the network to write a drawing.
+ever waits on the network to write a drawing. A push the remote answered with
+a refusal is reported as refused, and one that got no answer is not
+(:func:`no_answer`, #1545).
 """
 
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -130,6 +135,10 @@ SKIP_TEMPORARY = ":(exclude,glob)**/.*.tmp"
 (`tc49.store.atomic`): one there while a backup runs, or left by a crash, is
 not a document and is neither named as moved nor committed (#1223)."""
 
+LARGEST = 50 * 1024 * 1024
+"""The largest file a backup holds, in bytes. A file over it is neither named
+as moved nor committed, and the dialog names it (#1545)."""
+
 SKIP_FRAMES = ":(exclude)occupancy/frames"
 """The pathspec that leaves out the frames occupancy-service saves for each
 row it scores, `occupancy/frames/` beside its archives
@@ -170,6 +179,11 @@ class Driver(Protocol):
     ) -> Said: ...
 
 
+NO_ANSWER = "gave no answer in"
+"""The phrase :func:`git` answers a command it killed with, and what
+:func:`no_answer` reads."""
+
+
 def git(root: Path, *args: str, timeout: float | None = None) -> Said:
     """Run one git command in `root` and answer what it said.
 
@@ -192,7 +206,7 @@ def git(root: Path, *args: str, timeout: float | None = None) -> Said:
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return Said(False, f"git {args[0]} gave no answer in {timeout:.0f}s")
+        return Said(False, f"git {args[0]} {NO_ANSWER} {timeout:.0f}s")
     except OSError as missing:  # no git on this machine, or no such directory
         return Said(False, str(missing))
     return Said(done.returncode == 0, f"{done.stdout}{done.stderr}".strip())
@@ -207,6 +221,15 @@ def error_line(words: str) -> str:
         if line.strip() and not line.startswith("Warning:"):
             return line
     return words
+
+
+def no_answer(words: str) -> bool:
+    """Whether a refusal is the remote not answering rather than refusing: a
+    line from ssh, which is how it says it could not resolve or reach the
+    host, or a command killed at its deadline (#1545)."""
+    return NO_ANSWER in words or any(
+        line.startswith("ssh: ") for line in words.splitlines()
+    )
 
 
 def document(path: str) -> str:
@@ -276,6 +299,12 @@ def documents(porcelain: str) -> list[str]:
         _, arrow, renamed = path.partition(" -> ")
         names.add(document(renamed if arrow else path))
     return sorted(names)
+
+
+def skipped(paths: list[str]) -> list[str]:
+    """The pathspecs that leave each of `paths` out, read as written: a
+    name holding `*` or `[` means that name (#1545)."""
+    return [f":(exclude,literal){path}" for path in paths]
 
 
 def ssh_address(url: str) -> str | None:
@@ -354,6 +383,7 @@ class Backup:
         stale_s: float = STALE_S,
         wall: Callable[[], float] = time.time,
         keys: Path | None = None,
+        largest: int = LARGEST,
     ) -> None:
         """`keys` is where this store's own deploy key is kept, and `None`
         where it has none — a workstation, where git pushes with whatever
@@ -368,6 +398,7 @@ class Backup:
         self._push_s = push_s
         self._push_timeout_s = push_timeout_s
         self._stale_s = stale_s
+        self._largest = largest
         self._lock = threading.RLock()
         # When the store was last written, `None` where nothing is waiting on
         # the idle timer. A commit clears it, which is what stops a quiet
@@ -514,6 +545,10 @@ class Backup:
         twice for a store that is its own repository and is what keeps this
         honest if that ever stops being required.
         """
+        return self._moved(skipped(self.oversize()))
+
+    def _moved(self, skip: list[str]) -> list[str]:
+        """:meth:`outstanding`, leaving out the pathspecs `skip` as well."""
         said = self._run(
             self.root,
             "status",
@@ -523,8 +558,28 @@ class Backup:
             ".",
             SKIP_TEMPORARY,
             SKIP_FRAMES,
+            *skip,
         )
         return documents(said.words) if said.ok else []
+
+    def oversize(self) -> list[str]:
+        """The files under the root over `largest` bytes, which backup leaves
+        out: each path relative to the root, in posix form, sorted. Nothing
+        under `.git` is listed, and a symbolic link is neither followed nor
+        listed (#1545)."""
+        found: list[str] = []
+        for where, folders, files in os.walk(self.root):
+            if Path(where) == self.root and ".git" in folders:
+                folders.remove(".git")
+            for name in files:
+                path = Path(where, name)
+                try:
+                    held = path.lstat()
+                except OSError:
+                    continue
+                if stat.S_ISREG(held.st_mode) and held.st_size > self._largest:
+                    found.append(path.relative_to(self.root).as_posix())
+        return sorted(found)
 
     def backups(self, count: int = 10) -> list[dict[str, Any]]:
         """The last backups, newest first: what to name to :meth:`restore`,
@@ -568,8 +623,9 @@ class Backup:
 
     def copy(self) -> dict[str, Any]:
         """How the copy off this machine stands: how many backups the remote
-        has not been given, how long the oldest of them has been waiting, and
-        what the last attempt said.
+        has not been given, how long the oldest of them has been waiting,
+        what the last attempt said, and whether the remote refused it
+        (`refused`, #1545).
 
         Asked of git rather than remembered, so it survives a restart. A
         person who turned backup on, drew for weeks and never opened this
@@ -599,6 +655,7 @@ class Backup:
             "stale": waiting is not None and waiting >= self._stale_s,
             "ok": None if last is None else last.ok,
             "said": "" if last is None else last.words,
+            "refused": last is not None and not last.ok and not no_answer(last.words),
         }
 
     def remote(self) -> str | None:
@@ -800,6 +857,7 @@ class Backup:
             "automatic": self.automatic,
             "needs": self.needs(),
             "outstanding": self.outstanding(),
+            "oversize": sorted(document(path) for path in self.oversize()),
             "backups": self.backups(),
             "copy": self.copy(),
         }
@@ -1147,12 +1205,13 @@ class Backup:
         """
         if not self.repository():
             return Said(False, self._refusal())
-        changed = self.outstanding()
+        skip = skipped(self.oversize())
+        changed = self._moved(skip)
         if not changed:
             self._commit_said = None
             return Said(True, "nothing has moved since the last backup")
         staged = self._run(
-            self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, SKIP_FRAMES
+            self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, SKIP_FRAMES, *skip
         )
         if not staged.ok:
             self._commit_said = staged
@@ -1255,7 +1314,8 @@ class Backup:
         with self._lock:
             if not self.repository():
                 return Said(False, self._refusal())
-            dirty = self._restorable()
+            skip = skipped(self.oversize())
+            dirty = self._restorable(skip)
             if dirty:
                 return Said(
                     False,
@@ -1275,10 +1335,11 @@ class Backup:
                 ".",
                 f":(exclude){SWITCH}",
                 f":(exclude){LOADED}",
+                *skip,
             )
             if not said.ok:
                 return said  # git's words: an unknown commit, a lock, a mode
-            moved = self._restorable()
+            moved = self._restorable(skip)
             if not moved:
                 return Said(True, f"the store already held {commit}")
             named = self._run(
@@ -1299,6 +1360,7 @@ class Backup:
                 SKIP_TEMPORARY,
                 SKIP_FRAMES,
                 f":(exclude){LOADED}",
+                *skip,
             )
             made = (
                 self._run(
@@ -1317,10 +1379,10 @@ class Backup:
             self._push_wanted = True
             return Said(True, f"restored {', '.join(moved)} from {which}")
 
-    def _restorable(self) -> list[str]:
+    def _restorable(self, skip: list[str]) -> list[str]:
         """What :meth:`outstanding` names, less the record a restore leaves
         as it is."""
-        return [moved for moved in self.outstanding() if moved != LOADED_RAILROAD]
+        return [moved for moved in self._moved(skip) if moved != LOADED_RAILROAD]
 
     # --- saying so -----------------------------------------------------------
 
