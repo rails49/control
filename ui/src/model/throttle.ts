@@ -44,11 +44,14 @@ export interface CabFunction {
   on: boolean;
 }
 
-/** A train's momentum, in scale km/h per second: how fast it speeds up and
- *  how fast it slows down (GLOSSARY.md, **Momentum**). */
+/** A train's momentum (GLOSSARY.md, **Momentum**): how fast it speeds up
+ *  and how fast it slows down, in scale km/h per second, and the speed in
+ *  scale km/h above which it speeds up more slowly (GLOSSARY.md,
+ *  **Full-power speed**). */
 export interface Rates {
   acceleration: number;
   deceleration: number;
+  fullPowerSpeed: number;
 }
 
 /** What a tuning field says, as a rate: a number above 0 and at most
@@ -56,6 +59,21 @@ export interface Rates {
 export function rate(text: string): number | null {
   const value = text.trim() === "" ? NaN : Number(text);
   return withinSpeedMax(value) ? value : null;
+}
+
+/** What *Full power %* shows for a full-power speed of `kmh` on a train
+ *  whose maximum speed is `maximum`: a whole percentage, above 100 where the
+ *  full-power speed is above the maximum speed (#1578). */
+export function fullPowerPercent(kmh: number, maximum: number): number {
+  return Math.round((kmh / maximum) * 100);
+}
+
+/** What *Full power %* says, as a full-power speed in scale km/h:
+ *  `value / 100 × maximum` where that is above 0 and at most `SPEED_MAX_KMH`,
+ *  `null` for anything else (#1578). */
+export function fullPower(text: string, maximum: number): number | null {
+  const kmh = ((text.trim() === "" ? NaN : Number(text)) / 100) * maximum;
+  return withinSpeedMax(kmh) ? kmh : null;
 }
 
 /**
@@ -113,11 +131,12 @@ export interface Cab {
    *  `layout` last wrote for it (`state/speeds`, #1565). `null` where the
    *  row has no entry for it. */
   now: number | null;
-  /** Its maximum speed in whole scale km/h (`state/speeds`), `null` where
-   *  the row has no entry for it. */
+  /** Its maximum speed in scale km/h (`state/speeds`), `null` where the row
+   *  has no entry for it. */
   maximum: number | null;
-  /** The rates in force (`state/speeds`): its locomotives', or a throttle's
-   *  tuned ones while they hold. `null` where the row has no entry for it. */
+  /** The rates and full-power speed in force (`state/speeds`): its
+   *  locomotives', or a throttle's tuned ones while they hold. `null` where
+   *  the row has no entry for it. */
   rates: Rates | null;
 }
 
@@ -137,7 +156,8 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
-  /** train → its speed now, maximum speed and rates (`state/speeds`). */
+  /** train → its speed now, maximum speed, rates and full-power speed
+   *  (`state/speeds`). */
   speeds: ReadonlyMap<string, Speeds>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
@@ -197,11 +217,15 @@ export function cabs(driving: Driving): Cab[] {
         top: topKmh(addresses, tops, scale),
         assumed: !addresses.some((addr) => measured.has(addr)),
         now: running === undefined ? null : Math.round(Math.abs(running.speed)),
-        maximum: running === undefined ? null : Math.round(running.maximum),
+        maximum: running === undefined ? null : running.maximum,
         rates:
           running === undefined
             ? null
-            : { acceleration: running.acceleration, deceleration: running.deceleration },
+            : {
+                acceleration: running.acceleration,
+                deceleration: running.deceleration,
+                fullPowerSpeed: running.full_power_speed,
+              },
       };
     });
 }

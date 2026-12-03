@@ -31,12 +31,20 @@
 
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { ifDefined } from "lit/directives/if-defined.js";
 
 import { watchPicture, type Watching } from "../model/picture.js";
 import type { Ahead } from "../model/panel.js";
 import { SPEED_MAX_KMH } from "../model/settings.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
-import { driveRefusal, rate, type Cab, type CabFunction } from "../model/throttle.js";
+import {
+  driveRefusal,
+  fullPower,
+  fullPowerPercent,
+  rate,
+  type Cab,
+  type CabFunction,
+} from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
 import type { Power } from "../model/trace.js";
 import "./tc-clock.js";
@@ -62,14 +70,16 @@ export interface FunctionWanted {
   on: boolean;
 }
 
-/** A tuning field committed: the train, the panel's throttle id, and both
- *  rates in scale km/h per second, the one committed and the other as its
- *  field shows it. The app carries it to `Session.pressMomentum`. */
+/** A tuning field committed: the train, the panel's throttle id, both
+ *  rates in scale km/h per second and the full-power speed in scale km/h,
+ *  the one committed and the others as their fields show them. The app
+ *  carries it to `Session.pressMomentum`. */
 export interface MomentumWanted {
   train: string;
   throttle: string;
   acceleration: number;
   deceleration: number;
+  fullPowerSpeed: number;
 }
 
 /** What an arrow key moves it by, in km/h: one step, the whole km/h a person
@@ -472,13 +482,21 @@ export class TcDriving extends LitElement {
 
   /**
    * *Up* and *Down*, two number fields in km/h per second showing the rates
-   * in force from `state/speeds`, empty while the row has no entry for the
-   * train. They tune the train's momentum while it is driven and save
-   * nothing (#1569).
+   * in force from `state/speeds`, and *Full power %*, the full-power speed in
+   * force as a whole percentage of the maximum speed, which may be above
+   * 100. All three are empty while the row has no entry for the train. They
+   * tune the train's momentum while it is driven and save nothing (#1569,
+   * #1578).
    */
   private tuning(cab: Cab) {
     const rates = cab.rates;
-    const field = (label: string, which: "up" | "down", shown: number | undefined) =>
+    const field = (
+      label: string,
+      which: "up" | "down" | "full-power",
+      unit: string,
+      max: number | undefined,
+      shown: number | undefined,
+    ) =>
       html`<label
         ><span class="label">${label}</span
         ><input
@@ -486,17 +504,25 @@ export class TcDriving extends LitElement {
           type="number"
           inputmode="decimal"
           min="0"
-          max=${SPEED_MAX_KMH}
+          max=${ifDefined(max)}
           step="any"
-          aria-label=${`${label}, km/h per second`}
+          aria-label=${`${label}, ${unit}`}
           .value=${shown === undefined ? "" : String(shown)}
           ?disabled=${!this.live || rates === null}
           @change=${() => this.tuned(cab)}
       /></label>`;
     return html`<div class="tuning">
-      ${field("up", "up", rates?.acceleration)} ${field("down", "down", rates?.deceleration)}
+      ${field("up", "up", "km/h per second", SPEED_MAX_KMH, rates?.acceleration)}
+      ${field("down", "down", "km/h per second", SPEED_MAX_KMH, rates?.deceleration)}
       <span class="unit">km/h/s</span>
+      ${field("full power", "full-power", "% of maximum speed", undefined, this.percent(cab))}
+      <span class="unit">%</span>
     </div>`;
+  }
+
+  /** What *Full power %* shows for the train, `undefined` without a row. */
+  private percent(cab: Cab): number | undefined {
+    return cab.rates === null ? undefined : fullPowerPercent(cab.rates.fullPowerSpeed, cab.maximum!);
   }
 
   /** A small label and a whole km/h after it, or *—* for `null`. */
@@ -504,7 +530,7 @@ export class TcDriving extends LitElement {
     return html`<span class="label">${label}</span>
       ${kmh === null
         ? html`<span class="value">—</span>`
-        : html`<span class="value">${kmh}</span> <span class="unit">km/h</span>`}`;
+        : html`<span class="value">${Math.round(kmh)}</span> <span class="unit">km/h</span>`}`;
   }
 
   /**
@@ -757,24 +783,29 @@ export class TcDriving extends LitElement {
     });
   }
 
-  /** A tuning field committed: one `momentum_wanted` with what both fields
-   *  show. A field that does not show a rate (`rate`) publishes nothing and
-   *  shows the rate in force again. */
+  /** A tuning field committed: one `momentum_wanted` with what the three
+   *  fields show, *Full power %* as km/h of the maximum speed. A field that
+   *  does not show a value it can send (`rate`, `fullPower`) publishes
+   *  nothing and shows the value in force again. */
   private tuned(cab: Cab): void {
     const rates = cab.rates;
     if (!this.live || rates === null) return;
     const up = this.renderRoot.querySelector<HTMLInputElement>("input.up")!;
     const down = this.renderRoot.querySelector<HTMLInputElement>("input.down")!;
+    const power = this.renderRoot.querySelector<HTMLInputElement>("input.full-power")!;
     const acceleration = rate(up.value);
     const deceleration = rate(down.value);
+    const fullPowerSpeed = fullPower(power.value, cab.maximum!);
     if (acceleration === null) up.value = String(rates.acceleration);
     if (deceleration === null) down.value = String(rates.deceleration);
-    if (acceleration === null || deceleration === null) return;
+    if (fullPowerSpeed === null) power.value = String(this.percent(cab));
+    if (acceleration === null || deceleration === null || fullPowerSpeed === null) return;
     this.say<MomentumWanted>("momentum-wanted", {
       train: cab.train,
       throttle: this.throttle,
       acceleration,
       deceleration,
+      fullPowerSpeed,
     });
   }
 
