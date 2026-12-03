@@ -1,10 +1,10 @@
 """A locomotive's speed curve fitted to its measurements (GLOSSARY.md, **Speed
-curve**; rails49/.github#90, #1534).
+curve**; rails49/.github#90, #1534, #1542).
 
 One curve per decoder, fitted over its measurements whatever their direction.
 It is piecewise linear and rising, passes through speed 0 at fraction 0, and
-ends at fraction 1. With no measurements it is the assumed line to `top_kmh`,
-or to 250 km/h where that is None, at the installation's scale.
+ends at fraction 1. With no measurements it is the line to `ASSUMED_TOP_KMH`,
+250 km/h, at the installation's scale.
 
 The measurements are fitted as follows. Each goes to its bin of fraction,
 `fraction_bin` of `tc49.lib.decoders`, the bins the store keeps measurements
@@ -15,8 +15,10 @@ pooled with it, the pool being the weighted mean of their fractions and of
 their speeds, until the speeds rise strictly (pool adjacent violators).
 
 Above the highest fitted point `(f, s)`, where `f` is under 1, the curve is
-assumed fast: one more point at fraction 1, at the higher of the assumed top
-speed and `s / f`, the line from the origin through the highest point.
+assumed fast: one more point at fraction 1, at the higher of
+`ASSUMED_TOP_KMH` at the scale and `s / f`, the line from the origin through
+the highest point. Where the highest fitted point is at fraction 1, the curve
+ends there.
 """
 
 import math
@@ -30,21 +32,15 @@ type Point = tuple[float, float]
 """A fraction's magnitude and the speed measured at it, in mm/s."""
 
 
-def fitted(
-    addr: str,
-    measurements: Sequence[Point],
-    top_kmh: float | None,
-    scale: str,
-) -> SpeedCurve:
+def fitted(addr: str, measurements: Sequence[Point], scale: str) -> SpeedCurve:
     """The curve of the locomotive at `addr` from its measurements, in any
     order."""
-    top_kmh = ASSUMED_TOP_KMH if top_kmh is None else top_kmh
     fitted_points = points(measurements)
     if not fitted_points:
-        return assumed(addr, scale, top_kmh)
+        return assumed(addr, scale)
     fraction, highest_measured = fitted_points[-1]
     if fraction < 1:
-        top = max(mm_per_s(top_kmh, scale), highest_measured / fraction)
+        top = max(mm_per_s(ASSUMED_TOP_KMH, scale), highest_measured / fraction)
         fitted_points = (*fitted_points, (1.0, top))
     return SpeedCurve(
         addr, fitted_points, highest_measured, len(measurements), fitted_points[-1][1]

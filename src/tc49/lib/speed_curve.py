@@ -150,8 +150,8 @@ def _between(start: tuple[float, float], end: tuple[float, float], x: float) -> 
     return start[1] + (x - start[0]) * (end[1] - start[1]) / (end[0] - start[0])
 
 
-def assumed(addr: str, scale: str, top_kmh: float = ASSUMED_TOP_KMH) -> SpeedCurve:
-    """The curve of an address with no measurements: `top_kmh` at fraction 1,
-    at `scale`."""
-    top = mm_per_s(top_kmh, scale)
+def assumed(addr: str, scale: str) -> SpeedCurve:
+    """The curve of an address with no measurements: `ASSUMED_TOP_KMH` at
+    fraction 1, at `scale`."""
+    top = mm_per_s(ASSUMED_TOP_KMH, scale)
     return SpeedCurve(addr, ((1.0, top),), None, 0, top)
