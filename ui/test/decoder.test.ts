@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 
 /**
- * A locomotive's decoder in the car editor (ui/STOCK.md, #1481): its top
- * speed, measured or assumed, how many measurements its speed curve was
- * fitted from, and the assumed top speed a person sets, put with
- * `PUT /decoders/<addr>`.
+ * A locomotive's decoder in the car editor (ui/STOCK.md, #1481, #1537): up
+ * to which speed it is measured and from how many passes, and the assumed
+ * top speed a person sets, put with `PUT /decoders/<addr>`.
  *
  * A DOM test because it crosses the store's decoder route, the curve row and
  * the settings row on the bus, and the stock view the section stands in.
@@ -154,50 +153,86 @@ describe("the decoder section", () => {
     expect(decoder(shell)).toBeNull();
   });
 
-  it("says the assumed 250 km/h and no measurements where the store has no record", async () => {
+  it("shows a Measured line and no Top speed or Measurements line", async () => {
     const shell = await opened();
 
-    expect(text(shell, ".top")).toBe("250 km/h, assumed");
-    expect(text(shell, ".count")).toBe("No measurements yet");
+    const labels = [...decoder(shell)!.renderRoot.querySelectorAll(".label")].map((one) =>
+      one.textContent!.trim(),
+    );
+    expect(labels).toEqual(["Measured", "Assumed top speed, km/h"]);
+  });
+
+  it("says not measured yet where the record has no measurement", async () => {
+    store.decoders = { "460": measured(0, 120) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: TOP_120, measured: 100, measurements: 0 });
+
+    expect(text(shell, ".measured")).toBe("Not measured yet");
+  });
+
+  it("says not measured yet where the store has no record", async () => {
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+
+    expect(text(shell, ".measured")).toBe("Not measured yet");
     expect(field(shell).value).toBe("");
     expect(field(shell).placeholder).toBe("250");
   });
 
-  it("says the record's assumed top speed where it has no measurement", async () => {
-    store.decoders = { "460": measured(0, 120) };
-    const shell = await opened();
-
-    expect(text(shell, ".top")).toBe("120 km/h, assumed");
-    expect(text(shell, ".count")).toBe("No measurements yet");
-    expect(field(shell).value).toBe("120");
-  });
-
-  it("says the measured top speed where the record has measurements, the row a top and the scale is said", async () => {
+  it("says not measured yet where the row has no highest speed measured", async () => {
     store.decoders = { "460": measured(34) };
     const shell = await opened();
-    await said(shell, curve("460"), { addr: "460", top: TOP_120 });
     await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: TOP_120, measurements: 34 });
 
-    expect(text(shell, ".top")).toBe("120 km/h, measured");
-    expect(text(shell, ".count")).toBe("34 measurements");
+    expect(text(shell, ".measured")).toBe("Not measured yet");
   });
 
-  it("says the assumed top speed with no settings row", async () => {
+  it("says not measured yet with no settings row", async () => {
     store.decoders = { "460": measured(34) };
     const shell = await opened();
-    await said(shell, curve("460"), { addr: "460", top: TOP_120 });
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120, measurements: 34 });
 
-    expect(text(shell, ".top")).toBe("250 km/h, assumed");
-    expect(text(shell, ".count")).toBe("34 measurements");
+    expect(text(shell, ".measured")).toBe("Not measured yet");
   });
 
-  it("says the assumed top speed with no curve row", async () => {
-    store.decoders = { "460": measured(1, 90) };
+  it("says up to the highest speed measured and 1 pass", async () => {
+    store.decoders = { "460": measured(1) };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120, measurements: 1 });
 
-    expect(text(shell, ".top")).toBe("90 km/h, assumed");
-    expect(text(shell, ".count")).toBe("1 measurement");
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 1 pass");
+  });
+
+  it("says up to the highest speed measured and the record's count of passes", async () => {
+    store.decoders = { "460": measured(34) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120, measurements: 34 });
+
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 34 passes");
+  });
+
+  /** 208.3 mm/s in N is 119.98 km/h: the throttle's lever says 119. */
+  it("rounds the highest speed measured down as the throttle's lever does", async () => {
+    store.decoders = { "460": measured(2) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: 208.3, measurements: 2 });
+
+    expect(text(shell, ".measured")).toBe("Up to 119 km/h, 2 passes");
+  });
+
+  it("says what the assumed top speed is for under its field", async () => {
+    const shell = await opened();
+
+    expect(text(shell, ".hint")!.replace(/\s+/g, " ")).toBe(
+      "The top of the speed curve until a pass at full speed measures it. " +
+        "Never set it below the locomotive's real top speed. " +
+        "Takes effect when a railroad is next loaded.",
+    );
   });
 });
 
@@ -228,7 +263,6 @@ describe("the assumed top speed", () => {
 
     await typed(shell, "90");
 
-    expect(text(shell, ".top")).toBe("90 km/h, assumed");
     expect(field(shell).value).toBe("90");
   });
 
@@ -272,35 +306,53 @@ describe("reading the record", () => {
     store.decoders = { "460": measured(34) };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), { addr: "460", top: TOP_120 });
-    expect(text(shell, ".count")).toBe("34 measurements");
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120 });
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 34 passes");
 
     store.decoders = { "460": measured(35) };
-    await said(shell, curve("460"), { addr: "460", top: 200 });
+    await said(shell, curve("460"), { addr: "460", top: 400, measured: 200 });
 
-    expect(text(shell, ".count")).toBe("35 measurements");
-    expect(text(shell, ".top")).toBe("115 km/h, measured");
+    expect(text(shell, ".measured")).toBe("Up to 115 km/h, 35 passes");
   });
 
-  /** A pass at a fraction below the highest measured: the row's top stays
-   *  and its count goes up. */
-  it("reads it again when the row's count of measurements changes and its top does not", async () => {
+  /** A pass at a fraction below the highest measured: the row's top and
+   *  highest speed measured stay and its count goes up. */
+  it("reads it again when the row's count of measurements changes and nothing else", async () => {
     store.decoders = { "460": measured(34) };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
-    await said(shell, curve("460"), { addr: "460", top: TOP_120, measurements: 34 });
-    expect(text(shell, ".count")).toBe("34 measurements");
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120, measurements: 34 });
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 34 passes");
 
     store.decoders = { "460": measured(35) };
-    await said(shell, curve("460"), { addr: "460", top: TOP_120, measurements: 35 });
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120, measurements: 35 });
 
-    expect(text(shell, ".count")).toBe("35 measurements");
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 35 passes");
+  });
+
+  /** A pass above the highest measured that the assumed top speed still
+   *  lies above: the row's top stays, and its count is not given. */
+  it("reads it again when the row's highest speed measured changes and nothing else", async () => {
+    store.decoders = { "460": measured(1) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: 100 });
+    expect(text(shell, ".measured")).toBe("Up to 57 km/h, 1 pass");
+
+    store.decoders = { "460": measured(2) };
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120 });
+
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 2 passes");
   });
 
   it("shows nothing of the last locomotive's record while the next one's is read", async () => {
     store.decoders = { "460": measured(34, 120), "461": { ...measured(2), addr: "461" } };
     const shell = await opened();
-    expect(text(shell, ".count")).toBe("34 measurements");
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), { addr: "460", top: 434, measured: TOP_120 });
+    await said(shell, curve("461"), { addr: "461", top: 434, measured: TOP_120 });
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 34 passes");
+    expect(field(shell).value).toBe("120");
     const served = globalThis.fetch;
     let answer!: () => void;
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -310,12 +362,12 @@ describe("reading the record", () => {
         : served(path, init)) as typeof fetch;
 
     await chosen(shell, "Re 460 003");
-    expect(text(shell, ".count")).toBe("No measurements yet");
+    expect(text(shell, ".measured")).toBe("Not measured yet");
     expect(field(shell).value).toBe("");
 
     answer();
     await settled(shell);
-    expect(text(shell, ".count")).toBe("2 measurements");
+    expect(text(shell, ".measured")).toBe("Up to 120 km/h, 2 passes");
   });
 
   it("shows the store's words and disables the field where the record cannot be read", async () => {
@@ -325,6 +377,6 @@ describe("reading the record", () => {
 
     expect(trouble(shell)).toBe("GET /decoders/460 answered 502 Bad Gateway");
     expect(field(shell).disabled).toBe(true);
-    expect(text(shell, ".top")).toBe("250 km/h, assumed");
+    expect(text(shell, ".measured")).toBe("Not measured yet");
   });
 });

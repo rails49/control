@@ -411,6 +411,7 @@ export class TcApp extends LitElement {
         .power=${this.status.power}
         .loaded=${this.status.railroad}
         .tops=${this.status.tops}
+        .measured=${this.status.measured}
         .counts=${this.status.counts}
         .scale=${this.status.settings?.scale ?? null}
       ></tc-stock>

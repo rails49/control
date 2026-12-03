@@ -17,10 +17,15 @@ describe("kmhOf", () => {
 describe("curveTop", () => {
   const curve = (fields: Record<string, unknown>) => ({ event: "curve", ...fields });
 
-  it("reads a row's address, top speed and count of measurements", () => {
-    expect(curveTop(curve({ addr: "11", top: 208.33, forward: [], measurements: 34 }))).toEqual({
+  it("reads a row's address, top speed, highest speed measured and count of measurements", () => {
+    expect(
+      curveTop(
+        curve({ addr: "11", points: [[1, 208.33]], measured: 104.2, top: 208.33, measurements: 34 }),
+      ),
+    ).toEqual({
       addr: "11",
       top: 208.33,
+      measured: 104.2,
       measurements: 34,
     });
   });
@@ -30,8 +35,21 @@ describe("curveTop", () => {
       expect(curveTop(curve({ addr: "11", top: 200, measurements }))).toEqual({
         addr: "11",
         top: 200,
+        measured: null,
         measurements: null,
       });
+    }
+  });
+
+  /** `curves` leaves `measured` out where the decoder has no measurement
+   *  (#1534). */
+  it("reads a row with no highest speed measured as having none", () => {
+    expect(curveTop(curve({ addr: "11", top: 200, measurements: 0 }))?.measured).toBeNull();
+  });
+
+  it("reads a highest speed measured that is not a finite number above 0 as none", () => {
+    for (const measured of [0, -5, NaN, Infinity, "100", null, true]) {
+      expect(curveTop(curve({ addr: "11", top: 200, measured }))?.measured).toBeNull();
     }
   });
 
