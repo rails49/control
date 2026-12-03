@@ -3235,3 +3235,41 @@ describe("the trains a throttle holds", () => {
     ]);
   });
 });
+
+describe("the speed curve rows", () => {
+  /** `tc49/curves/state/curve/<addr>` (#1534): `measured` is the highest
+   *  speed measured in mm/s, absent where the decoder has no measurement. */
+  it("holds each row's highest speed measured, and none for a row without one", () => {
+    const model = panel();
+    feed(
+      model,
+      { event: "curve", addr: "460", top: 434, measured: 104.2, measurements: 3 },
+      { event: "curve", addr: "461", top: 434, measurements: 0 },
+    );
+    expect(model.measured()).toEqual(new Map([["460", 104.2]]));
+    expect(model.counts()).toEqual(new Map([["460", 3], ["461", 0]]));
+    expect(model.tops()).toEqual(new Map([["460", 434], ["461", 434]]));
+  });
+
+  it("drops the highest speed measured when the next row has none, or one that does not read", () => {
+    const model = panel();
+    feed(
+      model,
+      { event: "curve", addr: "460", top: 434, measured: 104.2 },
+      { event: "curve", addr: "461", top: 434, measured: 90 },
+      { event: "curve", addr: "460", top: 434 },
+      { event: "curve", addr: "461", top: 434, measured: 0 },
+    );
+    expect(model.measured()).toEqual(new Map());
+  });
+
+  it("drops the highest speed measured of a row that was cleared", () => {
+    const model = panel();
+    feed(
+      model,
+      { event: "curve", addr: "460", top: 434, measured: 104.2 },
+      { event: "curve", addr: "460", cleared: true },
+    );
+    expect(model.measured()).toEqual(new Map());
+  });
+});

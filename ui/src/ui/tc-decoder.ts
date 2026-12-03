@@ -1,14 +1,14 @@
 /**
- * A locomotive's decoder in the car editor (ui/STOCK.md, #1481): its top
- * speed, measured or assumed, how many measurements its speed curve was
- * fitted from, and the field for the assumed top speed.
+ * A locomotive's decoder in the car editor (ui/STOCK.md, #1481, #1537): up
+ * to which speed its speed curve is measured and from how many passes, and
+ * the field for the assumed top speed.
  *
  * The one concern of a decoder's record (GLOSSARY.md, **Decoder**): the stock
  * view reads no document, and this reads and writes the one it shows,
  * `GET` and `PUT /decoders/<addr>` (#1476). It reads the record when it is
- * shown, when the address changes, when the curve row's top or its count of
- * measurements changes, and after its own save. While the record of a new
- * address is being read it shows none.
+ * shown, when the address changes, when the curve row's highest speed
+ * measured, its top or its count of measurements changes, and after its own
+ * save. While the record of a new address is being read it shows none.
  *
  * It puts the assumed top speed at any power. The `curves` app reads the
  * records when a railroad is next loaded (#1478).
@@ -34,8 +34,14 @@ export class TcDecoder extends LitElement {
   @property({ attribute: false }) addr = "";
 
   /** The curve row's top speed for the address, mm/s on the track, `null`
-   *  where `curves` has published none (`RunStatus.tops`). */
+   *  where `curves` has published none (`RunStatus.tops`). Read for its
+   *  changes only. */
   @property({ attribute: false }) top: number | null = null;
+
+  /** The curve row's highest speed measured for the address, mm/s on the
+   *  track, `null` where there is no row or it gives none
+   *  (`RunStatus.measured`). */
+  @property({ attribute: false }) measured: number | null = null;
 
   /** How many measurements the curve row for the address says its curve was
    *  fitted from, `null` where there is no row or it gives no count
@@ -70,28 +76,22 @@ export class TcDecoder extends LitElement {
   }
 
   override updated(changed: PropertyValues<this>): void {
-    if (changed.has("addr") || changed.has("top") || changed.has("count")) void this.read();
+    if (
+      changed.has("addr") ||
+      changed.has("top") ||
+      changed.has("measured") ||
+      changed.has("count")
+    ) {
+      void this.read();
+    }
   }
 
   override render() {
-    const count = this.record?.measurements.length ?? 0;
     const trouble = this.unread ?? this.refused;
     return html`
       <div class="field">
-        <span class="label">Top speed</span>
-        <p class="top">${this.topSpeed()}</p>
-      </div>
-      <div class="field">
-        <span class="label">Measurements</span>
-        <p class="count">
-          ${
-            count === 0
-              ? "No measurements yet"
-              : count === 1
-                ? "1 measurement"
-                : `${count} measurements`
-          }
-        </p>
+        <span class="label">Measured</span>
+        <p class="measured">${this.howFar()}</p>
       </div>
       <label class="field wide">
         <span class="label">Assumed top speed, km/h</span>
@@ -105,7 +105,8 @@ export class TcDecoder extends LitElement {
         />
         ${trouble === null ? nothing : html`<span class="trouble">${trouble}</span>`}
         <span class="hint">
-          Used until it is measured. Takes effect when a railroad is next loaded.
+          The top of the speed curve until a pass at full speed measures it. Never set it
+          below the locomotive's real top speed. Takes effect when a railroad is next loaded.
         </span>
       </label>
     `;
@@ -118,21 +119,16 @@ export class TcDecoder extends LitElement {
     return topSpeed === undefined ? "" : String(topSpeed);
   }
 
-  /** The top speed in whole km/h, measured where the record has a
-   *  measurement, the row a top and the scale is said, rounded down as the
-   *  throttle's lever rounds it (`wholeKmh`); otherwise the record's assumed
-   *  top speed, or `ASSUMED_TOP_KMH`. */
-  private topSpeed(): string {
-    const record = this.record;
-    if (
-      record !== null &&
-      record.measurements.length > 0 &&
-      this.top !== null &&
-      this.scale !== null
-    ) {
-      return `${wholeKmh(this.top, this.scale)} km/h, measured`;
-    }
-    return `${record?.top_speed ?? ASSUMED_TOP_KMH} km/h, assumed`;
+  /** Up to which speed the curve is measured, the row's highest speed
+   *  measured in whole km/h rounded down as the throttle's lever rounds it
+   *  (`wholeKmh`), and from how many passes, the record's count. Not
+   *  measured yet where the record has no measurement, the row gives no
+   *  highest speed measured or the scale has not been said. */
+  private howFar(): string {
+    const count = this.record?.measurements.length ?? 0;
+    if (count === 0 || this.measured === null || this.scale === null) return "Not measured yet";
+    const passes = count === 1 ? "1 pass" : `${count} passes`;
+    return `Up to ${wholeKmh(this.measured, this.scale)} km/h, ${passes}`;
   }
 
   /** The field left, or Enter pressed in it: empty takes the assumed top

@@ -5,12 +5,14 @@
  * `curves` publishes a row on `tc49/curves/state/curve/<addr>` for every
  * addressed locomotive car of the loaded railroad (#1469, #1478). The page
  * reads its `addr`, its `top`, the locomotive's top speed in mm/s on the
- * track, and its `measurements`, how many the curve was fitted from, and no
- * other field. A train runs at most at the lowest top of its locomotives,
- * which is where `layout` holds it (#1470), so the throttle's lever runs to
- * that in scale km/h. The car editor's decoder section reads its record
- * again when the count changes (#1481). A row `curves` cleared, an empty
- * payload, is no row (`curveCleared`).
+ * track, its `measured`, the highest speed in mm/s the curve was measured
+ * at (#1534), and its `measurements`, how many the curve was fitted from,
+ * and no other field. A train runs at most at the lowest top of its
+ * locomotives, which is where `layout` holds it (#1470), so the throttle's
+ * lever runs to that in scale km/h. The car editor's decoder section says
+ * how far the locomotive is measured, and reads its record again when the
+ * highest speed measured, the top or the count changes (#1481, #1537). A
+ * row `curves` cleared, an empty payload, is no row (`curveCleared`).
  *
  * No DOM: the panel holds the tops and the throttle reads them through here.
  */
@@ -48,20 +50,34 @@ export function wholeKmh(mmPerS: number, scale: Scale): number {
   return Math.floor(kmhOf(mmPerS, scale) + 1e-6);
 }
 
-/** A `curve` event's address, top speed in mm/s and count of measurements:
- *  `addr` a non-empty string and `top` a finite number above 0.
- *  `measurements` is `null` where the row gives no whole number from 0.
+/** A `curve` event's address, top speed in mm/s, highest speed measured in
+ *  mm/s and count of measurements: `addr` a non-empty string and `top` a
+ *  finite number above 0. `measured` is `null` where the row gives no finite
+ *  number above 0, and `measurements` where it gives no whole number from 0.
  *  `null` for any other event, or a row that does not read so. */
-export function curveTop(
-  event: TraceEvent,
-): { addr: string; top: number; measurements: number | null } | null {
+export function curveTop(event: TraceEvent): {
+  addr: string;
+  top: number;
+  measured: number | null;
+  measurements: number | null;
+} | null {
   if (event.event !== "curve") return null;
-  const { addr, top, measurements } = event;
+  const { addr, top, measured, measurements } = event;
   if (typeof addr !== "string" || addr === "") return null;
-  if (typeof top !== "number" || !Number.isFinite(top) || top <= 0) return null;
+  if (!above0(top)) return null;
   const counted =
     typeof measurements === "number" && Number.isInteger(measurements) && measurements >= 0;
-  return { addr, top, measurements: counted ? measurements : null };
+  return {
+    addr,
+    top,
+    measured: above0(measured) ? measured : null,
+    measurements: counted ? measurements : null,
+  };
+}
+
+/** Whether `value` is a finite number above 0. */
+function above0(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
 /** The address of a `curve` event that says its row was cleared

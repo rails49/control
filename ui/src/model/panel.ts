@@ -601,6 +601,9 @@ export class Panel {
   /** address → its locomotive's top speed in mm/s, as `curves` last said on
    *  `tc49/curves/state/curve/<addr>` (#1469, #1480). */
   private curveTops = new Map<string, number>();
+  /** address → the highest speed in mm/s its curve row last said was
+   *  measured, where it said (#1534, #1537). */
+  private curveMeasured = new Map<string, number>();
   /** address → how many measurements its curve row last said it was fitted
    *  from, where it said (#1481). */
   private curveCounts = new Map<string, number>();
@@ -710,6 +713,7 @@ export class Panel {
     this.holders.clear();
     this.switched.clear();
     this.curveTops.clear();
+    this.curveMeasured.clear();
     this.curveCounts.clear();
     this.requests.clear();
     this.refusals.clear();
@@ -963,17 +967,21 @@ export class Panel {
       }
       case "curve": {
         // One locomotive's speed curve, of which the page reads the top
-        // speed and the count of measurements (#1480, #1481). A row that
-        // was cleared is no row. One that does not read leaves the one held.
+        // speed, the highest speed measured and the count of measurements
+        // (#1480, #1481, #1537). A row that was cleared is no row. One that
+        // does not read leaves the one held.
         const gone = curveCleared(event);
         if (gone !== null) {
           this.curveTops.delete(gone);
+          this.curveMeasured.delete(gone);
           this.curveCounts.delete(gone);
           return;
         }
         const read = curveTop(event);
         if (read === null) return;
         this.curveTops.set(read.addr, read.top);
+        if (read.measured === null) this.curveMeasured.delete(read.addr);
+        else this.curveMeasured.set(read.addr, read.measured);
         if (read.measurements === null) this.curveCounts.delete(read.addr);
         else this.curveCounts.set(read.addr, read.measurements);
         return;
@@ -1594,6 +1602,16 @@ export class Panel {
    */
   tops(): ReadonlyMap<string, number> {
     return this.curveTops;
+  }
+
+  /**
+   * The highest speed in mm/s each locomotive's speed curve was measured at,
+   * by address, as its curve row last said. An address the map does not
+   * give has no row, or one that gave none: its decoder has no measurement
+   * (#1534, #1537).
+   */
+  measured(): ReadonlyMap<string, number> {
+    return this.curveMeasured;
   }
 
   /**

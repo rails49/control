@@ -775,16 +775,41 @@ describe("the layout's settings", () => {
     expect(stood.session.status.counts).toEqual(new Map([["460", 35]]));
   });
 
-  /** `curves` clears its rows at a rebuild with empty payloads (#1478). */
-  it("has no top and no count for an address whose row is cleared", () => {
+  /** A faster pass raises the highest speed measured and may leave the top
+   *  where the assumed top speed holds it (#1534, #1537). */
+  it("takes a row's highest speed measured that differs as a change", () => {
     const CURVE = "tc49/curves/state/curve/460";
     const stood = joined();
-    stood.broker.says(CURVE, { addr: "460", top: 208.33, measurements: 34 });
-    stood.broker.says("tc49/curves/state/curve/461", { addr: "461", top: 190, measurements: 2 });
+    expect(stood.session.status.measured).toEqual(new Map());
+
+    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 104.2, measurements: 2 });
+    const heard = stood.session.status;
+    expect(heard.measured).toEqual(new Map([["460", 104.2]]));
+
+    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 104.2, measurements: 2 });
+    expect(stood.session.status).toBe(heard);
+
+    stood.broker.says(CURVE, { addr: "460", top: 434, measured: 150, measurements: 2 });
+    expect(stood.session.status).not.toBe(heard);
+    expect(stood.session.status.measured).toEqual(new Map([["460", 150]]));
+  });
+
+  /** `curves` clears its rows at a rebuild with empty payloads (#1478). */
+  it("has no top, no highest speed measured and no count for an address whose row is cleared", () => {
+    const CURVE = "tc49/curves/state/curve/460";
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 208.33, measured: 100, measurements: 34 });
+    stood.broker.says("tc49/curves/state/curve/461", {
+      addr: "461",
+      top: 190,
+      measured: 80,
+      measurements: 2,
+    });
 
     stood.broker.saysRaw(CURVE, "");
 
     expect(stood.session.status.tops).toEqual(new Map([["461", 190]]));
+    expect(stood.session.status.measured).toEqual(new Map([["461", 80]]));
     expect(stood.session.status.counts).toEqual(new Map([["461", 2]]));
   });
 
