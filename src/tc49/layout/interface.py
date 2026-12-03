@@ -68,6 +68,12 @@ than its `align` asked while the train may still be over it stops the train
 rule are `SetTransits`' (`set_transits.py`); this app feeds it and publishes
 the list.
 
+**Each train's speed now** is said on `state/speeds` (#1565): for each train
+this app holds a position for, the speed it last wrote, signed as a lever
+signs it, with the train's maximum speed and rates (`_publish_speeds`). The
+row is published at the end of each frame handled and of each `settle` that
+changed it, so each step of a change of speed is said.
+
 **The near-end check.** A `move` is acted on only if that train is standing at
 the transit's near end (ADR-0047). At-least-once delivery can repeat one
 minutes late, and after arrival the train has left the near end — so a
@@ -331,7 +337,7 @@ from dataclasses import dataclass, field, replace
 from tc49.layout.set_transits import SetTransits
 from tc49.lib import roster as rosters
 from tc49.lib import settings
-from tc49.lib.bus import Bus, Payload
+from tc49.lib.bus import Bus, Handler, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.inventory import (
@@ -438,6 +444,7 @@ SETTINGS = "tc49/layout/state/settings"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
 SET = "tc49/layout/state/set"
+SPEEDS_NOW = "tc49/layout/state/speeds"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 WANTED_TRACTION = "tc49/layout/state/wanted/traction"
 WANTED_FUNCTION = "tc49/layout/state/wanted/function"
@@ -925,6 +932,9 @@ class LayoutInterface:
         # `state/overdue`, and the list as it was last published (#1190).
         self._overdue: dict[str, tuple[str, str]] = {}
         self._overdue_said: dict[str, tuple[str, str]] = {}
+        # `state/speeds` as it was last published, None before the first
+        # (#1565).
+        self._speeds_said: dict[str, dict[str, float]] | None = None
         # How a power press is answered, the rule both bindings keep: the
         # word applied, and the moving row a drain ends on (ADR-0078).
         self._track_power = TrackPower()
@@ -952,18 +962,18 @@ class LayoutInterface:
         # value is handed over whenever the subscription lands, so when it
         # lands does not matter, and the device rows below want to land
         # *after* the supply this app states (ADR-0059, decision 5).
-        bus.subscribe(ALIGN, self._on_align)
-        bus.subscribe(MOVE, self._on_move)
-        bus.subscribe(WITHDRAW_WANTED, self._on_withdraw_wanted)
-        bus.subscribe(POWER_WANTED, self._on_power_wanted)
-        bus.subscribe(DRIVING_WANTED, self._on_driving_wanted)
-        bus.subscribe(TAKE_WANTED, self._on_take_wanted)
-        bus.subscribe(THROTTLE_ALIVE, self._on_throttle_alive)
-        bus.subscribe(THROTTLE_WANTED, self._on_throttle_wanted)
-        bus.subscribe(FUNCTION_WANTED, self._on_function_wanted)
-        bus.subscribe(SETTINGS_WANTED, self._on_settings_wanted)
-        bus.subscribe(PLACED, self._on_placed)
-        bus.subscribe(REMOVED, self._on_removed)
+        self._subscribe(ALIGN, self._on_align)
+        self._subscribe(MOVE, self._on_move)
+        self._subscribe(WITHDRAW_WANTED, self._on_withdraw_wanted)
+        self._subscribe(POWER_WANTED, self._on_power_wanted)
+        self._subscribe(DRIVING_WANTED, self._on_driving_wanted)
+        self._subscribe(TAKE_WANTED, self._on_take_wanted)
+        self._subscribe(THROTTLE_ALIVE, self._on_throttle_alive)
+        self._subscribe(THROTTLE_WANTED, self._on_throttle_wanted)
+        self._subscribe(FUNCTION_WANTED, self._on_function_wanted)
+        self._subscribe(SETTINGS_WANTED, self._on_settings_wanted)
+        self._subscribe(PLACED, self._on_placed)
+        self._subscribe(REMOVED, self._on_removed)
         # Which railroad this is, said before anything is said about it. One
         # broker runs one railroad and a view needs to know which, so the
         # binding of the layout interface that is running publishes it — it
@@ -1021,13 +1031,15 @@ class LayoutInterface:
         bus.publish(OVERDUE, {"trains": []})
         # No transit is set until an `align` names one (#1425).
         bus.publish(SET, {"transits": []})
-        bus.subscribe(ASPECTS, self._on_aspects)
-        bus.subscribe(MOVING, self._on_moving)
-        bus.subscribe(FACING, self._on_facing)
-        bus.subscribe(DEVICE, self._on_device)
-        bus.subscribe(SENSOR, self._on_sensor)
-        bus.subscribe(WANTED_FUNCTION + "/#", self._on_function_row)
-        bus.subscribe(CURVE + "/+", self._on_curve)
+        # Each train placed, standing (#1565).
+        self._publish_speeds()
+        self._subscribe(ASPECTS, self._on_aspects)
+        self._subscribe(MOVING, self._on_moving)
+        self._subscribe(FACING, self._on_facing)
+        self._subscribe(DEVICE, self._on_device)
+        self._subscribe(SENSOR, self._on_sensor)
+        self._subscribe(WANTED_FUNCTION + "/#", self._on_function_row)
+        self._subscribe(CURVE + "/+", self._on_curve)
 
     # -- live state, for the tests ------------------------------------------
 
@@ -1118,6 +1130,7 @@ class LayoutInterface:
         self._write_points()
         self._publish_set()
         self._let_go_of_silent()
+        self._publish_speeds()
 
     def due(self) -> float | None:
         """The reading of the run clock at which `settle` next has a level to
@@ -3583,6 +3596,43 @@ class LayoutInterface:
                 ]
             },
         )
+
+    def _subscribe(self, topic_filter: str, handler: Handler) -> None:
+        """`handler` subscribed to `topic_filter`, `state/speeds` published
+        after each frame it handles where the frame changed the row
+        (#1565)."""
+
+        def handled(topic: str, payload: Payload) -> None:
+            handler(topic, payload)
+            self._publish_speeds()
+
+        self._bus.subscribe(topic_filter, handled)
+
+    def _publish_speeds(self) -> None:
+        """`state/speeds`, where it differs from the row last published
+        (#1565): for each train this app holds a position for, the speed last
+        written for it, in scale km/h rounded to 0.1 and positive the way the
+        train faces, as a lever signs it (`_on_throttle_wanted`), 0 for a
+        train with no momentum held; and its maximum speed and rates
+        (`_rates`)."""
+        speeds: dict[str, dict[str, float]] = {}
+        for train in self._position:
+            held = self._momentum.get(train)
+            speed = held.speed if held is not None else 0.0
+            if not self._head_first(train, True):
+                speed = -speed
+            rates = self._rates(train)
+            speeds[train] = {
+                # `+ 0.0` turns a -0.0 into 0.0.
+                "speed": round(speed, 1) + 0.0,
+                "maximum": rates.maximum,
+                "acceleration": rates.up,
+                "deceleration": rates.down,
+            }
+        if speeds == self._speeds_said:
+            return
+        self._speeds_said = speeds
+        self._bus.publish(SPEEDS_NOW, {"speeds": speeds})
 
     def _publish_unknown(self) -> None:
         """`state/unknown_sensors`: `reported` is whether this sensor has had
