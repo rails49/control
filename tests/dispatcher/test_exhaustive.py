@@ -318,10 +318,11 @@ def steps(case: Case, state: State) -> Iterator[tuple[str, State, list[Fault]]]:
         others = {p for j, s in enumerate(steel) if j != i for p in s.stretch}
         if len(each.stretch) < hi and each.ahead:
             piece = each.ahead[0]
-            moved = Steel(
-                (*each.stretch, piece),
-                each.ahead[1:],
-                turned(each.stretch[-1], piece, each.facing),
+            moved = replace(
+                each,
+                stretch=(*each.stretch, piece),
+                ahead=each.ahead[1:],
+                facing=turned(each.stretch[-1], piece, each.facing),
             )
             yield _moved(
                 f"{train} head onto {piece}",
@@ -595,10 +596,10 @@ CASES = {
 @pytest.mark.parametrize(
     ("name", "visited"),
     [
-        ("a short and a long train", 55644),
-        ("two short trains", 34766),
+        ("a short and a long train", 53442),
+        ("two short trains", 31148),
         ("two long trains", 71131),
-        ("a train placed beyond the sensor it leaves by", 55390),
+        ("a train placed beyond the sensor it leaves by", 53188),
     ],
 )
 def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) -> None:
