@@ -504,6 +504,20 @@ def test_a_far_sensor_report_before_the_head_came_in_does_not_count() -> None:
     assert [payload for _topic, payload in answered] == [ONWARD]
 
 
+def test_no_take_back_where_the_far_sensor_read_as_the_head_came_in() -> None:
+    """`x.B` already read `occupied` when the head came into `x`, so it has
+    read since the head came in."""
+    rig = crossing()
+    rig.read(FAR)
+    carried_through(rig)
+    rig.runs(6.0)
+
+    answered = takes_back(rig)
+
+    assert answered == []
+    assert rig.app.position["single"] == "y"
+
+
 def test_no_take_back_with_the_far_sensor_unknown() -> None:
     rig = crossing()
     carried_through(rig)

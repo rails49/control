@@ -523,16 +523,17 @@ class _Crossing(Seen):
     None until then. `entry_changes` is how many times the speed written to
     that locomotive had changed at that report (`_traction_write`).
     `far_said` is whether the far sensor has reported `occupied` in order
-    since the move was acted on: the first such report is the one a pass is
-    timed at. A further move out of this block reads it to tell whether the
-    head is short of this far sensor (`_short_of_exit`).
+    since the move was acted on, or read `occupied` as the head came in: the
+    first such report is the one a pass is timed at. A further move out of
+    this block reads it to tell whether the head is short of this far sensor
+    (`_short_of_exit`).
 
     `far_since_entry` is whether the far sensor has reported `occupied` since
-    the head came in: since the entry sensor's first `occupied` report after
-    the move was acted on, or since the move was acted on where there has been
-    no such report. While it is false and the far sensor is not `unknown`, the
-    move carrying the train on out of the block can be taken back
-    (`_take_back`, #1495).
+    the head came in, or read `occupied` as it came in: since the entry
+    sensor's first `occupied` report after the move was acted on, or since
+    the move was acted on where there has been no such report. While it is
+    false and the far sensor is not `unknown`, the move carrying the train on
+    out of the block can be taken back (`_take_back`, #1495).
 
     `driving` is whether the wheels are this app's for the length of this
     crossing: true where it was granted in `automatic` to a train no throttle
@@ -3336,7 +3337,10 @@ class LayoutInterface:
 
         The first such report is where the head came in, so a far sensor's
         report before it is not counted against a take-back
-        (`far_since_entry`, #1495)."""
+        (`far_since_entry`, #1495). A far sensor that reads `occupied` then
+        has read since the head came in, as the dispatcher counts it: it
+        counts against a take-back and for the head being past it
+        (`far_said`, `_short_of_exit`)."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if crossing is None or end != crossing.entry:
@@ -3349,7 +3353,12 @@ class LayoutInterface:
                 entry_changes=self._changes.get(addr, 0),
             )
         if not crossing.entry_said:
-            crossing = replace(crossing, far_since_entry=False)
+            under = self._reads_occupied(crossing.far)
+            crossing = replace(
+                crossing,
+                far_since_entry=under,
+                far_said=crossing.far_said or under,
+            )
         self._crossing[block] = replace(crossing, entry_said=True)
         self._lower(block)
         self._blocked(block)
