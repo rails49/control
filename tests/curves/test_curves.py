@@ -43,7 +43,7 @@ class Store:
         if self.refusing is not None:
             raise self.refusing
         self.added.append((addr, one))
-        self.held[addr] = appended(self.held.get(addr, Decoder(addr, None, ())), one)
+        self.held[addr] = appended(self.held.get(addr, Decoder(addr, ())), one)
         return self.held[addr]
 
 
@@ -100,14 +100,13 @@ def test_with_no_records_each_locomotive_has_the_assumed_curve() -> None:
 
 
 def test_a_record_with_no_measurements_gives_the_assumed_curve() -> None:
-    running = Running(Store(), Decoder("11", None, ()))
+    running = Running(Store(), Decoder("11", ()))
     assert running.curves() == [("tc49/curves/state/curve/11", assumed("11", "N"))]
 
 
 def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
     read = Decoder(
         "11",
-        None,
         (
             Measurement(
                 "2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", "b.A", 2.0, 200, 1
@@ -187,7 +186,7 @@ def test_the_row_after_a_pass_is_fitted_from_the_stores_answer() -> None:
     earlier = Measurement(
         "2026-12-01T10:00:00Z", 0.5, "forward", 100.0, "b", "b.A", 2.0, 200, 1
     )
-    running = Running(Store(Decoder("11", None, (earlier,))))
+    running = Running(Store(Decoder("11", (earlier,))))
     running.heard.clear()
 
     running.say(PASS_TIMED, timed())

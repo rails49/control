@@ -1,5 +1,5 @@
-"""Tests of a decoder's document: what one locomotive has measured, and a
-person's assumed top speed (#1476)."""
+"""Tests of a decoder's document: what one locomotive has measured (#1476,
+#1542)."""
 
 import pytest
 
@@ -44,7 +44,7 @@ def test_the_51st_of_a_bin_drops_that_bins_oldest_whatever_its_direction() -> No
     other = tuple(timed("forward", s, 0.3) for s in range(3))
     directions = ("forward", "reverse")
     full = tuple(timed(directions[s % 2], s, 0.52) for s in range(3, 53))
-    decoder = Decoder("11", None, other + full)
+    decoder = Decoder("11", other + full)
 
     newest = timed("forward", 3500, 0.54)
     after = appended(decoder, newest)
@@ -53,7 +53,7 @@ def test_the_51st_of_a_bin_drops_that_bins_oldest_whatever_its_direction() -> No
 
 
 def test_a_record_with_51_in_one_bin_is_refused() -> None:
-    doc = Decoder("11", None, tuple(timed("forward", s) for s in range(51))).document()
+    doc = Decoder("11", tuple(timed("forward", s) for s in range(51))).document()
     with pytest.raises(ValueError, match="51"):
         kept_decoder(doc, "11")
 
@@ -62,7 +62,7 @@ def test_a_record_with_50_in_each_of_two_bins_reads() -> None:
     measurements = tuple(timed("forward", s, 0.5) for s in range(50)) + tuple(
         timed("reverse", s, 0.9) for s in range(50, 100)
     )
-    doc = Decoder("11", None, measurements).document()
+    doc = Decoder("11", measurements).document()
     assert kept_decoder(doc, "11").measurements == measurements
 
 
@@ -81,28 +81,43 @@ def test_fraction_1_falls_in_the_last_bin_with_095() -> None:
 
 
 def test_a_bin_under_50_keeps_every_measurement() -> None:
-    decoder = Decoder("11", 120.0, (timed("forward", 0),))
+    decoder = Decoder("11", (timed("forward", 0),))
     after = appended(decoder, timed("reverse", 1))
-    assert after == Decoder("11", 120.0, (timed("forward", 0), timed("reverse", 1)))
+    assert after == Decoder("11", (timed("forward", 0), timed("reverse", 1)))
 
 
 @pytest.mark.parametrize(
     "decoder",
     [
-        Decoder("11", None, ()),
-        Decoder("11", 120.0, ()),
-        Decoder("3", 80.5, (timed("forward", 0), timed("reverse", 1))),
+        Decoder("11", ()),
+        Decoder("3", (timed("forward", 0), timed("reverse", 1))),
     ],
 )
 def test_a_decoder_reads_back_from_its_document(decoder: Decoder) -> None:
     assert kept_decoder(decoder.document(), decoder.addr) == decoder
 
 
+def test_a_document_of_addr_and_measurements_reads() -> None:
+    doc = {"addr": "11", "measurements": [PASS]}
+    assert kept_decoder(doc, "11") == Decoder("11", (measurement(PASS),))
+
+
+@pytest.mark.parametrize("extra", [{"top_speed": 120}, {"x": 1}])
+def test_a_document_with_another_field_is_refused(extra: dict[str, object]) -> None:
+    """The refusal names the two fields a document has."""
+    with pytest.raises(ValueError, match="'addr' and 'measurements'"):
+        kept_decoder({"addr": "11", **extra, "measurements": []}, "11")
+
+
+def test_a_document_missing_a_field_is_refused() -> None:
+    with pytest.raises(ValueError, match="'addr' and 'measurements'"):
+        kept_decoder({"addr": "11"}, "11")
+
+
 def test_the_document_has_its_keys_in_the_contracts_order() -> None:
-    doc = Decoder("11", 120.0, (measurement(PASS),)).document()
-    assert list(doc) == ["addr", "top_speed", "measurements"]
+    doc = Decoder("11", (measurement(PASS),)).document()
+    assert list(doc) == ["addr", "measurements"]
     assert doc["measurements"] == [PASS]
-    assert list(Decoder("11", None, ()).document()) == ["addr", "measurements"]
 
 
 def test_a_document_filed_under_another_address_is_refused() -> None:

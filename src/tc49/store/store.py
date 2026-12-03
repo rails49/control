@@ -62,9 +62,8 @@ file is there and named by nothing inside it (#626).
 
 The **decoders** are the installation's too, one file per decoder address,
 `decoders/<addr>.yaml`: what the `curves` app has measured of the locomotive
-at that address, and a person's assumed top speed, set from the stock view
-(#1476). Every railroad whose roster has a car at that address shares the
-file. Their shape is `tc49.lib.decoders`'s.
+at that address (#1476). Every railroad whose roster has a car at that
+address shares the file. Their shape is `tc49.lib.decoders`'s.
 
 The **loaded railroad** is the installation's as well: which railroad the
 layout binding last loaded, recorded so that it starts on that one after a
@@ -87,7 +86,6 @@ from tc49.lib.decoders import (
     appended,
     kept_decoder,
     measurement,
-    top_speed,
 )
 from tc49.lib.fast_clock import kept_clock
 from tc49.lib.layout import (
@@ -731,15 +729,6 @@ class AssetStore:
         kept_decoder(doc, addr)
         return cast(dict[str, Any], doc)
 
-    def put_top_speed(self, addr: str, value: object) -> None:
-        """Set the assumed top speed of the decoder at `addr`, or remove it
-        where `value` is None, keeping its measurements. A decoder with no
-        file gets one with no measurements. Checked before anything is
-        written."""
-        speed = top_speed(value)
-        decoder = self._decoder(addr)
-        self._put_decoder(Decoder(decoder.addr, speed, decoder.measurements))
-
     def add_measurement(self, addr: str, doc: object) -> dict[str, Any]:
         """Append one measurement to the decoder at `addr`, dropping the
         oldest of its bin beyond `KEPT_PER_BIN`, and answer the
@@ -751,11 +740,11 @@ class AssetStore:
         return decoder.document()
 
     def _decoder(self, addr: str) -> Decoder:
-        """The decoder at `addr` as its file says, or one with no top speed
-        and no measurements where there is no file."""
+        """The decoder at `addr` as its file says, or one with no
+        measurements where there is no file."""
         path = self._decoder_path(address(addr))
         if not path.exists():
-            return Decoder(addr, None, ())
+            return Decoder(addr, ())
         return kept_decoder(self._read(path), addr)
 
     def _put_decoder(self, decoder: Decoder) -> None:
