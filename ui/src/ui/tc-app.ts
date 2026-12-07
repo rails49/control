@@ -480,16 +480,19 @@ export class TcApp extends LitElement {
    * (`stranded`, `Railroad.stranded`); then only
    * what a person would act on (#517) — what the app could not do, an
    * invalid drawing (its label the store's refusal), what the hardware says is wrong with the supply,
-   * each lock-table rule the dispatcher found broken (#1118), each thing the
+   * each lock-table rule the dispatcher found broken (#1118), the blocks the
    * detectors dispute (#1154), the sensors not reporting (#1153),
    * backup that is not running, and an installation update the box offers
    * (#1259) — and the fast clock (ADR-0090);
    * then the driving control, the last of the band's items, and track power;
    * then the gear, and look's Help after it (org ADR-0020, #873).
    *
-   * A fault is a chip, and a long one is cut short. The whole sentence is
-   * read by pressing the chip (#1303); the invalid drawing chip shows the
-   * store's refusal. A frozen drawing says nothing here: with track power on
+   * The faults are one list in that order, and the band shows its first as a
+   * chip, cut short where it is long, then, with more than one, a chip `+N`
+   * counting the rest (#1583). The whole sentence is read by pressing the chip
+   * (#1303); the invalid drawing chip shows the store's refusal. The count
+   * chip shows every fault in the list, one per line, the invalid drawing by
+   * its refusal. A frozen drawing says nothing here: with track power on
    * the Edit view does not open (ADR-0085, decision 3), and its button on the
    * rail says why.
    */
@@ -505,11 +508,13 @@ export class TcApp extends LitElement {
             ? "unsaved"
             : ""}
         ></look-about>
-        ${this.filing.valid
-          ? nothing
-          : chip("invalid drawing", this.filing.reviewed?.refused ?? "")}
-        ${trouble === null ? nothing : chip(trouble)}
-        ${this.status.faults.map((fault) => chip(fault))}
+        ${faultChips([
+          ...(this.filing.valid
+            ? []
+            : [{ said: "invalid drawing", why: this.filing.reviewed?.refused ?? "" }]),
+          ...(trouble === null ? [] : [{ said: trouble }]),
+          ...this.status.faults.map((said) => ({ said })),
+        ])}
         ${note === null
           ? nothing
           : html`<look-band-press
@@ -1100,6 +1105,26 @@ export class TcApp extends LitElement {
         return;
     }
   };
+}
+
+/** A fault on the band: what its chip says, and `why` where the chip says
+ *  less than the sentence. */
+interface Fault {
+  said: string;
+  why?: string;
+}
+
+/** The band's faults: the first as a chip, then, with more than one, a chip
+ *  that counts the rest and whose label lists every fault, one per line, each
+ *  by its `why` where it has one (#1583). */
+function faultChips(faults: Fault[]) {
+  const [first, ...rest] = faults;
+  if (first === undefined) return nothing;
+  const count =
+    rest.length === 0
+      ? nothing
+      : chip(`+${rest.length}`, faults.map(({ said, why }) => why || said).join("\n"));
+  return html`${chip(first.said, first.why)}${count}`;
 }
 
 /** A fault on the band. The chip may cut it short and shows the whole
