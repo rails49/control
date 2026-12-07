@@ -2752,12 +2752,24 @@ describe("the detectors' dispute", () => {
     expect(model.blocks().get("b")?.dispute).toBe("occupied");
   });
 
-  it("says each in words for the band", () => {
+  it("names the blocks in one line for the band", () => {
     const model = panel();
     feed(model, STANDING, { event: "disputed", blocks: ["b", "c"] });
     expect(model.disputeFaults()).toEqual([
-      "b: a sensor reads occupied and no train explains it",
-      "c: a sensor reads occupied and no train explains it",
+      "b, c: a sensor reads occupied and no train explains it",
+    ]);
+  });
+
+  it("names four in a group, and counts five", () => {
+    const model = panel();
+    const blocks = ["a", "b", "c", "d", "e"];
+    feed(model, STANDING, { event: "disputed", blocks: blocks.slice(0, 4) });
+    expect(model.disputeFaults()).toEqual([
+      "a, b, c, d: a sensor reads occupied and no train explains it",
+    ]);
+    feed(model, { event: "disputed", blocks });
+    expect(model.disputeFaults()).toEqual([
+      "5 blocks: a sensor reads occupied and no train explains it",
     ]);
   });
 

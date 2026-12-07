@@ -248,7 +248,8 @@ interface UnknownSensor {
   reported: boolean;
 }
 
-/** More sensors than this under one reason are counted rather than named. */
+/** More sensors than this under one reason, or more disputed blocks, are
+ *  counted rather than named. */
 const NAMED_SENSORS = 4;
 
 /** What `state/unknown_sensors` lists, or `null` for a row that cannot be read.
@@ -1238,12 +1239,15 @@ export class Panel {
     return { blocks: [...this.disputed] };
   }
 
-  /** The same set in words, one fault per entry: the band shows each, so a
-   *  person is told while the others run (#1154). */
+  /** The same set in words for the band, so a person is told while the others
+   *  run (#1154): one line, naming up to four blocks and counting more, as the
+   *  sensors not reporting are (#1583). None while nothing is disputed. */
   disputeFaults(): string[] {
-    return [...this.disputed].map(
-      (block) => `${block}: a sensor reads occupied and no train explains it`,
-    );
+    const blocks = [...this.disputed];
+    if (blocks.length === 0) return [];
+    const named =
+      blocks.length > NAMED_SENSORS ? `${blocks.length} blocks` : blocks.join(", ");
+    return [`${named}: a sensor reads occupied and no train explains it`];
   }
 
   /** The sensors not reporting in words, for the band (#1153). Those that
@@ -1283,10 +1287,10 @@ export class Panel {
   }
 
   /** The band's faults in band order and its words (#1186): the supply's,
-   *  each broken rule as the dispatcher's, each dispute, the sensors not
+   *  each broken rule as the dispatcher's, the disputes, the sensors not
    *  reporting — or, while the railroad runs without sensors, the one line
-   *  that says so (#1322) — then the trains overdue. The band draws each as a
-   *  chip. */
+   *  that says so (#1322) — then the trains overdue. The band shows the first
+   *  of its faults and a count of the rest (#1583). */
   faults(): string[] {
     return [
       ...(this.fault === null ? [] : [this.fault]),
