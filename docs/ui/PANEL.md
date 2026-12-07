@@ -557,8 +557,9 @@ and the candidate arrival ends, endpoints only, since no route exists yet and
 drawing a predicted one would be a second pathfinder that lies whenever the
 dispatcher disagrees. The departure end is a filled disc and each arrival end
 an open ring, both in the train's colour
-([#1581](https://github.com/rails49/control/issues/1581)). **Committed** (from `route_chosen`): the route ahead of
-its train lit as committed. **Held** (from `lock_granted` / `lock_released`):
+([#1581](https://github.com/rails49/control/issues/1581)).
+**Committed** (from `route_chosen`): the route ahead of its train lit as
+committed. **Held** (from `lock_granted` / `lock_released`):
 the locked stretch of that route lit as locked, and the signals described
 below.
 
