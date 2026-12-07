@@ -30,9 +30,12 @@ import type { TcBandClock } from "../src/ui/tc-band-clock.js";
 import {
   Broker,
   brokering,
+  DERIVES,
   joined,
   RAILROAD,
   said,
+  STOCK,
+  stored,
   unbrokered,
   written,
 } from "./support/session.js";
@@ -188,7 +191,7 @@ describe("what the band says", () => {
     expect(chips(shell)).toEqual(["a.A: no report for 3 s"]);
   });
 
-  /** A train `layout` stopped for not arriving, one chip each (#1192). */
+  /** A train `layout` stopped for not arriving, one fault each (#1192). */
   it("shows a train overdue as a chip until the row no longer lists it", async () => {
     const shell = await joined();
     await said(shell, STATE_OVERDUE, {
@@ -210,6 +213,46 @@ describe("what the band says", () => {
   it("runs no session clock", async () => {
     const shell = await joined();
     expect(band(shell).textContent).not.toContain("session");
+  });
+});
+
+/** The band shows the first of its faults and a count of the rest, whose
+ *  label lists all of them, one per line (#1583). */
+describe("how the band shows many faults", () => {
+  /** The label of the band's chips, in band order. */
+  function labels(shell: TcApp): (string | null)[] {
+    return [...band(shell).querySelectorAll("look-chip")].map((one) => one.getAttribute("label"));
+  }
+
+  it("shows one fault as one chip and no count", async () => {
+    const shell = await joined();
+    await said(shell, STATE_BROKEN, { rules: ["a locked twice"] });
+    expect(chips(shell)).toEqual(["dispatcher: a locked twice"]);
+  });
+
+  it("shows the first of eleven faults and counts the other ten", async () => {
+    const shell = await joined();
+    const rules = Array.from({ length: 11 }, (_, n) => `rule ${n + 1}`);
+    await said(shell, STATE_BROKEN, { rules });
+    expect(chips(shell)).toEqual(["dispatcher: rule 1", "+10"]);
+    expect(labels(shell)[1]).toBe(rules.map((rule) => `dispatcher: ${rule}`).join("\n"));
+  });
+
+  /** An invalid drawing is listed by its label, the store's refusal. */
+  it("puts an invalid drawing first and lists it by the store's refusal", async () => {
+    const refused = "the way out of 'a' leads back into 'a'";
+    serving({
+      drawings: ["toy"],
+      rosterOf: () => STOCK,
+      read: stored,
+      review: () => Promise.resolve({ ...DERIVES, refused }),
+    });
+    const shell = await joined();
+    await said(shell, STATE_BROKEN, { rules: ["a locked twice", "b locked twice"] });
+    expect(chips(shell)).toEqual(["invalid drawing", "+2"]);
+    expect(labels(shell)[1]).toBe(
+      [refused, "dispatcher: a locked twice", "dispatcher: b locked twice"].join("\n"),
+    );
   });
 });
 

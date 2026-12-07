@@ -289,9 +289,12 @@ was refused or waits on power ([STOCK.md](STOCK.md#when-it-saves), #1233). Edits
 it is left say nothing; there is no Save button to read them off
 ([ADR-0085](../adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)).
 
-**What the app could not do reads here**, in a health area at the right, each
-fault a red chip. A long one is cut short, and pressing the chip shows the
-whole sentence in a tooltip under it. That
+**What the app could not do reads here**, in a health area at the right, as a
+red chip. The band's faults are one list, and it shows the first as a chip;
+a long one is cut short, and pressing the chip shows the whole sentence in a
+tooltip under it. With more than one, a second chip counts the rest, `+10`
+for eleven, and pressing it lists every fault in the list, one per line
+([#1583](https://github.com/rails49/control/issues/1583)). That
 is what is wrong that is not the author's doing — the store not answering, or a
 broker that is not ([PANEL.md](PANEL.md)) — and what the author has to fix is
 marked on the drawing ([Validation](#validation)). A save that did not land
