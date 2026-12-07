@@ -937,8 +937,15 @@ export class TcCanvas extends LitElement {
     const at = anchorAt(this.document, marker.at);
     if (at === null) return nothing;
     const { x, y } = at;
+    const style = trainStyle(this.running!.colours.get(marker.train));
     return svg`
-      <circle class=${`marker ${marker.role}`} cx=${x} cy=${y} r="0.3" />
+      <circle
+        class=${`marker ${marker.role}`}
+        cx=${x}
+        cy=${y}
+        r="0.3"
+        style=${style}
+      />
       ${
         marker.note === undefined
           ? nothing

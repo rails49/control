@@ -866,6 +866,30 @@ describe("what each mode draws", () => {
     });
   });
 
+  /** A waiting request's circles are in its train's colour (#1581), grey for
+   *  a train the roster lacks. */
+  it("draws each request marker in its train's colour", async () => {
+    const run = await running({
+      ...LIVE,
+      markers: [
+        { id: "goods-1", train: "goods", at: "west.B", role: "depart" },
+        { id: "goods-1", train: "goods", at: "east.A", role: "arrival" },
+        { id: "stray-1", train: "stray", at: "east.B", role: "arrival" },
+      ],
+      colours: new Map([["goods", "orange"]]),
+    });
+    const styles = [...run.renderRoot.querySelectorAll("circle.marker")].map((circle) => [
+      circle.getAttribute("class"),
+      circle.getAttribute("style"),
+    ]);
+    expect(styles).toEqual([
+      ["marker depart", "--train: var(--train-orange)"],
+      ["marker arrival", "--train: var(--train-orange)"],
+      ["marker arrival", "--train: var(--hint)"],
+    ]);
+    run.remove();
+  });
+
   /** A train's name is drawn in every block that carries it, whatever the
    *  block's colour, and nowhere else: no label on the connection (#897). */
   it("labels each block carrying a train, lit or not", async () => {

@@ -417,16 +417,17 @@ const running = css`
   }
 
   /* Request endpoints (ui/PANEL.md): a pending request is endpoints only,
-     never a predicted path. Departure end filled, candidate arrival ends
-     open, pruned ends dimmed, a rejection in red with its reason in words. */
+     never a predicted path. Departure end filled and candidate arrival ends
+     open, in the train's colour (#1581); pruned ends dimmed, a rejection in
+     red with its reason in words. */
   .marker {
     fill: none;
-    stroke: var(--chosen);
+    stroke: var(--train);
     stroke-width: ${0.6 * W};
   }
 
   .marker.depart {
-    fill: var(--chosen);
+    fill: var(--train);
   }
 
   .marker.pruned {
