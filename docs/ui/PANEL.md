@@ -1451,24 +1451,24 @@ it is about is out of sight.
 **Beside those, the sensors not reporting**, off
 `tc49/layout/state/unknown_sensors`, in any view and whichever way power
 stands ([#1153](https://github.com/rails49/control/issues/1153)). Sensors with
-`reported: true` have stopped and are a fault in any driving mode, one chip per
+`reported: true` have stopped and are a fault in any driving mode, one fault per
 `reason`: `C3.A, C3.B: no report for 3 s`, or `12 sensors: no report for 3 s`
 past four. Sensors with `reported: false` have never been heard, which is what
 a railroad with no sensors wired yet looks like, so they say nothing in `manual`
-and one chip while `state/driving` reads `automatic`, when trains depend on
+and one fault while `state/driving` reads `automatic`, when trains depend on
 them: `automatic: 12 of 40 blocks have no sensor report`, counting blocks with
-such a sensor out of all the drawing's blocks. A chip goes when the row no longer
+such a sensor out of all the drawing's blocks. A fault goes when the row no longer
 lists its sensors, and the row's two changes are the frames a short outage
 leaves behind. A row that cannot be read is ignored and the last value stands,
 one bad entry dropping the whole row. The band only tells: the person acts with
 the tools they already have. While `tc49/layout/state/settings` says
-`without_sensors: true` none of these chips is shown, and one chip stands in
+`without_sensors: true` none of these faults is listed, and one fault stands in
 their place: `without sensors: trains are driven by throttle`
 ([#1322](https://github.com/rails49/control/issues/1322)).
 
 **Beside those, each train `layout` stopped for not arriving**, off
 `tc49/layout/state/overdue`, in any view and whichever way power stands
-([#1192](https://github.com/rails49/control/issues/1192)): one chip per train,
+([#1192](https://github.com/rails49/control/issues/1192)): one fault per train,
 `<train>: <reason>` with the reason as `layout` wrote it, such as
 `IC 2: no arrival for 60 s`, until the row no longer lists the train. The band
 does not say since when: the row has no time per train. A row that cannot be
