@@ -1438,11 +1438,15 @@ bug, and the dispatcher drains the railroad on one
 ([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)); the chip is
 what tells that drain from a person's press or a trip.
 
-**Beside those, each thing the detectors dispute**, as
-`<block>: a sensor reads occupied and no train explains it`, for as
-long as `tc49/dispatch/state/disputed` lists it, whichever way power stands
-([#1154](https://github.com/rails49/control/issues/1154)). The railroad runs on around one of these, so the band is what says
-one is there when the block it is about is out of sight.
+**Beside those, the blocks the detectors dispute**, in one line, for as long as
+`tc49/dispatch/state/disputed` lists them, whichever way power stands
+([#1154](https://github.com/rails49/control/issues/1154)): up to four blocks
+named, `A4, C2: a sensor reads occupied and no train explains it`, or
+`11 blocks: a sensor reads occupied and no train explains it` past four, as
+the sensors not reporting are counted
+([#1583](https://github.com/rails49/control/issues/1583)). The railroad runs
+on around one of these, so the band is what says one is there when the block
+it is about is out of sight.
 
 **Beside those, the sensors not reporting**, off
 `tc49/layout/state/unknown_sensors`, in any view and whichever way power

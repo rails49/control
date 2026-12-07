@@ -135,14 +135,14 @@ describe("what the band says", () => {
   });
 
   /** A person is told what the detectors contradict while the others run
-   *  (#1154), at every power value, one chip per entry. */
+   *  (#1154), at every power value, the blocks in one chip (#1583). */
   it.each(["on", "draining", "off"])(
-    "shows each dispute as a chip with power %s, until the row clears it",
+    "shows the disputes as one chip with power %s, until the row clears it",
     async (power) => {
       const shell = await joined();
       await said(shell, STATE_POWER, { power });
-      await said(shell, STATE_DISPUTED, { blocks: ["b"] });
-      expect(chips(shell)).toEqual(["b: a sensor reads occupied and no train explains it"]);
+      await said(shell, STATE_DISPUTED, { blocks: ["a", "b"] });
+      expect(chips(shell)).toEqual(["a, b: a sensor reads occupied and no train explains it"]);
       await said(shell, STATE_DISPUTED, { blocks: [] });
       expect(chips(shell)).toEqual([]);
     },
