@@ -710,8 +710,17 @@ once the store is reachable.
 
 **The trains are read again when the run view becomes the current view.** The
 store is not on the bus, so nothing publishes a roster change: a person who
-adds a locomotive here and switches to Run must see it. The run keeps the
-roster it joined with until then.
+adds a locomotive here and switches to Run must see it.
+
+**Every page reads the trains again when the railroad is built again under the
+same name**: a `tc49/layout/state/railroad` row naming the railroad it holds,
+with an `at` other than the last one it heard. A save of an edit the apps build
+from, such as a train's length, does that, so a train made up on one page
+reaches the throttle on another without a reload. The first row after a connect
+is not a rebuild, nor is the same row replayed. Apart from these two, a page
+keeps the trains it last read: an edit that causes no rebuild, such as a camera
+added to a car already in a train, reaches another page on its next load or Run
+view.
 
 Only the roster. The session is joined, the socket is open and every retained
 topic has been replayed, so re-joining would take a live picture down to bring
