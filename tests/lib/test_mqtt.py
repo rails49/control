@@ -563,6 +563,65 @@ def test_an_unreadable_saved_copy_is_no_value_and_said(
     assert ALLOCATION in capsys.readouterr().err
 
 
+def test_a_saved_copy_that_cannot_be_read_is_no_value_and_said(
+    saving: Callable[[], MqttBus],
+    broker: Broker,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    writer = saving()
+    writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
+    writer.close()
+    _restarted(broker)
+    for copy in _saved(tmp_path).iterdir():
+        copy.unlink()
+        copy.mkdir()
+
+    reader = saving()
+
+    assert ALLOCATION not in reader.last_values
+    assert ALLOCATION in capsys.readouterr().err
+
+
+def test_a_copy_that_cannot_be_written_is_said_and_the_row_still_published(
+    broker: Broker,
+    buses: Callable[[], MqttBus],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    writer = MqttBus(port=broker.port, saved=tmp_path / "missing")
+    assert writer.wait_connected(), "client never reached the broker"
+    try:
+        _through(writer, buses(), ALLOCATION, {"trains": {"ic": "yard_w"}})
+    finally:
+        writer.close()
+
+    assert ALLOCATION in capsys.readouterr().err
+
+
+def test_a_copy_that_cannot_be_deleted_is_said_and_the_row_still_cleared(
+    broker: Broker,
+    buses: Callable[[], MqttBus],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A file where the directory should be: nothing in it can be deleted.
+    saved = tmp_path / "saved"
+    saved.write_text("")
+    witness = buses()
+    writer = MqttBus(port=broker.port, saved=saved)
+    assert writer.wait_connected(), "client never reached the broker"
+    try:
+        _through(writer, witness, ALLOCATION, {"trains": {"ic": "yard_w"}})
+        capsys.readouterr()
+        writer.clear(ALLOCATION)
+    finally:
+        writer.close()
+
+    assert drained(witness, lambda: ALLOCATION not in witness.last_values)
+    assert ALLOCATION in capsys.readouterr().err
+
+
 def test_a_binding_given_no_directory_reads_no_saved_copy(
     saving: Callable[[], MqttBus], buses: Callable[[], MqttBus], broker: Broker
 ) -> None:

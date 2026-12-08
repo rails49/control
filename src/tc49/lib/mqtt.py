@@ -266,7 +266,8 @@ class MqttBus:
 
         The local last value goes with it rather than waiting for the echo,
         so a caller clearing a row and reading `last_values` afterwards sees
-        what it did (`lib.bus.Bus.clear`).
+        what it did (`lib.bus.Bus.clear`). A saved copy that cannot be deleted
+        is said on stderr and the clear goes ahead.
         """
         if not is_state_topic(topic):
             raise ValueError(f"nothing is retained on {topic!r}")
@@ -274,7 +275,10 @@ class MqttBus:
             self._last_values.pop(topic, None)
         path = self._saved_file(topic)
         if path is not None:
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                self._say(f"saved copy of {topic} not deleted: {error}")
         self._client.publish(topic, b"", qos=QOS, retain=True)
 
     def forget(self) -> None:
@@ -435,31 +439,38 @@ class MqttBus:
 
     def _read_saved(self) -> dict[str, Payload]:
         """The saved rows, each the payload as it was published. A missing
-        file is no value, and so is one that is not JSON, which is dropped
-        and said on stderr as an unreadable payload from the broker is."""
+        file is no value, and so is one that cannot be read or is not JSON,
+        which is dropped and said on stderr as an unreadable payload from the
+        broker is."""
         values: dict[str, Payload] = {}
         for topic in SAVED:
             path = self._saved_file(topic)
-            if path is None or not path.exists():
+            if path is None:
                 continue
             try:
                 values[topic] = json.loads(path.read_bytes())
-            except ValueError:
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError):
                 self._say(f"unreadable saved copy of {topic}, dropped")
         return values
 
     def _write_saved(self, topic: str, text: str) -> None:
         """The copy replaced in one step: written beside it and renamed over
-        it, so a power cut leaves the old copy or the new one."""
+        it, so a power cut leaves the old copy or the new one. A copy that
+        cannot be written is said on stderr and the publish goes ahead."""
         path = self._saved_file(topic)
         if path is None:
             return
         temporary = path.with_name(f"{path.name}.tmp")
-        with temporary.open("w") as file:
-            file.write(text)
-            file.flush()
-            os.fsync(file.fileno())
-        temporary.replace(path)
+        try:
+            with temporary.open("w") as file:
+                file.write(text)
+                file.flush()
+                os.fsync(file.fileno())
+            temporary.replace(path)
+        except OSError as error:
+            self._say(f"saved copy of {topic} not written: {error}")
 
     def _say(self, what: str) -> None:
         print(f"mqtt: {what}", file=sys.stderr, flush=True)
