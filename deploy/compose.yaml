@@ -240,25 +240,36 @@ services:
   # `--profile layout --profile steel`, a box without one runs
   # `--profile layout --profile sim`, and `layout` and `simulator` share no
   # profile, so no ask starts both (#604).
+  #
+  # `scheduler`, `dispatcher` and `layout` keep a saved copy of where the
+  # trains stand on the `saved` volume, so the placements outlive a restart
+  # of the broker or the box (#1586). The volume is apart from the store and
+  # never backed up with it. The simulator does not mount it.
   scheduler:
     build: *app
     image: *image
     profiles: [layout]
     restart: unless-stopped
+    volumes:
+      - saved:/saved
     command:
       ["python", "-m", "tc49.scheduler",
        "--broker", "broker:1883",
-       "--store", "http://store:8765"]
+       "--store", "http://store:8765",
+       "--saved", "/saved"]
 
   dispatcher:
     build: *app
     image: *image
     profiles: [layout]
     restart: unless-stopped
+    volumes:
+      - saved:/saved
     command:
       ["python", "-m", "tc49.dispatcher",
        "--broker", "broker:1883",
-       "--store", "http://store:8765"]
+       "--store", "http://store:8765",
+       "--saved", "/saved"]
 
   # No `--store`: the driver reads no documents.
   #
@@ -296,10 +307,13 @@ services:
     image: *image
     profiles: [steel]
     restart: unless-stopped
+    volumes:
+      - saved:/saved
     command:
       ["python", "-m", "tc49.layout",
        "--broker", "broker:1883",
-       "--store", "http://store:8765"]
+       "--store", "http://store:8765",
+       "--saved", "/saved"]
 
   # Every message on the bus, appended to a file that
   # `python -m tc49.recorder.trip` reads (#1418). Beside `layout` in the
@@ -388,3 +402,4 @@ networks:
 volumes:
   keys:
   record:
+  saved:
