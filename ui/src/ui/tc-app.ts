@@ -613,7 +613,7 @@ export class TcApp extends LitElement {
    *  again under the same name (`rebuilt`, model/session.ts): the store is
    *  not on the bus, so nothing publishes a roster change (ADR-0010), and a
    *  person who adds a locomotive on the stock screen and switches to the
-   *  run must see it, on this page and on any other (ui/STOCK.md). */
+   *  run must see it (ui/STOCK.md). */
   private viewing(view: ViewId): void {
     if (this.view === "edit" && view !== "edit") {
       void this.railroad.saveDrawing(this.status.power);
