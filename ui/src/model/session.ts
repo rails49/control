@@ -171,6 +171,10 @@ export interface Hooks {
    *  the loaded railroad read its documents and hands them back through
    *  `documents`. */
   named(railroad: string): void;
+  /** The broker's row named the railroad joined with a stamp other than the
+   *  last one heard: that railroad built again from the store under the same
+   *  name (BUS.md, #1593). The app reads its trains again. */
+  rebuilt(railroad: string): void;
 }
 
 /** Where the broker is, as the page it is asked from says.
@@ -609,7 +613,13 @@ export class Session {
       if (name !== "" && typeof stated !== "boolean") return;
       const at = event["at"];
       const built = stated !== false;
-      this.rebuilt(name, typeof at === "number" ? at : null, built);
+      const again =
+        name === this.session &&
+        typeof at === "number" &&
+        this.stamped !== null &&
+        at !== this.stamped;
+      this.waited(name, typeof at === "number" ? at : null, built);
+      if (again) this.hooks.rebuilt(name);
       const unbuilt = name !== "" && !built;
       const turned = unbuilt !== this.unbuilt;
       this.unbuilt = unbuilt;
@@ -784,7 +794,7 @@ export class Session {
   /** A row naming `railroad`, stamped `at`, saying whether anything was
    *  built from it: what ON may be waiting for. A row with a stamp no later
    *  than the one held at the press is the build before it, replayed. */
-  private rebuilt(railroad: string, at: number | null, built: boolean): void {
+  private waited(railroad: string, at: number | null, built: boolean): void {
     const waiting = this.building;
     this.stamped = at;
     if (waiting === null || waiting.saving) return;

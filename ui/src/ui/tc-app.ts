@@ -212,6 +212,7 @@ export class TcApp extends LitElement {
     this.session = new Session(brokerAt(location), connecting, {
       notify: () => this.told(),
       named: (railroad) => this.loaded(railroad),
+      rebuilt: () => void this.railroad.reread(),
     });
     this.wake = new Wake(navigator.wakeLock as WakeLock | undefined, document);
     void this.filing.load();
@@ -608,10 +609,11 @@ export class TcApp extends LitElement {
    *  (`saveDrawing`, model/railroad.ts; ADR-0085). **Leaving the Stock view
    *  saves the roster** and the models changed, as `Railroad.save` allows
    *  (#1233). **The trains are read again
-   *  when the run view becomes current**: the store is not on the bus, so
-   *  nothing publishes a roster change (ADR-0010), and a person who adds a
-   *  locomotive on the stock screen and switches to the run must see it
-   *  (ui/STOCK.md). */
+   *  when the run view becomes current**, and when the railroad is built
+   *  again under the same name (`rebuilt`, model/session.ts): the store is
+   *  not on the bus, so nothing publishes a roster change (ADR-0010), and a
+   *  person who adds a locomotive on the stock screen and switches to the
+   *  run must see it, on this page and on any other (ui/STOCK.md). */
   private viewing(view: ViewId): void {
     if (this.view === "edit" && view !== "edit") {
       void this.railroad.saveDrawing(this.status.power);
