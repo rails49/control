@@ -684,20 +684,24 @@ them apart keeps a page reload from being treated like a power cut
 - A **restart** is the apps coming back up while the rails stayed as they
   were. What is lost is the dispatcher's lock table, which no sensor can give
   back because sensors are anonymous. So placement is seeded before the first
-  sensor event, from the retained `state/allocation` or by a person placing
-  every train again ([Dispatcher](#dispatcher)). A restart contains a cold
-  start: the restart is the process coming back, the cold start is the state
-  being rebuilt.
+  sensor event, from the retained `state/allocation`, or from the saved copy
+  of it when the broker has none, or by a person placing every train again
+  where there is neither ([Dispatcher](#dispatcher)). A restart contains a
+  cold start: the restart is the process coming back, the cold start is the
+  state being rebuilt.
   A broker restart is a restart of every app: the broker holds nothing
-  afterwards, so each app ends and comes back rather than rejoining
+  afterwards, so each app ends and comes back rather than rejoining, and
+  the placement and facing come from the saved copy
   ([BUS.md](BUS.md#the-bus)).
 - **Recovery** is coming back after the layout lost power. Everything a
   restart loses is lost, and what was believed is now suspect: a train that
-  stalled in a tunnel gets lifted out by hand. It ends with a person
-  confirming each train's placement. No placement is persisted to save that
-  step, because a train may have moved, and the detectors cannot see two
-  trains swap between two occupied blocks
-  ([ADR-0071](adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+  stalled in a tunnel gets lifted out by hand. As after a restart, the
+  placement and facing come from the saved copy when the broker has none, so
+  trains come back where they were placed. A person checks them against the
+  layout before turning track power on, and moves or removes any train that
+  is wrong. Nothing flags a restored train that is no longer in its block:
+  a dispute is only a sensor reading `occupied` that no train explains, and
+  the detectors cannot see two trains swap between two occupied blocks.
 
 Three other things sit beside them and are none of them:
 

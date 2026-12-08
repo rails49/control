@@ -194,7 +194,8 @@ train placement and the scheduler its facing, the dispatcher's queue is not
 restored, and no request id ever resumes
 ([ADR-0033](adr/0033-a-request-id-is-unique-not-meaningful.md)).
 
-Nothing survives the **broker's** own restart. `persistence false`
+Nothing survives the **broker's** own restart but the two rows the
+MQTT binding saves, below. `persistence false`
 (`deploy/mosquitto.conf`) is deliberate: a retained speed that outlived a
 power cut is a train that moves when the broker comes back, and the railroad
 comes up at rest instead
@@ -207,8 +208,24 @@ unaffected.
 So an app does not rejoin a broker that restarted under it. Each app publishes
 a row only when its value moves, and a rejoined app would leave its rows
 missing for good. It ends instead, and its container's restart brings it up
-cold against the empty broker (`lib/mqtt.py`, `rejoin`;
+again against the empty broker (`lib/mqtt.py`, `rejoin`;
 [#1210](https://github.com/rails49/control/issues/1210)).
+
+**Where the trains stand is saved outside the broker.** Given a directory, the
+MQTT binding (`lib/mqtt.py`) keeps a copy of two rows in it:
+`tc49/dispatch/state/allocation` and `tc49/schedule/state/facing`. A publish
+of either replaces its copy in one step, a clear deletes it, and `last_values`
+returns the copy when the broker holds nothing on that topic. When the broker
+holds a value, the broker's value wins. A copy that is missing or does not
+parse counts as no value. The dispatcher, the scheduler and the layout
+interface take the directory as `--saved`, and `deploy/compose.yaml` gives
+them the volume `saved`; only the dispatcher and the scheduler, each the
+publisher of its row, write to it. So after the broker or the box restarts,
+each train comes back in its blocks, facing the same way, with the same
+leading end, as after one app's restart. Every other row stays the broker's
+alone: no speed, point or function is saved, and the railroad still comes up
+at rest. Loading another railroad clears both rows, and with them the copy
+([#1586](https://github.com/rails49/control/issues/1586)).
 
 **Reaching the bus from a browser.** A page is a client of the broker like
 any other, over the broker's own WebSocket listener, reached on the app's own
