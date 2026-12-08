@@ -18,12 +18,12 @@ its own map (ADR-0032), kept by the thing MQTT built for it.
 **Two rows are also kept on disk.** Given a directory, the binding keeps a
 copy of `tc49/dispatch/state/allocation` and `tc49/schedule/state/facing`
 there (`SAVED`), one file each: where each train was placed and which way it
-faces. The broker keeps nothing across its own restart (ADR-0054), so these
-two would otherwise be lost to a deploy or a reboot (#1586). A publish
-replaces the copy and a clear deletes it, so only the row's owner, the one
-binding that publishes it, ever writes it. A binding that has no value from
-the broker reads the copy into `last_values` as it is constructed. Without a
-directory nothing is saved or read.
+faces. A publish replaces the copy and a clear deletes it, so only the row's
+owner, the one binding that publishes it, ever writes it. A binding that has
+no value from the broker reads the copy into `last_values` as it is
+constructed. A copy that cannot be read, written or deleted is said on stderr
+and the binding carries on without it. Without a directory nothing is saved
+or read.
 
 **The stamp comes off wall time**, seconds as a float, where the in-process
 binding reads the run clock: the processes on a broker share no run clock,
@@ -92,9 +92,8 @@ reconnect."""
 
 SAVED = ("tc49/dispatch/state/allocation", "tc49/schedule/state/facing")
 """The rows a binding given a directory keeps a copy of, where each train was
-placed and which way it faces, so that they come back after the broker or the
-box restarts (#1586). Nothing else is saved: speeds, points, functions and
-every other retained row stay on the broker alone (ADR-0054)."""
+placed and which way it faces (#1586). Nothing else is saved: speeds, points,
+functions and every other retained row stay on the broker alone (ADR-0054)."""
 
 BROKER_EXAMPLE = "127.0.0.1:1883"
 """What a broker address looks like, for a command line's help and for its

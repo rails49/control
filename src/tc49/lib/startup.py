@@ -207,9 +207,9 @@ def command_line(
     the driver's, which reads no documents (SYSTEM.md, driver footprint), and
     the recorder's. `saved=True` is the dispatcher's, the scheduler's and the
     layout interface's: `--saved` is optional, and given, it is the directory
-    their `MqttBus` keeps `SAVED` in (#1586). What an app adds on top of what it is handed here — a
-    station, a startup file, an id, the recorder's file — it adds to the
-    parser this returns.
+    their `MqttBus` keeps `SAVED` in (#1586). What an app adds on top of what
+    it is handed here — a station, a startup file, an id, the recorder's file
+    — it adds to the parser this returns.
 
     **Which railroad is not a flag.** The store records which railroad is
     loaded: the binding of the layout interface writes the record each time
