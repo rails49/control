@@ -1,7 +1,5 @@
 # The bus is a broker, each app is its own process, and the bridge is deleted
 
-*Amended by [#1586](https://github.com/rails49/control/issues/1586): decision 3's "Retained state lives in the broker and nowhere else" no longer holds for `tc49/dispatch/state/allocation` and `tc49/schedule/state/facing`. The MQTT binding keeps a saved copy of both outside the broker, so the trains keep their placement across a broker or box restart. Every other row is the broker's alone, and the broker still keeps nothing across its own restart.*
-
 Resolves [#173](https://github.com/rails49/control/issues/173).
 [ADR-0008](0008-bus-contract-is-the-mqtt-safe-intersection.md) fixed the bus
 contract as what MQTT also promises,
