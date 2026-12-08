@@ -724,9 +724,9 @@ An app that is up with no railroad
 _Avoid_: idle, waiting (the store's own retry), down, off (power)
 
 **Recovery**:
-Coming back after the layout lost power, when what was believed is suspect. It
-ends with a person confirming each train's placement
-([SYSTEM.md](docs/SYSTEM.md#interruptions)).
+Coming back after the layout lost power, when what was believed is suspect.
+Trains come back where they were placed, and a person checks them against the
+layout ([SYSTEM.md](docs/SYSTEM.md#interruptions)).
 _Avoid_: restart, resync
 
 **Emergency stop**:
