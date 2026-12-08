@@ -10,6 +10,7 @@ import json
 import threading
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from paho.mqtt import client as paho
@@ -22,6 +23,7 @@ from tests.brokers import drained, settle
 
 POWER = "tc49/layout/state/power"
 SENSOR = "tc49/layout/sensor"
+ALLOCATION = "tc49/dispatch/state/allocation"
 
 
 @pytest.fixture
@@ -38,6 +40,40 @@ def raw(broker: Broker) -> Iterator[paho.Client]:
     finally:
         client.disconnect()
         client.loop_stop()
+
+
+@pytest.fixture
+def saving(broker: Broker, tmp_path: Path) -> Iterator[Callable[[], MqttBus]]:
+    """Make a client on this test's broker that keeps its saved copy in one
+    directory, the same for every client the test makes: what the apps on one
+    box share across a restart (#1586)."""
+    saved = _saved(tmp_path)
+    saved.mkdir()
+    made: list[MqttBus] = []
+
+    def make() -> MqttBus:
+        bus = MqttBus(port=broker.port, saved=saved)
+        assert bus.wait_connected(), "client never reached the broker"
+        made.append(bus)
+        return bus
+
+    try:
+        yield make
+    finally:
+        for bus in made:
+            bus.close()
+
+
+def _saved(tmp_path: Path) -> Path:
+    """The directory the `saving` clients share."""
+    return tmp_path / "saved"
+
+
+def _restarted(broker: Broker) -> None:
+    """The broker stopped and started again, holding nothing: it keeps no
+    persistence (ADR-0054)."""
+    broker.stop()
+    broker.start()
 
 
 def _through(writer: MqttBus, witness: MqttBus, topic: str, payload: Payload) -> None:
@@ -443,3 +479,101 @@ def test_an_address_that_is_not_one_is_refused_in_words(written: str) -> None:
     the app's command line prints back."""
     with pytest.raises(ValueError, match="<host>:<port>"):
         address(written)
+
+
+@pytest.mark.parametrize("topic", (ALLOCATION, "tc49/schedule/state/facing"))
+def test_a_saved_row_comes_back_after_the_broker_restarts(
+    saving: Callable[[], MqttBus], broker: Broker, topic: str
+) -> None:
+    writer = saving()
+    writer.publish(topic, {"trains": {"ic": "yard_w"}})
+    writer.close()
+    _restarted(broker)
+
+    reader = saving()
+
+    assert reader.last_values[topic]["trains"] == {"ic": "yard_w"}
+
+
+def test_the_brokers_row_wins_over_the_saved_copy(
+    saving: Callable[[], MqttBus], buses: Callable[[], MqttBus]
+) -> None:
+    # Each publish waited for in turn, so the broker ends on the second.
+    witness = buses()
+    heard: list[Payload] = []
+    witness.subscribe(ALLOCATION, lambda topic, payload: heard.append(payload))
+    saving().publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
+    assert drained(
+        witness, lambda: [one["trains"] for one in heard[-1:]] == [{"ic": "yard_w"}]
+    )
+    # Published by a client that keeps no copy, so the copy still says yard_w.
+    buses().publish(ALLOCATION, {"trains": {"ic": "yard_e"}})
+    assert drained(witness, lambda: heard[-1]["trains"] == {"ic": "yard_e"})
+
+    reader = saving()
+    reader.subscribe(ALLOCATION, lambda topic, payload: None)
+
+    assert until(lambda: reader.last_values[ALLOCATION]["trains"] == {"ic": "yard_e"})
+
+
+def test_a_cleared_row_does_not_come_back_after_the_broker_restarts(
+    saving: Callable[[], MqttBus], broker: Broker
+) -> None:
+    """What loading another railroad does: its block names never meet the
+    railroad that left (ADR-0071 decision 2)."""
+    writer = saving()
+    writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
+    writer.clear(ALLOCATION)
+    writer.close()
+    _restarted(broker)
+
+    reader = saving()
+    reader.subscribe("tc49/#", lambda topic, payload: None)
+    settle(reader)
+
+    assert ALLOCATION not in reader.last_values
+
+
+def test_a_row_not_in_the_list_is_not_saved(
+    saving: Callable[[], MqttBus], tmp_path: Path
+) -> None:
+    """A saved point or speed would come back after a restart, and a train
+    could start moving on it (ADR-0054)."""
+    saving().publish(POWER, {"power": "on"})
+
+    assert list(_saved(tmp_path).iterdir()) == []
+
+
+def test_an_unreadable_saved_copy_is_no_value_and_said(
+    saving: Callable[[], MqttBus],
+    broker: Broker,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    writer = saving()
+    writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
+    writer.close()
+    _restarted(broker)
+    for copy in _saved(tmp_path).iterdir():
+        copy.write_text("{not json")
+
+    reader = saving()
+
+    assert ALLOCATION not in reader.last_values
+    assert ALLOCATION in capsys.readouterr().err
+
+
+def test_a_binding_given_no_directory_reads_no_saved_copy(
+    saving: Callable[[], MqttBus], buses: Callable[[], MqttBus], broker: Broker
+) -> None:
+    """What the tests, `bench` and a dev box run on: today's binding."""
+    writer = saving()
+    writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
+    writer.close()
+    _restarted(broker)
+
+    reader = buses()
+    reader.subscribe("tc49/#", lambda topic, payload: None)
+    settle(reader)
+
+    assert reader.last_values == {}

@@ -13,8 +13,17 @@ topic — a ``state`` level before the leaf, `inventory.is_state_topic` — is
 published retained and an event topic is not, so the broker holds the last
 value of every state topic and hands it to whoever subscribes, whenever they
 subscribe. That is exactly the promise the in-process binding keeps out of
-its own map (ADR-0032), kept by the thing MQTT built for it, and nothing here
-persists anything.
+its own map (ADR-0032), kept by the thing MQTT built for it.
+
+**Two rows are also kept on disk.** Given a directory, the binding keeps a
+copy of `tc49/dispatch/state/allocation` and `tc49/schedule/state/facing`
+there (`SAVED`), one file each: where each train was placed and which way it
+faces. The broker keeps nothing across its own restart (ADR-0054), so these
+two would otherwise be lost to a deploy or a reboot (#1586). A publish
+replaces the copy and a clear deletes it, so only the row's owner, the one
+binding that publishes it, ever writes it. A binding that has no value from
+the broker reads the copy into `last_values` as it is constructed. Without a
+directory nothing is saved or read.
 
 **The stamp comes off wall time**, seconds as a float, where the in-process
 binding reads the run clock: the processes on a broker share no run clock,
@@ -51,10 +60,12 @@ the empty broker. A client still waiting for its first connection waits on.
 """
 
 import json
+import os
 import sys
 import threading
 import time
 from collections import deque
+from pathlib import Path
 
 from paho.mqtt import client as paho
 from paho.mqtt.enums import CallbackAPIVersion, MQTTErrorCode
@@ -78,6 +89,12 @@ SUBSCRIBE_TIMEOUT_S = 5.0
 on regardless. A bound and not a promise: a broker that has gone quiet is not
 a reason to stop an app from starting, and the filter goes again on the
 reconnect."""
+
+SAVED = ("tc49/dispatch/state/allocation", "tc49/schedule/state/facing")
+"""The rows a binding given a directory keeps a copy of, where each train was
+placed and which way it faces, so that they come back after the broker or the
+box restarts (#1586). Nothing else is saved: speeds, points, functions and
+every other retained row stay on the broker alone (ADR-0054)."""
 
 BROKER_EXAMPLE = "127.0.0.1:1883"
 """What a broker address looks like, for a command line's help and for its
@@ -138,15 +155,17 @@ class MqttBus:
         client_id: str = "",
         keepalive: int = 60,
         rejoin: bool = True,
+        saved: Path | None = None,
     ) -> None:
         self._where = f"{host}:{port}"
+        self._saved = saved
         self._rejoin = rejoin
         self._lost = False
         self._lock = threading.Lock()
         self._subscriptions: list[_Subscription] = []
         self._queue: deque[tuple[str, Payload]] = deque()
         self._waiting = threading.Event()
-        self._last_values: dict[str, Payload] = {}
+        self._last_values: dict[str, Payload] = self._read_saved()
         self._acknowledged: set[int] = set()
         self._acknowledgements = threading.Condition()
         self._client = paho.Client(
@@ -181,7 +200,8 @@ class MqttBus:
     @property
     def last_values(self) -> dict[str, Payload]:
         """Every state topic this process has published or heard, latest
-        value each. The broker is where they live; this is the picture built
+        value each, and a saved row (`SAVED`) until the broker sends its own
+        value. The broker is where they live; this is the picture built
         from what has come back, which is why an app that must read its own
         row at startup subscribes and drains rather than reading here first —
         a retained value arrives from the broker moments after the connection
@@ -228,7 +248,9 @@ class MqttBus:
             payload = stamped(payload, time.time())
             with self._lock:
                 self._last_values[topic] = payload
-        self._client.publish(topic, json.dumps(payload), qos=QOS, retain=retain)
+        text = json.dumps(payload)
+        self._write_saved(topic, text)
+        self._client.publish(topic, text, qos=QOS, retain=retain)
 
     def publish_text(self, topic: str, text: str) -> None:
         """The text's UTF-8 bytes, retained on a state topic. Not stamped and
@@ -250,6 +272,9 @@ class MqttBus:
             raise ValueError(f"nothing is retained on {topic!r}")
         with self._lock:
             self._last_values.pop(topic, None)
+        path = self._saved_file(topic)
+        if path is not None:
+            path.unlink(missing_ok=True)
         self._client.publish(topic, b"", qos=QOS, retain=True)
 
     def forget(self) -> None:
@@ -401,6 +426,40 @@ class MqttBus:
                 self._last_values[topic] = payload
             self._queue.append((topic, payload))
             self._waiting.set()
+
+    def _saved_file(self, topic: str) -> Path | None:
+        """Where the copy of `topic` is kept, or None for a row not saved."""
+        if self._saved is None or topic not in SAVED:
+            return None
+        return self._saved / f"{topic.replace('/', '.')}.json"
+
+    def _read_saved(self) -> dict[str, Payload]:
+        """The saved rows, each the payload as it was published. A missing
+        file is no value, and so is one that is not JSON, which is dropped
+        and said on stderr as an unreadable payload from the broker is."""
+        values: dict[str, Payload] = {}
+        for topic in SAVED:
+            path = self._saved_file(topic)
+            if path is None or not path.exists():
+                continue
+            try:
+                values[topic] = json.loads(path.read_bytes())
+            except ValueError:
+                self._say(f"unreadable saved copy of {topic}, dropped")
+        return values
+
+    def _write_saved(self, topic: str, text: str) -> None:
+        """The copy replaced in one step: written beside it and renamed over
+        it, so a power cut leaves the old copy or the new one."""
+        path = self._saved_file(topic)
+        if path is None:
+            return
+        temporary = path.with_name(f"{path.name}.tmp")
+        with temporary.open("w") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(path)
 
     def _say(self, what: str) -> None:
         print(f"mqtt: {what}", file=sys.stderr, flush=True)
