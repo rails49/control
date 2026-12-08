@@ -319,13 +319,13 @@ def test_no_service_mounts_code_from_the_clone() -> None:
     assert not [m for m in mounts if m.startswith("../")], mounts
 
 
-SAVED = ("dispatcher", "layout", "scheduler")
+TAKE_SAVED = ("dispatcher", "layout", "scheduler")
 """The services that keep the saved copy of the placements on the `saved`
 volume (#1586): the two owners of the saved rows and the layout interface,
 which reads them. The simulator does not."""
 
 
-def test_the_placement_keepers_mount_the_saved_volume() -> None:
+def test_the_apps_that_take_saved_mount_the_saved_volume() -> None:
     """Each of the three mounts `saved` at one path and passes that path as
     `--saved`, so the copy outlives the broker and the box. No other service
     mounts it."""
@@ -337,10 +337,10 @@ def test_the_placement_keepers_mount_the_saved_volume() -> None:
         ]
         for name, service in services().items()
     }
-    assert sorted(name for name, at in mounts.items() if at) == list(SAVED)
-    paths = {name: mounts[name] for name in SAVED}
+    assert sorted(name for name, at in mounts.items() if at) == list(TAKE_SAVED)
+    paths = {name: mounts[name] for name in TAKE_SAVED}
     assert all(len(at) == 1 for at in paths.values()), paths
     assert len({at[0] for at in paths.values()}) == 1, paths
-    for name in SAVED:
+    for name in TAKE_SAVED:
         flags = dict(pairwise(words(services()[name])))
         assert flags.get("--saved") == paths[name][0], name
