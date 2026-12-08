@@ -4,8 +4,6 @@
 
 *Amended by [ADR-0085](0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md) (#887): the editor saves when it is left, so decision 6's ON saves first instead of being refused, and decision 5's editor does not open while track power is on or draining.*
 
-*Amended by [#1586](https://github.com/rails49/control/issues/1586): the box keeps a saved copy of `state/allocation` and `state/facing`, so the consequence "After the box itself restarts, nothing is placed" no longer holds. The trains come back where they were placed, and a person checks them against the layout.*
-
 The decision is [#707](https://github.com/rails49/control/issues/707). Amends
 [ADR-0060](0060-the-railroad-is-chosen-while-the-apps-run-not-at-startup.md)
 (a load is a cold start with no trains placed),
