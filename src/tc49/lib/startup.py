@@ -63,6 +63,7 @@ import argparse
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.mqtt import BROKER_EXAMPLE, MqttBus
@@ -188,18 +189,25 @@ def _nothing(topic: str, payload: Payload) -> None:
 
 
 def command_line(
-    prog: str, description: str, store: bool = True, broker: bool = True
+    prog: str,
+    description: str,
+    store: bool = True,
+    broker: bool = True,
+    saved: bool = False,
 ) -> argparse.ArgumentParser:
-    """The flags a compose service passes an app: where the broker is, and
-    where the store serves the documents of the railroad it comes up on.
+    """The flags a compose service passes an app: where the broker is, where
+    the store serves the documents of the railroad it comes up on, and where
+    the binding keeps its copy of where the trains stand.
 
-    **All eight start here**, and the arguments say which of the two an app
+    **All eight start here**, and the arguments say which of the three an app
     takes rather than which apps write a parser of their own. Every app is
     given a broker, having nowhere to publish and nothing to read without one,
     but the camera app, which is on no bus: it serves a picture over HTTP and
     reads the store, and `broker=False` is its (ADR-0082). `store=False` is
     the driver's, which reads no documents (SYSTEM.md, driver footprint), and
-    the recorder's. What an app adds on top of what it is handed here — a
+    the recorder's. `saved=True` is the dispatcher's, the scheduler's and the
+    layout interface's: `--saved` is optional, and given, it is the directory
+    their `MqttBus` keeps `SAVED` in (#1586). What an app adds on top of what it is handed here — a
     station, a startup file, an id, the recorder's file — it adds to the
     parser this returns.
 
@@ -239,5 +247,14 @@ def command_line(
             metavar="URL",
             help="where the store serves the documents, e.g."
             " http://127.0.0.1:8765; waited for until it answers",
+        )
+    if saved:
+        parser.add_argument(
+            "--saved",
+            type=Path,
+            metavar="DIR",
+            help="where the binding keeps a copy of where the trains stand,"
+            " so they come back after the broker or the box restarts;"
+            " left out, nothing is saved",
         )
     return parser

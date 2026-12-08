@@ -147,6 +147,7 @@ def main() -> None:
         prog="python -m tc49.scheduler",
         description="Run the scheduler against a broker: the one writer of"
         " requests, and the holder of facing.",
+        saved=True,
     )
     args = parser.parse_args()
     try:
@@ -158,7 +159,7 @@ def main() -> None:
     # stands, so a wait for a store that never comes up ends on it too.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     to_stderr(f"broker {host}:{port}, store {args.store}")
-    bus = MqttBus(host, port, client_id=CLIENT_ID, rejoin=False)
+    bus = MqttBus(host, port, client_id=CLIENT_ID, rejoin=False, saved=args.saved)
     try:
         with contextlib.suppress(KeyboardInterrupt):
             serve(bus, Documents(args.store), NO_RAILROAD, threading.Event())
