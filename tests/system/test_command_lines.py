@@ -56,7 +56,7 @@ SHARED = ("--broker", "--store", "--saved")
 """The flags `command_line` writes. An app takes some of them or none, and
 declares none of them."""
 
-SAVING = ("dispatcher", "scheduler", "layout")
+TAKE_SAVED = ("dispatcher", "scheduler", "layout")
 """The apps that take `--saved`, the directory where the binding keeps where
 the trains stand (#1586): the two owners of the saved rows and the layout
 interface, which reads them."""
@@ -187,11 +187,11 @@ def test_lib_writes_the_saved_flag() -> None:
 
 
 @pytest.mark.parametrize("name", ON_THE_BROKER)
-def test_only_the_placement_keepers_take_saved(name: str) -> None:
+def test_only_the_dispatcher_scheduler_and_layout_take_saved(name: str) -> None:
     """The dispatcher, the scheduler and the layout interface take `--saved`,
     and no other app does (#1586)."""
     tree = ast.parse((SRC / name / "__main__.py").read_text())
-    assert takes_saved(tree) == (name in SAVING)
+    assert takes_saved(tree) == (name in TAKE_SAVED)
 
 
 def test_no_app_declares_a_flag_that_went(app: ast.Module) -> None:

@@ -42,7 +42,7 @@ from tests.system.test_reload import (
 BLOCK = "yard_w"
 """Where the train is placed, a block of `WAS` only."""
 
-KEEPERS = ("layout", "scheduler", "dispatcher")
+TAKE_SAVED = ("layout", "scheduler", "dispatcher")
 """The apps that take `--saved`, the layout interface first: it is the one
 that comes up on the railroad the store records, and the others follow its
 row."""
@@ -69,7 +69,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
         serving.stop()
 
 
-class Keepers:
+class StartedApps:
     """The three apps, each started with the same saved directory."""
 
     def __init__(self, broker: Broker, store: Store, tmp_path: Path) -> None:
@@ -78,7 +78,7 @@ class Keepers:
         self.broker = broker
         self.apps: dict[str, Process] = {
             name: named(name).process(broker, store, tmp_path, saved)
-            for name in KEEPERS
+            for name in TAKE_SAVED
         }
 
     def broker_restarted(self, railroad: str) -> None:
@@ -109,8 +109,8 @@ class Keepers:
 
 
 @pytest.fixture
-def keepers(broker: Broker, store: Store, tmp_path: Path) -> Iterator[Keepers]:
-    apps = Keepers(broker, store, tmp_path)
+def started(broker: Broker, store: Store, tmp_path: Path) -> Iterator[StartedApps]:
+    apps = StartedApps(broker, store, tmp_path)
     try:
         yield apps
     finally:
@@ -118,48 +118,48 @@ def keepers(broker: Broker, store: Store, tmp_path: Path) -> Iterator[Keepers]:
 
 
 def test_a_placed_train_comes_back_after_the_broker_restarts(
-    keepers: Keepers, broker: Broker
+    started: StartedApps, broker: Broker
 ) -> None:
     """Placed and turned around, then two broker restarts with another
     railroad loaded between them."""
-    for running in keepers.apps.values():
+    for running in started.apps.values():
         running.start()
     first = hand(broker)
     assert until(
-        lambda: "standing" in keepers.apps["layout"].said(), UP_S
-    ), keepers.apps["layout"].said()
+        lambda: "standing" in started.apps["layout"].said(), UP_S
+    ), started.apps["layout"].said()
     first.publish("tc49/layout/railroad_wanted", {"railroad": WAS})
-    for running in keepers.apps.values():
+    for running in started.apps.values():
         up_on(running, WAS)
     dark(first)
     first.publish(
         "tc49/dispatch/placement_wanted", {"train": WAS_TRAIN, "block": BLOCK}
     )
     assert until(
-        lambda: keepers.placed() == {WAS_TRAIN: BLOCK}, UP_S
+        lambda: started.placed() == {WAS_TRAIN: BLOCK}, UP_S
     ), "the placement never landed"
-    placed = keepers.facing()
+    placed = started.facing()
     first.publish("tc49/schedule/reversal_wanted", {"train": WAS_TRAIN})
     assert until(
-        lambda: keepers.facing()["leading"] != placed["leading"], UP_S
+        lambda: started.facing()["leading"] != placed["leading"], UP_S
     ), "the train was never turned around"
-    turned = keepers.facing()
+    turned = started.facing()
     first.close()
 
-    keepers.broker_restarted(WAS)
+    started.broker_restarted(WAS)
 
-    assert keepers.placed() == {WAS_TRAIN: BLOCK}
-    assert keepers.facing() == turned
+    assert started.placed() == {WAS_TRAIN: BLOCK}
+    assert started.facing() == turned
 
     second = hand(broker)
     dark(second)
-    picks(second, NOW, keepers.apps["layout"])
+    picks(second, NOW, started.apps["layout"])
     for name in ("scheduler", "dispatcher"):
-        up_on(keepers.apps[name], NOW)
+        up_on(started.apps[name], NOW)
     second.close()
-    assert keepers.placed() == {}
+    assert started.placed() == {}
 
-    keepers.broker_restarted(NOW)
+    started.broker_restarted(NOW)
 
-    assert keepers.placed() == {}
-    assert keepers.facing() == {"facing": {}, "leading": {}}
+    assert started.placed() == {}
+    assert started.facing() == {"facing": {}, "leading": {}}
