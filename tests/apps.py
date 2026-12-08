@@ -133,17 +133,24 @@ class App:
     to an app, and it is the one thing here that the flags do not already
     say."""
 
-    def command(self, broker: Broker, store: Store) -> list[str]:
-        """What a compose service for this app runs, as it runs it."""
+    def command(
+        self, broker: Broker, store: Store, saved: Path | None = None
+    ) -> list[str]:
+        """What a compose service for this app runs, as it runs it. `saved`
+        is the directory passed as `--saved`, for the apps that take it."""
         args = [sys.executable, "-m", f"tc49.{self.name}"]
         args += ["--broker", f"127.0.0.1:{broker.port}"]
         if self.store:
             args += ["--store", store.url]
+        if saved is not None:
+            args += ["--saved", str(saved)]
         return args
 
-    def process(self, broker: Broker, store: Store, at: Path) -> Process:
+    def process(
+        self, broker: Broker, store: Store, at: Path, saved: Path | None = None
+    ) -> Process:
         """That command, ready to start, logging into `at`."""
-        return Process(self.command(broker, store), at / f"{self.name}.log")
+        return Process(self.command(broker, store, saved), at / f"{self.name}.log")
 
     def naming(self, railroad: str) -> tuple[str, Payload]:
         """The frame that names a railroad to this app: the gesture for the
