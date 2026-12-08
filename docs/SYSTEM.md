@@ -703,6 +703,12 @@ them apart keeps a page reload from being treated like a power cut
   a dispute is only a sensor reading `occupied` that no train explains, and
   the detectors cannot see two trains swap between two occupied blocks.
 
+A load under another name clears the saved copy a few seconds after the
+store records the new railroad, so a box power cut in that gap, or a
+dispatcher down during the load, can bring the old placements back where
+block and train names match, and a person checks the panel before turning
+track power on.
+
 Three other things sit beside them and are none of them:
 
 - A **cold start** is an app clearing the retained rows it owns and building
