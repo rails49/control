@@ -2,10 +2,10 @@
 a broker, and the camera app, which takes none — take their shared flags from
 one place, and `lib` says how many they are (#430, #456, #528, #587, #851).
 
-`lib/startup.py::command_line` writes `--broker` and `--store` once and says
-which of the two an app takes — and no `--railroad`, which no app is told
-since the store records which railroad is loaded (ADR-0072, decision 5,
-#731). An app declaring one of them
+`lib/startup.py::command_line` writes `--broker`, `--store` and `--saved`
+once and says which of the three an app takes — and no `--railroad`, which
+no app is told since the store records which railroad is loaded (ADR-0072,
+decision 5, #731). An app declaring one of them
 itself gets away with it for exactly as long as the two spellings agree, and
 nothing goes red when they stop agreeing: #430 unified four of the six there
 were then and left `driver` and the translator each holding a `--broker` of
@@ -52,9 +52,14 @@ ON_THE_BROKER = (
 whose `__main__` parses that line: the seven a compose service starts with a
 broker to run on, and the camera app, which takes no broker (ADR-0082)."""
 
-SHARED = ("--broker", "--store")
+SHARED = ("--broker", "--store", "--saved")
 """The flags `command_line` writes. An app takes some of them or none, and
 declares none of them."""
+
+SAVING = ("dispatcher", "scheduler", "layout")
+"""The apps that take `--saved`, the directory where the binding keeps where
+the trains stand (#1586): the two owners of the saved rows and the layout
+interface, which reads them."""
 
 GONE = ("--railroad",)
 """The flags `command_line` wrote once and no longer does: which railroad an
@@ -159,6 +164,34 @@ def test_the_command_line_is_built_in_lib(app: ast.Module) -> None:
 def test_no_app_declares_a_shared_flag(app: ast.Module) -> None:
     both = declared(app) & set(SHARED)
     assert not both, f"declared here as well as in lib: {sorted(both)}"
+
+
+def takes_saved(tree: ast.Module) -> bool:
+    """Whether the source calls `command_line` with `saved=True`."""
+    return any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "command_line"
+        and any(
+            keyword.arg == "saved"
+            and isinstance(keyword.value, ast.Constant)
+            and keyword.value.value is True
+            for keyword in node.keywords
+        )
+        for node in ast.walk(tree)
+    )
+
+
+def test_lib_writes_the_saved_flag() -> None:
+    assert "--saved" in declared(ast.parse(STARTUP.read_text()))
+
+
+@pytest.mark.parametrize("name", ON_THE_BROKER)
+def test_only_the_placement_keepers_take_saved(name: str) -> None:
+    """The dispatcher, the scheduler and the layout interface take `--saved`,
+    and no other app does (#1586)."""
+    tree = ast.parse((SRC / name / "__main__.py").read_text())
+    assert takes_saved(tree) == (name in SAVING)
 
 
 def test_no_app_declares_a_flag_that_went(app: ast.Module) -> None:
