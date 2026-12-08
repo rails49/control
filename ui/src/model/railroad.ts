@@ -213,7 +213,9 @@ export class Railroad {
   /**
    * The trains read again over a railroad already held: the store is not on
    * the bus, so a train made up on the stock screen reaches the run view by
-   * being read when that view becomes current (ui/STOCK.md). A failure keeps
+   * being read when that view becomes current, and reaches every page by
+   * being read when the railroad is built again under the same name
+   * (ui/STOCK.md). A failure keeps
    * what is held — the trains it had are a better answer than none.
    */
   async reread(): Promise<void> {

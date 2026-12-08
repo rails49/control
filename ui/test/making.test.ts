@@ -1782,7 +1782,7 @@ describe("a car's camera", () => {
  *  save builds the railroad again under the same name: the row's new `at`
  *  makes the page read the trains again (BUS.md, #1593). */
 describe("a roster saved on another page", () => {
-  it("gives a train that gained a camera its picture on this page's throttle", async () => {
+  it("gives a train a camera car was put into its picture on this page's throttle", async () => {
     store.rosterOf = () => ({ ore: trainDoc(422) });
     const shell = await mounted("throttle");
     Broker.last!.retains(RAILROAD, { name: "toy", at: 5, built: true });

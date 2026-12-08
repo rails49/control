@@ -386,11 +386,9 @@ describe("ON waiting for the build", () => {
   });
 });
 
-/** An invalid drawing builds no panel model, and the page still
- *  reads the supply: it is what says whether the editor may save
- *  (ADR-0085). */
 /** A row naming the joined railroad with a new stamp is that railroad built
- *  again from the store, so the app reads its trains again (#1593). */
+ *  again from the store, so the app reads its trains again; a row saying
+ *  `built: false` built nothing (BUS.md, #1593). */
 describe("the railroad built again under the same name", () => {
   /** `toy` joined at stamp 5. */
   function stamped(): Stood {
@@ -422,8 +420,19 @@ describe("the railroad built again under the same name", () => {
     expect(stood.rebuilds).toEqual([]);
     expect(stood.names).toEqual(["toy", "other"]);
   });
+
+  it("is not said for a row from which nothing was built", () => {
+    const stood = stamped();
+
+    stood.broker.says(RAILROAD, { name: "toy", at: 6, built: false });
+
+    expect(stood.rebuilds).toEqual([]);
+  });
 });
 
+/** An invalid drawing builds no panel model, and the page still
+ *  reads the supply: it is what says whether the editor may save
+ *  (ADR-0085). */
 describe("power with no panel model", () => {
   it("is read off the row all the same", () => {
     const stood = standing();
