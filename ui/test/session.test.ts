@@ -49,13 +49,20 @@ interface Stood {
   session: Session;
   broker: Broker;
   names: string[];
+  /** The railroads the session said were built again under the same name. */
+  rebuilds: string[];
   answering: boolean;
   /** How many times the page has been told to redraw. */
   notified: number;
 }
 
 function standing(): Stood {
-  const stood = { names: [] as string[], answering: true, notified: 0 } as Stood;
+  const stood = {
+    names: [] as string[],
+    rebuilds: [] as string[],
+    answering: true,
+    notified: 0,
+  } as Stood;
   stood.session = new Session(URL, (url): Client => new Broker(url), {
     notify: () => {
       stood.notified++;
@@ -63,6 +70,9 @@ function standing(): Stood {
     named: (railroad) => {
       stood.names.push(railroad);
       if (stood.answering) answer(stood, railroad);
+    },
+    rebuilt: (railroad) => {
+      stood.rebuilds.push(railroad);
     },
   });
   stood.broker = Broker.last!;
@@ -379,6 +389,41 @@ describe("ON waiting for the build", () => {
 /** An invalid drawing builds no panel model, and the page still
  *  reads the supply: it is what says whether the editor may save
  *  (ADR-0085). */
+/** A row naming the joined railroad with a new stamp is that railroad built
+ *  again from the store, so the app reads its trains again (#1593). */
+describe("the railroad built again under the same name", () => {
+  /** `toy` joined at stamp 5. */
+  function stamped(): Stood {
+    const stood = standing();
+    stood.broker.retains(RAILROAD, { name: "toy", at: 5, built: true });
+    stood.broker.opens();
+    return stood;
+  }
+
+  it("is not the first row after a connect", () => {
+    expect(stamped().rebuilds).toEqual([]);
+  });
+
+  it("is said once for a row with a new stamp", () => {
+    const stood = stamped();
+
+    stood.broker.says(RAILROAD, { name: "toy", at: 6, built: true });
+    stood.broker.says(RAILROAD, { name: "toy", at: 6, built: true });
+
+    expect(stood.rebuilds).toEqual(["toy"]);
+    expect(stood.names).toEqual(["toy"]);
+  });
+
+  it("is not said for a row naming another railroad", () => {
+    const stood = stamped();
+
+    stood.broker.says(RAILROAD, { name: "other", at: 6, built: true });
+
+    expect(stood.rebuilds).toEqual([]);
+    expect(stood.names).toEqual(["toy", "other"]);
+  });
+});
+
 describe("power with no panel model", () => {
   it("is read off the row all the same", () => {
     const stood = standing();

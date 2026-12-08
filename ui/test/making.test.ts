@@ -34,6 +34,7 @@ import {
   settled,
   shows,
   stocking,
+  throttling,
   type Answers,
 } from "./support/shell.js";
 import {
@@ -1774,6 +1775,32 @@ describe("a car's camera", () => {
     expect((await car(shell, "camera")).value).toBe("http://cam-1/media/?action=stream");
     await saved(shell);
     expect(written()!.cars!["arnold-ce68"]!.camera).toBe("http://cam-1/media/?action=stream");
+  });
+});
+
+/** A roster saved on another page reaches this one with no reload when the
+ *  save builds the railroad again under the same name: the row's new `at`
+ *  makes the page read the trains again (BUS.md, #1593). */
+describe("a roster saved on another page", () => {
+  it("gives a train that gained a camera its picture on this page's throttle", async () => {
+    store.rosterOf = () => ({ ore: trainDoc(422) });
+    const shell = await mounted("throttle");
+    Broker.last!.retains(RAILROAD, { name: "toy", at: 5, built: true });
+    Broker.last!.opens();
+    await settled(shell);
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { ore: "a" },
+      occupied: { ore: ["a"] },
+      locks: { a: "ore" },
+      requests: [],
+    });
+    const camera = () => throttling(shell).cabs.map((cab) => cab.camera);
+    expect(camera()).toEqual([false]);
+
+    store.rosterOf = () => ({ ore: trainDoc(422, { camera: true }) });
+    await said(shell, RAILROAD, { name: "toy", at: 6, built: true });
+
+    expect(camera()).toEqual([true]);
   });
 });
 
