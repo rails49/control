@@ -90,7 +90,8 @@ src/tc49/
                   prefix-filter subscriptions (BUS.md#the-bus)
     mqtt.py       the other binding, over an MQTT broker — retained state
                   topics, a wall-time stamp, the network thread queueing and
-                  `drain()` delivering (ADR-0059)
+                  `drain()` delivering (ADR-0059), and a saved copy of
+                  `state/allocation` and `state/facing` (#1586)
     origin.py     is_own_page — whether a browser request came from the
                   page the server is part of, read by the store's HTTP face
                   (ADR-0057)
@@ -155,8 +156,8 @@ src/tc49/
                               scheduler keeps timetables through, its writes
                               on a thread of their own (#1352)
                 __main__.py   `python -m tc49.scheduler --broker … --store
-                              …`, the command line a container runs: the
-                              railroad's documents off the store,
+                              … [--saved …]`, the command line a container
+                              runs: the railroad's documents off the store,
                               the broker, this app's own rows, then a loop
                               that takes each message as it arrives, until
                               a signal (ADR-0059)
@@ -173,8 +174,8 @@ src/tc49/
                               ordering
                 safety.py     safe()
                 __main__.py   `python -m tc49.dispatcher --broker … --store
-                              …`, the command line a container runs: the
-                              railroad's layout and roster off the
+                              … [--saved …]`, the command line a container
+                              runs: the railroad's layout and roster off the
                               store, the broker, the picture the last process
                               left, then a loop that takes each
                               message as it arrives, until a signal
@@ -208,8 +209,9 @@ src/tc49/
                               SetTransits — which transits are set, the
                               list on `state/set`, from each `align`, each
                               point write and each point's report
-                __main__.py   `python -m tc49.layout --broker … --store …`,
-                              the command line a container runs: the
+                __main__.py   `python -m tc49.layout --broker … --store …
+                              [--saved …]`, the command line a container
+                              runs: the
                               railroad's layout and roster off the store,
                               the broker, the traction rows the last process
                               left, then a loop that advances the clock,
