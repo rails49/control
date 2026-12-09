@@ -66,10 +66,9 @@ and false `clear` under a moving train
 ([rails49/occupancy-service#18](https://github.com/rails49/occupancy-service/issues/18))
 were closed without a run.
 
-A stop test on 2026-12-09 measured 26 stops of four locomotives. In the one stop
-whose log was timed, `layout` wrote the first braking step 1 ms after the far
-sensor's first `occupied` report. The confirm time delays only the recorded
-arrival. The results are in the closing comments of
+A stop test on 2026-12-09 measured 26 stops of four locomotives, each braked
+from the far sensor's first `occupied` report. The results are in the closing
+comments of
 [rails49/occupancy-service#133](https://github.com/rails49/occupancy-service/issues/133)
 and [#132](https://github.com/rails49/occupancy-service/issues/132).
 
