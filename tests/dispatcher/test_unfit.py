@@ -3,7 +3,7 @@
 
 A picture is kept through a rebuild of the railroad under the same name
 (ADR-0071), and `restored` places a pictured train again only where its
-block still exists and still holds it. A train it leaves off is listed on
+block still exists, whatever its length (#1597). A train it leaves off is listed on
 `tc49/dispatch/state/unfit` with the block it stood in, so the run view can
 say which trains a person has to come and place, and why.
 """
@@ -59,20 +59,15 @@ def test_a_rebuild_that_drops_a_placed_trains_block_lists_it_as_gone() -> None:
     assert rows == [[{"train": "freight_1", "block": "dn_e", "why": "gone"}]]
 
 
-def test_a_rebuild_that_shortens_the_block_below_the_train_lists_it_as_short() -> None:
+def test_a_rebuild_that_shortens_the_block_below_the_train_does_not_list_it() -> None:
+    """Length is not judged (#1597): the train stays in its block."""
     _, rows = rebuilt(MOVED, {"dn_e": 1000})
-
-    assert rows == [[{"train": "freight_1", "block": "dn_e", "why": "short"}]]
-
-
-def test_a_train_that_still_fits_is_not_listed() -> None:
-    _, rows = rebuilt(MOVED, {})
 
     assert rows == [[]]
 
 
 def test_placing_a_listed_train_republishes_the_row_without_it() -> None:
-    bus, rows = rebuilt(MOVED, {"dn_e": 1000})
+    bus, rows = rebuilt(MOVED, {"dn_e": None})
 
     bus.publish(
         "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "dn_w"}
@@ -84,7 +79,7 @@ def test_placing_a_listed_train_republishes_the_row_without_it() -> None:
 
 
 def test_placing_a_train_that_is_not_listed_publishes_nothing_more() -> None:
-    bus, rows = rebuilt(MOVED, {"dn_e": 1000})
+    bus, rows = rebuilt(MOVED, {"dn_e": None})
 
     bus.publish(
         "tc49/dispatch/placement_wanted", {"train": "express_2", "block": "up_e"}

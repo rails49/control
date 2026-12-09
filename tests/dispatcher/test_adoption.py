@@ -26,7 +26,6 @@ from tc49.dispatcher import Dispatcher, FullRoute
 from tc49.dispatcher.dispatch import (
     ALLOCATION,
     ASPECTS,
-    SETTINGS,
     Adopted,
     restored,
 )
@@ -557,28 +556,23 @@ def test_a_pictured_train_whose_block_is_gone_comes_up_off_the_layout() -> None:
     assert adopted.standing == {"express_2": "up_w"}
 
 
-def test_a_pictured_train_longer_than_its_block_comes_up_off_the_layout() -> None:
-    """`freight_1` is 1100 long: a `dn_e` cut to 1000 no longer holds it."""
+def test_a_pictured_train_longer_than_its_block_comes_up_in_it() -> None:
+    """`freight_1` is 1100 long and `dn_e` is cut to 1000: the picture says
+    where the train stands, and length is not judged (#1597)."""
     adopted = rebuilt({"up_w": 3200, "dn_e": 1000})
 
-    assert adopted.standing == {"express_2": "up_w"}
+    assert adopted.standing == {"express_2": "up_w", "freight_1": "dn_e"}
+    assert adopted.unfit == {}
 
 
-def test_short_blocks_does_not_keep_a_pictured_train_its_block_no_longer_holds() -> (
-    None
-):
-    """With the railroad's settings saying `short_blocks` before the
-    dispatcher comes up, a restore still takes `freight_1` off as `short`
-    (#1287): the restored lock table is one block per train, and its tail
-    over the points would be held by nothing."""
+def test_a_restart_stands_a_train_in_a_block_shorter_than_it() -> None:
     layout, roster, _ = load("crossover-yard/meet")
-    bus = retaining({ALLOCATION: MOVED, SETTINGS: {"short_blocks": True}})
+    bus = retaining({ALLOCATION: MOVED})
     shortened = replace(layout, blocks={"up_w": 3200, "dn_e": 1000})
 
     dispatcher = Dispatcher(bus, shortened, roster, {}, FullRoute(shortened, DEFAULT_K))
 
-    assert dispatcher.state.short_blocks
-    assert dispatcher.state.block_of == {"express_2": "up_w"}
+    assert dispatcher.state.block_of == {"express_2": "up_w", "freight_1": "dn_e"}
 
 
 def test_a_train_left_off_carries_no_crossing_hint() -> None:
@@ -602,9 +596,6 @@ def test_a_pictured_train_the_roster_lacks_is_dropped_on_a_rebuild() -> None:
 def test_a_train_left_off_is_returned_with_its_block_and_why() -> None:
     """#709: what the dispatcher lists on `state/unfit`."""
     assert rebuilt({"up_w": 3200}).unfit == {"freight_1": ("dn_e", "gone")}
-    assert rebuilt({"up_w": 3200, "dn_e": 1000}).unfit == {
-        "freight_1": ("dn_e", "short")
-    }
 
 
 def test_a_train_its_cold_placement_stands_elsewhere_is_not_left_off() -> None:

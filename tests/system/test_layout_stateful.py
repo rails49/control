@@ -423,7 +423,7 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
         # A train or two standing and the power on, as #1042's run starts
         # from a scenario's: from nothing, few of 40 steps would move a train,
         # and with all three blocks full none can. Only the one-car trains
-        # fit a block of this railroad, so only they can stand on it.
+        # fit a block of this railroad, so only they can be sent anywhere.
         shortest = min(self.layout.blocks.values())
         fits = sorted(
             name

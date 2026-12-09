@@ -296,7 +296,7 @@ nothing for edits — it hears nothing from the bus.
 
 **Trains on the layout do not hold a restore back.** The rebuild that follows
 it is under the same railroad name, so it keeps every placement whose block is
-still drawn and still long enough for the train; the trains that no longer fit
+still drawn, whatever its length; the trains whose block is gone
 come off the layout and are listed as **unfit** — on
 `tc49/dispatch/state/unfit`, and in the run view — for a person to place again
 ([ADR-0071](../adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md),

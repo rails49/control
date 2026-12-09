@@ -809,8 +809,7 @@ class LayoutInterface:
         shorter than the train, the one the railroad keeps or `False` where it
         keeps none, said on `state/settings` and changed on `settings_wanted`
         (#1286). This app keeps and says it and runs on nothing: routing on it
-        is the dispatcher's, and a placement keeps its length check whatever
-        this says.
+        is the dispatcher's.
 
         `without_sensors`: whether the railroad runs without sensors, the one
         the railroad keeps or `False` where it keeps none, said on

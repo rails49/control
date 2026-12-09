@@ -288,7 +288,7 @@ describe("why a placement was refused", () => {
     await said(shell, "tc49/dispatch/placement_refused", {
       train: "shunter",
       block: "b",
-      reason: "no_fit",
+      reason: "not_free",
     });
 
     await said(shell, "tc49/dispatch/train_placed", { train: "shunter", block: "a" });

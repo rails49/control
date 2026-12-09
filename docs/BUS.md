@@ -1505,7 +1505,10 @@ payload is read defensively, and one that fails the read is dropped.
   requests are cancelled `displaced`, the active one releasing everything
   but that block, and `train_placed` names the train and that block. The
   block's lock, the train's facing and its leading end do not change
-  ([#1440](https://github.com/rails49/control/issues/1440)).
+  ([#1440](https://github.com/rails49/control/issues/1440)). Length is not
+  judged: the person says where the train stands, and a train longer than
+  the block is placed there
+  ([#1597](https://github.com/rails49/control/issues/1597)).
   A placement not accepted is answered on `placement_refused`, below, and
   changes nothing; one
   that cannot be read as a placement names no train and is dropped with no
@@ -1619,7 +1622,7 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/placement_refused` — `train`: the train the
   `placement_wanted` named; `block`: the block it named, or `null` for a
   removal; `reason`: enum `unknown_train` (on neither the dispatcher's roster
-  nor the store's, read again), `unknown_block`, `not_free`, `no_fit` — the
+  nor the store's, read again), `unknown_block`, `not_free` — the
   set is `tc49.lib.rejection.PlacementRefusal`, and the UI's copy of it is
   generated. It names what the gesture named and so carries no id
   ([ADR-0092](adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)). Read by the run
@@ -1670,8 +1673,8 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/state/unfit` — `trains`: list of `{train, block, why}`, in
   train order: each train the last rebuild under the same railroad name took
   off the layout, the block it stood in, and `why` — `gone` where the new
-  drawing has no such block, `short` where the block no longer holds the
-  train. Published from the constructor, `[]` when nothing came off, so a
+  drawing has no such block. A block shorter than the train keeps it
+  ([#1597](https://github.com/rails49/control/issues/1597)). Published from the constructor, `[]` when nothing came off, so a
   joining client is served a value
   ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md));
   republished without a listed train once it is placed (`train_placed`).
@@ -1713,7 +1716,7 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
   reader ignores them. Kept through a rebuild under the
   same railroad name, then republished by the new build: each train is placed
-  again where its block still exists and still holds it, and the run comes up
+  again where its block still exists, whatever its length, and the run comes up
   held. Cleared when another railroad is loaded
   ([ADR-0071](adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
 

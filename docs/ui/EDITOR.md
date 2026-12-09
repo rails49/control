@@ -136,8 +136,7 @@ Railroad, in this order:
   themselves* ([#1288](https://github.com/rails49/control/issues/1288)). It
   shows `short_blocks` from `tc49/layout/state/settings`, is dead with the
   section's hint until the row says it, and when ticked or unticked publishes
-  `settings_wanted` with `short_blocks` alone. Placing a train still needs a
-  block it fits. A second checkbox follows, *Run without sensors*
+  `settings_wanted` with `short_blocks` alone. A second checkbox follows, *Run without sensors*
   ([#1322](https://github.com/rails49/control/issues/1322)): it shows
   `without_sensors` from `tc49/layout/state/settings`, is dead with the
   section's hint until the row says it, and when ticked or unticked publishes
@@ -1443,8 +1442,8 @@ knows nothing to add to *could not resolve host*.
 
 **Trains on the layout do not freeze a restore**, as they no longer [freeze
 the drawing](#track-power-freezes-the-drawing): the rebuild after it keeps
-the trains that still fit, and those that do not come off and are listed as
-unfit (#710, ADR-0071). With a railroad loaded a restore waits for track power
+each train whose block is still drawn, and those whose block is gone come off
+and are listed as unfit (#710, ADR-0071). With a railroad loaded a restore waits for track power
 to read off, draining it first with *stopping trains…* and the stop sign in the
 tab as a load does ([The band](#the-band)), and
 refuses a backup that does not hold the loaded railroad —
@@ -1575,7 +1574,8 @@ so power is what the freeze rests on (#711).
 **A save of the loaded railroad names it again.** Saving the drawing the run
 has loaded — the name on `tc49/layout/state/railroad` — writes it and then
 publishes `railroad_wanted` naming it, so every app builds what was written and
-keeps the trains that fit; those that do not are listed as unfit. The page does
+keeps each train whose block is still drawn; those whose block is gone are
+listed as unfit. The page does
 not reload: it already holds what it saved. The layout builds only with power
 off, so the editor saves only with power `off` and never while no railroad is
 heard (`owed` in `model/commands.ts`, [Files](#files)). A save that lands after the broker has gone cannot publish,

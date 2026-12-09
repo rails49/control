@@ -6,6 +6,11 @@ priority section of
 [ADR-0045](0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)
 and [ADR-0039](0039-a-train-may-be-off-the-layout.md).
 
+**Rule 7 amended by [#1440](https://github.com/rails49/control/issues/1440)
+and [#1597](https://github.com/rails49/control/issues/1597).** The block a
+train stands in is free to that train, and a placement is not judged on
+length. The current rule is in [BUS.md](../BUS.md), `placement_wanted`.
+
 The queue was ordered by train priority and, within a priority, by how often a
 request had been refused. A person could not see it, and could cancel only
 every request of one train at once. A second drag of a train that had a

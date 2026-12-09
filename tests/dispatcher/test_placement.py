@@ -8,7 +8,7 @@ follow. The scheduler follows that event and carries the train's facing
 into the new block; it never reads the gesture.
 
 Placing at any power, into a block that is **free** — no lock on it and on no
-active train's route — and that the train fits; taking a train off at any
+active train's route — whatever the train's length (#1597); taking a train off at any
 power too (ADR-0069, `test_remove_running`). Anything else is refused on
 `tc49/dispatch/placement_refused`, naming the train, the block and why
 (ADR-0092, decision 3): the answer names what the gesture named, so it needs
@@ -38,8 +38,8 @@ CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 
 
 STOCK = stock(freight_1=1100, leviathan=2000, railcar_3=600, shunter=600)
-"""The railroad's roster, one for the suite: `leviathan` at 2000mm fits
-neither yard block (1400mm), so the fit rule has something to refuse."""
+"""The railroad's roster, one for the suite: `leviathan` at 2000mm is longer
+than either yard block (1400mm)."""
 
 
 def two_trains() -> dict[str, TrainSpec]:
@@ -207,37 +207,19 @@ def test_a_placement_into_an_occupied_block_is_refused(off: Assembly) -> None:
     assert before["dn_e"] == "leviathan"
 
 
-def test_a_placement_into_a_block_the_train_does_not_fit_in_is_refused(
+def test_a_placement_into_a_block_shorter_than_the_train_is_accepted(
     off: Assembly,
 ) -> None:
-    """The same fit the admission check applies to an arrival end, asked of
-    a placement: the operator cannot report a train into a block it is longer
-    than."""
-    before = locks(off)
-
+    """A placement says where the train stands, and is not judged on length
+    (#1597): the roster's length is what the dispatcher plans a request
+    with, and a person looking at the train knows where it is."""
     place(off, "leviathan", "yard_e")
 
-    assert placements(off) == []
-    assert refusals(off) == [("leviathan", "yard_e", PlacementRefusal.NO_FIT)]
-    assert locks(off) == before
-    assert last(off, "allocation")["trains"]["leviathan"] == "dn_e"
-
-
-def test_short_blocks_still_refuses_a_placement_the_train_does_not_fit(
-    off: Assembly,
-) -> None:
-    """The railroad's settings saying `short_blocks` lift the fit check from
-    routes and not from placements (#1287): a placed train holds only its
-    block, so a tail over the points beyond it would be held by nothing."""
-    press(off, "tc49/layout/settings_wanted", {"short_blocks": True})
-    assert off.dispatcher.state.short_blocks
-    before = locks(off)
-
-    place(off, "leviathan", "yard_e")
-
-    assert placements(off) == []
-    assert refusals(off) == [("leviathan", "yard_e", PlacementRefusal.NO_FIT)]
-    assert locks(off) == before
+    assert refusals(off) == []
+    assert placements(off) == [
+        {"time": 0.0, "event": "train_placed", "train": "leviathan", "block": "yard_e"}
+    ]
+    assert last(off, "allocation")["trains"]["leviathan"] == "yard_e"
 
 
 def test_a_placement_cancels_the_request_in_flight_and_then_places(

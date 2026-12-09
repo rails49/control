@@ -885,8 +885,8 @@ destination, so there is one leaf and one answer — `train_placed` or
 dispatcher does not accept
 ([ADR-0092](../adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)).
 The roster pane says the refusal under that train's row, in place of where it
-is: *not on the roster*, *`<block>` is not on the drawing*, *`<block>` is not
-free* or *too long for `<block>`*, from a wording table keyed by the generated
+is: *not on the roster*, *`<block>` is not on the drawing* or *`<block>` is
+not free*, from a wording table keyed by the generated
 `PlacementRefusal`, so it is total. The line goes when the train is placed or
 removed, or when its row is picked up again
 ([#1011](https://github.com/rails49/control/issues/1011)).
@@ -1539,12 +1539,12 @@ took off, and only while there are any.
 
 **A rebuild that took trains off says which, one line each.** A rebuild under
 the same name places a train again only where its block is still in the
-drawing and still holds it
-([ADR-0071](../adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)),
+drawing, whatever its length
+([ADR-0071](../adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md),
+[#1597](https://github.com/rails49/control/issues/1597)),
 and the dispatcher lists the rest on `tc49/dispatch/state/unfit`. The view
 draws a line per train in its header — *`<train>: block <block> is
-gone`* or *`<train>: block <block> is shorter than the train — place it
-again`* — and nothing while the list is empty. The dispatcher drops a train
+gone`* — and nothing while the list is empty. The dispatcher drops a train
 from the list once it is placed, so the lines go as a person puts the trains
 back, and the view keeps no copy of its own
 ([#709](https://github.com/rails49/control/issues/709)).

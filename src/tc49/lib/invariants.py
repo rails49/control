@@ -721,8 +721,8 @@ def adr_0071_placed_in_the_drawing(view: View) -> list[str]:
     ([ADR-0071](../../../docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
     Length is not asked (#1287): a train sent into a shorter block while the
     railroad's settings say `short_blocks` still stands there once a person
-    turns the setting off, and a breach would drain the railroad. Placement
-    and restore keep the length check themselves."""
+    turns the setting off, and a breach would drain the railroad. Neither a
+    placement nor a restore judges length either (#1597)."""
     return [
         f"{train} stands in {block}, which the drawing has not"
         for train, block in sorted(_trains(view).items())

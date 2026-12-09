@@ -160,8 +160,6 @@ The UI's run view reads it."""
 
 GONE = "gone"
 """`unfit`'s `why` for a train whose block the new drawing lacks."""
-SHORT = "short"
-"""`unfit`'s `why` for a train its block, in the new drawing, no longer holds."""
 
 
 @dataclass
@@ -556,9 +554,9 @@ class Adopted:
     crossing: dict[str, str]  # train -> the transit it was crossing
     # train -> what it comes up occupying, tail to head, its own block on it
     occupied: dict[str, list[str]] = field(default_factory=dict[str, list[str]])
-    # train -> (the block the picture stood it in, `GONE` or `SHORT`): the
-    # pictured trains the drawing could not stand again and nothing else
-    # placed, which come up off the layout (#709)
+    # train -> (the block the picture stood it in, `GONE`): the pictured
+    # trains whose block the drawing lacks and nothing else placed, which
+    # come up off the layout (#709)
     unfit: dict[str, tuple[str, str]] = field(
         default_factory=dict[str, tuple[str, str]]
     )
@@ -589,16 +587,16 @@ def restored(
     for a train it does not carry is dropped, and a train the picture does not
     name falls back to its cold placement.
 
-    The picture's word is taken only where **`layout` can still stand the
-    train there**, with the checks any placement passes (`_stand`): the block
-    exists and the train fits in it. A picture is kept through a rebuild of
-    the railroad under the same name (ADR-0071), and the drawing it was taken
-    against may since have lost the block or shortened it. A train placed
-    there is treated as one the picture does not name, so a run an operator
-    drives — which has no cold placement — brings it up off the layout. Such
-    a train is returned in `unfit` with the block it stood in and why it no
-    longer stands there, `GONE` or `SHORT`, for a person to come and place
-    (#709); one its cold placement stood somewhere else is not.
+    The picture's word is taken only where **the block still exists**. A
+    picture is kept through a rebuild of the railroad under the same name
+    (ADR-0071), and the drawing it was taken against may since have lost the
+    block. Its length is not judged, as a placement's is not (#1597): a train
+    the picture stood in a block shorter than it comes up there. A train
+    whose block is gone is treated as one the picture does not name, so a run
+    an operator drives — which has no cold placement — brings it up off the
+    layout. Such a train is returned in `unfit` with the block it stood in
+    and `GONE`, for a person to come and place (#709); one its cold placement
+    stood somewhere else is not.
 
     It is taken **per train** (#164), so only the trains in a collision pay
     for one, and what the all-or-nothing rule protected holds train by train
@@ -615,12 +613,10 @@ def restored(
     """
     stated = kept_allocation(picture)
     named = stated.trains if stated is not None else {}
-    lengths = roster.lengths()
     misfit = {
-        train: (at, GONE if at not in layout.blocks else SHORT)
+        train: (at, GONE)
         for train, at in named.items()
-        if train in roster.trains
-        and (at not in layout.blocks or lengths[train] > layout.blocks[at])
+        if train in roster.trains and at not in layout.blocks
     }
     pictured = {
         train: at
@@ -1277,8 +1273,7 @@ class Dispatcher:
         The reason says which direction the gesture pointed — `removed` off
         the layout, `displaced` into a block.
 
-        The block is judged first (`_judged`): it has to exist, fit the train
-        and be free of every claim but those the cancellation would release.
+        The block is judged first (`_judged`): it has to exist and be free of every claim but those the cancellation would release.
         Leaving those out is what makes the placement possible at all rather
         than merely permitted: the train's own route holds the blocks it was
         going to run through, so a person standing it in one of them would
@@ -1352,15 +1347,14 @@ class Dispatcher:
 
     def _judged(self, train: str, block: str) -> PlacementRefusal | None:
         """Why the train may not be put in the block, or None where it may:
-        the block has to exist, be free of every claim (`State.free`), and fit
-        the train."""
+        the block has to exist and be free of every claim (`State.free`). Its
+        length is no part of it: the person says where the train stands, and
+        the roster's length is what a request is planned with (#1597)."""
         state = self._state
         if block not in state.layout.blocks:
             return PlacementRefusal.UNKNOWN_BLOCK
         if not state.free(block, train):
             return PlacementRefusal.NOT_FREE
-        if state.roster[train] > state.layout.blocks[block]:
-            return PlacementRefusal.NO_FIT
         return None
 
     def _stand(self, train: str, block: str) -> None:
