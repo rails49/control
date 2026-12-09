@@ -619,19 +619,25 @@ def test_a_placement_on_the_route_ends_the_run_there(strategy: Strategy) -> None
 
 
 @each_strategy
-def test_a_placement_on_the_origin_is_refused_and_the_run_stands(
+def test_a_placement_on_the_origin_ends_the_run_there(
     strategy: Strategy,
 ) -> None:
-    """Cancel is the gesture for a train that has not left."""
+    """The block the train stands in is its own (#1440)."""
     assembly = underway(strategy)
+    rid = minted(assembly, "mover")
 
     place(assembly, "mover", "C4")
 
-    assert [line["reason"] for line in leaves(assembly, "placement_refused")] == [
-        "not_free"
-    ]
-    assert under_way_still(assembly)
-    assert last(assembly, ALLOCATION)["occupied"] == {"mover": ROUTE}
+    assert leaves(assembly, "placement_refused") == []
+    assert [
+        (line["id"], line["reason"]) for line in leaves(assembly, "request_cancelled")
+    ] == [(rid, "displaced")]
+    assert [line["block"] for line in leaves(assembly, "train_placed")] == ["C4"]
+    assert released(assembly, "mover") == [sorted(ROUTE[1:])]
+    picture = last(assembly, ALLOCATION)
+    assert picture["trains"] == {"mover": "C4"}
+    assert picture["occupied"] == {"mover": ["C4"]}
+    assert picture["locks"] == {"C4": "mover"}
 
 
 @each_strategy

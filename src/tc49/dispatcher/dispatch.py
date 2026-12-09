@@ -1271,10 +1271,13 @@ class Dispatcher:
         than merely permitted: the train's own route holds the blocks it was
         going to run through, so a person standing it in one of them would
         otherwise be refused for a claim that belongs to the very request
-        their gesture is ending. What the old precondition protected still
-        holds with nothing left to protect it — a cancelled request departs
-        from nowhere, and no queued request outlives the placement to depart
-        from the wrong block.
+        their gesture is ending. The block it stands in is no claim either:
+        placed there, the train's requests end and the block, its lock and
+        the train's facing stay as they were, which is how a person ends a
+        move whose sensor will never read (#1440). What the old precondition
+        protected still holds with nothing left to protect it — a cancelled
+        request departs from nowhere, and no queued request outlives the
+        placement to depart from the wrong block.
 
         **A placement the railroad cannot accept changes nothing** (#1062):
         the requests stand, and so does the train's move. Cancelled first, a

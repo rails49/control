@@ -3137,17 +3137,18 @@ def adr_0080_listed_by_priority(
 def adr_0080_placed_into_a_free_block(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """A train is placed only into a free block: no train placed there, no
-    lock on it, on no active train's remaining route, its own residue excepted
-    ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
-    ADR-0069)."""
+    """A train is placed only into a free block: no other train's lock on it,
+    on no other active train's remaining route
+    ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+    Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
+    and the block it stands in (#1440)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
     train, block = placed.train, placed.block
     lines: list[str] = []
     holder = record.locks.get(block)
-    if holder is not None and (holder != train or record.trains.get(train) == block):
+    if holder is not None and holder != train:
         lines.append(f"{train} placed into {block}, which {holder} holds")
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
@@ -3581,9 +3582,8 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0080",
-        "A train is placed only into a free block: no train placed there, no"
-        " lock on it, on no active train's remaining route, its own residue"
-        " excepted.",
+        "A train is placed only into a free block: no other train's lock on"
+        " it, on no other active train's remaining route.",
         (TRAIN_PLACED, ALLOCATION, ROUTE_CHOSEN, LOCK_GRANTED, LOCK_RELEASED) + ENDED,
         adr_0080_placed_into_a_free_block,
     ),
