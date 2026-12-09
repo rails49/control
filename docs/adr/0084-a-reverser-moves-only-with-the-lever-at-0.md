@@ -1,5 +1,7 @@
 # A reverser moves only with the lever at 0
 
+*Amended by [#1165](https://github.com/rails49/control/issues/1165) and [#1169](https://github.com/rails49/control/issues/1169): a granted move that takes a train `layout` drives back out through the end it came in by is held until `layout` has braked the train to its `0.0`, and is then acted on with no wait.*
+
 Part of [#852](https://github.com/rails49/control/issues/852) and
 [#847](https://github.com/rails49/control/issues/847). Measured in
 [#859](https://github.com/rails49/control/issues/859).
