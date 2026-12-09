@@ -1577,7 +1577,11 @@ payload is read defensively, and one that fails the read is dropped.
   the gesture that names the request's own end, or the end of the request
   it follows, or a change of `without_sensors` on `tc49/layout/state/settings`,
   which ends every request
-  ([#1321](https://github.com/rails49/control/issues/1321)); the other two
+  ([#1321](https://github.com/rails49/control/issues/1321)), or a restart of
+  the dispatcher, which ends each request its kept `state/allocation` row
+  lists, in the row's order, after the standing locks and before the first
+  `state/allocation` row it publishes
+  ([#1528](https://github.com/rails49/control/issues/1528)); the other two
   are the two directions of a placement that retired it.
 - `tc49/dispatch/route_chosen` — `id`; `route`: list alternating block and
   transit names, starting and ending on a block, a single block for the

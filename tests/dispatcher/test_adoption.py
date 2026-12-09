@@ -179,6 +179,85 @@ def test_the_locks_and_the_queue_are_left_behind(tmp_path: Path) -> None:
     assert dispatcher.state.active == {}
 
 
+CANCELLED = "tc49/dispatch/request_cancelled"
+
+
+def test_each_request_the_kept_row_lists_is_cancelled_revoked(
+    tmp_path: Path,
+) -> None:
+    """The requests a restart drops are said to have ended, so whoever
+    submitted them stops waiting on them (#1528): one `request_cancelled`
+    `revoked` each, in the row's order, ahead of the first allocation row,
+    which lists none of them."""
+    running = {
+        **MOVED,
+        "requests": [
+            {"id": "freight_1-1", "train": "freight_1", "dest": ["yard_e.A"]},
+            {"id": "express_2-1", "train": "express_2", "dest": ["up_e.A"]},
+        ],
+    }
+    _, _, said = restarted(tmp_path, running)
+
+    told = [
+        (line["event"], line.get("id"), line.get("reason"))
+        for line in said
+        if line["event"] in (CANCELLED, ALLOCATION)
+    ]
+    assert told[:3] == [
+        (CANCELLED, "freight_1-1", "revoked"),
+        (CANCELLED, "express_2-1", "revoked"),
+        (ALLOCATION, None, None),
+    ]
+    picture = [line for line in said if line["event"] == ALLOCATION][-1]
+    assert picture["requests"] == []
+
+
+def test_a_request_chained_after_a_dropped_one_is_cancelled_too(
+    tmp_path: Path,
+) -> None:
+    """A dropped request has ended as one revoked while it waited has: one
+    submitted `after` it before its submitter heard is cancelled `revoked`,
+    not rejected as naming no request."""
+    running = {
+        **MOVED,
+        "trains": {"express_2": "up_w", "freight_1": "yard_w"},
+        "requests": [
+            {"id": "freight_1-1", "train": "freight_1", "dest": ["yard_e.A"]},
+        ],
+    }
+    bus, _, said = restarted(tmp_path, running)
+    said.clear()
+
+    bus.publish(
+        REQUESTS,
+        {
+            "id": "freight_1-2",
+            "train": "freight_1",
+            "depart": None,
+            "after": "freight_1-1",
+            "dest": ["yard_w.A"],
+        },
+    )
+    bus.drain()
+
+    ended = [
+        (line["event"], line["reason"])
+        for line in said
+        if line.get("id") == "freight_1-2" and "reason" in line
+    ]
+    assert ended == [(CANCELLED, "revoked")]
+
+
+def test_no_kept_row_or_no_listed_request_cancels_nothing(tmp_path: Path) -> None:
+    """A cold start, and a kept row with no `requests`, have dropped no
+    request, so none is cancelled."""
+    unlisted = {key: value for key, value in MOVED.items() if key != "requests"}
+    for picture in (None, MOVED, unlisted):
+        _, _, said = restarted(tmp_path, picture)
+
+        assert [line for line in said if line["event"] == CANCELLED] == [], picture
+
+
 def test_an_id_the_last_dispatcher_saw_is_admitted_afresh(tmp_path: Path) -> None:
     """`_seen_ids` starts empty, so a scheduler that also restarted and
     re-minted `freight_1-1` is submitting a new request to a new dispatcher.

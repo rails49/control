@@ -1120,6 +1120,10 @@ start, as one with no `trains` is, and what is on a list stays occupied until th
 ([#1171](https://github.com/rails49/control/issues/1171)). Lengths still come from
 the roster, and `locks` and `requests` are not adopted at all, so what a train holds
 ahead is not rebuilt, no move is followed, and the queue comes back empty.
+Each request the value lists is cancelled `revoked`, in the list's order,
+so whoever submitted it stops waiting on it; one submitted while the
+dispatcher was down was never listed and is not
+([#1528](https://github.com/rails49/control/issues/1528)).
 
 That value is **read** like any other payload: rule 4 does not exempt the
 moment a retained one is read, and a value that states no picture at all

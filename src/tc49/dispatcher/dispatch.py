@@ -116,6 +116,7 @@ from tc49.lib.payload import (
     Ordering,
     gesture,
     kept_allocation,
+    listed_requests,
     overdue,
     placement,
     power,
@@ -758,6 +759,11 @@ class Dispatcher:
         not built with asks it, because a train made in the stock view after
         the last build is on the store's roster and nowhere else. The bench
         passes none: its stock is the scenario's and nothing changes it.
+
+        Where the bus holds a kept `state/allocation` row, each request it
+        lists is cancelled `revoked`, in the row's order, after the standing
+        locks and before the opening rows: a restart adopts no request, and
+        the first allocation row lists none (#1528).
         """
         self._bus = bus
         self._strategy = strategy
@@ -874,6 +880,12 @@ class Dispatcher:
         # Whether a drain has been asked for (`_drain`) and `layout` has not
         # yet answered it, so nothing is granted in between (#1087).
         self._drain_asked = False
+        # Kept so a request chained after one of them is cancelled too.
+        for rid, train in (listed_requests(picture) or {}).items():
+            self._publish(
+                "request_cancelled", {"id": rid, "reason": Cancellation.REVOKED}
+            )
+            self._finished[rid] = (train, None)
         # The opening statement is the whole of what the dispatcher holds, in
         # the order a grant phase says it. Aspects are in it because a restart
         # has a previous value on that topic too: the last session's
