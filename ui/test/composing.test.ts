@@ -419,6 +419,24 @@ describe("a model put in a train", () => {
     ]);
   });
 
+  /** A named car is one there is something to say about (ADR-0061):
+   *  pressing its model does not put in a different car (#1592). */
+  it("puts in nothing yet where a model without a decoder has a car in no train", () => {
+    const screen = stock();
+    screen.newCar("hopper");
+    expect(screen.addModel("ore", "hopper")).toEqual({ as: "which" });
+    expect(screen.roster.trains.ore!.cars).toHaveLength(4);
+  });
+
+  it("puts in a model entry where every car of a model without a decoder is in another train", () => {
+    const screen = stock();
+    screen.addTrain("light");
+    const car = screen.newCar("hopper")!;
+    screen.append("light", { car });
+    expect(screen.addModel("ore", "hopper")).toEqual({ as: "model" });
+    expect(screen.roster.trains.ore!.cars!.at(-1)).toEqual({ model: "hopper" });
+  });
+
   /** A car stands in at most one train (#1067): the railroad's only
    *  Krokodil is the ore train's, and a second car of it would be a
    *  locomotive nobody owns. */

@@ -1495,6 +1495,74 @@ describe("making up a train", () => {
     expect((await tiles(shell))[4]).toBe("arnold-ce68 (3)");
   });
 
+  /** A model without a decoder that has a car in no train: the car or a
+   *  model entry is the person's to choose (#1592). */
+  describe("a model without a decoder that has a free car", () => {
+    async function camera(): Promise<TcApp> {
+      store.catalogue = {
+        "kato-8203": {
+          model: "kato-8203",
+          name: "Kato 8203",
+          kind: "freight",
+          length: 100,
+        },
+      };
+      store.documentOf = (railroad) => ({
+        roster: railroad,
+        cars: {
+          "camera-car": {
+            model: "kato-8203",
+            camera: "http://192.0.2.58/media/?action=stream",
+          },
+        },
+        trains: { ore: { colour: "orange", cars: [] } },
+      });
+      const shell = await opened();
+      await pressed(shell, "button.card.train");
+      await add(shell, "models", "Kato 8203");
+      return shell;
+    }
+
+    it("asks which, offering its car and No name", async () => {
+      const shell = await camera();
+      expect(part(shell, "look-dialog.picker").getAttribute("label")).toBe(
+        "Which Kato 8203?",
+      );
+      expect(offered(shell)).toEqual(["camera-car", "No name"]);
+      expect(part(shell, "look-dialog.picker p.hint").textContent!.trim()).toBe(
+        "Pick a car you named, or one with no name. A car already in a train is greyed.",
+      );
+    });
+
+    it("puts in a model entry for No name", async () => {
+      const shell = await camera();
+      await pressed(
+        shell,
+        "look-dialog.picker button.card",
+        offered(shell).indexOf("No name"),
+      );
+      expect(
+        screen(shell).renderRoot.querySelector("look-dialog.picker"),
+      ).toBeNull();
+      await saved(shell);
+      expect(written()!.trains.ore!.cars).toEqual([{ model: "kato-8203" }]);
+    });
+
+    it("puts in the car pressed", async () => {
+      const shell = await camera();
+      await pressed(
+        shell,
+        "look-dialog.picker button.card",
+        offered(shell).indexOf("camera-car"),
+      );
+      expect(
+        screen(shell).renderRoot.querySelector("look-dialog.picker"),
+      ).toBeNull();
+      await saved(shell);
+      expect(written()!.trains.ore!.cars).toEqual([{ car: "camera-car" }]);
+    });
+  });
+
   /** One item cannot stand in a train twice. */
   /** Models are what is picked far more often (#1036). */
   it("opens the picker on Models, its first tab, from Add and New train", async () => {
