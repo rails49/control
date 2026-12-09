@@ -1,5 +1,7 @@
 # Route-aware banker's safety check
 
+*Amended by rule 6 of [ADR-0100](0100-a-sensor-not-reporting-takes-its-block-out-of-use-and-drains-nothing.md) ([#1150](https://github.com/rails49/control/issues/1150)): where some active train cannot finish, the check judges the largest set of active trains that can all finish, with the rest frozen where they stand and holding what they hold, and a lock is granted only if the resulting state is safe for that set with the train asking added.*
+
 Incremental locking is gated by a banker's-style safety check: a lock is
 granted only if the resulting state is *safe* — there is an ordering of the
 active trains in which each can traverse its exact remaining route, given

@@ -4,6 +4,8 @@
 
 *Decision 3 superseded by [#1165](https://github.com/rails49/control/issues/1165) and [#1169](https://github.com/rails49/control/issues/1169): a granted move stops the train at its block's far sensor, not at the first sensor of the block it enters, whoever is driving ([GOALS.md](../GOALS.md#driving)).*
 
+*Decision 3 amended by [ADR-0098](0098-control-filters-by-what-a-reading-would-cause.md) and [ADR-0099](0099-the-speed-table-lives-in-control.md) ([rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)): the train is braked from the far sensor's first `occupied` report, to rest over the stopping distance of the end it leaves by or at once where that end gives none, whoever is driving.*
+
 Part of [#847](https://github.com/rails49/control/issues/847).
 Supersedes decisions 6 and 7 of
 [ADR-0079](0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md).

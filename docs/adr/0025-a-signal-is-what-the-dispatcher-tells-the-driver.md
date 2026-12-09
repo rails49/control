@@ -22,6 +22,8 @@ the throttle as system L.
 `approach` when this was written and is now `caution`. The text below has been
 rewritten to the new name; nothing about the reading changed.
 
+*Section "What each aspect is worth" amended by [ADR-0099](0099-the-speed-table-lives-in-control.md) ([rails49/.github#90](https://github.com/rails49/.github/issues/90)): a speed above `layout` is scale km/h, not a fraction, and `layout` turns it into each locomotive's fraction through that locomotive's speed curve.*
+
 The dispatcher's authority reaches the driver as a **signal aspect**, and the
 driver's whole job is to turn that aspect into a speed. It decides nothing
 about where the train goes: the turnouts are already thrown when the aspect

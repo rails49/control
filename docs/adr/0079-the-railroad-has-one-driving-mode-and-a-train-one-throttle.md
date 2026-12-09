@@ -2,6 +2,8 @@
 
 *Amended by [ADR-0081](0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md) (#847): decisions 6 and 7 are superseded. A throttle drives its train outside a grant, and a train released in `automatic` keeps its speed until its move ends.*
 
+*Decision 4 amended by [ADR-0099](0099-the-speed-table-lives-in-control.md) ([rails49/.github#90](https://github.com/rails49/.github/issues/90)): the railroad's speeds are scale km/h, not a fraction of each locomotive's maximum.*
+
 Part of [#813](https://github.com/rails49/control/issues/813). Amends
 [ADR-0054](0054-the-railroad-comes-up-at-rest-and-points-replay.md) and the
 throttle in [THROTTLE.md](../ui/THROTTLE.md).
