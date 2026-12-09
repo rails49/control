@@ -1,5 +1,7 @@
 # The dispatcher grants on events, and the boundary leaves the contract
 
+*The rule in section 1 that a train between blocks takes no further grant is superseded by [#1165](https://github.com/rails49/control/issues/1165): a train may be granted its next move once its head is in the block it enters ([GOALS.md](../GOALS.md#dispatching)).*
+
 Resolves [#243](https://github.com/rails49/control/issues/243);
 [#264](https://github.com/rails49/control/issues/264) executes it.
 

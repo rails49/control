@@ -2,6 +2,8 @@
 
 *Amended by [#1154](https://github.com/rails49/control/issues/1154): a train driven out of its block no longer drains the railroad. It shows up as a dispute and the others run.*
 
+*Decision 3 superseded by [#1165](https://github.com/rails49/control/issues/1165) and [#1169](https://github.com/rails49/control/issues/1169): a granted move stops the train at its block's far sensor, not at the first sensor of the block it enters, whoever is driving ([GOALS.md](../GOALS.md#driving)).*
+
 Part of [#847](https://github.com/rails49/control/issues/847).
 Supersedes decisions 6 and 7 of
 [ADR-0079](0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md).

@@ -1,5 +1,7 @@
 # A train is not sent into a block that reads occupied, and a move ends on both readings
 
+*Decision 4 superseded by [#1165](https://github.com/rails49/control/issues/1165): a move is followed by its sensors in order, its origin is released once the origin's exit sensor has read `occupied` then `clear` and the head is in the next block ([#1492](https://github.com/rails49/control/issues/1492)), and its transit once the next block's entry sensor has read `occupied` then `clear` ([GOALS.md](../GOALS.md#dispatching)).*
+
 Resolves [#791](https://github.com/rails49/control/issues/791): the three paths
 [ADR-0076](0076-a-broken-lock-table-holds-the-run.md) named, each of which
 leaves a placed train without the lock on the block it stands in, or residue
