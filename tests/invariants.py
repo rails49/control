@@ -9,8 +9,12 @@ and keep a `Record` of them: on the in-process bus by a subscriber on `#`, so
 the record is the one order every app heard, and the cross-app ones too, with
 `QUIET` once nothing is left to deliver; under `InterleavingBus` each
 subscriber sees its own order, so only those over one app's topics are checked,
-on the order that app published them in. A breach fails the test with the
-ADR, the rule and the line that says what broke.
+on the order that app published them in. The record holds only where a test
+delivers one input, drains, and then delivers the next. With two inputs queued
+at once, the answer to the first lands behind the second, and the bus shows an
+order the dispatcher did not act in. What the dispatcher does with queued
+inputs is tested directly, by tests that state the outcome. A breach fails the
+test with the ADR, the rule and the line that says what broke.
 """
 
 from collections.abc import Collection

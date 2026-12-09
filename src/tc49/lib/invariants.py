@@ -29,7 +29,11 @@ function is handed the record, the view and the message, before the record
 observes it, and once with `QUIET` when nothing is left to deliver, which is
 where a rule that one message is followed by another is breached. One over
 several apps' topics is checked only where every subscriber sees one order
-(decision 3).
+(decision 3). The record is checked with one message per delivery: from the
+bus alone it cannot know what an app had heard when it acted, so with two
+inputs queued the answer to the first lands behind the second and the bus
+shows an order the dispatcher did not act in. The record does not accept
+either order for messages within one delivery.
 
 The rules over `layout`'s rows — traction, points, the track and who holds
 a train — are here as well. Those over traction allow a speed that changes in
