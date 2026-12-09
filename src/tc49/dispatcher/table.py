@@ -379,21 +379,15 @@ class Table:
 
         `train` asking, the block is judged as its placement will leave the
         railroad: its own requests cancelled (ADR-0049), which happens only
-        once the placement is accepted (#1062). So its own route is no claim,
-        and of the locks it holds only the one it stands on stays. What is
-        left is another train's claim, which a placement may not walk into.
-        A block it still holds as residue of its own removal is free to it
-        (ADR-0069): the claim is its own, and putting it back there is the
-        person saying the loco never left.
+        once the placement is accepted (#1062). So no lock it holds is a
+        claim: not its route, and not the block it stands in, where placing
+        it ends its requests and leaves it standing (#1440). A block it still
+        holds as residue of its own removal is free to it too (ADR-0069):
+        putting it back there is the person saying the loco never left. What
+        is left is another train's claim, which a placement may not walk into.
         """
         holder = self.locks.get(block)
         if holder is not None and holder != train:
-            return False
-        if (
-            holder is not None
-            and block == self.block_of.get(holder)
-            and block not in self.residue
-        ):
             return False
         return not any(
             block in active.route.blocks[active.cur_index :]
@@ -947,7 +941,8 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     block it still holds as residue of its own removal becomes its standing
     lock (ADR-0069), and a transit kept for that block alone opens after the
     placement, having nothing left to wait for. Whatever it was crossing, it
-    is not crossing it now.
+    is not crossing it now. Placed in the block it stands in, it keeps that
+    block's lock (#1440).
 
     No move brought it into the block (`Table.by_move`), and what the block's
     sensors read is explained: they leave `unexplained` (#1492). The table

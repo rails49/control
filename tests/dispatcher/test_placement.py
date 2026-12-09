@@ -34,6 +34,7 @@ from tests.harness import events, load, minted, power, press, stock, ticks
 
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 REQUEST_WANTED = "tc49/schedule/request_wanted"
+CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 
 
 STOCK = stock(freight_1=1100, leviathan=2000, railcar_3=600, shunter=600)
@@ -360,26 +361,82 @@ def test_a_placement_the_railroad_cannot_accept_changes_nothing(
     assert last(off, "allocation")["requests"] == before
 
 
-def test_a_crossing_train_put_back_where_it_stands_keeps_its_move() -> None:
-    """A person sets a moving train down in the block it is departing. That
-    block is its standing lock and not free, so the placement is refused, and
-    the move it is making keeps its route: released under it, nothing would
-    tell `layout`, which would go on driving it (#1062)."""
+def facing_row(assembly: Assembly, train: str) -> tuple[str, str]:
+    """The train's facing and leading end on `state/facing`."""
+    row = last(assembly, "facing")
+    return str(row["facing"][train]), str(row["leading"][train])
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["moving", "cancel held"])
+def test_a_crossing_train_put_back_where_it_stands_ends_its_requests(
+    held: bool,
+) -> None:
+    """A person sets a moving train down in the block it is departing, the
+    move's sensor being one that may never read, a cancel held for it or not
+    (#1440). The block is its own standing lock, so the placement is
+    accepted: every request ends `displaced`, the route ahead is released,
+    and `train_placed` tells `layout`, which forgets the train's moves and
+    stops it. The block stays the train's, and the facing and leading end do
+    not change."""
     layout, _roster, _ = load("crossover-yard/meet")
     assembly = assemble_live(layout, STOCK, two_trains(), FullRoute)
     press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["yard_e.A"]})
+    press(assembly, REQUEST_WANTED, {"train": "freight_1", "dest": ["up_w.A"]})
+    first, second = minted(assembly, "freight_1"), minted(assembly, "freight_1", 2)
+    if held:
+        press(assembly, CANCEL_WANTED, {"id": first})
     press(assembly, *power(OFF))
     before = last(assembly, "allocation")
     assert before["crossing"]["freight_1"], "no move is outstanding"
+    assert ("cancelling" in before["requests"][0]) is held
+    was = facing_row(assembly, "freight_1")
+    start = len(assembly.trace)
 
     place(assembly, "freight_1", "yard_w")
 
-    assert refusals(assembly) == [("freight_1", "yard_w", PlacementRefusal.NOT_FREE)]
-    assert cancellations(assembly) == []
+    assert refusals(assembly) == []
+    assert [(c["id"], c["reason"]) for c in cancellations(assembly)] == [
+        (first, "displaced"),
+        (second, "displaced"),
+    ]
+    released = events(assembly.trace[start:], "lock_released")
+    assert sorted(r for line in released for r in line["resources"]) == sorted(
+        [
+            "west_ladder.to_dn",
+            "dn_w",
+            "crossover.dn_to_up",
+            "up_e",
+            "east_ladder.from_up",
+            "yard_e",
+        ]
+    )
+    assert placements(assembly)[-1]["block"] == "yard_w"
     after = last(assembly, "allocation")
-    assert after["crossing"] == before["crossing"]
-    assert after["locks"] == before["locks"]
-    assert after["requests"] == before["requests"]
+    assert after["locks"] == {"yard_w": "freight_1", "dn_e": "leviathan"}
+    assert after["trains"]["freight_1"] == "yard_w"
+    assert after["crossing"] == {}
+    assert after["requests"] == []
+    assert facing_row(assembly, "freight_1") == was
+
+
+def test_a_standing_train_put_back_where_it_stands_stays_as_it_was(
+    off: Assembly,
+) -> None:
+    """With no request to end, placing a train on its own block (#1440)
+    changes nothing but says so: `train_placed`, the same allocation row, the
+    same facing and leading end."""
+    before = last(off, "allocation")
+    was = facing_row(off, "freight_1")
+
+    place(off, "freight_1", "yard_w")
+
+    assert refusals(off) == []
+    assert cancellations(off) == []
+    assert placements(off) == [
+        {"time": 0.0, "event": "train_placed", "train": "freight_1", "block": "yard_w"}
+    ]
+    assert {**last(off, "allocation"), "at": None} == {**before, "at": None}
+    assert facing_row(off, "freight_1") == was
 
 
 def test_a_placement_into_a_block_the_trains_own_route_holds_succeeds() -> None:

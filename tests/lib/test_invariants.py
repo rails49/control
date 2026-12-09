@@ -1213,7 +1213,8 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
                 locks={"west_1": "t1", "east_1": "t2"},
             )
         },
-        [placed("t1", "w_main")],
+        # The block t1 stands in is its own (#1440).
+        [placed("t1", "west_1"), placed("t1", "w_main")],
         [placed("t1", "east_1")],
     ),
     (
