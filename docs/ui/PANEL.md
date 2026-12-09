@@ -206,8 +206,8 @@ it.
 - **To** is `→ A1.A, A1.B` for an entry, its arrival ends, *turn* for a
   turn-round, and `from → to` for a request. A request chained `after` an
   earlier one whose earlier one is no longer listed reads `→ to`.
-- **State** is the row's word, or "cancelling — stops in B7" while a cancel
-  is held (below).
+- **State** is the row's word, or "cancelling — stops in B7, or place the
+  train" while a cancel is held (below).
 - **The action** column has *arrived*, where the row has one, then the
   cancel.
 
@@ -252,9 +252,10 @@ Each row has a **cancel**, which publishes `tc49/dispatch/cancel_wanted`
 On a row underway the dispatcher may hold the cancel: the train runs on into
 the block its move enters and stops there, and only then does the request go
 (BUS.md, `withdraw_wanted`). While the picture carries `cancelling` on the
-request, the row reads "cancelling — stops in B7" in place of *underway*, the
-block being that value, and its cancel is disabled, so a second press is not
-sent and dropped
+request, the row reads "cancelling — stops in B7, or place the train" in
+place of *underway*, the block being that value (a roster row dropped on the
+train's own block ends the request at once, #1440), and its cancel is
+disabled, so a second press is not sent and dropped
 ([#1115](https://github.com/rails49/control/issues/1115)). The mark goes with
 the row, and a page opened after the press shows it, the picture being
 retained.
@@ -890,9 +891,11 @@ free* or *too long for `<block>`*, from a wording table keyed by the generated
 removed, or when its row is picked up again
 ([#1011](https://github.com/rails49/control/issues/1011)).
 
-Placing is **live at any power**, and **only onto a free block**: no train
-standing there, on no train's `occupied` list, since a train's tail is not a
-place to drop another, no other train's lock on it, and on no other train's
+Placing is **live at any power**, and **only onto a free block**: no other
+train standing there (the block the train stands in is free to it, and a row
+dropped there ends its requests and leaves it standing, #1440), on no
+train's `occupied` list, since a train's tail is not a place to drop
+another, no other train's lock on it, and on no other train's
 remaining route, read from `tc49/dispatch/state/allocation` — the
 dispatcher's own rule, `DispatchState.free()`
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),

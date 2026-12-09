@@ -636,7 +636,7 @@ describe("a held cancel", () => {
 
   it("says where the train stops in place of underway, and its × is disabled", async () => {
     const { element } = await serving([CANCELLING]);
-    expect(states(element)).toEqual(["cancelling — stops in B7"]);
+    expect(states(element)).toEqual(["cancelling — stops in B7, or place the train"]);
     expect(cancels(element)).toEqual([{ disabled: true, label: "already cancelling" }]);
   });
 
