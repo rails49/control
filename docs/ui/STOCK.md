@@ -637,8 +637,8 @@ Since ON saves first and the fields are disabled with power on, this hold is
 only reached when power came on from another page. Other roster edits save
 with power on. **A save that changed one of these fields names the loaded
 railroad again** on `tc49/layout/railroad_wanted`, so the apps read what was
-written; a train now longer than its block comes off the layout and is listed
-as **unfit**. A save made while the broker was up that lands after it has
+written; a train now longer than its block stays in it
+([#1597](https://github.com/rails49/control/issues/1597)). A save made while the broker was up that lands after it has
 gone owes the request: it is sent once the broker is back, the row names the
 same railroad and power reads off, and dropped if the row names another
 railroad or none (#803).

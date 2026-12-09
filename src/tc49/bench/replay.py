@@ -84,8 +84,7 @@ class Replay:
             if train not in self._standing:
                 raise ValueError(
                     f"scenario '{scenario.name}': the dispatcher would not"
-                    f" stand '{train}' in '{spec.at}' — the block is taken,"
-                    f" or the train does not fit it"
+                    f" stand '{train}' in '{spec.at}' — the block is taken"
                 )
             # A placement carries no facing: the scheduler gives a train that
             # was off the layout `B-to-A`, and turning it around is the

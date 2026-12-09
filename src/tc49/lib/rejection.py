@@ -51,15 +51,14 @@ class Reason(StrEnum):
 class PlacementRefusal(StrEnum):
     """Why the dispatcher did not accept a placement, in the order it judges
     one (ADR-0092, decision 3): the train is on neither its roster nor the
-    store's, the block is not on the layout, the block is not free, or the
-    train is longer than the block. A placement carries no id, so this
+    store's, the block is not on the layout, or the block is not free. Length
+    is not judged (#1597). A placement carries no id, so this
     travels on its own event, `placement_refused`, beside the train and block
     the gesture named, rather than as a `request_rejected` reason."""
 
     UNKNOWN_TRAIN = "unknown_train"
     UNKNOWN_BLOCK = "unknown_block"
     NOT_FREE = "not_free"
-    NO_FIT = "no_fit"
 
 
 _HEADER = """\

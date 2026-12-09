@@ -22,5 +22,4 @@ export type Reason =
 export type PlacementRefusal =
   | "unknown_train"
   | "unknown_block"
-  | "not_free"
-  | "no_fit";
+  | "not_free";

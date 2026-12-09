@@ -1118,7 +1118,10 @@ train has taken, with the train's own block appended if absent. Each entry is lo
 and published with the standing locks, a value with no `occupied` is a cold
 start, as one with no `trains` is, and what is on a list stays occupied until the train's next move or a placement
 ([#1171](https://github.com/rails49/control/issues/1171)). Lengths still come from
-the roster, and `locks` and `requests` are not adopted at all, so what a train holds
+the roster and are not judged: a train the value stands in a block shorter
+than it comes up there, as a placement would stand it
+([#1597](https://github.com/rails49/control/issues/1597)). `locks` and
+`requests` are not adopted at all, so what a train holds
 ahead is not rebuilt, no move is followed, and the queue comes back empty.
 Each request the value lists is cancelled `revoked`, in the list's order,
 so whoever submitted it stops waiting on it; one submitted while the
@@ -1153,8 +1156,8 @@ only over one, and a change to the row sweeps; no row means none is set
 [DISPATCH.md](dispatcher/DISPATCH.md#aspects)). Of the
 settings it reads `short_blocks` and `without_sensors`. While `short_blocks` is
 `true` a route may end in or pass through a block shorter than the train and
-admission prunes nothing as `no_fit`, and a placement and a restore keep their
-length check ([#1287](https://github.com/rails49/control/issues/1287)). While
+admission prunes nothing as `no_fit`
+([#1287](https://github.com/rails49/control/issues/1287)). While
 `without_sensors` is `true` readings are ignored, and a launch locks the whole
 route and publishes `route_chosen`, one `lock_granted`, one
 `tc49/layout/align` per transit of the route in route order, none for a transit

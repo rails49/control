@@ -469,7 +469,6 @@ const REFUSED: Record<PlacementRefusal, (block: string | null) => string> = {
   unknown_train: () => "not on the roster",
   unknown_block: (block) => `${block} is not on the drawing`,
   not_free: (block) => `${block} is not free`,
-  no_fit: (block) => `too long for ${block}`,
 };
 
 /** A refusal's reason and block in words, or the raw token where the
@@ -481,7 +480,7 @@ export function refusal(reason: string, block: string | null): string {
 
 /** A train the last rebuild under the same name took off the layout: the
  *  block it stood in and why it no longer stands there, `gone` from the
- *  drawing or `short` of the train (#709). */
+ *  drawing (#709). */
 export interface Unfit {
   train: string;
   block: string;
@@ -495,12 +494,7 @@ export interface Unfit {
  */
 export function takenOff(unfit: Unfit[]): string[] {
   return unfit.map(({ train, block, why }) => {
-    const said =
-      why === "gone"
-        ? "is gone"
-        : why === "short"
-          ? "is shorter than the train — place it again"
-          : why;
+    const said = why === "gone" ? "is gone" : why;
     return `${train}: block ${block} ${said}`;
   });
 }

@@ -631,14 +631,11 @@ describe("the trains a rebuild took off", () => {
     await said(shell, "tc49/dispatch/state/unfit", {
       trains: [
         { train: "ore", block: "S3", why: "gone" },
-        { train: "t1", block: "b", why: "short" },
+        { train: "t1", block: "b", why: "gone" },
       ],
     });
 
-    expect(unfit(shell)).toEqual([
-      "ore: block S3 is gone",
-      "t1: block b is shorter than the train — place it again",
-    ]);
+    expect(unfit(shell)).toEqual(["ore: block S3 is gone", "t1: block b is gone"]);
   });
 
   it("says nothing for an empty list", async () => {

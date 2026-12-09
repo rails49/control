@@ -335,7 +335,8 @@ export class TcApp extends LitElement {
   override render() {
     const loaded = this.loadedRailroad;
     // The editing view is what the rule is about (model/commands.ts). A
-    // restore does not wear it: its rebuild keeps the trains that fit (#710).
+    // restore does not wear it: its rebuild keeps the trains whose block is
+    // still drawn (#710).
     const still = frozen(this.standing);
     return html`
       <look-shell>

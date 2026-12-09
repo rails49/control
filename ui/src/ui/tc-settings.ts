@@ -427,7 +427,7 @@ export class TcSettings extends LitElement {
       html`<p class="hint">In scale km/h.</p>
         <sl-checkbox
           class="short"
-          help-text="A train sent so stands with its tail outside the block. Placing a train still needs a block it fits."
+          help-text="A train sent so stands with its tail outside the block."
           ?checked=${live(shortBlocks === true)}
           ?disabled=${shortBlocks === null}
           @sl-change=${(event: Event) =>

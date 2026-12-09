@@ -2618,7 +2618,6 @@ describe("a refused placement", () => {
     expect(refusal("unknown_train", null)).toBe("not on the roster");
     expect(refusal("unknown_block", "q")).toBe("q is not on the drawing");
     expect(refusal("not_free", "b")).toBe("b is not free");
-    expect(refusal("no_fit", "b")).toBe("too long for b");
   });
 
   /** A dispatcher newer than the page: said as it came. */
@@ -2630,7 +2629,7 @@ describe("a refused placement", () => {
     const model = panel();
     feed(
       model,
-      { event: "placement_refused", train: "t1", block: "b", reason: "no_fit" },
+      { event: "placement_refused", train: "t1", block: "b", reason: "unknown_block" },
       {
         event: "placement_refused",
         train: "t1",
@@ -2656,9 +2655,9 @@ describe("a refused placement", () => {
     const model = panel();
     feed(
       model,
-      { event: "placement_refused", train: "t1", block: "b", reason: "no_fit" },
-      { event: "placement_refused", train: "t2", block: "b", reason: "no_fit" },
-      { event: "placement_refused", train: "t3", block: "b", reason: "no_fit" },
+      { event: "placement_refused", train: "t1", block: "b", reason: "not_free" },
+      { event: "placement_refused", train: "t2", block: "b", reason: "not_free" },
+      { event: "placement_refused", train: "t3", block: "b", reason: "not_free" },
       { event: "train_placed", train: "t1", block: "a" },
       { event: "train_removed", train: "t2" },
     );
