@@ -79,7 +79,8 @@ together.
 
 **A model without a decoder goes in as a model entry**: an **anonymous
 item**, the entry naming the model and there being nothing else to say about
-it (ADR-0061). **A model with a decoder goes in as a car**, because its address
+it (ADR-0061). Where the railroad has a car of that model in no train, the
+picker asks whether that car or a model entry goes in. **A model with a decoder goes in as a car**, because its address
 belongs to one item: the picker makes the car or picks the one there is (the
 train editor, below). An address is the physical identity, and having one is
 exactly what puts an item on `cars`. Two locomotives of one product get two
@@ -468,7 +469,12 @@ from Add and from New train alike
 
 - **A car** goes in as itself, at the tail. A car already in a train is
   greyed, its facts line reading *in <train>* in place of its other facts.
-- **A model without a decoder** goes in as a model entry.
+- **A model without a decoder**:
+  - where the railroad has a car of it that is in no train, *Which <model>?*
+    lists every car of it, those already in a train greyed, and a card
+    *No name*. The car pressed goes in; *No name* puts in a model entry
+    ([#1592](https://github.com/rails49/control/issues/1592));
+  - otherwise it goes in as a model entry.
 - **A model with a decoder goes in as a car**:
   - where every car of it is in another train, nothing goes in and the view
     says *<car> is in <train>. Take it out of that train first.*, the car
@@ -836,7 +842,8 @@ ten swatches with a colour written, the tiles' words, a decoder model's entry gi
 address from its tile and saved as a car in its place, a decoder model added to a
 train becoming a new car with its address asked for, the same model added
 again reusing that car, a choice offered where there are two, a car refused a
-second place in one train, a model without a decoder added as a model entry,
+second place in one train, a model without a decoder added as a model entry, or chosen in *Which
+<model>?* as its car or *No name* where it has a car in no train,
 reorder by drag changing the order in the saved roster, the strip scrolling
 while a dragged tile is held near its edge, flip writing
 `orientation: reverse`, the *hold* chip and Unmake; a car named

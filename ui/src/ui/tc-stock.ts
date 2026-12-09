@@ -1896,7 +1896,9 @@ export class TcStock extends LitElement {
 
   /**
    * *Add to <train>*, with a Cars tab and a Models tab, or *Which <model>?*
-   * where a model with a decoder has several cars. A car already in a
+   * where a model with a decoder has several cars, or a model without one
+   * has a car in no train; the latter also offers *No name*, a model entry
+   * (#1592). A car already in a
    * train is greyed, its facts line reading `in <train>`: one item cannot
    * stand in a train twice, nor in two trains (#1067).
    */
@@ -1935,9 +1937,9 @@ export class TcStock extends LitElement {
     };
     const which = picking.model === null ? null : stock.model(picking.model);
     if (which !== null && picking.model !== null) {
-      const named = new Set(
-        stock.carsOf(train, picking.model).map((one) => one.car),
-      );
+      const key = picking.model;
+      const named = new Set(stock.carsOf(train, key).map((one) => one.car));
+      const decoder = hasDecoder(which);
       return html`
         <look-dialog
           open
@@ -1946,10 +1948,21 @@ export class TcStock extends LitElement {
           @sl-after-hide=${() => this.closePicker()}
         >
           <p class="hint">
-            You own more than one. A car already in a train is greyed.
+            ${
+              decoder
+                ? "You own more than one. A car already in a train is greyed."
+                : "Pick a car you named, or one with no name. A car already in a train is greyed."
+            }
           </p>
           <div class="cards offered">
             ${cars.filter((one) => named.has(one.name)).map(car)}
+            ${
+              decoder
+                ? nothing
+                : this.card("car", key, "No name", nothing, false, () =>
+                    this.pickedNoName(key),
+                  )
+            }
           </div>
         </look-dialog>
       `;
@@ -2031,6 +2044,17 @@ export class TcStock extends LitElement {
     this.did(refused);
   }
 
+  /** *No name* pressed in *Which <model>?*: at the tail of the train, as a
+   *  model entry. */
+  private pickedNoName(model: string): void {
+    const picking = this.picking;
+    if (picking === null || this.stock === null) return;
+    const refused = this.stock.append(picking.train, { model });
+    if (refused === null) this.picking = null;
+    this.follow(picking.train);
+    this.did(refused);
+  }
+
   /** The chosen train kept chosen where putting a locomotive in it gave it
    *  that locomotive's name (`Stock.trainNow`). */
   private follow(train: string): void {
@@ -2038,8 +2062,9 @@ export class TcStock extends LitElement {
   }
 
   /**
-   * A model pressed in the picker: a model entry where it has no decoder;
-   * otherwise its car — made, and asked for its address at once as New car
+   * A model pressed in the picker: where it has no decoder, a model entry,
+   * or *Which <model>?* where a car of it is in no train (#1592); otherwise
+   * its car — made, and asked for its address at once as New car
    * does; the only one, said; or chosen from several (`Stock.addModel`).
    * Where its every car is in another train, nothing goes in and the bar
    * says which (#1067).

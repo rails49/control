@@ -543,7 +543,8 @@ export interface TrainRow {
 
 /** What a model put in a train went in as (`Stock.addModel`): a model
  *  entry, a car made for it whose address is to be asked, the one car of it
- *  no train holds, or nothing yet, there being several to choose from —
+ *  no train holds, or nothing yet, there being several to choose from or,
+ *  for a model without a decoder, a car of it in no train or a model entry —
  *  or nothing at all, where there is no such train or model, or where every
  *  car of it is in another train (`taken`, naming the first). */
 export type Added =
@@ -1031,7 +1032,9 @@ export class Stock {
   /**
    * A model put in a train, as the picker puts one (#980).
    *
-   * **A model without a decoder goes in as a model entry** (ADR-0061). **One
+   * **A model without a decoder goes in as a model entry** (ADR-0061),
+   * unless the railroad has a car of it no train holds: then nothing goes in
+   * yet, and the person chooses a car of it or a model entry (#1592). **One
    * with a decoder goes in as a car**, its address belonging to one item:
    * a car counts as free only where no train names it (#1067). Where the
    * railroad has no free car of it, one is made (`newCar`) and its address is
@@ -1055,12 +1058,13 @@ export class Stock {
     const model = this.models[at];
     if (model === undefined || this.doc.trains[train] === undefined)
       return { as: "nothing" };
+    const cars = this.carsOf(train, at);
+    const free = cars.filter((one) => !one.inTrain && one.elsewhere === null);
     if (!hasDecoder(model)) {
+      if (free.length > 0) return { as: "which" };
       this.append(train, { model: at });
       return { as: "model" };
     }
-    const cars = this.carsOf(train, at);
-    const free = cars.filter((one) => !one.inTrain && one.elsewhere === null);
     const held = cars.find((one) => one.elsewhere !== null);
     if (held !== undefined && cars.every((one) => one.elsewhere !== null)) {
       return { as: "taken", car: held.car, train: held.elsewhere! };
