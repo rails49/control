@@ -24,10 +24,10 @@ What has run:
 - By the owner's decision of 2026-12-07 and 2026-12-09, the four checks of
   #1155 are not run on the layout. Check 3 had passed before, on
   2026-12-02/03: after a restart of `layout`, every sensor read `unknown`
-  until reports arrived. The cases are tested in software. Every sensor reading
-  `unknown` after the power is turned off is seen at every start. Sensors that
-  read occupied and clear again when a person leans over the layout have caused
-  no trouble in operation.
+  until reports arrived. The cases are tested in software. Every sensor reads
+  `unknown` when the power is turned off, which the owner has seen many times.
+  Sensors that read occupied and clear again when a person leans over the
+  layout have caused no trouble in operation.
 - Not measured: how far a train travels before it stops when its sensors go
   `unknown`, how often sensors fail intermittently, and whether the report
   interval and the silence limit in [BUS.md](../BUS.md) are right. The silence
