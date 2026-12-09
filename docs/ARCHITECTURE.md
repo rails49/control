@@ -574,8 +574,14 @@ the in-process bus a subscriber on `#` keeps it and checks each message
 before recording it, and once more with nothing left to deliver, where a rule
 that one message follows another is breached. Under `InterleavingBus` each
 subscriber sees its own order, so only those over one app's topics are
-checked there, on the order that app published in. A breach fails with the
-ADR, the rule and what broke. The rules over `layout`'s traction rows read
+checked there, on the order that app published in. The record is checked
+with one message per delivery: a test delivers one input and drains before
+the next. With two inputs queued at once, the answer to the first lands
+behind the second, and the bus shows an order the dispatcher did not act in.
+Queued inputs are tested directly, by tests that state the outcome
+(`tests/system/test_readings_out_of_order_on_one_bus.py`,
+`tests/system/test_gestures_and_readings.py`). A breach fails with the ADR,
+the rule and what broke. The rules over `layout`'s traction rows read
 an address and not a train, so the record takes a nonzero speed on a car of
 a train no throttle holds, after a `move` for it, as that move's start.
 
