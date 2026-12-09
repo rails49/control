@@ -2452,11 +2452,13 @@ describe("which blocks are free to place in", () => {
     expect(model.free("b", "t2")).toBe(true);
   });
 
-  it("calls a block a train stands in not free, to it as to another", () => {
+  /** The dispatcher's rule of #1440: placing a train where it stands ends
+   *  its requests and leaves it there. */
+  it("calls the block a train stands in free to it, and not to another", () => {
     const model = panel();
     placed(model);
     expect(model.free("a", "t2")).toBe(false);
-    expect(model.free("a", "t1")).toBe(false);
+    expect(model.free("a", "t1")).toBe(true);
   });
 
   it("calls a block another train holds the lock on not free", () => {

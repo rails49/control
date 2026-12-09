@@ -135,7 +135,7 @@ describe("a row's cells", () => {
 
   it("read where the train stops in State while a cancel is held", () => {
     const element = drawn({ request: { ...EXPRESS, cancelling: "B7" } });
-    expect(cell(element, "state")).toBe("cancelling — stops in B7");
+    expect(cell(element, "state")).toBe("cancelling — stops in B7, or place the train");
   });
 });
 

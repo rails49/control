@@ -186,6 +186,43 @@ describe("choosing Cancel request", () => {
   });
 });
 
+describe("a roster row dropped on a block", () => {
+  /** The pane's own event for a row let go at `at`, the pointer's client
+   *  pixels, as `tc-roster` raises it. */
+  async function dropped(shell: TcApp, train: string, at: Point): Promise<void> {
+    // happy-dom lays nothing out, so the drawing surface has no box for the
+    // drop to be on; give it one that holds every point the toy drawing uses.
+    const canvas = running(shell).renderRoot.querySelector("tc-canvas")!;
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    running(shell).renderRoot.querySelector("tc-roster")!.dispatchEvent(
+      new CustomEvent("roster-dropped", {
+        detail: { train, x: at.x, y: at.y },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await settled(shell);
+  }
+
+  it("places the train in the block it stands in, one placement_wanted and no more", async () => {
+    const shell = await standing([
+      { id: "r1", train: "goods", depart: "a.B", dest: ["b.A"] },
+    ]);
+    await dropped(shell, "goods", MIDDLE.a);
+
+    expect(written()).toEqual([
+      { topic: "tc49/dispatch/placement_wanted", payload: { train: "goods", block: "a" } },
+    ]);
+  });
+
+  it("writes nothing over a block another train stands in", async () => {
+    const shell = await standing();
+    await dropped(shell, "express", MIDDLE.a);
+
+    expect(written()).toEqual([]);
+  });
+});
+
 /**
  * The menu is about one train in one block, and the run can end both. Both
  * bugs #124 found running a live session were here: a menu that stayed up over

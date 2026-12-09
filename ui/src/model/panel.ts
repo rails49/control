@@ -1738,8 +1738,9 @@ export class Panel {
   }
 
   /**
-   * Whether `train` may be put in `block` by hand: no train stands there, it
-   * is on no train's `occupied` list, a train's tail not being a place to drop
+   * Whether `train` may be put in `block` by hand: no other train stands
+   * there (the block `train` stands in is free to it, #1440), it is on no
+   * train's `occupied` list, a train's tail not being a place to drop
    * another, no other train holds its lock, and it is on no other train's
    * remaining route — the dispatcher's `DispatchState.free()`, read off
    * `state/allocation` (BUS.md, `placement_wanted`). Power is not asked: a
@@ -1752,9 +1753,10 @@ export class Panel {
    * it would drop from being sent.
    */
   free(block: string, train: string): boolean {
-    if (this.standing.has(block)) return false;
-    for (const listed of this.occupied.values()) {
-      if (listed.includes(block)) return false;
+    const own = this.standing.get(block) === train;
+    if (this.standing.has(block) && !own) return false;
+    for (const [owner, listed] of this.occupied) {
+      if (listed.includes(block) && !(own && owner === train)) return false;
     }
     const holder = this.locks.get(block);
     if (holder !== undefined && holder !== train) return false;

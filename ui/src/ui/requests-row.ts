@@ -16,8 +16,8 @@
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
  *   earlier one is no longer listed. Ends are joined with `, `.
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
- *   and `cancelling — stops in <block>` while the dispatcher holds its cancel
- *   (#1115).
+ *   and `cancelling — stops in <block>, or place the train` while the
+ *   dispatcher holds its cancel (#1115, #1596).
  * - **Action**, on a request where a press means anything: "arrived" on an
  *   underway row where the list is arrivable (#1323), then the cancel, off
  *   while a cancel is held. A press on either does not reach the row, so it
@@ -57,7 +57,7 @@ export function cells(
       ? state
       : request.cancelling === undefined
         ? request.state
-        : `cancelling — stops in ${request.cancelling}`;
+        : `cancelling — stops in ${request.cancelling}, or place the train`;
   const to = request === undefined ? way(entry!) : `${start(request.from)}→ ${ends(request.to)}`;
   return html`
     <span class="time">${entry?.at}</span>
