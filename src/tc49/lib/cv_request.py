@@ -71,11 +71,11 @@ def cv_request(payload: object) -> CvRequest | None:
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
-    rid = _text(row.get("id"))
+    rid = stated_text(row.get("id"))
     track = row.get("track")
-    cv = _whole(row.get("cv"), 1, CV_MAX)
-    value = _whole(row.get("value"), 0, VALUE_MAX)
-    addr = _text(row.get("addr"))
+    cv = stated_whole(row.get("cv"), 1, CV_MAX)
+    value = stated_whole(row.get("value"), 0, VALUE_MAX)
+    addr = stated_text(row.get("addr"))
     if rid is None or not isinstance(track, str) or track not in CV_TRACKS:
         return None
     if cv is None:
@@ -104,10 +104,10 @@ def cv_answer(payload: object) -> CvAnswer | None:
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
-    rid = _text(row.get("id"))
-    cv = _whole(row.get("cv"), 1, CV_MAX)
-    value = _whole(row.get("value"), 0, VALUE_MAX)
-    failed = _text(row.get("failed"))
+    rid = stated_text(row.get("id"))
+    cv = stated_whole(row.get("cv"), 1, CV_MAX)
+    value = stated_whole(row.get("value"), 0, VALUE_MAX)
+    failed = stated_text(row.get("failed"))
     if rid is None or ("cv" in row and cv is None):
         return None
     if ("value" in row) == ("failed" in row):
@@ -132,11 +132,12 @@ def said_answer(answer: CvAnswer) -> Payload:
     return said
 
 
-def _text(stated: object) -> str | None:
+def stated_text(stated: object) -> str | None:
+    """A non-empty string, or None for anything else."""
     return stated if isinstance(stated, str) and stated else None
 
 
-def _whole(stated: object, low: int, high: int) -> int | None:
+def stated_whole(stated: object, low: int, high: int) -> int | None:
     """A whole number from `low` to `high`, a boolean refused: JSON `true` is
     an `int` here."""
     if isinstance(stated, bool) or not isinstance(stated, int):

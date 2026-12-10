@@ -181,22 +181,22 @@ class Curves:
 
     def _steps(self, wanted: DecoderWanted) -> Steps | None:
         """The action `wanted` asks for, None where the address is no
-        locomotive of the railroad or the action is not run here."""
+        locomotive of the railroad."""
         if wanted.addr not in self._locomotives:
             return None
-        if wanted.action is DecoderAction.SETUP:
-            return setup(wanted.addr, self._makes, wanted.make, self._at)
-        if wanted.action is DecoderAction.READ:
-            return read(wanted.addr, self._decoders.get(wanted.addr))
-        if wanted.action is DecoderAction.ADJUST:
-            return adjust(
-                self._decoders.get(wanted.addr),
-                self._cars[wanted.addr].max_speed,
-                self._scale,
-                self._makes,
-                self._at,
-            )
-        return None
+        match wanted.action:
+            case DecoderAction.SETUP:
+                return setup(wanted.addr, self._makes, wanted.make, self._at)
+            case DecoderAction.READ:
+                return read(wanted.addr, self._decoders.get(wanted.addr))
+            case DecoderAction.ADJUST:
+                return adjust(
+                    self._decoders.get(wanted.addr),
+                    self._cars[wanted.addr].max_speed,
+                    self._scale,
+                    self._makes,
+                    self._at,
+                )
 
     def _keep(self, record: Decoder) -> None:
         """`record` written as the decoder's whole record, and its curve row

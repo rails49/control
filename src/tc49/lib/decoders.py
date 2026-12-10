@@ -26,6 +26,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
+from tc49.lib.cv_request import CV_MAX, VALUE_MAX
 from tc49.lib.makes import shipped
 from tc49.lib.timetable import segment
 
@@ -302,19 +303,19 @@ def _cvs(addr: str, cvs: object) -> dict[int, int]:
         )
     read: dict[int, int] = {}
     for key, value in cast(dict[object, object], cvs).items():
-        if not isinstance(key, str) or not _CV.fullmatch(key) or int(key) > 1024:
+        if not isinstance(key, str) or not _CV.fullmatch(key) or int(key) > CV_MAX:
             raise ValueError(
                 f"decoder '{addr}': 'cvs' has the key {key!r}, not a CV number"
-                " from '1' to '1024' as text"
+                f" from '1' to '{CV_MAX}' as text"
             )
         if (
             isinstance(value, bool)
             or not isinstance(value, int)
-            or not 0 <= value <= 255
+            or not 0 <= value <= VALUE_MAX
         ):
             raise ValueError(
                 f"decoder '{addr}': 'cvs' '{key}' is {value!r}, not a whole number"
-                " from 0 to 255"
+                f" from 0 to {VALUE_MAX}"
             )
         read[int(key)] = value
     return read

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from tc49.lib.bus import Payload
-from tc49.lib.cv_request import CV_MAX, VALUE_MAX
+from tc49.lib.cv_request import CV_MAX, VALUE_MAX, stated_text, stated_whole
 from tc49.lib.inventory import DecoderAction, SetupState
 
 DECODER_WANTED = "tc49/curves/decoder_wanted"
@@ -95,9 +95,9 @@ def wanted_decoder(payload: object) -> DecoderWanted | None:
     if not isinstance(payload, dict):
         return None
     fields = cast(dict[str, object], payload)
-    addr = _text(fields.get("addr"))
+    addr = stated_text(fields.get("addr"))
     action = _word(fields.get("action"), DecoderAction)
-    make = _text(fields.get("make"))
+    make = stated_text(fields.get("make"))
     if addr is None or action is None:
         return None
     if "make" in fields and (make is None or action is not DecoderAction.SETUP):
@@ -112,7 +112,7 @@ def setup_row(payload: object) -> SetupRow | None:
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
-    addr = _text(row.get("addr"))
+    addr = stated_text(row.get("addr"))
     action = _word(row.get("action"), DecoderAction)
     state = _word(row.get("state"), SetupState)
     detail = row.get("detail")
@@ -134,9 +134,9 @@ def _differs(stated: object) -> tuple[Difference, ...] | None:
         if not isinstance(entry, dict):
             return None
         fields = cast(dict[str, object], entry)
-        cv = _whole(fields.get("cv"), 1, CV_MAX)
-        record = _whole(fields.get("record"), 0, VALUE_MAX)
-        read = _whole(fields.get("read"), 0, VALUE_MAX)
+        cv = stated_whole(fields.get("cv"), 1, CV_MAX)
+        record = stated_whole(fields.get("record"), 0, VALUE_MAX)
+        read = stated_whole(fields.get("read"), 0, VALUE_MAX)
         if cv is None or record is None or read is None:
             return None
         differs.append(Difference(cv, record, read))
@@ -178,8 +178,8 @@ def _listed_make(entry: object) -> ListedMake | None:
     if not isinstance(entry, dict):
         return None
     fields = cast(dict[str, object], entry)
-    make = _text(fields.get("make"))
-    name = _text(fields.get("name"))
+    make = stated_text(fields.get("make"))
+    name = stated_text(fields.get("name"))
     stated = fields.get("never")
     if make is None or name is None or not isinstance(stated, list):
         return None
@@ -188,8 +188,8 @@ def _listed_make(entry: object) -> ListedMake | None:
         if not isinstance(write, dict):
             return None
         written = cast(dict[str, object], write)
-        cv = _whole(written.get("cv"), 1, CV_MAX)
-        value = _whole(written.get("value"), 0, VALUE_MAX)
+        cv = stated_whole(written.get("cv"), 1, CV_MAX)
+        value = stated_whole(written.get("value"), 0, VALUE_MAX)
         if cv is None or ("value" in written and value is None):
             return None
         never.append(NeverWrite(cv, value))
@@ -216,20 +216,8 @@ def _said_never(write: NeverWrite) -> Payload:
     return {"cv": write.cv, "value": write.value}
 
 
-def _text(stated: object) -> str | None:
-    return stated if isinstance(stated, str) and stated else None
-
-
 def _word[W: (DecoderAction, SetupState)](stated: object, words: type[W]) -> W | None:
     """One of the closed set `words`, or None for anything else."""
     if not isinstance(stated, str) or stated not in tuple(words):
         return None
     return words(stated)
-
-
-def _whole(stated: object, low: int, high: int) -> int | None:
-    """A whole number from `low` to `high`, a boolean refused: JSON `true` is
-    an `int` here."""
-    if isinstance(stated, bool) or not isinstance(stated, int):
-        return None
-    return stated if low <= stated <= high else None
