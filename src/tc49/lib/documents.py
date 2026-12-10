@@ -31,8 +31,10 @@ sets it (`put_clock`, ADR-0090 decision 3), the railroad's settings when
 a person sets them (`put_settings`, #1126), and the installation's when a
 person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
-`delete_timetable`, #1345). The `curves` app reads every decoder and adds
-a measurement at each timed pass (`decoders`, `add_measurement`, #1476).
+`delete_timetable`, #1345). The `curves` app reads every decoder, adds
+a measurement at each timed pass and puts a decoder's whole record at
+decoder setup (`decoders`, `add_measurement`, `put_decoder`, #1476,
+rails49/.github#116).
 The stop test reads a drawing (`drawing`, rails49/.github#90).
 """
 
@@ -137,7 +139,8 @@ class Documents:
 
     def decoders(self) -> dict[str, Decoder]:
         """Every decoder the installation keeps, by address: its
-        measurements (#1476)."""
+        measurements and, once set, its make, CVs and `set_at` (#1476,
+        rails49/.github#116)."""
         decoders = self._get("decoders").get("decoders")
         if not isinstance(decoders, dict):
             raise TypeError(f"{self._base}/decoders: no decoders in the reply")
@@ -153,6 +156,14 @@ class Documents:
             ("decoders", addr, "measurements"), "POST", one.document()
         )
         return kept_decoder(written, addr)
+
+    def put_decoder(self, decoder: Decoder) -> Decoder:
+        """Keep `decoder` as the whole record of its address, and the
+        decoder the store wrote. Waited for until the store answers, as
+        `add_measurement` is."""
+        return kept_decoder(
+            self._put("decoders", decoder.addr, body=decoder.document()), decoder.addr
+        )
 
     def clock(self, name: str) -> KeptClock | None:
         """The start time and speed-up railroad `name` keeps, or None where
