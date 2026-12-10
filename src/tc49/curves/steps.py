@@ -28,11 +28,17 @@ steps:
 5. The decoder's record: the make, each CV written in steps 3 and 4 and the
    start CV read, with the value its answer carried, the time, and no
    measurements. The index CVs are not in it.
+
+`read` checks a decoder against its record, on the programming track: the
+address check, then each CV of the record read, in ascending order of CV
+number. It returns each CV whose value read is not the record's. It fails
+where the record has no CVs, before anything is asked.
 """
 
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 
+from tc49.lib.decoder_setup import Difference
 from tc49.lib.decoders import Decoder
 from tc49.lib.makes import Make, NotRecognised, candidates, mid_value, recognised
 
@@ -54,10 +60,11 @@ class Ask:
 
 @dataclass(frozen=True)
 class Done:
-    """How an action that succeeded ends: the row's `detail`, and the record
-    to write, None where the action writes none."""
+    """How an action that succeeded ends: the row's `detail` and `differs`,
+    and the record to write, None where the action writes none."""
 
     detail: str | None = None
+    differs: tuple[Difference, ...] | None = None
     record: Decoder | None = None
 
 
@@ -66,6 +73,9 @@ class Failed(Exception):
 
 
 type Steps = Generator[Ask, int, Done]
+
+NOT_SET = "the decoder is not set"
+"""The `detail` of an action that needs a record with CVs and finds none."""
 
 
 def address(addr: str) -> Generator[Ask, int, None]:
@@ -116,6 +126,20 @@ def setup(
         detail=f"{chosen.name}: CV {top.cv} at {top.full}",
         record=Decoder(addr, (), chosen.make, cvs, at()),
     )
+
+
+def read(addr: str, record: Decoder | None) -> Steps:
+    """The CVs of the decoder at `addr` whose value read is not the one in
+    `record`, sorted by CV."""
+    if record is None or record.cvs is None:
+        raise Failed(NOT_SET)
+    yield from address(addr)
+    differs: list[Difference] = []
+    for cv, kept in sorted(record.cvs.items()):
+        value = yield Ask(cv)
+        if value != kept:
+            differs.append(Difference(cv, kept, value))
+    return Done(differs=tuple(differs))
 
 
 def _recognised(makes: Mapping[str, Make]) -> Generator[Ask, int, Make]:

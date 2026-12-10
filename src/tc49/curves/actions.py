@@ -38,6 +38,7 @@ from tc49.lib.cv_request import (
 from tc49.lib.decoder_setup import (
     DECODER_WANTED,
     DecoderWanted,
+    Difference,
     SetupRow,
     said_setup,
     setup_topic,
@@ -138,7 +139,7 @@ class Actions:
             except Failed as failed:
                 self._end(SetupState.FAILED, str(failed))
                 return
-            self._end(SetupState.DONE, done.detail)
+            self._end(SetupState.DONE, done.detail, done.differs)
             return
         except Failed as failed:
             self._end(SetupState.FAILED, str(failed))
@@ -148,11 +149,16 @@ class Actions:
         request = CvRequest(running.waiting.id, PROGRAMMING, ask.cv, ask.value)
         self._bus.publish(CV_WANTED, said_request(request))
 
-    def _end(self, state: SetupState, detail: str | None) -> None:
+    def _end(
+        self,
+        state: SetupState,
+        detail: str | None,
+        differs: tuple[Difference, ...] | None = None,
+    ) -> None:
         running = self._running
         assert running is not None
         self._running = None
-        self._publish(SetupRow(running.addr, running.action, state, detail))
+        self._publish(SetupRow(running.addr, running.action, state, detail, differs))
         said = f"{running.action} of '{running.addr}' {state}"
         self._log(said if detail is None else f"{said}: {detail}")
 
