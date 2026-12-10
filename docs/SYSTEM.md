@@ -53,7 +53,7 @@ flowchart TB
     store <-.->|"get, list, put a timetable"| scheduler
     store <-.->|"get, list"| dispatcher
     store <-.->|"get, list"| layout
-    store <-.->|"get, post a measurement"| curves
+    store <-.->|"get, post a measurement, put a decoder"| curves
 
     scheduler <--> bus
     dispatcher <--> bus
@@ -74,7 +74,7 @@ flowchart TB
   ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
 - **Curves** — keeps each locomotive's timed passes in the store and
   publishes its speed curve, which `layout` turns a speed into a fraction
-  with.
+  with, and runs decoder setup.
 - **Layout interface** — the seam to whatever runs the track. Sensor
   readings come out; turnout and throttle commands go in. A simulator
   implements it, and so does the physical binding.
@@ -1487,9 +1487,12 @@ that drives realistically later grows behind the same topic.
 ### Curves
 
 *Reads* `GET /decoders`, the roster and the decoder make files shipped with
-control at each build. *Writes* `POST /decoders/<addr>/measurements`.
-*Subscribes* `tc49/layout/pass_timed` and `tc49/layout/state/settings`.
-*Publishes* `tc49/curves/state/curve/<addr>` and `tc49/curves/state/makes`.
+control at each build. *Writes* `POST /decoders/<addr>/measurements` and
+`PUT /decoders/<addr>`. *Subscribes* `tc49/layout/pass_timed`,
+`tc49/layout/state/settings`, `tc49/curves/decoder_wanted` and
+`tc49/layout/cv_answered`. *Publishes* `tc49/curves/state/curve/<addr>`,
+`tc49/curves/state/makes`, `tc49/curves/state/setup/<addr>` and
+`tc49/layout/cv_wanted`.
 
 `curves` follows the railroad row and publishes, at each build, the speed
 curve of each locomotive on the roster that has an address, fitted from the
@@ -1516,6 +1519,30 @@ the broker to hand over `state/settings`, so its first rows are at the
 installation's scale, and at N where the broker holds no such row. At every
 rebuild the app clears its
 rows before the next build publishes them.
+
+**Decoder setup** (GLOSSARY.md, **Decoder setup**;
+[rails49/.github#116](https://github.com/rails49/.github/issues/116)). A
+`tc49/curves/decoder_wanted` starts an action on the decoder at one address,
+and `tc49/curves/state/setup/<addr>` says how it stands: `running`, then
+`done` or `failed` with the step it ended at. `curves` runs one action at a
+time. It drops a request that arrives while one runs, and one for an address
+that is not a locomotive car of the railroad. It asks one CV at a time
+through `tc49/layout/cv_wanted`, as the stock view does, and waits for the
+answer on `tc49/layout/cv_answered`. An answer that says `failed`, or none
+within 15 s, ends the action and leaves the decoder's record as it was.
+`setup` is on the programming track. It reads the decoder's address and
+fails where it is not the car's. It takes the make the request names, or
+recognises it from CV 8, CV 7 and each candidate's product CVs. It writes the
+make's straight-through CVs, reads the start CV where the make has a mid CV,
+and writes the top-speed CV at its highest value and the mid CV after it.
+Then it writes the decoder's whole record: the make, the CVs written and the
+start CV read, the time, and no measurements, since a pass made before says
+nothing of the decoder as it is now. A pass timed while a setup runs is
+dropped with them. `curves` publishes the curve row again and the `done` row
+after it, so a page that reads the record at `done` reads the new one. The
+setup rows are cleared as the app starts and at every rebuild, so a
+`running` row left by a process that stopped does not stand. Under the
+simulator nothing answers a CV request, and an action fails after 15 s.
 
 ### Layout interface
 
