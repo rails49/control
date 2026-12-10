@@ -505,9 +505,9 @@ ADDRESSED_TOPICS: dict[str, Topic] = {
 keyed by the topic above the address: `tc49/curves/state/curve/11` is the
 speed curve of the locomotive at address `11` (rails49/.github#90), and
 `tc49/curves/state/setup/11` how the last action on its decoder stands
-(rails49/.github#116). The
-address repeats in the payload as the row's ``address`` field, and the trace
-names a row by the key's leaf, `curve`, which is unique like any other leaf."""
+(rails49/.github#116). The address repeats in the payload as the row's
+``address`` field, and the trace names a row by the key's leaf, `curve` or
+`setup`, each unique like any other leaf."""
 
 
 def device_topic(prefix: str, *address: str) -> str:

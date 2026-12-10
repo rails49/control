@@ -4,8 +4,7 @@ on the setup row (GLOSSARY.md, **Decoder setup**; rails49/.github#116).
 The rules of every action:
 
 - One action runs at a time. A `tc49/curves/decoder_wanted` that arrives
-  while one runs is dropped: no row, no log line. So is one the app has no
-  action for.
+  while one runs is dropped: no row, no log line.
 - The action asks through `tc49/layout/cv_wanted`, one request at a time,
   and waits for each answer on `tc49/layout/cv_answered`. It takes only the
   answer whose `id` it waits for. An `adjust` asks on the main at the

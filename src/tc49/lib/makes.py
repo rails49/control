@@ -67,6 +67,8 @@ from typing import Any, TypeGuard, cast
 
 import yaml
 
+from tc49.lib.cv_request import CV_MAX, VALUE_MAX
+
 MAKES = Path(__file__).parent / "decoder_makes"
 """The directory of the make files."""
 
@@ -220,14 +222,14 @@ def _fields(
 
 
 def _cv(name: str, field: str, value: object) -> int:
-    if not _whole(value, 1, 1024):
-        raise _refused(name, field, value, "a CV number from 1 to 1024")
+    if not _whole(value, 1, CV_MAX):
+        raise _refused(name, field, value, f"a CV number from 1 to {CV_MAX}")
     return value
 
 
 def _value(name: str, field: str, value: object) -> int:
-    if not _whole(value, 0, 255):
-        raise _refused(name, field, value, "a value from 0 to 255")
+    if not _whole(value, 0, VALUE_MAX):
+        raise _refused(name, field, value, f"a value from 0 to {VALUE_MAX}")
     return value
 
 
@@ -244,7 +246,7 @@ def _product(name: str, doc: object) -> Product:
         given: object = fields["index"]
         pairs = _as_pairs(given)
         if not pairs or not all(
-            _whole(cv, 1, 1024) and _whole(value, 0, 255) for cv, value in pairs
+            _whole(cv, 1, CV_MAX) and _whole(value, 0, VALUE_MAX) for cv, value in pairs
         ):
             raise _refused(
                 name,
@@ -257,7 +259,7 @@ def _product(name: str, doc: object) -> Product:
     listed = _as_list(cvs)
     if (
         not 1 <= len(listed) <= 4
-        or not all(_whole(cv, 1, 1024) for cv in listed)
+        or not all(_whole(cv, 1, CV_MAX) for cv in listed)
         or len(set(listed)) != len(listed)
     ):
         raise _refused(
@@ -280,7 +282,9 @@ def _recognise(name: str, doc: object) -> Recognise:
         given: object = fields["cv7"]
         pair = _as_list(given)
         low, high = (pair[0], pair[1]) if len(pair) == 2 else (None, None)
-        if not (_whole(low, 0, 255) and _whole(high, 0, 255) and low <= high):
+        if not (
+            _whole(low, 0, VALUE_MAX) and _whole(high, 0, VALUE_MAX) and low <= high
+        ):
             raise _refused(
                 name,
                 "recognise.cv7",
