@@ -223,8 +223,10 @@ _Avoid_: vehicle, item, wagon, rolling stock (the mass noun is stock)
 **Function**:
 Something a decoder turns on and off, numbered on the decoder and named per
 model, such as a horn or the headlights. It is **latching**, on at
-one press and off at the next, or **momentary**, on only while the throttle's
-button is held. The stock view calls them *toggle* and *hold*.
+one press and off at the next, **momentary**, on only while the throttle's
+button is held, or **off**, kept off by control and shown on no throttle, for
+a function that changes how the decoder drives. The stock view calls the
+first two *toggle* and *hold*.
 _Avoid_: feature, effect, output
 
 **Decoder**:
@@ -232,6 +234,29 @@ The electronics in a car that answers one address. The installation keeps one
 record per address, shared by every railroad whose roster has a car at that
 address.
 _Avoid_: chip, loco file
+
+**CV**:
+A numbered setting kept in a decoder. It is written to the decoder at an
+address wherever the car stands on the railroad, and read or written on the
+programming track.
+_Avoid_: configuration variable, register, parameter
+
+**Programming track**:
+A track where the decoder standing on it is read and written without an
+address.
+_Avoid_: service track, prog track
+
+**Decoder make**:
+The maker and family of a decoder, which says which CVs give straight-through
+running and which sets its top speed. It is part of the decoder's record.
+_Avoid_: decoder type, decoder model (a model is a product), profile
+
+**Decoder setup**:
+Writing a decoder's CVs so that it runs straight-through, with no momentum,
+speed table or switched mode of its own, and so that its top speed is a
+little above its maximum speed. A person starts it for one locomotive while
+it stands, and it needs no run of its own.
+_Avoid_: calibration, tuning, programming (writing any CV)
 
 **Speed curve**:
 How fast the locomotive at one address runs, in scale km/h, at each fraction
