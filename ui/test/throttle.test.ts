@@ -1892,6 +1892,16 @@ describe("what a person can switch", () => {
     expect(buttons(shell)).toEqual(["headlights", "vacuum"]);
   });
 
+  /** Pins the throttle to the trains route's list, which leaves an `off`
+   *  function out (#1624): a model listing F0 headlights and F4 shunting
+   *  `off` is served as headlights alone, and draws that alone. */
+  it("draws no button for a function that is off", async () => {
+    declaring("headlights");
+    const shell = await driving();
+    await held(shell);
+    expect(buttons(shell)).toEqual(["headlights"]);
+  });
+
   it("draws no function for a train whose cars declare none", async () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
