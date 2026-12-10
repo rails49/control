@@ -15,7 +15,8 @@
  * names another railroad, and saving them is its too, done by the app when
  * this view is left (`model/railroad.ts`, #758, #1233). What this sends
  * itself is a model's `DELETE` and a picture asked of the camera (#976,
- * #629).
+ * #629), and a CV section's request goes up to the app, which publishes it
+ * on the session (#1614).
  *
  * It works nothing out. Every length, kind and function shown is
  * `model/stock.ts`'s answer, and so is every refusal and every key minted: a
@@ -68,11 +69,13 @@ import {
   taken,
   type TrainRow,
 } from "../model/stock.js";
+import type { CvAnswer } from "../model/cv.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
 import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
+import "./tc-cv.js";
 import "./tc-decoder.js";
 import { stockStyles } from "./tc-stock.styles.js";
 import { dot } from "./train-dot.js";
@@ -178,6 +181,10 @@ export class TcStock extends LitElement {
    *  (`RunStatus.counts`): a locomotive's decoder section reads its record
    *  again when its own changes. */
   @property({ attribute: false }) counts: ReadonlyMap<string, number> = new Map();
+
+  /** The last answer to a CV request this page sent (`RunStatus.cvAnswer`),
+   *  which a locomotive's CV section takes where it is its own. */
+  @property({ attribute: false }) cvAnswer: CvAnswer | null = null;
 
   /** The installation's scale, as the settings row says it, `null` while it
    *  has not been said: the decoder section shows a top speed in km/h at it. */
@@ -1314,7 +1321,8 @@ export class TcStock extends LitElement {
                   .measured=${this.measured.get(car.addr) ?? null}
                   .count=${this.counts.get(car.addr) ?? null}
                   .scale=${this.scale}
-                ></tc-decoder>`
+                ></tc-decoder>
+                <tc-cv .addr=${car.addr} .answer=${this.cvAnswer}></tc-cv>`
               : nothing
           }
           <label class="field wide">
