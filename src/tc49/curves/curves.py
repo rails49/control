@@ -35,7 +35,10 @@ written: the make, the CVs written and the start CV read, the time, and no
 measurements, since a pass made before says nothing of the decoder as it is
 now. A pass timed while a setup runs is added as always and dropped with the
 others at the end. Then the curve row is published again, and the `done` row
-after it.
+after it. `read` checks the address on the programming track and reads each
+CV of the decoder's record, the one held when it starts. Its `done` row says
+in `differs` each CV whose value read is not the record's. It writes no
+record and publishes no curve row, and it fails where the decoder is not set.
 """
 
 from collections.abc import Callable, Mapping
@@ -45,7 +48,7 @@ from typing import Protocol, cast
 
 from tc49.curves.actions import Actions
 from tc49.curves.fit import fitted, points
-from tc49.curves.steps import Failed, Steps, setup
+from tc49.curves.steps import Failed, Steps, read, setup
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.decoder_setup import (
     MAKES_ROW,
@@ -159,6 +162,8 @@ class Curves:
             return None
         if wanted.action is DecoderAction.SETUP:
             return setup(wanted.addr, self._makes, wanted.make, self._at)
+        if wanted.action is DecoderAction.READ:
+            return read(wanted.addr, self._decoders.get(wanted.addr))
         return None
 
     def _keep(self, record: Decoder) -> None:
