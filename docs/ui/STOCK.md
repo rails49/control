@@ -281,12 +281,14 @@ and at most 100 is refused the same way — *Full power must be a number above
 turning it off drops the functions, a function being a bit on a decoder and
 the store refusing functions on a model without one (`lib/stock.py`).
 **Functions**, while it is on: one row each — the number F0–F68, the name,
-**Toggle · Hold** (`latching` · `momentary`, GLOSSARY.md **Function**) and a
+**Toggle · Hold · Off** (`latching` · `momentary` · `off`, GLOSSARY.md **Function**) and a
 remove. *Add a function* takes the lowest number not in use. A number listed
 twice says *F2 is listed twice. One number names one function.* under the rows,
 and the save is refused while it stands; so is a function with no name, *F1 needs
 a name.* A latching function's document says nothing about its mode, absent
-reading as latching.
+reading as latching. Off is for a key that changes how the decoder drives,
+such as a shunting or momentum key: `layout` writes it off each time the
+railroad is built, and no throttle shows it.
 
 **Used by**: the loaded railroad's cars of this model, then its trains with
 entries naming it. **Delete model** is disabled while the list is not empty.
@@ -352,7 +354,7 @@ like the address and the functions. On a car of a locomotive, *Acceleration*,
 model's, with the model's value as the placeholder, or the default where the
 model gives none, refused the same way and waiting for power off.
 **Functions**, where the model has a
-decoder or the car an address: the model's shown as chips — number, name, *hold* on a momentary one — and *This
+decoder or the car an address: the model's shown as chips — number, name, *hold* on a momentary one and *off* on one that is off — and *This
 car's decoder is different: give it its own functions*, which copies them onto
 the car as function rows edited as the model editor's are, the save refused the
 same way while a number is listed twice or a function has no name. *Use the
@@ -448,7 +450,8 @@ screen ([#1088](https://github.com/rails49/control/issues/1088)). A last tile, *
 picker.
 
 **What follows from the cars**: length, kind and functions, derived as above;
-a momentary function's chip says *hold*.
+a momentary function's chip says *hold*, and a function that is off has no
+chip, as the trains route leaves it out.
 
 **Unmake**, at the top right: the train goes and its cars stay on the roster,
 as the hint beside it says.
@@ -580,7 +583,7 @@ These are the fields:
 | a train's cars: added, removed, moved, or a model entry given a car | dispatcher, `layout` | the train's length; the cars driven |
 | a car's Forward / Reversed in a train | `layout` | the direction each car is told |
 | a car's address | `layout` | the address each car is told |
-| a model's or a car's functions: rows added, removed, renamed, renumbered, mode changed; the model's decoder turned on or off; *This car's decoder is different* / *Use the model's functions again* | `layout` | the number a pressed function name is written to |
+| a model's or a car's functions: rows added, removed, renamed, renumbered, mode changed; the model's decoder turned on or off; *This car's decoder is different* / *Use the model's functions again* | `layout` | the number a pressed function name is written to, and the functions written off at the build |
 | a train's priority | dispatcher | its priority |
 
 A length lives on the **model** as well as on the **car** — `stock._car` takes
@@ -804,7 +807,7 @@ Split the way the app's suites are split. `ui/test/composing.test.ts` drives
 the model with no DOM — what a model put in a train goes in as, New train's
 names, a car refused a second place in a train, an entry moved, a priority,
 New train's colour and a colour edit written with power on or refused off the
-list, the derived length, kind and functions, what holds a car or a
+list, the derived length, kind and functions, an `off` function left out, what holds a car or a
 model, the edits that wait for power off, and the model editor's rules: New model's names, the
 key minted from a name and kept, a name refused, the decoder and its function
 rows with their mode, a number listed twice stopping the save, a photo held
@@ -846,7 +849,7 @@ second place in one train, a model without a decoder added as a model entry, or 
 <model>?* as its car or *No name* where it has a car in no train,
 reorder by drag changing the order in the saved roster, the strip scrolling
 while a dragged tile is held near its edge, flip writing
-`orientation: reverse`, the *hold* chip and Unmake; a car named
+`orientation: reverse`, the *hold* and *off* chips and Unmake; a car named
 `Re 4/4 II` and a train named `S 1/S 2` saved; a train made up of a locomotive
 and three hoppers, the document that reaches `PUT /rosters/<railroad>` with one
 car entry and three model entries, the guard killing a field while track power
