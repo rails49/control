@@ -27,6 +27,7 @@ describe("curveTop", () => {
       top: 208.33,
       measured: 104.2,
       measurements: 34,
+      estimated: null,
     });
   });
 
@@ -37,6 +38,7 @@ describe("curveTop", () => {
         top: 200,
         measured: null,
         measurements: null,
+        estimated: null,
       });
     }
   });
@@ -51,6 +53,22 @@ describe("curveTop", () => {
     for (const measured of [0, -5, NaN, Infinity, "100", null, true]) {
       expect(curveTop(curve({ addr: "11", top: 200, measured }))?.measured).toBeNull();
     }
+  });
+
+  it("reads a row's estimated top speed", () => {
+    expect(curveTop(curve({ addr: "11", top: 200, estimated: 142 }))?.estimated).toBe(142);
+  });
+
+  it("reads an estimated top speed that is not a finite number above 0 as none", () => {
+    for (const estimated of [undefined, 0, -5, NaN, Infinity, "100", null, true]) {
+      expect(curveTop(curve({ addr: "11", top: 200, estimated }))?.estimated).toBeNull();
+    }
+  });
+
+  /** The estimate is fitted to the passes since the top-speed CV was last
+   *  written, so it is checked against no other field (#1617). */
+  it("reads an estimated top speed above the row's top", () => {
+    expect(curveTop(curve({ addr: "11", top: 200, estimated: 450 }))?.estimated).toBe(450);
   });
 
   it("refuses a row with no address or an empty one", () => {

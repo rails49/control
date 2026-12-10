@@ -6,12 +6,15 @@
  * addressed locomotive car of the loaded railroad (#1469, #1478). The page
  * reads its `addr`, its `top`, the locomotive's top speed in mm/s on the
  * track, its `measured`, the highest speed in mm/s the curve was measured
- * at (#1534), and its `measurements`, how many the curve was fitted from,
- * and no other field. A train runs at most at the lowest top of its
+ * at (#1534), its `measurements`, how many the curve was fitted from, and
+ * its `estimated`, the top speed in mm/s at fraction 1 estimated from the
+ * passes made since the decoder's top-speed CV was last written, by which
+ * the stock view judges a decoder (rails49/.github#116), and no other field. A train runs at most at the lowest top of its
  * locomotives, which is where `layout` holds it (#1470), so the throttle's
  * lever runs to that in scale km/h. The car editor's decoder section says
  * how far the locomotive is measured, and reads its record again when the
- * highest speed measured, the top or the count changes (#1481, #1537). A
+ * highest speed measured, the top, the estimate or the count changes
+ * (#1481, #1537). A
  * row `curves` cleared, an empty payload, is no row (`curveCleared`).
  *
  * No DOM: the panel holds the tops and the throttle reads them through here.
@@ -51,18 +54,23 @@ export function wholeKmh(mmPerS: number, scale: Scale): number {
 }
 
 /** A `curve` event's address, top speed in mm/s, highest speed measured in
- *  mm/s and count of measurements: `addr` a non-empty string and `top` a
- *  finite number above 0. `measured` is `null` where the row gives no finite
- *  number above 0, and `measurements` where it gives no whole number from 0.
- *  `null` for any other event, or a row that does not read so. */
+ *  mm/s, count of measurements and estimated top speed: `addr` a non-empty
+ *  string and `top` a finite number above 0. `measured` is `null` where the
+ *  row gives no finite number above 0, and `measurements` where it gives no
+ *  whole number from 0. `estimated` is mm/s at fraction 1, estimated from the
+ *  passes made since the decoder's top-speed CV was last written, by which
+ *  the stock view judges a decoder; `null` where the row gives no finite
+ *  number above 0, and checked against no other field, so it can be above
+ *  `top`. `null` for any other event, or a row that does not read so. */
 export function curveTop(event: TraceEvent): {
   addr: string;
   top: number;
   measured: number | null;
   measurements: number | null;
+  estimated: number | null;
 } | null {
   if (event.event !== "curve") return null;
-  const { addr, top, measured, measurements } = event;
+  const { addr, top, measured, measurements, estimated } = event;
   if (typeof addr !== "string" || addr === "") return null;
   if (!above0(top)) return null;
   const counted =
@@ -72,6 +80,7 @@ export function curveTop(event: TraceEvent): {
     top,
     measured: above0(measured) ? measured : null,
     measurements: counted ? measurements : null,
+    estimated: above0(estimated) ? estimated : null,
   };
 }
 
