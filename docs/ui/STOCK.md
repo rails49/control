@@ -259,17 +259,20 @@ the hint *On every item of this product.*, under
 the decoder and its functions. **Notes**: a textarea; emptied, the key goes
 from the document.
 
-**Acceleration** and **Deceleration**, in km/h per second, and **Maximum
-speed**, in km/h, on a locomotive only, in a row below the length
-([#1567](https://github.com/rails49/control/issues/1567)). Each is empty
-where the model gives none, with the default as its placeholder: 30, 45 and
-60. Emptied, the key goes from the document (`acceleration`, `deceleration`,
-`max_speed`, [store/LAYOUT.md](../store/LAYOUT.md)). A value that is not a
-number above 0 and at most 500 is refused, the field named — *Maximum speed
-must be a number above 0 and at most 500.* — and the field is put back. They
-wait for power off, as the length does.
+On a locomotive only, two rows below the length
+([#1567](https://github.com/rails49/control/issues/1567),
+[#1632](https://github.com/rails49/control/issues/1632)). **Maximum speed**,
+in km/h, stands alone on the first, one field wide. **Acceleration** and
+**Deceleration**, in km/h per second, and **Full power** share the second,
+in that order. Maximum speed, acceleration and deceleration are each empty
+where the model gives none, with the default as its placeholder: 60, 30 and
+45. Emptied, the key goes from the document (`max_speed`, `acceleration`,
+`deceleration`, [store/LAYOUT.md](../store/LAYOUT.md)). A value that is not
+a number above 0 and at most 500 is refused, the field named — *Maximum
+speed must be a number above 0 and at most 500.* — and the field is put
+back. They wait for power off, as the length does.
 
-**Full power**, in % of maximum speed, beside them on a locomotive: the
+**Full power**, in % of maximum speed, last on the second row: the
 model's full-power speed (GLOSSARY.md, **Full-power speed**;
 [#1579](https://github.com/rails49/control/issues/1579)). Empty where the
 model gives none, with the default, 33, as its placeholder. Emptied, the key
@@ -353,8 +356,9 @@ the car carries no camera.
 
 **Different from the model.** *Length over buffers*, empty meaning the
 model's, with the model's length as its placeholder and waiting for power off
-like the address and the functions. On a car of a locomotive, *Acceleration*,
-*Deceleration*, *Maximum speed* and *Full power*, as the model editor's: empty meaning the
+like the address and the functions. On a car of a locomotive, in the model
+editor's two rows: *Maximum speed* alone on the first, then *Acceleration*,
+*Deceleration* and *Full power* on the second. Each is empty meaning the
 model's, with the model's value as the placeholder, or the default where the
 model gives none, refused the same way and waiting for power off.
 **Functions**, where the model has a decoder or the car an address: the model's
@@ -949,7 +953,8 @@ saves first, naming the railroad once.
 Save in it, a model written when the view is left and not before, a model named `Ae 6/6` saved under
 `ae-6-6`, a duplicate name refused and put back, a locomotive's acceleration,
 deceleration, maximum speed and full power shown with the defaults as
-placeholders, on no coach, written, emptied and refused naming the field, full
+placeholders, maximum speed alone on the first row and the other three on
+the second, on no coach, written, emptied and refused naming the field, full
 power 100 written and 0, -5 and 101 refused, the decoder switch and the
 function rows reaching the document with `mode`, a duplicate function number
 refusing the save, Delete disabled while the model is used, asking and sending
@@ -958,7 +963,7 @@ a second car of a decoder model asked for its address and refusing the first
 car's, an address refused and put back, a camera URL set, a bare host
 refused and the URL emptied, a length override written and removed by emptying it, a
 locomotive's four with its model's values or the defaults as placeholders,
-a maximum speed of its own written, refused and removed, a full power of its
+in the model editor's two rows, a maximum speed of its own written, refused and removed, a full power of its
 own written and refused, the car's own
 functions written and removed, its notes reaching the roster document, Remove
 disabled while a train holds the car, and its links to its model and its trains;
