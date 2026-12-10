@@ -185,11 +185,9 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/dispatch/move_granted",
         "grant, granted_aspect, readable_id",
-        lambda f: (
-            grant(f) is not None
-            and granted_aspect(f) is not None
-            and readable_id(f) is not None
-        ),
+        lambda f: grant(f) is not None
+        and granted_aspect(f) is not None
+        and readable_id(f) is not None,
     ),
     Rule("tc49/dispatch/route_chosen", "chosen", lambda f: chosen(f) is not None),
     Rule(
@@ -220,20 +218,16 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/schedule/state/facing",
         "kept_facing, kept_leading",
-        lambda f: (
-            _keeps(f, "facing", kept_facing(f))
-            and _keeps(f, "leading", kept_leading(f))
-        ),
+        lambda f: _keeps(f, "facing", kept_facing(f))
+        and _keeps(f, "leading", kept_leading(f)),
     ),
     Rule("tc49/schedule/state/timetable", "loaded_timetable, restarted", _timetable),
     Rule(
         "tc49/layout/clock_wanted",
         "wanted_clock",
-        lambda f: (
-            (read := wanted_clock(f)) is not None
-            and read.time == f.get("time")
-            and read.speed_up == f.get("speed_up")
-        ),
+        lambda f: (read := wanted_clock(f)) is not None
+        and read.time == f.get("time")
+        and read.speed_up == f.get("speed_up"),
     ),
     Rule("tc49/layout/state/power", "power", lambda f: power(f) == f.get("power")),
     Rule(
@@ -573,6 +567,6 @@ def test_every_frame_an_app_writes_passes_its_reader(
             ):
                 if not rule.passes(cast(Frame, frame)):
                     failures[
-                        f"{topic}: {rule.reader} refused {frame!r} {how} (in {run})"
+                        f"{topic}: {rule.reader} refused {frame!r} {how}" f" (in {run})"
                     ] = None
     assert not failures, "\n".join(failures)
