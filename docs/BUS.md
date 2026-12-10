@@ -293,7 +293,7 @@ would carry were one built
 ([ADR-0034](adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
 [ADR-0059](adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 4).
-Today the mark sits on exactly the twenty-one gesture rows. The throttle a
+Today the mark sits on exactly the twenty-five gesture rows. The throttle a
 person
 drives with ([#207](https://github.com/rails49/control/issues/207),
 [ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
@@ -305,7 +305,8 @@ the railroad a person loads
 the fast clock and the railroad's settings a person sets
 ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md),
 [#1126](https://github.com/rails49/control/issues/1126))
-are nine of them, under `layout`, which is the component that responds to
+and a CV request ([rails49/.github#116](https://github.com/rails49/.github/issues/116))
+are eleven of them, under `layout`, which is the component that responds to
 them. Beyond them, one state row carries the mark: a toggle's,
 `tc49/ui/state/toggle/<name>`, which a page writes when a person presses the
 toggle. It is rule 1's widget exception: concurrent pages do it no harm,
@@ -363,6 +364,9 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/state/functions` | state | layout | which of each train's functions are on ([#849](https://github.com/rails49/control/issues/849)) |
 | `tc49/layout/state/settings` | state | layout, simulator | the railroad's settings, the point gap, the driver's speeds, `short_blocks`, whether a route may use a block shorter than the train, and `without_sensors`, whether the railroad runs without sensors, and the installation's throttle silence, sensor silence, arrival allowance, confirm time, clear hold and scale; the driver reads the speeds and the dispatcher `short_blocks` ([#1287](https://github.com/rails49/control/issues/1287), [#1286](https://github.com/rails49/control/issues/1286), [#1125](https://github.com/rails49/control/issues/1125), [#1130](https://github.com/rails49/control/issues/1130), [#1133](https://github.com/rails49/control/issues/1133), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/settings_wanted` | event | any (browser) | set the point gap, the driver's speeds, `short_blocks`, `without_sensors`, the throttle silence, the sensor silence, the arrival allowance, the confirm time, the clear hold or the scale, each optional; taken by `layout` or the simulator in its place ([#1126](https://github.com/rails49/control/issues/1126), [#1131](https://github.com/rails49/control/issues/1131), [#1140](https://github.com/rails49/control/issues/1140), [#1149](https://github.com/rails49/control/issues/1149), [#1188](https://github.com/rails49/control/issues/1188), [#1286](https://github.com/rails49/control/issues/1286), [#1316](https://github.com/rails49/control/issues/1316), [rails49/.github#88](https://github.com/rails49/.github/issues/88), [rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
+| `tc49/layout/cv_wanted` | event | any (browser) | read or write one CV of a decoder, on the main or on the programming track ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/layout/cv_asked` | event | layout | a CV request `layout` passed on to the hardware ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/layout/cv_answered` | event | any | the answer to a CV request: the value, or why it failed ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
 | `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands: its facing becomes the other run and its leading end the other value ([#1515](https://github.com/rails49/control/issues/1515)) |
 | `tc49/schedule/leading_end_wanted` | event | any (browser) | change a train's leading end where it stands |
@@ -411,7 +415,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Driver | `tc49/dispatch/move_granted` |
 | Curves | `tc49/layout/pass_timed` **and** `tc49/layout/state/settings` |
 | Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
-| Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
+| Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/cv_asked` where it serves CV requests, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
 | Trace tap | `tc49/#` |
 
 Every app but the layout interface also subscribes
@@ -496,6 +500,7 @@ Each set has one home:
 | `power` on `device/track` | `inventory`, `SUPPLY` |
 | `occupancy` | `inventory`, `OCCUPIED`, `CLEAR`, `UNKNOWN` |
 | `position` | `inventory`, `CLOSED`, `THROWN` |
+| `track` on a CV request | `inventory`, `CV_TRACKS` |
 | `aspect` | `inventory`, `Aspect` |
 | `link` | `inventory`, `Link` |
 | `reason` on `grant_refused` | `inventory`, `Refusal` |
@@ -520,6 +525,8 @@ what a drop would cost:
 - An unreadable `occupancy` reads as `unknown`: the level last held stands, and
   the report counts as hearing from the sensor.
 - A `point_wanted` whose `position` is neither value is dropped.
+- A CV request whose `track` is neither value cannot be read: `layout` answers
+  it `failed` where its `id` can be read and drops it where it cannot.
 - A grant whose `aspect` the driver has no speed for sends no move, so the
   train stays where it is, as on `stop`.
 - Any `link` but `up` reads as not up, and the railroad's power folds to
@@ -1269,12 +1276,61 @@ what a drop would cost:
   [#1192](https://github.com/rails49/control/issues/1192),
   [rails49/.github#88](https://github.com/rails49/.github/issues/88),
   [rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+- `tc49/layout/cv_wanted` — browser-writable — a request to read or write one
+  CV of a decoder (GLOSSARY.md, **CV**). `id`: a non-empty string the asker
+  makes, unique among its own requests and with a random part, so that no two
+  askers make the same one; `track`: enum `main` or `programming`
+  (GLOSSARY.md, **Programming track**); `addr`: *optional*, the decoder's
+  address as a car's `addr` gives it, a non-empty string, given with `main`
+  and never with `programming`; `cv`: a whole number from 1 to 1024; `value`:
+  *optional*, a whole number from 0 to 255. With `value` the request is a
+  write, and without it a read. A field that is present and is not as stated
+  makes the request unreadable: `true` and `5.0` are not whole numbers, and
+  `null` is no value. `layout` is the one responder. It publishes a request
+  it can read as `cv_asked`. It answers these itself on `cv_answered` with
+  `failed`, and publishes no `cv_asked`: a read with `track` `main`; a write
+  with `track` `main` and no `addr`; a request with `track` `programming` and
+  an `addr`; a write with `track` `main` while `state/power` does not read
+  `on`; and a write with `track` `main` to an address it last wrote a
+  `wanted/traction` other than `0.0` for, an address it has written none for
+  counting as standing. A request it cannot read it answers `failed`, with no
+  `cv`, where the `id` can be read, and drops where it cannot. It keeps
+  nothing about a request after passing it on. Under the simulator nothing
+  reads a request, and no answer comes. The stock view and `curves` publish
+  it ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  `tc49.lib.cv_request.cv_request` reads it.
+- `tc49/layout/cv_asked` — what `layout` asks of the hardware: a `cv_wanted`
+  it passed on. `id`, `track`, `addr`, `cv`, `value`: as the request gave
+  them, and no other field. Not browser-writable. `layout` is its only
+  writer. A translator subscribes it, does what it asks and answers on
+  `cv_answered`. It is an event and not a row of the device vocabulary:
+  nothing is retained, a translator that connects later is not handed it,
+  and one that reconnects does not do it again
+  ([Device vocabulary](#device-vocabulary)). What a translator does with one,
+  and how long it waits for its hardware, is in that translator's own
+  repository. `tc49.lib.cv_request.cv_request` reads it.
+- `tc49/layout/cv_answered` — the answer to one CV request. `id`: the
+  request's; `cv`: the request's, left out only of a `failed` answer to a
+  request that could not be read; `value`: *optional*, a whole number from 0
+  to 255, absent on a failure; `failed`: *optional*, free text for a person,
+  a non-empty string, present on a failure only. An answer has `value` or
+  `failed`, never both and never neither. Not browser-writable. Its writers
+  are whatever serves the request and `layout` for a request it refuses, and
+  no consumer depends on which of them wrote one. On the programming track
+  `value` is what the decoder acknowledged: the value read, or the value
+  written and verified. On the main `value` is the value sent, and nothing
+  says the decoder took it. No answer is promised: an asker that has none
+  within 15 s of publishing a request counts the request failed
+  (`tc49.lib.cv_request.ANSWER_LIMIT_S`). An asker takes the answer whose
+  `id` it is waiting for and ignores every other: another asker's, a repeat,
+  and one that comes after its 15 s. An answer that cannot be read is
+  dropped. `tc49.lib.cv_request.cv_answer` reads it.
 
 #### `schedule`
 
-The twenty-four browser-writable rows — the nine here, the five under
+The twenty-five browser-writable rows — the nine here, the five under
 `dispatch`
-and the ten under `layout` above — are where rule 4 bites hardest: each
+and the eleven under `layout` above — are where rule 4 bites hardest: each
 payload is read defensively, and one that fails the read is dropped.
 
 - `tc49/schedule/request_wanted` — browser-writable — `train`; `dest`: list,
@@ -1856,8 +1912,8 @@ momentary function on when it lets go of a train
 ([#998](https://github.com/rails49/control/issues/998)). `wanted/function`'s
 `value` is a **boolean** and not a word out of a catalogue:
 a function is one bit on the wire wherever it was checked, and setting a
-volume or a brightness is decoder configuration, a different capability that
-would be a different row
+volume or a brightness is decoder configuration, a different capability: a CV
+request, below
 ([ADR-0063](adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)). All five are **subscribed** by a translator, which acts on the
 addresses it recognises and holds no table of the ones it does not
 ([#289](https://github.com/rails49/control/issues/289)).
@@ -2089,4 +2145,14 @@ Every row of both halves is state rather than command because that is what
 makes the extra hop safe under at-least-once delivery: a replayed message
 carries the value that is already current, and a translator coming up finds
 the retained value waiting (ADR-0043).
+
+**A CV request is a command and not a state, so it is a row of neither half.**
+Reading or writing a CV is done once. A retained row would be written to the
+decoder again by every translator that connects. So what `layout` asks is an
+event beside the two halves, `tc49/layout/cv_asked`, which a translator
+subscribes, and the answer is an event too, `tc49/layout/cv_answered`. Neither
+is retained and neither is ever replayed. A request made while nothing serves
+it is lost, and its asker counts it failed after 15 s
+([event inventory](#event-inventory),
+[rails49/.github#116](https://github.com/rails49/.github/issues/116)).
 

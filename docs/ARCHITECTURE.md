@@ -113,6 +113,9 @@ src/tc49/
                   document, its shape check and its order by time from the
                   start, read by the store and the scheduler (#1345)
     inventory.py  the event inventory's leaf fields
+    cv_request.py CvRequest, CvAnswer — a CV request and its answer on the
+                  bus: the three topics, their readers and the 15 s an
+                  asker waits
     following.py  follow() — what one sensor reading says about a move
                   whose readings are still expected: tail out, head in,
                   whole train in, at the far sensor. The dispatcher and
