@@ -270,7 +270,7 @@ export interface TrainDoc {
 export interface Fn {
   name: string;
   /** `latching` or `momentary`, as the catalogue says the function answers
-   *  its button. */
+   *  its button. The trains route leaves out a function that is `off`. */
   mode: string;
 }
 
@@ -462,8 +462,9 @@ export interface ModelDoc {
  *  throttle can ask for; a `values` is ignored at both ends (ADR-0063). */
 export interface ModelFn {
   name: string;
-  /** `latching`, on at one press and off at the next, or `momentary`, on only
-   *  while the button is held; absent reads as `latching` (#975). */
+  /** `latching`, on at one press and off at the next, `momentary`, on only
+   *  while the button is held, or `off`, kept off by control and shown on no
+   *  throttle; absent reads as `latching` (#975). */
   mode?: string;
 }
 

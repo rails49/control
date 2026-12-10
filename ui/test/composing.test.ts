@@ -132,6 +132,31 @@ describe("what a train derives to", () => {
       { name: "vacuum", mode: "latching" },
     ]);
   });
+
+  /** As `Train.functions` does (#1624): an `off` function is skipped before
+   *  its name is taken, so a later car's latching one of that name stands. */
+  it("leaves out a function that is off", () => {
+    const roster: RosterDoc = {
+      roster: "oval",
+      cars: {
+        a: {
+          model: "arnold-ce68",
+          addr: "3",
+          functions: { "0": { name: "headlights", mode: "off" } },
+        },
+        b: { model: "arnold-ce68", addr: "4" },
+      },
+      trains: {
+        alone: { colour: "orange", cars: [{ car: "a" }] },
+        topped: { colour: "orange", cars: [{ car: "a" }, { model: "van" }, { car: "b" }] },
+      },
+    };
+    expect(trainFunctions(roster.trains.alone!, roster, CATALOGUE)).toEqual([]);
+    expect(trainFunctions(roster.trains.topped!, roster, CATALOGUE)).toEqual([
+      { name: "vacuum", mode: "latching" },
+      { name: "headlights", mode: "latching" },
+    ]);
+  });
 });
 
 describe("making up a train", () => {
@@ -1390,6 +1415,17 @@ describe("a model's decoder and functions", () => {
     expect(screen.model("arnold-ce68")!.functions).toEqual({
       "0": { name: "headlights" },
       "1": { name: "Horn", mode: "momentary" },
+    });
+  });
+
+  it("writes a function that is off", () => {
+    const screen = stock();
+    screen.addFunction("arnold-ce68");
+    screen.functionName("arnold-ce68", 1, "Shunting");
+    screen.functionMode("arnold-ce68", 1, "off");
+    expect(screen.model("arnold-ce68")!.functions).toEqual({
+      "0": { name: "headlights" },
+      "1": { name: "Shunting", mode: "off" },
     });
   });
 
