@@ -61,20 +61,39 @@ box's broker on 2026-12-10 with track power off: each sensor arrived once a
 second, and no L0 message arrived in 50 s. That is what section 1 says a pause
 gives.
 
+The maintainer's review. He read the studies' conclusions on 2026-12-10 and
+rejected three of them. The summary below takes his points. Sections 1 to 5
+stand as the studies wrote them, and the summary says where it departs from
+them. What the summary adds of its own is [inference] and untested.
+
+- The mid-block stop. A sensor at each stopping place does not serve trains of
+  every length, and choosing a place by the roster's length rests on the figure
+  that is often wrong. The stop should not depend on the recorded length. If it
+  fails, the train stops at the far sensor as it does now, so it can be tried
+  and dropped.
+- Stock on transits. Nothing records or checks stock standing on a transit.
+  Covering transits with sensor points needs them closer together than the
+  shortest car. Stock on points stands still, so the car detector's rate
+  matters little. The hold need not be fail-safe; covering most cases is
+  enough.
+- rails49/detector#107. Scoring the car detector at sensor points was a
+  mistake. The car detector is too slow and not accurate enough for what
+  sensors do, and is not to be mixed into sensor readings.
+
 ## Summary
 
-### A fuller picture of occupied track: little, and not yet
+### A fuller picture of occupied track inside blocks: little, and not yet
 
 - With today's archive a box maps to a block only between that block's two
   sensors on one traced track. In the one archive measured that is 12 of 15
-  blocks and 30 % of the traced track. Turnouts are not traced, and the archive
-  does not say where a block ends (section 1.3).
-- So L0 reaches three cases the lock table does not know of: cars left between
-  a block's sensors, something standing in mid-block, and a train moved to a
-  place with no sensor. None of the three has a recorded incident (section 2.1).
-- At one run in 11 s a block is disputed 12 to 23 s after stock appears, which
-  is after the next train's grant. At one run in 2.2 s it is 3.3 to 5.5 s
-  (section 2.2).
+  blocks and 30 % of the traced track (section 1.3).
+- Inside blocks L0 reaches three cases the lock table does not know of: cars
+  left between a block's sensors, something standing in mid-block, and a train
+  moved to a place with no sensor. None of the three has a recorded incident
+  (section 2.1).
+- At one run in 11 s a block is disputed 12 to 23 s after stock appears. For
+  cars a train has just left behind, that is after the next train's grant. At
+  one run in 2.2 s it is 3.3 to 5.5 s (section 2.2).
 - A set of rules that keeps the house rules exists (section 2.2, R1 to R6). A
   box may add a dispute and nothing else. Two runs in a row raise it and two
   runs without stock end it. A box that is not seen means nothing for anything
@@ -86,81 +105,125 @@ gives.
   often boxes stand on track no train occupies (section 2.5). It costs one
   topic filter and a script, and it says whether the rules are usable.
 
-### The over-long placed train: a real gap, better covered by a sensor at the block's end
+### Stock on transits, the over-long placed train included: worth building as a hold
 
-- Since #1597 a placement is not refused for length, and a placed train holds
-  only its block. A tail over the points is held by nothing: the transits there
-  are granted to other trains and their points are set. A train that arrives by
-  a move does not have this gap (section 2.1, case 3).
-- The car detector is the weaker tool here. The service gives it no frame while
-  track power is off, which is when most placements are made. The archive does
-  not mark where a block ends. A missed last car hides the overhang
-  (section 2.3).
-- A sensor point where the block ends, scored by the classifier, reads
-  `occupied` for every such overhang, 9 to 12 times a second, with 0.06 % false
-  clear, inside the sensor contract as it is. It also covers a train that runs
-  past its stopping distance and a tail left over the points after a move. It
-  costs about 1.4 ms per frame per sensor, a name for the block's end on the
-  drawing, and one dispatcher rule in the form of #1504 (section 2.3).
-- It waits on the block definition raised in #1598 (comment of 2026-12-09).
+This departs from sections 2.3 and 4.13, which prefer a classifier point at
+each block's end and rank stock on points low.
 
-### The mid-block stop: a sensor at the stopping place, not the car detector
+- The gap is real. Since #1597 a placement is not refused for length, and a
+  placed train holds only its block. A tail over the points is held by nothing:
+  the transits there are granted to other trains and their points are set. The
+  same holds for a car standing alone on the points (section 2.1, cases 2
+  and 3).
+- A point at a block's end sees only a tail that reaches out of the block. It
+  does not see a car standing alone on the points.
+- The bar. The car detector may only withhold: a transit it sees occupied is
+  not granted. It releases nothing. A miss leaves the railroad as it is today,
+  so a source that misses 2 % of cars covers most cases and harms none.
+- The rate. Stock on points stands still, so one run in 11 s shows it before
+  the next grant in most cases. One condition: a report is judged against who
+  held the transit when its frame was taken, not when the report arrives.
+  Otherwise the train that has just crossed shows on the transit and holds it
+  for up to one period, which is section 4.13's objection.
+- What is missing is geometry. The archive does not trace turnouts and does not
+  say where a block ends (section 1.3). The maintainer's block definition
+  supplies it: a block is the track between its sensors plus a braking section
+  at each end, and the layout document already holds each end's `stopping`
+  distance. What lies between the braking sections of two joined block ends is
+  the transit. A publisher that reads the archive (sensor points, traces,
+  scale) and the layout document (which ends a transit joins, the stopping
+  distances) can lay an area over each transit and report "stock on transit T".
+- The dispatcher. A dispute names a block only (#1164). A transit seen occupied
+  would be new state: no grant over it or over a transit that conflicts with
+  it, in the form of #1504, and no lock, since a box has no train. Two runs
+  that show no stock end it (section 2.2, R4 and R5).
+- Open. A phantom that repeats on a transit holds it until a person switches
+  the hold off, so it needs a switch. Most placements are made with track power
+  off, when the service gives the car detector no frame; the first run comes
+  about 1 s after power is on, and the first grants could wait for it. A hand
+  over the points for 5 s is in one run at most at 11 s, so two runs in a row
+  keep it out.
 
-- It is already measured. On 2026-12-09 a sensor placed in mid-block served as
-  a block's far sensor: one train stopped within 4 to 8 mm of its other stops,
-  and three decoders within 8 to 10 mm of each other at one speed
-  (rails49/occupancy-service#133). About 30 mm is needed to look right in N;
-  that figure is the study's judgement (section 3.3).
-- The car detector cannot time a stop. At one run in 11 s a train at `caution`
-  crosses a 500 mm block between two runs. At one run in 2.2 s, used to correct
-  a distance computed from speed and time, the stop is within 10 to 40 mm at
-  best. It needs the whole mapping from a box to a train, and it slows the
-  classifier that every other stop depends on (section 3.3).
-- Distance from the entry sensor by speed curve and time, as other programs do
-  it, stops 10 to 135 mm short: speeds ran 3 to 15 % under the speed asked in
-  #133. Those programs also ask the user for measuring runs (section 3.3,
-  appendix A).
-- The form proposed: a few stopping places per station block and direction,
-  each for trains up to a length, as the Swiss train-length boards are. The far
-  sensor stays the last stopping place for every train (sections 3.2, 3.5).
-- The present rules need changes for it. `layout` has no arrival without the
-  far sensor. The dispatcher would dispute a block on a third sensor's reading.
-  A train whose tail still covers the entry sensor never ends its move. `fits`
-  needs a second test. Section 3.4 lists seven decisions; the block definition
-  comes first.
-- `layout` holds the roster, so it can read a train's length (section 3.1). A
-  length can probably also be measured from sensor timing during a pass, to 6
-  to 9 mm; that is untested (section 3.3, e).
+### The mid-block stop: timing from the entry sensor, with the car detector for the train's length
+
+This departs from section 3.5, which recommends a sensor at each stopping
+place, chosen by the roster's length. Section 3 weighed the car detector only
+as a position fix while the train moves.
+
+- The stop needs two things: the train's length, and where the train is now.
+- A length does not go stale. A frame 12 s old gives the same length as a new
+  one. So the car detector can supply it at the rate the box runs today, from
+  any run that shows the whole train standing on visible track. For trains
+  found whole it is off by a median of 2 % (section 1.3).
+- Where the train is now comes from the entry sensor, which reports `occupied`
+  as the head arrives and `clear` as the tail leaves. At `clear` the tail's
+  place is known to about one frame, 5 mm at `caution`.
+- To stand a train of length L in the middle of a block of length B, the train
+  runs (B − L) ÷ 2 further after its tail has cleared the entry sensor.
+- The error, with a car detector length that is off by a share e: e × B ÷ 2.
+  At the median 2 %, a 1000 mm block gives 10 mm. The length and the time the
+  sensor read `occupied` also give the train's true speed, so the speed curve's
+  error drops out.
+- The error with no car detector: the length is then the speed asked times the
+  time occupied, and the stop is off by the speed's error times B ÷ 2. At the
+  3 to 15 % of rails49/occupancy-service#133 that is 15 to 75 mm for the same
+  block. So the car detector's length is what makes the stop good.
+- The working. T is the time the entry sensor read `occupied`, v the true
+  speed, v′ the speed believed, and L = vT. Without the car detector the length
+  believed is v′T and the run-on lasts (B − v′T) ÷ 2v′. The train then runs
+  (v ÷ v′) × B ÷ 2 − L ÷ 2 where B ÷ 2 − L ÷ 2 was wanted: off by
+  (v ÷ v′ − 1) × B ÷ 2. With a length L′ = L(1 + e) from the car detector, the
+  speed believed is L′ ÷ T and the train runs (L ÷ L′) × (B − L′) ÷ 2, which is
+  about (B − L) ÷ 2 − e × B ÷ 2. The sensor's reach at the head (21 mm) and at
+  the tail (not measured) adds a fixed offset.
+- A missed car at the train's end makes the length short by that car. For a
+  100 mm car on a 600 mm train in a 1000 mm block the train stands 100 mm past
+  the middle. The two lengths, from the car detector and from speed times
+  time, check each other: where they differ by more than a set share, the train
+  runs to the far sensor.
+- What goes wrong ends at the far sensor, whose first `occupied` report brakes
+  the train as today. A train too long to stand clear of the entry sensor runs
+  to the far sensor as well.
+- The rules change less than for a sensor at a stopping place. The tail has
+  always cleared the entry sensor before the train stands, so the dispatcher
+  ends the move and releases the transit as it does today (section 3.4).
+  `layout` needs the stop to count as an arrival. No sensor is added, the
+  layout document gains only a mark for the blocks that stop trains this way,
+  and the roster's length is not used.
+- The car detector also scores the feature. At one run in 11 s it sees where
+  each stopped train stands, so the error of every stop is counted from normal
+  running. That is the evidence for keeping it or dropping it.
+- Section 3's measurement stays useful as the bound on what a point sensor can
+  do: stops within 4 to 8 mm of each other at a sensor in mid-block
+  (rails49/occupancy-service#133).
 
 ### Other uses, with the two above, ranked
 
 | Use | Verdict | What does the work | Effect | Rate that suffices | Section |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| The over-long placed train | Worth doing, without the car detector | A sensor at the block's end, scored by the classifier | Other trains are refused the transits at that end | The classifier's | 2.3 |
-| The mid-block stop | Worth doing, without the car detector | A sensor at each stopping place, scored by the classifier | The train is braked there | The classifier's | 3 |
+| The mid-block stop | Worth trying; the far sensor stays behind it | The entry sensor's two edges for where the train is; L0 for the train's length and to score each stop | The train is braked to stand in the middle | 11 s | 3, and above |
+| Stock on a transit holds it, the over-long placed train included | Worth building, as a hold that only withholds | L0, with an area per transit from the archive and the layout document | No grant over the transit or one that conflicts | 11 s | 2.3, 4.13, and above |
 | A train's length, as a check on the roster | Worth doing | L0, with the train standing | Display, then a warning | 11 s | 4.1 |
 | L0 kept in the bus record | Worth doing | L0 | None while trains run | 11 s | 4.14, 2.5 |
-| A count per sensor of where the classifier and the car detector disagree | Worth doing, outside control | Both models, in the service | A setup page | 11 s | 4.7 |
 | Stock drawn on the panel | Worth doing once L0 is on the bus | L0 | Display | 11 s | 4.9 |
-| Stock where no train is recorded disputes its block | Measure first; build only if the counts allow | L0 | A dispute | About 2 s, to act before the next grant | 2.2 |
+| Stock inside a block where no train is recorded disputes it | Measure first; build only if the counts allow | L0 | A dispute | About 2 s, to act before the next grant | 2.2 |
 | A train that has lost cars | Later | L0: the length at two stands | Display, then a warning | 11 s | 4.3 |
 | A train recorded where no stock is seen | Later, as display | L0 | Display | 11 s | 4.8 |
-| The rest position after a stop, to correct the next one | Later | The service's row, which is finer than a box end | A correction per decoder | 11 s | 3.3 (d) |
 | A stalled train | Later | L0 | A warning | About 2 s | 4.4 |
-| Stock on points before they are thrown | Later, low | L0 | A train waits | About 2 s | 4.13 |
-| Replacing the roster's lengths; a train's identity by length or by following boxes; free sidings for the scheduler; derailed stock; speed from boxes; the cancel of a train that has started; telling an obstruction from an arrival | Not worth doing | | | | 4.1 to 4.16 |
+| A sensor at a block's end | An alternative for a tail that reaches out of a block, and nothing else | The classifier | Other trains are refused the transits at that end | The classifier's | 2.3 |
+| A count per sensor of where the classifier and the car detector disagree | Worth doing, outside control, as a setup page only | Both models, in the service | Display | 11 s | 4.7 |
+| Replacing the roster's lengths in the dispatcher; a train's identity by length or by following boxes; free sidings for the scheduler; derailed stock; speed from boxes; the cancel of a train that has started; telling an obstruction from an arrival | Not worth doing | | | | 4.1 to 4.16 |
 
-The car detector fits where stock stands still and a person reads the result:
-a length, a picture, a record. It does not fit where something must act in
-time. The two things asked for first, the over-long train and the mid-block
-stop, are both done better by one more point for the classifier, which is fast,
-misses far less and already has a contract.
+The car detector fits where stock stands still: a train's length, stock on
+points, a picture, a record. It does not fit where something must act within a
+second or two. Both things asked for first can be built on the first kind. The
+stop takes the train's length from it, and the transit hold reads stock that
+stands.
 
-More points cost frame rate. The classifier takes 54.3 ms plus 1.396 ms per
-sensor per frame on the box. Computed from that line, not measured: 30 sensors
-give 96 ms a frame, and 30 block-end points more give 138 ms, about 7 frames a
-second in place of 10. One frame interval is the spread of every stop: 4 to
-5 mm at `caution` today, about 7 mm then.
+Nearly every use needs the same piece first: a publisher, with whoever holds
+the archive, that turns boxes into railroad terms. Per run it reports the
+stretches of stock in each block, in millimetres from a sensor, and the
+transits with stock on them.
 
 ### The division between `layout` and the dispatcher: keep it
 
@@ -181,13 +244,11 @@ second in place of 10. One frame interval is the spread of every stop: 4 to
 - A separate occupancy app would make three holders of one fact in place of
   two, and one more process whose silence must stop trains. ADR-0096 already
   puts off a safety check on the running railroad (section 5.5).
-- Where the new work would sit: a judgement about track (a dispute, a
-  placement) in the dispatcher; a stopping place in `layout`; display in the
-  UI; the step from pixels to railroad terms outside control, with whoever
-  holds the archive. A rule both apps need is written once in `tc49.lib`, as
-  `following.py` and `power.py` are (sections 5.4, 5.5).
-- The mid-block stop is the piece that asks most of both apps (section 3.4).
-  It asks for new rules in each, not for a different division.
+- Where the new work would sit: the transit hold in the dispatcher; the
+  mid-block stop in `layout`; display in the UI; the step from pixels to
+  railroad terms outside control, with whoever holds the archive. A rule both
+  apps need is written once in `tc49.lib`, as `following.py` and `power.py` are
+  (sections 5.4, 5.5).
 - One doc is out of step: ADR-0043's body still describes the block fold
   (section 5.2).
 
@@ -202,72 +263,69 @@ second in place of 10. One frame interval is the spread of every stop: 4 to
 | Phantoms | 23 of 310 boxes. 19 are a second box on a car that is there, 4 are on no car | 1.2 |
 | The same scene seen twice, hands, another day, moving cars | Not measured | 1.2 |
 | Position of a box end | Median 2 mm, 95th percentile 10 mm, rare cases to 68 mm. The scale holds to about 1 % on the reference plane and up to 6 % on another level | 1.2, 1.3 |
-| Mapping to a block | Only between a block's two sensors on one traced track | 1.3 |
+| A train's length from its boxes | 39 of 46 trains found whole. For those, off by a median of 2 % and at most 25 % | 1.3 |
+| Mapping to a block | Only between a block's two sensors on one traced track. Nothing maps a transit today | 1.3 |
 | Identity | None: no train, no locomotive, no direction, nothing that follows a box from run to run | 1.1 |
 | Delivery | On the service's own topic, in pixels, sent once, with no repeat and no last will. Silent while track power is off. Still sent, with wrong positions and no sign of it, while the camera has drifted | 1.1, 1.4 |
 | Hidden track | No boxes | 1.2, 4.11 |
 
 ### To decide before anything is built
 
-1. What a car detection may cause. The studies assume: it is one more report,
-   about track no sensor watches. It adds a dispute at most. It never confirms,
-   doubts or ends a sensor reading, releases nothing, and a box not seen means
-   nothing. With that reading, .github `docs/OPERATING.md`'s "No plausibility
-   check, no second detector" stands as written (sections 2.2, 5.5).
-2. The block (#1598, comment of 2026-12-09): whether a block's end is a point
-   the drawing names and a sensor watches, whether a stopping place is a sensor
-   both apps read, and what `length` and `fits` mean (section 3.4). Both the
-   over-long train and the mid-block stop wait on it, and neither needs the car
-   detector.
-3. That `combine_l0` stays off where the `control` profile runs. At the 10 s
-   wait it would break the contract's rule on `clear` (section 1.4).
-4. The row that carries L0 to control: in railroad terms, such as stretches per
-   block in millimetres from a sensor; repeating, so that silence is seen;
-   withheld while the camera has drifted; published by whoever holds the
-   archive; defined by control in `docs/BUS.md`. And whether the archive gains
-   block ends, point areas, visible stretches and the joins of traces
-   (sections 2.2 R1, 4.18).
-5. What the error measurement covers. rails49/detector#107 scores at sensor
-   points and says errors away from a sensor cost nothing. Every use above
-   display needs errors away from sensors, on the same scene over many runs,
-   and with hands (sections 2.4, 4.18).
-6. The rate. The four car detector uses ranked first work at 11 s. About 2 s is
-   needed only for a dispute that comes before the next grant, the stalled
-   train and stock on points.
-7. L0 while track power is off, for anything at placement time. The service
-   pauses then, because scoring around the clock kept the processor at 98 to
-   100 °C (section 2.3).
+1. What a car detection may cause. It may withhold: hold a transit, dispute a
+   block. It releases nothing, never confirms, doubts or ends a sensor reading,
+   and a box not seen means nothing. It need not be fail-safe. With that
+   reading, .github `docs/OPERATING.md`'s "No plausibility check, no second
+   detector" stands as written (sections 2.2, 5.5).
+2. The block (#1598, comment of 2026-12-09): the track between its sensors plus
+   a braking section at each end, with the transit as what lies between. And
+   whether each end's `stopping` distance is that section's length as it
+   stands.
+3. `combine_l0` in the occupancy service folds the car detector into sensor
+   readings. It is off on the box. Whether the option is deleted.
+4. The row that carries L0 to control: stretches per block and stock per
+   transit; repeating, so that silence is seen; withheld while the camera has
+   drifted; published by whoever holds the archive; defined by control in
+   `docs/BUS.md` (sections 2.2 R1, 4.18).
+5. rails49/detector#107 rescoped: errors per car and per stretch of track, away
+   from sensors, on the same scene over many runs, and with hands
+   (sections 2.4, 4.18).
+6. Which blocks stop a train in the middle, and for which trains. A train with
+   a further grant is carried through today and must not stop there
+   (section 3.4).
+7. The first run after track power comes on: whether the first grants wait for
+   it, or the service runs the car detector while paused (section 2.3).
+8. The rate. Everything ranked "worth" above works at 11 s. About 2 s is needed
+   only for a dispute inside a block that comes before the next grant, and for
+   the stalled train.
 
 ### A possible order
 
 1. Measure, with no decision and no contract:
    - L0 recorded beside the bus record, and the offline counts of section 2.5;
-   - the count of disagreements per sensor in the service (section 4.7);
-   - for the stop: 30 stops at a mid-block sensor, how far behind a tail a
-     sensor still reads `occupied`, the speed run against the speed asked from
-     passes already published, and the classifier's frame rate with more points
-     (section 3.5).
-2. Decide items 1 and 2 above.
-3. Build what needs no car detector: the sensor at a block's end, then the
-   stopping places.
-4. The publisher and the row. With them: L0 in the record, stock on the panel,
+   - a few trains' lengths three ways: from the car detector, from the time the
+     entry sensor reads `occupied`, and with a ruler;
+   - how far behind a tail a sensor still reads `occupied`.
+2. Decide items 1, 2 and 6 above.
+3. The publisher and the row. With them: L0 in the record, stock on the panel,
    the length check.
-5. Disputes from L0 (R2 to R6) behind a setting, if the counts of step 1 allow.
-   Then lost cars and the note on a train with no stock seen.
-6. If a run about every 2 s proves affordable over long sessions with trains
-   running: the stalled train and stock on points.
+4. The mid-block stop in `layout`, scored by the car detector.
+5. The transit hold in the dispatcher, behind a setting.
+6. Disputes inside blocks (R2 to R6), lost cars and the note on a train with no
+   stock seen, if the counts of step 1 allow.
 
 ### Not established
 
+- The arithmetic of the mid-block stop above is untested. So is the area per
+  transit: how well an area laid between braking sections matches the points
+  on a real layout.
 - The car detector's errors on the same scene across runs, under hands, on
   another day and on moving cars.
 - Whether a run about every 1.5 s is affordable. Nothing was measured between a
   1 s and a 10 s wait, with trains running, or for longer than 5 minutes.
 - Whether the box runs `model-2026-12-10b`, and what its own archive holds. The
   corpus copy was read.
-- The classifier's frame rate with many more sensor points.
 - How far behind a train's tail a sensor still reads `occupied`.
-- The tolerance for a platform stop. The 30 mm is a judgement.
+- The tolerance for a platform stop. Section 3's 30 mm is a judgement.
 - How often the unguarded cases happen. The tracker was searched by keyword and
   holds only what was filed.
 - Appendix A did not reach the iTrain or TrainController manuals, the current
