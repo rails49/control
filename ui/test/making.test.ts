@@ -670,6 +670,39 @@ describe("the model editor", () => {
       });
     });
 
+    it("reaches the document with a function that is off", async () => {
+      const shell = await opened();
+      await decoded(shell);
+      await pressed(shell, ".model-editor button.add-function");
+      await typed(
+        shell,
+        rows(shell)[1]!.querySelector("input.fn-name")!,
+        "Shunting",
+      );
+      await pressed(
+        shell,
+        `.model-editor li.function button[data-mode="off"]`,
+        1,
+      );
+
+      await saved(shell);
+
+      expect(store.saved[0]!.body).toMatchObject({
+        functions: { "1": { name: "Shunting", mode: "off" } },
+      });
+      const buttons = [...rows(shell)[1]!.querySelectorAll(".seg.mode button")];
+      expect(buttons.map((one) => one.textContent!.trim())).toEqual([
+        "Toggle",
+        "Hold",
+        "Off",
+      ]);
+      expect(
+        rows(shell)[1]!
+          .querySelector(`button[data-mode="off"]`)!
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+    });
+
     it("drops the functions when the decoder is turned off", async () => {
       const shell = await opened();
       await decoded(shell);
@@ -1018,6 +1051,17 @@ describe("the car editor", () => {
     await pressed(shell, ".car-editor button.model-functions");
     await saved(shell);
     expect("functions" in written()!.cars!["Re 460 001"]!).toBe(false);
+  });
+
+  it("shows a function of the model that is off as off", async () => {
+    owned();
+    store.catalogue.re460!.functions!["4"] = { name: "Shunting", mode: "off" };
+    const shell = await opened();
+    await tab(shell, "cars");
+    expect(
+      parts(shell, ".car-editor .fchip").map((chip) => chip.textContent),
+    ).toEqual(["F0Headlights", "F2Hornhold", "F4Shuntingoff"]);
+    expect(part(shell, ".car-editor .fchip.off em").textContent).toBe("off");
   });
 
   it("writes the car's own notes beside the model's", async () => {
@@ -1768,6 +1812,37 @@ describe("making up a train", () => {
     expect(part(shell, ".train-editor .fchip.hold em").textContent).toBe(
       "hold",
     );
+  });
+
+  /** As the trains route does (#1624): a function that is off has no chip. */
+  it("shows no chip for a function that is off", async () => {
+    store.catalogue = {
+      re460: {
+        model: "re460",
+        name: "Re 460",
+        kind: "locomotive",
+        length: 189,
+        decoder: true,
+        functions: {
+          "0": { name: "Headlights" },
+          "2": { name: "Horn", mode: "momentary" },
+          "4": { name: "Shunting", mode: "off" },
+        },
+      },
+    };
+    store.documentOf = () => ({
+      roster: "toy",
+      cars: { "Re 460 001": { model: "re460", addr: "460" } },
+      trains: { IC: { colour: "orange", cars: [{ car: "Re 460 001" }] } },
+    });
+    const shell = await opened();
+    await tab(shell, "trains");
+
+    expect(
+      parts(shell, ".train-editor dd.functions .fchip").map((one) =>
+        one.textContent!.trim(),
+      ),
+    ).toEqual(["Headlights", "Hornhold"]);
   });
 
   it("unmakes the train, and leaves its cars on the roster", async () => {

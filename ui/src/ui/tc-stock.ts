@@ -50,6 +50,7 @@ import { TRAIN_COLOURS } from "../colour.generated.js";
 import { isPicture, NOT_A_PICTURE, toJpeg } from "../model/photo.js";
 import {
   hasDecoder,
+  KEPT_OFF,
   KINDS,
   LATCHING,
   modelName,
@@ -105,6 +106,13 @@ const KIND: Record<string, string> = {
   passenger: "Passenger",
   freight: "Freight",
   special: "Special",
+};
+
+/** A function's mode as the editor's buttons say it, in their order. */
+const MODE_WORDS: Record<string, string> = {
+  [LATCHING]: "Toggle",
+  [MOMENTARY]: "Hold",
+  [KEPT_OFF]: "Off",
 };
 
 /** How long *Saved* stands in the bar once a save lands, and how long what
@@ -960,7 +968,7 @@ export class TcStock extends LitElement {
     `;
   }
 
-  /** One row per function: its number, its name, Toggle or Hold, and a
+  /** One row per function: its number, its name, Toggle, Hold or Off, and a
    *  remove. A number listed twice is said under the rows while it stands.
    *  A model's, or a car's own, which are edited the same way. Every control
    *  is dead with `held` on it while power holds the owner's edits, the words
@@ -1003,16 +1011,16 @@ export class TcStock extends LitElement {
                     `fn:${id}:${at}:name`,
                   )}
               />
-              <div class="seg mode" role="group" aria-label="Toggle or hold">
-                ${[LATCHING, MOMENTARY].map(
-                  (mode) => html`
+              <div class="seg mode" role="group" aria-label="Toggle, hold or off">
+                ${Object.entries(MODE_WORDS).map(
+                  ([mode, word]) => html`
                     <button
                       data-mode=${mode}
                       aria-pressed=${row.mode === mode ? "true" : "false"}
                       ?disabled=${dead}
                       @click=${() => this.changed((one) => one.functionMode(key, at, mode))}
                     >
-                      ${mode === LATCHING ? "Toggle" : "Hold"}
+                      ${word}
                     </button>
                   `,
                 )}
@@ -1041,7 +1049,9 @@ export class TcStock extends LitElement {
         </button>
         <span class="hint">
           Toggle: one press on, the next off, like lights. Hold: on only while
-          the button is held down, like a horn.
+          the button is held down, like a horn. Off: kept off and on no
+          throttle, for a key that changes how the locomotive drives, such as
+          shunting.
         </span>
       </div>
     `;
@@ -1501,15 +1511,19 @@ export class TcStock extends LitElement {
           ${
             rows.length === 0
               ? html`<span class="hint">None</span>`
-              : rows.map(
-                  (row) =>
-                    html`<span
-                      class=${`fchip ${row.mode === MOMENTARY ? "hold" : ""}`}
-                      ><code>F${row.number}</code>${row.name}${
-                        row.mode === MOMENTARY ? html`<em>hold</em>` : nothing
-                      }</span
-                    >`,
-                )
+              : rows.map((row) => {
+                  const said =
+                    row.mode === MOMENTARY
+                      ? "hold"
+                      : row.mode === KEPT_OFF
+                        ? "off"
+                        : "";
+                  return html`<span class=${`fchip ${said}`}
+                    ><code>F${row.number}</code>${row.name}${
+                      said === "" ? nothing : html`<em>${said}</em>`
+                    }</span
+                  >`;
+                })
           }
         </div>
         <button
