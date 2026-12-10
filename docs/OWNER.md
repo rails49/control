@@ -63,7 +63,7 @@ not measured yet" until the locomotive has run again. A press that ends "CV 5
 stays at 255" writes nothing and leaves the status as it was, and so does a
 press that failed. A press with no pass timed since the last press that wrote
 the top-speed CV fails: the line reads "Adjustment on the main: failed", and
-the line under it "no pass has been timed since the decoder was last set". A
+the line under it "no pass has been timed since the decoder was last set up". A
 first estimate from slow passes is rough. Press again after more passes. The
 status reads "Set" once the estimated top speed is from 100% to 120% of the
 maximum speed. A locomotive whose motor cannot reach its maximum speed stays
@@ -71,9 +71,8 @@ at the decoder's highest setting, and the line says nothing was changed.
 
 ### Checking a decoder
 
-"Read decoder", on the programming track, lists each CV whose value differs
-from control's record. "Reset decoder" runs the first press again, for a
-decoder that was changed with another tool.
+"Reset decoder" runs the first press again, for a decoder that was changed
+with another tool.
 
 The CV section under it reads any CV by number on the programming track, and
 writes one there or on the railroad.
