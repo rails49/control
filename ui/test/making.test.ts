@@ -230,6 +230,14 @@ async function car(
   return part(shell, `.car-editor .${field}`) as HTMLInputElement;
 }
 
+/** A locomotive's four in an editor, row by row, by each input's class
+ *  (#1632). */
+function motionRows(shell: TcApp, editor: string): string[][] {
+  return parts(shell, `${editor} .motion > .row`).map((row) =>
+    [...row.querySelectorAll("input")].map((one) => one.className),
+  );
+}
+
 /** The roster the screen last wrote, as the store was given it. */
 function written(): RosterDoc | undefined {
   const put = store.saved
@@ -528,6 +536,16 @@ describe("the model editor", () => {
       ]);
       await chosen(shell, "EW IV B");
       expect(shown(shell)).toEqual([]);
+    });
+
+    it("puts maximum speed alone on the first row, and the other three on the second", async () => {
+      engines();
+      const shell = await opened();
+      await chosen(shell, "Re 460");
+      expect(motionRows(shell, ".model-editor")).toEqual([
+        ["max-speed"],
+        ["acceleration", "deceleration", "full-power"],
+      ]);
     });
 
     it("writes each typed under its key, 500 among them, and takes it off when emptied", async () => {
@@ -978,6 +996,16 @@ describe("the car editor", () => {
     for (const field of ["acceleration", "deceleration", "max-speed", "full-power"])
       placeholders.push((await car(shell, field)).placeholder);
     expect(placeholders).toEqual(["30", "45", "140", "33"]);
+  });
+
+  it("puts a locomotive's maximum speed alone on the first row, and the other three on the second", async () => {
+    owned();
+    const shell = await opened();
+    await tab(shell, "cars");
+    expect(motionRows(shell, ".car-editor")).toEqual([
+      ["max-speed"],
+      ["acceleration", "deceleration", "full-power"],
+    ]);
   });
 
   it("shows the model's full power as a car's placeholder, and writes the car's own", async () => {

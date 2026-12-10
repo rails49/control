@@ -519,16 +519,18 @@ export const stockStyles = css`
     font-variant-numeric: tabular-nums;
   }
 
-  /* A locomotive's acceleration, deceleration and maximum speed, in a row. */
+  /* A locomotive's maximum speed on one row, its acceleration, deceleration
+     and full power on the next, in the same three columns. */
   .motion {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px 16px;
+    gap: 14px;
   }
 
-  .motion .why {
-    grid-column: 1 / -1;
+  .motion .row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
 
   .seg {
