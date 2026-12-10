@@ -5,9 +5,11 @@ ADR-0043)."""
 
 import pytest
 
+from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
 from tc49.lib.inventory import (
     ADDRESSED_TOPICS,
     AT,
+    CV_TRACKS,
     DEVICE_PREFIX,
     DEVICE_TOPICS,
     INBOUND,
@@ -375,6 +377,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         THROTTLE_ALIVE,
         FUNCTION_WANTED,
         SETTINGS_WANTED,
+        CV_WANTED,
     }
     assert not any(is_state_topic(topic) for topic in INBOUND)
 
@@ -599,6 +602,21 @@ def test_layout_says_a_pass_it_timed_as_an_event_no_page_writes() -> None:
     )
     assert topic not in INBOUND
     assert not is_state_topic(topic)
+
+
+def test_a_page_asks_for_a_cv_and_layout_asks_the_hardware() -> None:
+    """A CV request (rails49/.github#116): a page asks, `layout` passes it on
+    to a translator, and whatever serves it answers. Events all three, and
+    only the page's request carries the mark."""
+    request = ("id", "track", "addr", "cv", "value")
+    assert TOPICS[CV_WANTED].fields == request
+    assert TOPICS[CV_ASKED].fields == request
+    assert TOPICS[CV_ANSWERED].fields == ("id", "cv", "value", "failed")
+    assert CV_WANTED in INBOUND
+    assert CV_ASKED not in INBOUND
+    assert CV_ANSWERED not in INBOUND
+    assert not any(is_state_topic(t) for t in (CV_WANTED, CV_ASKED, CV_ANSWERED))
+    assert CV_TRACKS == ("main", "programming")
 
 
 def test_the_loaded_timetable_is_the_schedulers_state_and_two_gestures_ask() -> None:

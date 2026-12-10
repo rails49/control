@@ -32,11 +32,15 @@ NAMES = {
         "TOPICS",
         "DEVICE_TOPICS",
         "WIDGET_TOPICS",
+        "MAIN",
+        "PROGRAMMING",
     ),
 }
 """The four modules another repository may import, and the names in them it
 imports today. `WIDGET_TOPICS` is the one it imports next, building a text
-widget's topic from the key and the name (rails49/dccex#342)."""
+widget's topic from the key and the name (rails49/dccex#342). A translator
+that serves CV requests imports the two words of `track`, `MAIN` and
+`PROGRAMMING` (rails49/dccex#431, rails49/jmri#25)."""
 
 MOSQUITTO = ROOT / "deploy/mosquitto.conf"
 

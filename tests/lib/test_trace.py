@@ -32,6 +32,24 @@ def test_line_is_flat_with_canonical_key_order() -> None:
     )
 
 
+def test_a_cv_request_and_its_answer_are_traced_in_their_rows_order() -> None:
+    """A field left out of a row is left out of the line (#1612)."""
+    bus = InProcessBus(Clock())
+    out = io.StringIO()
+    TraceTap(bus, out, Clock())
+
+    bus.publish(
+        "tc49/layout/cv_asked", {"cv": 8, "track": "programming", "id": "k3x9-1"}
+    )
+    bus.publish("tc49/layout/cv_answered", {"failed": "no", "cv": 5, "id": "k3x9-2"})
+    bus.drain()
+
+    assert out.getvalue() == (
+        '{"time":0.0,"event":"cv_asked","id":"k3x9-1","track":"programming","cv":8}\n'
+        '{"time":0.0,"event":"cv_answered","id":"k3x9-2","cv":5,"failed":"no"}\n'
+    )
+
+
 def test_a_state_line_shows_the_payloads_stamp_ahead_of_its_fields() -> None:
     """`time` is the tap's observation and `at` is the payload's own (#240):
     the two agree here because the value was published on the same clock the
