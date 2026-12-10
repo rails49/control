@@ -20,6 +20,7 @@ import {
   APPS,
   gone,
   HELD,
+  QUIET,
   QUIET_MS,
   Session,
   silent,
@@ -1568,5 +1569,86 @@ describe("a CV request", () => {
     status = stood.session.status;
     stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
     expect(stood.session.status).toBe(status);
+  });
+});
+
+/**
+ * Decoder setup (rails49/.github#116): the curve row's estimate, the setup
+ * rows and the makes row handed on in `status`, and a press published as
+ * `decoder_wanted`.
+ */
+describe("decoder setup", () => {
+  const CURVE = "tc49/curves/state/curve/460";
+  const SETUP = "tc49/curves/state/setup/";
+  const MAKES = "tc49/curves/state/makes";
+
+  it("takes an estimate that differs as a change, and the same as none", () => {
+    const stood = joined();
+    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 142 });
+    const heard = stood.session.status;
+    expect(heard.estimated).toEqual(new Map([["460", 142]]));
+
+    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 142 });
+    expect(stood.session.status).toBe(heard);
+
+    stood.broker.says(CURVE, { addr: "460", top: 434, estimated: 150 });
+    expect(stood.session.status).not.toBe(heard);
+    expect(stood.session.status.estimated).toEqual(new Map([["460", 150]]));
+  });
+
+  it("hands on each address's setup row, and whether any says running", () => {
+    const stood = joined();
+    stood.broker.says(`${SETUP}460`, { addr: "460", action: "setup", state: "running" });
+    expect(stood.session.status.setups.get("460")).toEqual({
+      addr: "460",
+      action: "setup",
+      state: "running",
+      detail: null,
+      differs: null,
+    });
+    expect(stood.session.status.settingUp).toBe(true);
+
+    stood.broker.says(`${SETUP}460`, { addr: "460", action: "setup", state: "done" });
+    expect(stood.session.status.settingUp).toBe(false);
+
+    stood.broker.says(`${SETUP}461`, { addr: "461", action: "read", state: "running" });
+    expect(stood.session.status.settingUp).toBe(true);
+
+    stood.broker.saysRaw(`${SETUP}461`, "");
+    expect(stood.session.status.setups.has("461")).toBe(false);
+    expect(stood.session.status.settingUp).toBe(false);
+  });
+
+  it("hands on the makes row's list, and keeps status for a row that does not read", () => {
+    const stood = joined();
+    const makes = [{ make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8 }] }];
+    stood.broker.says(MAKES, { makes });
+    const heard = stood.session.status;
+    expect(heard.makes).toEqual([
+      { make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8, value: null }] },
+    ]);
+
+    stood.broker.says(MAKES, { makes: {} });
+    expect(stood.session.status).toBe(heard);
+  });
+
+  it("publishes a press as decoder_wanted, the make only where given", () => {
+    const stood = joined();
+    stood.session.pressDecoder("460", "setup", "nmra");
+    stood.session.pressDecoder("460", "adjust");
+    expect(written(stood)).toEqual([
+      {
+        topic: "tc49/curves/decoder_wanted",
+        payload: { addr: "460", action: "setup", make: "nmra" },
+      },
+      { topic: "tc49/curves/decoder_wanted", payload: { addr: "460", action: "adjust" } },
+    ]);
+  });
+
+  it("says nothing of a decoder before it has said anything", () => {
+    expect(QUIET.estimated).toEqual(new Map());
+    expect(QUIET.setups).toEqual(new Map());
+    expect(QUIET.makes).toBeNull();
+    expect(QUIET.settingUp).toBe(false);
   });
 });
