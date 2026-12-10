@@ -99,24 +99,26 @@ export class TcDecoderSetup extends LitElement {
       <div class="part setup">
         <h4>Setup</h4>
         <p class="line">${setupLine(this.record, this.makes)}</p>
-        <label class="field">
-          <span class="label">Make</span>
-          <select
-            class="next-make"
-            .value=${live(this.picked)}
-            @change=${(event: Event) => {
-              this.picked = (event.target as HTMLSelectElement).value;
-            }}
-          >
-            <option value="" ?selected=${this.picked === ""}>${RECOGNISE}</option>
-            ${(this.makes ?? []).map(
-              ({ make, name }) =>
-                html`<option value=${make} ?selected=${this.picked === make}>${name}</option>`,
-            )}
-          </select>
-          <p class="hint">${this.makes === null ? MAKES_UNSAID : MAKE_HINT}</p>
-        </label>
-        ${this.button("set-up", set ? "Set up again" : "Set up decoder", "setup", why)}
+        <div class="pick">
+          <label class="field">
+            <span class="label">Make</span>
+            <select
+              class="next-make"
+              .value=${live(this.picked)}
+              @change=${(event: Event) => {
+                this.picked = (event.target as HTMLSelectElement).value;
+              }}
+            >
+              <option value="" ?selected=${this.picked === ""}>${RECOGNISE}</option>
+              ${(this.makes ?? []).map(
+                ({ make, name }) =>
+                  html`<option value=${make} ?selected=${this.picked === make}>${name}</option>`,
+              )}
+            </select>
+          </label>
+          ${this.button("set-up", set ? "Set up again" : "Set up decoder", "setup", why)}
+        </div>
+        <p class="hint">${this.makes === null ? MAKES_UNSAID : MAKE_HINT}</p>
         <p class="hint">${SETUP_WHERE}</p>
         ${set ? html`<p class="hint">${AGAIN_HINT}</p>` : nothing}
         ${this.row("setup")}
@@ -144,11 +146,12 @@ export class TcDecoderSetup extends LitElement {
     `;
   }
 
-  /** A button, and beside it why it is disabled, where it is. */
-  private button(name: string, words: string, action: DecoderAction, why: string | null) {
+  /** A button of class `className`, and beside it why it is disabled, where
+   *  it is. */
+  private button(className: string, words: string, action: DecoderAction, why: string | null) {
     return html`
       <div class="buttons">
-        <button class=${name} ?disabled=${why !== null} @click=${() => this.pressed(action)}>
+        <button class=${className} ?disabled=${why !== null} @click=${() => this.pressed(action)}>
           ${words}
         </button>
         ${why === null ? nothing : html`<span class="why">${why}</span>`}
