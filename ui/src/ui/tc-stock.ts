@@ -57,7 +57,6 @@ import {
   LATCHING,
   modelName,
   MOMENTARY,
-  MOTION,
   MOTION_DEFAULTS,
   MOTION_NAMES,
   MOTION_UNITS,
@@ -1241,9 +1240,10 @@ export class TcStock extends LitElement {
   }
 
   /**
-   * A locomotive's acceleration, deceleration, maximum speed and full power, in a row:
-   * each its own value or empty, with what empty reads as for its
-   * placeholder, and waiting for power off as a length does (#1567).
+   * A locomotive's maximum speed on one row, and its acceleration,
+   * deceleration and full power on the next (#1632): each its own value or
+   * empty, with what empty reads as for its placeholder, and waiting for
+   * power off as a length does (#1567).
    */
   private motion(
     owner: string,
@@ -1252,25 +1252,32 @@ export class TcStock extends LitElement {
     held: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
+    const rows: Motion[][] = [["max_speed"], ["acceleration", "deceleration", "full_power"]];
     return html`
       <div class="motion">
-        ${MOTION.map(
-          (field) => html`
-            <label class="field">
-              <span class="label">${MOTION_NAMES[field]}, ${MOTION_UNITS[field]}</span>
-              <input
-                class=${field.replace("_", "-")}
-                inputmode="decimal"
-                .value=${this.putting(
-                  `${owner}:${field}`,
-                  own[field] === null ? "" : String(own[field]),
-                )}
-                placeholder=${String(reads[field])}
-                ?disabled=${held !== null}
-                @change=${(event: Event) =>
-                  this.did(edit(field, typedNumber(event)), `${owner}:${field}`)}
-              />
-            </label>
+        ${rows.map(
+          (row) => html`
+            <div class="row">
+              ${row.map(
+                (field) => html`
+                  <label class="field">
+                    <span class="label">${MOTION_NAMES[field]}, ${MOTION_UNITS[field]}</span>
+                    <input
+                      class=${field.replace("_", "-")}
+                      inputmode="decimal"
+                      .value=${this.putting(
+                        `${owner}:${field}`,
+                        own[field] === null ? "" : String(own[field]),
+                      )}
+                      placeholder=${String(reads[field])}
+                      ?disabled=${held !== null}
+                      @change=${(event: Event) =>
+                        this.did(edit(field, typedNumber(event)), `${owner}:${field}`)}
+                    />
+                  </label>
+                `,
+              )}
+            </div>
           `,
         )}
         ${why(held)}
@@ -1283,8 +1290,8 @@ export class TcStock extends LitElement {
   /**
    * The car editor, from the top as the mockup draws it: its model's photo,
    * its name, its model, its address and camera, what is different from the
-   * model — length, a locomotive's acceleration, deceleration, maximum
-   * speed and full power, functions, notes — and the trains holding it, with Remove
+   * model — length, a locomotive's maximum speed, acceleration,
+   * deceleration and full power, functions, notes — and the trains holding it, with Remove
    * at the top right, dead while a train does. Every edit is the roster's to
    * hold and the save's to write.
    */
