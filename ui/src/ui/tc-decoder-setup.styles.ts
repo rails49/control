@@ -48,15 +48,7 @@ export const decoderSetupStyles = css`
   ${why}
 
   .state,
-  .detail,
-  .same,
-  ul.differs {
+  .detail {
     margin: 0;
-  }
-
-  ul.differs {
-    padding: 0;
-    list-style: none;
-    font-variant-numeric: tabular-nums;
   }
 `;

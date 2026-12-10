@@ -3333,7 +3333,6 @@ describe("the decoder setup rows", () => {
       action: "setup",
       state: "running",
       detail: null,
-      differs: null,
     });
   });
 

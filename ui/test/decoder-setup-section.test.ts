@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 /**
- * A decoder's status, its make and the presses that set, reset and read it,
+ * A decoder's status, its make and the presses that set and reset it,
  * in a locomotive's decoder section of the car editor (ui/STOCK.md,
  * rails49/.github#116).
  *
@@ -378,13 +378,18 @@ describe("the presses", () => {
     ]);
   });
 
-  it("asks for a read on Read decoder", async () => {
+  it("offers no Read decoder, and no press asks for a read", async () => {
     store.decoders = { "460": SET };
     const shell = await opened();
     await said(shell, curve("460"), CURVE());
-    await pressed(shell, "read-decoder");
+    expect(found(shell, "button.read-decoder")).toBeNull();
+    expect(texts(shell, "button")).not.toContain("Read decoder");
+
+    for (const button of buttons(shell)) button.click();
+    await settled(shell);
     expect(presses()).toEqual([
-      { topic: DECODER_WANTED, payload: { addr: "460", action: "read" } },
+      { topic: DECODER_WANTED, payload: { addr: "460", action: "adjust" } },
+      { topic: DECODER_WANTED, payload: { addr: "460", action: "setup" } },
     ]);
   });
 });
@@ -393,7 +398,7 @@ describe("the buttons disabled", () => {
   it("where curves has no curve row for the address", async () => {
     store.decoders = { "460": SET };
     const shell = await opened();
-    expect(buttons(shell)).toHaveLength(3);
+    expect(buttons(shell)).toHaveLength(2);
     expect(buttons(shell).every((one) => one.disabled)).toBe(true);
     expect(text(shell, ".why")).toBe("The running railroad has no locomotive at address 460.");
   });
@@ -402,11 +407,11 @@ describe("the buttons disabled", () => {
     store.decoders = { "460": SET };
     const shell = await opened();
     await said(shell, curve("460"), CURVE());
-    await said(shell, setup("461"), { addr: "461", action: "read", state: "running" });
+    await said(shell, setup("461"), { addr: "461", action: "adjust", state: "running" });
     expect(buttons(shell).every((one) => one.disabled)).toBe(true);
     expect(text(shell, ".why")).toBe("A decoder action is running.");
 
-    await said(shell, setup("461"), { addr: "461", action: "read", state: "done" });
+    await said(shell, setup("461"), { addr: "461", action: "adjust", state: "done" });
     expect(buttons(shell).some((one) => one.disabled)).toBe(false);
     expect(found(shell, ".why")).toBeNull();
   });
@@ -445,32 +450,6 @@ describe("the setup row", () => {
     expect(text(shell, ".detail")).toBe("reading CV 29: no acknowledgement");
   });
 
-  it("lists the CVs a read found different", async () => {
-    const shell = await opened();
-    await said(shell, setup("460"), {
-      addr: "460",
-      action: "read",
-      state: "done",
-      differs: [
-        { cv: 5, record: 84, read: 80 },
-        { cv: 6, record: 43, read: 40 },
-      ],
-    });
-    expect(text(shell, ".state")).toBe("Read on the programming track: done");
-    expect(texts(shell, "ul.differs li")).toEqual([
-      "CV 5: record 84, read 80",
-      "CV 6: record 43, read 40",
-    ]);
-    expect(found(shell, ".same")).toBeNull();
-  });
-
-  it("says a read found no difference", async () => {
-    const shell = await opened();
-    await said(shell, setup("460"), { addr: "460", action: "read", state: "done", differs: [] });
-    expect(text(shell, ".same")).toBe("No difference from the record.");
-    expect(found(shell, "ul.differs")).toBeNull();
-  });
-
   it("shows another address's row nowhere here", async () => {
     const shell = await opened();
     await said(shell, setup("461"), { addr: "461", action: "setup", state: "running" });
@@ -498,7 +477,6 @@ describe("the record read again", () => {
     expect(text(shell, ".status")).toBe("Set, not measured yet");
     expect(text(shell, ".make")).toBe("lenz-silver-plus-mini");
     expect(found(shell, "button.reset-decoder")).not.toBeNull();
-    expect(found(shell, "button.read-decoder")).not.toBeNull();
   });
 });
 
