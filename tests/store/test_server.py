@@ -386,6 +386,31 @@ def test_the_run_views_answer_is_the_trains_below_the_document(
     assert body["trains"] == dict(sorted(body["trains"].items()))
 
 
+def test_a_car_whose_only_function_is_off_serves_none(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    doc = {
+        "roster": "oval",
+        "cars": {
+            "krokodil_a": {
+                "model": "arnold-ce68",
+                "addr": "3",
+                "functions": {"0": {"name": "lights", "mode": "off"}},
+            }
+        },
+        "trains": {"ore": {"cars": [{"car": "krokodil_a"}], "colour": "orange"}},
+    }
+    assert handle(store, backup, "PUT", "/rosters/oval", doc) == (
+        200,
+        {"saved": "oval"},
+    )
+    assert handle(store, backup, "GET", "/rosters/oval", None) == (200, doc)
+    trains = handle(store, backup, "GET", "/rosters/oval/trains", None)[1]
+    assert trains["trains"]["ore"]["functions"] == []
+
+
 def test_a_trains_functions_are_served_with_it(tmp_path: Path, backup: Backup) -> None:
     """What a person driving the train can switch, by the names the catalogue
     gives them and by no number: the throttle view's whole source for its
@@ -423,6 +448,56 @@ def test_a_trains_functions_are_served_with_it(tmp_path: Path, backup: Backup) -
         "addresses": [],
         "colour": "orange",
     }
+
+
+def test_an_off_function_is_not_served(tmp_path: Path, backup: Backup) -> None:
+    """Kept off by control, so on no throttle (GLOSSARY.md, **Function**)."""
+    catalogued(tmp_path)
+    (tmp_path / "catalogue" / "re460.yaml").write_text(
+        "model: re460\nkind: locomotive\nlength: 220\n"
+        "functions:\n"
+        "  '0': {name: headlights}\n"
+        "  '2': {name: horn, mode: momentary}\n"
+        "  '4': {name: shunting, mode: off}\n"
+    )
+    (tmp_path / "layouts").mkdir()
+    (tmp_path / "layouts" / "shed.roster.yaml").write_text(
+        "roster: shed\n"
+        "cars:\n  re460_1: {model: re460}\n"
+        "trains:\n  light_1: {cars: [{car: re460_1}], colour: orange}\n"
+    )
+    status, body = handle(
+        AssetStore(tmp_path), backup, "GET", "/rosters/shed/trains", None
+    )
+    assert status == 200
+    assert body["trains"]["light_1"]["functions"] == [
+        {"name": "headlights", "mode": "latching"},
+        {"name": "horn", "mode": "momentary"},
+    ]
+
+
+def test_a_name_off_on_the_first_car_is_served_with_the_next_cars_mode(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    (tmp_path / "catalogue" / "re460.yaml").write_text(
+        "model: re460\nkind: locomotive\nlength: 220\nfunctions:\n  '2': {name: horn}\n"
+    )
+    (tmp_path / "layouts").mkdir()
+    (tmp_path / "layouts" / "shed.roster.yaml").write_text(
+        "roster: shed\n"
+        "cars:\n"
+        "  re460_1:\n"
+        "    model: re460\n"
+        "    functions: {'2': {name: horn, mode: off}}\n"
+        "  re460_2: {model: re460}\n"
+        "trains:\n  pair: {cars: [{car: re460_1}, {car: re460_2}], colour: orange}\n"
+    )
+    status, body = handle(
+        AssetStore(tmp_path), backup, "GET", "/rosters/shed/trains", None
+    )
+    assert status == 200
+    assert body["trains"]["pair"]["functions"] == [{"name": "horn", "mode": "latching"}]
 
 
 def test_a_car_with_functions_of_its_own_serves_their_modes(
@@ -604,6 +679,47 @@ def test_a_model_that_does_not_validate_leaves_no_file_behind(
     )
     assert status == 400
     assert "kind" in body["error"]
+    assert handle(store, backup, "GET", "/catalogue", None)[1] == {"models": {}}
+
+
+def test_a_model_with_an_off_function_is_written_and_read_back(
+    tmp_path: Path, backup: Backup
+) -> None:
+    doc = {
+        "model": "re460",
+        "kind": "locomotive",
+        "length": 220,
+        "functions": {
+            "0": {"name": "headlights"},
+            "4": {"name": "shunting", "mode": "off"},
+        },
+    }
+    store = AssetStore(tmp_path)
+    assert handle(store, backup, "PUT", "/catalogue/re460", doc) == (
+        200,
+        {"saved": "re460"},
+    )
+    assert handle(store, backup, "GET", "/catalogue/re460", None) == (200, doc)
+
+
+def test_a_model_with_a_mode_of_no_known_word_is_refused(
+    tmp_path: Path, backup: Backup
+) -> None:
+    store = AssetStore(tmp_path)
+    status, body = handle(
+        store,
+        backup,
+        "PUT",
+        "/catalogue/re460",
+        {
+            "model": "re460",
+            "kind": "locomotive",
+            "length": 220,
+            "functions": {"4": {"name": "shunting", "mode": "hold"}},
+        },
+    )
+    assert status == 400
+    assert "mode must be 'latching', 'momentary' or 'off', got 'hold'" in body["error"]
     assert handle(store, backup, "GET", "/catalogue", None)[1] == {"models": {}}
 
 

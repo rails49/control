@@ -12,10 +12,11 @@ rather than to an app of its own — a `ui` package could not import
     GET  /rosters/<name>        one railroad's roster, as the document it is
     PUT  /rosters/<name>        save it, keeping what the file says
     GET  /rosters/<name>/trains its trains, each with its length, the
-                                functions its cars declare with each
-                                one's mode, whether one carries a
-                                camera, its first locomotive's model,
-                                its cars' addresses and its colour
+                                functions its cars declare, each with
+                                its mode, but none that is off, whether
+                                one carries a camera, its first
+                                locomotive's model, its cars' addresses
+                                and its colour
     GET  /catalogue             every model the installation knows, by key
     GET  /catalogue/<name>      one model, as the document it is
     PUT  /catalogue/<name>      save it, keeping what the file says
@@ -702,7 +703,8 @@ def _trains(roster: Roster) -> dict[str, Any]:
     name is not a decoder detail. So are the decoder addresses, head first,
     for a person to copy onto another throttle; a view shows them and never
     writes one (#1032). Each function's mode is a view's too: the throttle holds a
-    momentary one on only while its button is (#977). Written out rather than `asdict`, which would put every field of
+    momentary one on only while its button is (#977). A function that is `off`
+    is left out: control keeps it off, and no throttle shows it. Written out rather than `asdict`, which would put every field of
     the document on this face the day one is added — and would drop all of
     these, which a train derives.
     """

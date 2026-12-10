@@ -60,9 +60,11 @@ SCALES = ("Z", "N", "TT", "H0", "S", "0", "1", "G")
 
 LATCHING = "latching"
 MOMENTARY = "momentary"
-MODES = (LATCHING, MOMENTARY)
-"""How a function answers its button: on at one press and off at the next, or
-on only while the button is held (GLOSSARY.md, **Function**)."""
+KEPT_OFF = "off"
+MODES = (LATCHING, MOMENTARY, KEPT_OFF)
+"""How a function answers its button: on at one press and off at the next, on
+only while the button is held, or kept off by control and shown on no throttle
+(GLOSSARY.md, **Function**)."""
 
 FORWARD = "forward"
 REVERSE = "reverse"
@@ -121,7 +123,7 @@ class Function:
     as decoder configuration, which is a different capability and would be a
     different row.
 
-    `mode` is how a person drives that bit, latching or momentary, and a
+    `mode` is how a person drives that bit, latching, momentary or off, and a
     function that does not say is latching: what every function was before
     the mode could be written (#975).
     """
@@ -296,10 +298,15 @@ class Train:
         No number: which function number a name sits on is what a model records
         for the translator to use, and it is a decoder detail no view shows
         (ADR-0045).
+
+        An `off` function is no one's to switch, so it is not among a train's
+        functions.
         """
         by_name: dict[str, Function] = {}
         for coupled in self.cars:
             for function in coupled.car.functions.values():
+                if function.mode == KEPT_OFF:
+                    continue
                 by_name.setdefault(function.name, function)
         return tuple(by_name.values())
 
