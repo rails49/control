@@ -1517,9 +1517,11 @@ rows before the next build publishes them.
 *Subscribes* `tc49/layout/align`,
 `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/dispatch/train_placed` /
 `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
-`tc49/schedule/state/facing`, `tc49/layout/sensor` and `tc49/layout/state/device/#`. *Publishes*
+`tc49/schedule/state/facing`, `tc49/layout/sensor`, `tc49/layout/state/device/#` and
+`tc49/layout/cv_wanted` (`layout` only). *Publishes*
 `state/railroad`, `state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
-`state/unknown_sensors`, `state/overdue`, `pass_timed` (`layout` only) and the desired half of the device vocabulary
+`state/unknown_sensors`, `state/overdue`, `pass_timed`, `cv_asked` and `cv_answered`
+(`layout` only) and the desired half of the device vocabulary
 ([BUS.md](BUS.md#device-vocabulary)).
 
 That is the **role's** footprint, and its two bindings meet all of it. The
@@ -1529,8 +1531,11 @@ two commands and the two placement facts, publishes the sensors from delays of
 its own
 ([ADR-0030](adr/0030-the-physical-railroad-is-the-normative-binding.md)), and
 answers power commands as `layout` does ([Track power](#track-power)). It
-answers no `withdraw_wanted`, driving every move at once, and publishes no
-`pass_timed`, ignoring speeds. A run has one of them.
+answers no `withdraw_wanted`, driving every move at once, publishes no
+`pass_timed`, ignoring speeds, and subscribes no `cv_wanted`: under the
+simulator nothing answers a CV request, and its asker counts it failed after
+15 s ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+A run has one of them.
 
 The layout interface is where the system meets the track: **commands in,
 observations out**, and it owns time. What it publishes is exactly what
@@ -1775,6 +1780,22 @@ They are not on the *Subscribes* line above because that is the **role's**
 footprint and this is the physical binding's alone: the simulator has no
 person's hand on it, every train it runs is driven on its grant, and a
 railroad running under it publishes no `state/driving` or `state/taken` at all.
+
+**A CV request** (GLOSSARY.md, **CV**) reaches a decoder through `layout`, as
+every command to the hardware does
+([ADR-0043](adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)).
+`layout` publishes a `tc49/layout/cv_wanted` it can read as
+`tc49/layout/cv_asked`, with the same fields, for a translator to serve, and
+keeps nothing about it. It answers `failed` on `tc49/layout/cv_answered`
+itself, and passes nothing on, for a request on the programming track that
+names an address, a read on the main, a write on the main with no address, a
+write on the main while `state/power` does not read `on`, and a write on the
+main to an address whose last `wanted/traction` is not `0.0`. An address it
+has written no traction for counts as standing. A request it cannot read is
+answered `failed` where its `id` reads and dropped where it does not
+([ADR-0034](adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
+It is the one frame `layout` answers ([BUS.md](BUS.md#event-inventory),
+[rails49/.github#116](https://github.com/rails49/.github/issues/116)).
 
 On the physical railroad the layout interface is the core app `layout`, and
 hardware sits under it by address, as thin translators speaking a device-level

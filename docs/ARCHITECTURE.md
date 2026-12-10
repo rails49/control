@@ -390,10 +390,10 @@ tests/
                test_detector  test_readings
   driver/      test_driver  test_main
   simulator/   test_move  test_power  test_placement  test_pacing  test_live
-               test_reading  test_main
+               test_reading  test_cv_request  test_main
   layout/      test_align  test_move  test_aspects  test_power  test_reading
                test_occupancy  test_traction  test_mode  test_throttle
-               test_railroad  test_main
+               test_railroad  test_cv_request  test_main
   camera/      test_face  test_stream  test_main
   recorder/    test_record  test_trip
   curves/      test_fit  test_curves  test_main
