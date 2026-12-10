@@ -16,18 +16,21 @@ becomes the addresses that answer for it, no address ever reaching a command
 (#199).
 
 **Everything the bus hands it is read and never trusted** (BUS.md, rule 4).
-Sixteen topics from seven publishers — the detectors joining them (#288), the
+Seventeen topics from eight publishers — the detectors joining them (#288), the
 throttle's four gestures, the driving mode and the railroad's
 settings coming from where a person's press already does (#297, ADR-0079,
 #849, #1126), the moving row a
-drain ends on (ADR-0078), the dispatcher asking for a move back (#1068), and
+drain ends on (ADR-0078), the dispatcher asking for a move back (#1068),
+the stock view and `curves` asking to read or write a CV
+(rails49/.github#116), and
 `curves` saying each locomotive's speed curve (rails49/.github#90) —
 and the function rows it writes, read back (below). It answers none of them
 but that ask — it reports observations — so a frame that cannot be read is
 **dropped**, silently and to the trace, and a command the layout contradicts
 goes the same way. Raising on one would take the app running the railroad
 down at the whim of whoever published it. The reading is `lib.payload`'s and
-whether the names name anything here is `lib.layout`'s.
+whether the names name anything here is `lib.layout`'s. A CV request is the
+one frame it answers (below).
 
 **A move is given back where nothing drove the train, or where the train's
 head is short of its block's far sensor.** A train is driven
@@ -334,6 +337,20 @@ own writes and the ones a bus that outlived it hands back, so a light a
 decoder still has on shows on after a restart (#849). A name is on where any
 of its rows is.
 
+**A CV request is passed on or refused** (rails49/.github#116). `layout` is
+the only thing that asks the hardware, so a `cv_wanted` it can read goes out
+as `cv_asked` with the same fields, for a translator to serve and answer on
+`cv_answered`. It answers `failed` itself, and passes nothing on, for a
+request on the programming track that names an address, a read on the main, a
+write on the main with no address, a write on the main while `state/power`
+does not read `on`, and a write on the main to an address whose last
+`wanted/traction` it wrote is not `0.0`, an address it has written none for
+standing (`_cv_refused`). A request it cannot read is answered `failed` where
+its `id` reads and dropped where it does not. It keeps nothing about a
+request, so a repeat is passed on again. The simulator subscribes no
+`cv_wanted`, so under it nothing answers a CV request and the asker counts it
+failed after 15 s.
+
 The simulator is untouched and remains the second binding of the same
 interface (ADR-0030).
 """
@@ -348,14 +365,26 @@ from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Handler, Payload
 from tc49.lib.clock import Clock
+from tc49.lib.cv_request import (
+    CV_ANSWERED,
+    CV_ASKED,
+    CV_WANTED,
+    CvAnswer,
+    CvRequest,
+    cv_request,
+    said_answer,
+    said_request,
+)
 from tc49.lib.following import Facts, Seen, follow
 from tc49.lib.inventory import (
     AUTOMATIC,
     DRAINING,
+    MAIN,
     MANUAL,
     OCCUPIED,
     OFF,
     ON,
+    PROGRAMMING,
     UNKNOWN,
     Aspect,
     device_topic,
@@ -390,6 +419,7 @@ from tc49.lib.payload import (
     named_train,
     observed_position,
     placement,
+    readable_id,
     reported_reason,
     reported_sensor,
     shown_aspects,
@@ -491,6 +521,12 @@ due, in seconds of the run clock."""
 
 NO_REPORT_SINCE_START = "no report since start"
 NO_REASON_GIVEN = "no reason given"
+CV_UNREADABLE = "the request could not be read"
+CV_READ_ON_MAIN = "a CV is read on the programming track only"
+CV_NO_ADDRESS = "a write on the main needs the decoder's address"
+CV_ADDRESS_ON_PROGRAMMING = "a request on the programming track names no address"
+CV_POWER_NOT_ON = "track power must be on for a write on the main"
+CV_RUNNING = "the locomotive must stand still for a write on the main"
 
 
 @dataclass(frozen=True)
@@ -999,6 +1035,7 @@ class LayoutInterface:
         self._subscribe(THROTTLE_WANTED, self._on_throttle_wanted)
         self._subscribe(MOMENTUM_WANTED, self._on_momentum_wanted)
         self._subscribe(FUNCTION_WANTED, self._on_function_wanted)
+        self._subscribe(CV_WANTED, self._on_cv_wanted)
         self._subscribe(SETTINGS_WANTED, self._on_settings_wanted)
         self._subscribe(PLACED, self._on_placed)
         self._subscribe(REMOVED, self._on_removed)
@@ -2946,6 +2983,64 @@ class LayoutInterface:
                 if known:
                     stated.setdefault(train, {})[function.name] = any(known)
         return stated
+
+    # -- a CV request -------------------------------------------------------
+
+    def _on_cv_wanted(self, topic: str, payload: Payload) -> None:
+        """A page asking to read or write one CV (rails49/.github#116).
+
+        A request this app can read goes out on `cv_asked` with the fields
+        the contract names and no other, for a translator to serve, or is
+        answered `failed` on `cv_answered` here (`_cv_refused`). A request it
+        cannot read is answered `failed` with no `cv` where its `id` reads,
+        and dropped where it does not: an answer goes to an id (ADR-0034).
+        Nothing about a request is held, so the same request published twice
+        is passed on twice."""
+        request = cv_request(payload)
+        if request is None:
+            rid = readable_id(payload)
+            if rid is not None:
+                answer = CvAnswer(rid, None, failed=CV_UNREADABLE)
+                self._bus.publish(CV_ANSWERED, said_answer(answer))
+            return
+        refused = self._cv_refused(request)
+        if refused is None:
+            self._bus.publish(CV_ASKED, said_request(request))
+        else:
+            answer = CvAnswer(request.id, request.cv, failed=refused)
+            self._bus.publish(CV_ANSWERED, said_answer(answer))
+
+    def _cv_refused(self, request: CvRequest) -> str | None:
+        """Why `request`, a read or write of one CV on the main or on the
+        programming track, is answered `failed` rather than passed on, or
+        None where it is passed on. The first that applies, what is wrong
+        with the request itself before the state of the railroad:
+
+        1. On the programming track, an address: the request reaches
+           whichever decoder stands there, and names none. A request there is
+           otherwise passed on at any power and whatever runs, since the
+           programming track is not the main.
+        2. On the main, a read: an answer from the main has no way back to
+           the asker.
+        3. On the main, no address: a write would reach no decoder.
+        4. `state/power` not `on`, `draining` included: the write would be
+           lost.
+        5. The last speed written on the address not `0.0`: the write could
+           change the locomotive's speed under it. An address with no speed
+           written stands."""
+        if request.track == PROGRAMMING and request.addr is not None:
+            return CV_ADDRESS_ON_PROGRAMMING
+        if request.track != MAIN:
+            return None
+        if request.value is None:
+            return CV_READ_ON_MAIN
+        if request.addr is None:
+            return CV_NO_ADDRESS
+        if self._power != ON:
+            return CV_POWER_NOT_ON
+        if self._wrote.get(request.addr, 0.0) != 0.0:
+            return CV_RUNNING
+        return None
 
     # -- where the trains stand ---------------------------------------------
 
