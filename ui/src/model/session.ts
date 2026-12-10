@@ -35,7 +35,7 @@ import type { Drawing } from "./drawing.js";
 import { Panel, type Placed } from "./panel.js";
 import { settingsOf, type LayoutSettings, type SettingsChange } from "./settings.js";
 import { RETRY_MS, type Review, type TrainDoc } from "./store.js";
-import { cabs, type Cab, type Rates } from "./throttle.js";
+import { cabs, type Cab } from "./throttle.js";
 import { WIDGET_PREFIX, type WidgetPress } from "./widgets.js";
 import {
   clockWanted,
@@ -44,7 +44,6 @@ import {
   drivingWanted,
   functionWanted,
   Live,
-  momentumWanted,
   powerWanted,
   railroadWanted,
   sensorReport,
@@ -944,13 +943,6 @@ export class Session {
    *  `layout`'s (GLOSSARY.md, **Throttle**). */
   pressThrottle(train: string, speed: number, throttle: string): void {
     this.send(throttleWanted(train, speed, throttle));
-  }
-
-  /** A tuning field committed: one `momentum_wanted` carrying both rates,
-   *  the full-power speed and the panel's throttle id. `layout` answers on
-   *  `state/speeds`, which the fields read (#1569, #1578). */
-  pressMomentum(train: string, throttle: string, rates: Rates): void {
-    this.send(momentumWanted(train, throttle, rates));
   }
 
   /** A CV section's Read or Write: one `cv_wanted`. The answer comes back on

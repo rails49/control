@@ -27,7 +27,7 @@ import {
   type Placed,
   type Speeds,
 } from "./panel.js";
-import { withinSpeedMax, type Scale } from "./settings.js";
+import type { Scale } from "./settings.js";
 import type { Fn, TrainDoc } from "./store.js";
 import type { Power } from "./trace.js";
 
@@ -42,38 +42,6 @@ export interface CabFunction {
    *  Whatever the trains route says that is not `momentary` latches. */
   mode: "latching" | "momentary";
   on: boolean;
-}
-
-/** A train's momentum (GLOSSARY.md, **Momentum**): how fast it speeds up
- *  and how fast it slows down, in scale km/h per second, and the speed in
- *  scale km/h above which it speeds up more slowly (GLOSSARY.md,
- *  **Full-power speed**). */
-export interface Rates {
-  acceleration: number;
-  deceleration: number;
-  fullPowerSpeed: number;
-}
-
-/** What a tuning field says, as a rate: a number above 0 and at most
- *  `SPEED_MAX_KMH` (`withinSpeedMax`), `null` for anything else (#1569). */
-export function rate(text: string): number | null {
-  const value = text.trim() === "" ? NaN : Number(text);
-  return withinSpeedMax(value) ? value : null;
-}
-
-/** What *Full power %* shows for a full-power speed of `kmh` on a train
- *  whose maximum speed is `maximum`: a whole percentage, above 100 where the
- *  full-power speed is above the maximum speed (#1578). */
-export function fullPowerPercent(kmh: number, maximum: number): number {
-  return Math.round((kmh / maximum) * 100);
-}
-
-/** What *Full power %* says, as a full-power speed in scale km/h:
- *  `value / 100 × maximum` where that is above 0 and at most `SPEED_MAX_KMH`,
- *  `null` for anything else (#1578). */
-export function fullPowerSpeed(text: string, maximum: number): number | null {
-  const kmh = ((text.trim() === "" ? NaN : Number(text)) / 100) * maximum;
-  return withinSpeedMax(kmh) ? kmh : null;
 }
 
 /**
@@ -127,20 +95,6 @@ export interface Cab {
   /** Whether that top speed is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
-  /** Its entry in `state/speeds`, `null` where the row has none. */
-  speeds: CabSpeeds | null;
-}
-
-/** A train's entry in `state/speeds`, as a throttle shows it. */
-export interface CabSpeeds {
-  /** The speed it runs at now in whole scale km/h, with no sign: the speed
-   *  `layout` last wrote for it (#1565). */
-  now: number;
-  /** Its maximum speed in scale km/h. */
-  maximum: number;
-  /** The rates and full-power speed in force: its locomotives', or a
-   *  throttle's tuned ones while they hold. */
-  rates: Rates;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -159,8 +113,8 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
-  /** train → its speed now, maximum speed, rates and full-power speed
-   *  (`state/speeds`). */
+  /** train → its row on `state/speeds`, whose maximum speed is the top
+   *  speed where no curve row gives one (#1633). */
   speeds: ReadonlyMap<string, Speeds>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
@@ -203,7 +157,6 @@ export function cabs(driving: Driving): Cab[] {
     .sort((one, other) => one.train.localeCompare(other.train))
     .map(({ train, block }) => {
       const nose = noses.get(train) ?? null;
-      const running = speeds.get(train);
       const addresses = stock[train]?.addresses ?? [];
       return {
         train,
@@ -217,20 +170,8 @@ export function cabs(driving: Driving): Cab[] {
         locomotive: stock[train]?.locomotive ?? null,
         addresses,
         camera: stock[train]?.camera === true,
-        top: topKmh(addresses, tops, scale, running?.maximum ?? null),
+        top: topKmh(addresses, tops, scale, speeds.get(train)?.maximum ?? null),
         assumed: !addresses.some((addr) => measured.has(addr)),
-        speeds:
-          running === undefined
-            ? null
-            : {
-                now: Math.round(Math.abs(running.speed)),
-                maximum: running.maximum,
-                rates: {
-                  acceleration: running.acceleration,
-                  deceleration: running.deceleration,
-                  fullPowerSpeed: running.full_power_speed,
-                },
-              },
       };
     });
 }
