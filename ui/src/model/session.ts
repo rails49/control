@@ -29,6 +29,7 @@
 import mqtt from "mqtt";
 
 import { clockOf, sameClock, type ClockChange, type FastClock } from "./clock.js";
+import { cvAnswer, type CvAnswer, type CvRequest } from "./cv.js";
 import type { Drawing } from "./drawing.js";
 import { Panel, type Placed } from "./panel.js";
 import { settingsOf, type LayoutSettings, type SettingsChange } from "./settings.js";
@@ -37,6 +38,7 @@ import { cabs, type Cab, type Rates } from "./throttle.js";
 import { WIDGET_PREFIX, type WidgetPress } from "./widgets.js";
 import {
   clockWanted,
+  cvWanted,
   drivingWanted,
   functionWanted,
   Live,
@@ -128,6 +130,10 @@ export interface RunStatus {
    *  (`Panel.counts()`), empty with no panel. The decoder section reads
    *  its record again when its own changes (#1481). */
   counts: ReadonlyMap<string, number>;
+  /** The last `cv_answered` whose `id` this page sent (`pressCv`), `null`
+   *  before one. The stock view's CV section takes the one whose `id` it
+   *  waits for (#1614). */
+  cvAnswer: CvAnswer | null;
 }
 
 /** What the session says about itself before it has said anything. */
@@ -146,6 +152,7 @@ export const QUIET: RunStatus = {
   tops: new Map(),
   measured: new Map(),
   counts: new Map(),
+  cvAnswer: null,
 };
 
 /**
@@ -393,6 +400,10 @@ export class Session {
   /** This page's throttle ids, by the panel slot each was minted for, in
    *  the order they were minted (`throttleFor`). */
   private readonly throttles = new Map<number, string>();
+  /** The ids of this page's CV requests not yet answered (`pressCv`). */
+  private readonly asked = new Set<string>();
+  /** The last answer to one of them, `status.cvAnswer`. */
+  private answer: CvAnswer | null = null;
 
   constructor(
     private readonly url: string,
@@ -605,6 +616,10 @@ export class Session {
     const event = this.live.read(topic, payload);
     if (event === null) return;
     if (event.event === "sensor" && this.repeats(event)) return;
+    if (event.event === "cv_answered") {
+      this.cvAnswered(event);
+      return;
+    }
     if (topic === RAILROAD) {
       const name = event["name"];
       if (typeof name !== "string") return;
@@ -655,6 +670,16 @@ export class Session {
       return;
     }
     this.applied(event);
+    this.changed();
+  }
+
+  /** A `cv_answered` read: an answer to a request of this page becomes
+   *  `status.cvAnswer`. One that cannot be read, or to an id this page did
+   *  not send or has had answered already, changes nothing. */
+  private cvAnswered(event: TraceEvent): void {
+    const answer = cvAnswer(event);
+    if (answer === null || !this.asked.delete(answer.id)) return;
+    this.answer = answer;
     this.changed();
   }
 
@@ -906,6 +931,15 @@ export class Session {
     this.send(momentumWanted(train, throttle, rates));
   }
 
+  /** A CV section's Read or Write: one `cv_wanted`. The answer comes back on
+   *  `status.cvAnswer`. A request made while the broker is gone is dropped by
+   *  `send`, as every press is, and its asker counts it failed after 15 s
+   *  (#1614). */
+  pressCv(request: CvRequest): void {
+    this.asked.add(request.id);
+    this.send(cvWanted(request));
+  }
+
   /** One frame, published on its own topic: the presses above, and the
    *  gestures the run view composes. `connected` and not merely a client:
    *  MQTT.js queues a publish made while it is reconnecting, and a gesture
@@ -1040,6 +1074,7 @@ export class Session {
       tops: new Map(model?.tops() ?? []),
       measured: new Map(model?.measured() ?? []),
       counts: new Map(model?.counts() ?? []),
+      cvAnswer: this.answer,
     };
     if (!sameStatus(this.status, now)) this.status = now;
     const clock = joined && this.connected ? this.ticked : null;
@@ -1137,7 +1172,8 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     same(was.placed, now.placed) &&
     sameByAddress(was.tops, now.tops) &&
     sameByAddress(was.measured, now.measured) &&
-    sameByAddress(was.counts, now.counts)
+    sameByAddress(was.counts, now.counts) &&
+    was.cvAnswer === now.cvAnswer
   );
 }
 
