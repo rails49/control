@@ -20,7 +20,8 @@ Five kinds of run between them cover every writer in the table:
 2. one `LayoutInterface` on the railroad `tests/layout/railroad.py` draws,
    driven with that module's helpers — `layout`'s writes, a function press
    among them, since `desired_function` is read only in `rails49/dccex`
-   (#1092);
+   (#1092). Two CV requests, one passed on and one refused, give
+   `cv_asked` and `cv_answered`;
 3. one scheduler given a store, recording a drag as a timetable (#1352): a
    bench run's scheduler is given none and writes no timetable row;
 4. one scheduler given a store that loads a timetable, starts it and
@@ -44,6 +45,13 @@ from tc49.dispatcher.dispatch import submission
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload, matches
 from tc49.lib.clock import Clock
+from tc49.lib.cv_request import (
+    CV_WANTED,
+    cv_answer,
+    cv_request,
+    said_answer,
+    said_request,
+)
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.payload import (
     alignment,
@@ -278,6 +286,16 @@ TABLE: tuple[Rule, ...] = (
         "speed_curve",
         lambda f: speed_curve(f) is not None,
     ),
+    Rule(
+        "tc49/layout/cv_asked",
+        "cv_request",
+        lambda f: (read := cv_request(f)) is not None and said_request(read) == f,
+    ),
+    Rule(
+        "tc49/layout/cv_answered",
+        "cv_answer",
+        lambda f: (read := cv_answer(f)) is not None and said_answer(read) == f,
+    ),
 )
 
 
@@ -338,8 +356,9 @@ def layout_run() -> Recorded:
     throttle, the rails live, `single` standing in `up_w` facing the
     crossover, an aspect at the signalled end it departs through and `clear`
     at the far end of `dn_e`, the way set and the train moved over it, a pass
-    through `dn_e` timed once the start's speed has stopped changing, and
-    `lit`'s headlights switched on from a second throttle. The detectors
+    through `dn_e` timed once the start's speed has stopped changing,
+    `lit`'s headlights switched on from a second throttle, and one CV request
+    passed on and one refused. The detectors
     report every second of the start, so no sensor goes silent in it. Every
     topic the test writes is left out, so what is left is `layout`'s."""
     clock = Clock()
@@ -371,9 +390,13 @@ def layout_run() -> Recorded:
     reads(bus, "dn_e.B", "occupied")
     takes(bus, "lit", "second")
     switches_function(bus, "lit", "headlights", True, "second")
+    bus.publish(CV_WANTED, {"id": "w-1", "track": "programming", "cv": 8})
+    bus.publish(CV_WANTED, {"id": "w-2", "track": "main", "cv": 5, "value": 84})
+    bus.drain()
     ours = {
         DRIVING_WANTED,
         FUNCTION_WANTED,
+        CV_WANTED,
         TAKE_WANTED,
         DEVICE_TRACK,
         PLACED,
