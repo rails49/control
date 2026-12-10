@@ -252,8 +252,8 @@ src/tc49/
                               measurements, both ways in one
                 curves.py     Curves — a row per locomotive, fitted again
                               from the store's answer to each timed pass
-                steps.py      setup, read — what a decoder action asks, one CV
-                              request at a time
+                steps.py      setup, read, adjust — what a decoder action
+                              asks, one CV request at a time
                 actions.py    Actions — runs one decoder action at a time
                               over CV requests and says how it stands
                 __main__.py   `python -m tc49.curves --broker … --store …`:
@@ -405,7 +405,7 @@ tests/
   camera/      test_face  test_stream  test_main
   recorder/    test_record  test_trip
   curves/      test_fit  test_curves  test_setup  test_read  test_main
-               test_three_presses
+               test_three_presses  test_adjust
   stop_test/   test_program  test_occupancy  test_report  test_cli
   system/      test_skeleton  test_properties  test_gestures_and_readings
                test_layout_stateful
