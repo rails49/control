@@ -11,6 +11,7 @@ no address and a freight car at `"12"`.
 
 import json
 import random
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -23,7 +24,7 @@ from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.decoder_setup import MAKES_ROW, ListedMake, NeverWrite, listed_makes
 from tc49.lib.decoders import Decoder, Measurement, appended
-from tc49.lib.makes import shipped
+from tc49.lib.makes import Make, shipped
 from tc49.lib.roster import LOCOMOTIVE, Car, Colour, Coupled, Roster, Train
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import SpeedCurve, assumed, fraction_for, speed_curve
@@ -36,12 +37,13 @@ SETTINGS = "tc49/layout/state/settings"
 
 class Store:
     """The store client a test hands the app: the records it holds, by
-    address, and every measurement it was handed. `refusing` is raised in
-    place of a write."""
+    address, every measurement it was handed and every record it was put.
+    `refusing` is raised in place of a write."""
 
     def __init__(self, *held: Decoder) -> None:
         self.held = {one.addr: one for one in held}
         self.added: list[tuple[str, Measurement]] = []
+        self.put: list[Decoder] = []
         self.refusing: Exception | None = None
 
     def add_measurement(self, addr: str, one: Measurement) -> Decoder:
@@ -50,6 +52,13 @@ class Store:
         self.added.append((addr, one))
         self.held[addr] = appended(self.held.get(addr, Decoder(addr, ())), one)
         return self.held[addr]
+
+    def put_decoder(self, decoder: Decoder) -> Decoder:
+        if self.refusing is not None:
+            raise self.refusing
+        self.put.append(decoder)
+        self.held[decoder.addr] = decoder
+        return decoder
 
 
 def roster() -> Roster:
@@ -66,15 +75,22 @@ def roster() -> Roster:
 
 class Running:
     """A `Curves` on an in-process bus, and every row it published since it
-    was built, in order."""
+    was built, in order. The app reads the time from `now`, which a test
+    moves by setting it."""
 
     def __init__(
-        self, store: Store, *read: Decoder, settings: Payload | None = None
+        self,
+        store: Store,
+        *read: Decoder,
+        settings: Payload | None = None,
+        makes: Mapping[str, Make] | None = None,
     ) -> None:
         """`settings` is the row `tc49/layout/state/settings` the bus holds
-        before the app is built, none unless given."""
+        before the app is built, none unless given. `makes` are the decoder
+        makes the app knows, the shipped ones unless given."""
         self.bus = InProcessBus(Clock())
         self.store = store
+        self.now = NOW
         self.said: list[str] = []
         self.heard: list[tuple[str, Payload]] = []
         self.makes: list[Payload] = []
@@ -83,13 +99,14 @@ class Running:
         if settings is not None:
             self.bus.publish(SETTINGS, settings)
             self.bus.drain()
-        Curves(
+        self.app = Curves(
             self.bus,
             roster(),
             {one.addr: one for one in read},
             store,
             self.said.append,
-            now=lambda: NOW,
+            now=lambda: self.now,
+            makes=makes,
         )
         self.bus.drain()
 

@@ -1,0 +1,139 @@
+"""What a decoder action asks, one CV request at a time (GLOSSARY.md,
+**Decoder setup**; rails49/.github#116).
+
+An action is a generator. It yields an `Ask`, one CV request, and is sent the
+value the answer carried; it returns a `Done`, how an action that succeeded
+ends, or raises `Failed`, whose text says where it stopped. Each request
+depends on the answers before it, and the generator keeps its place between
+two answers while the app's loop is driven by the bus. This module reads no
+bus, no store and no clock.
+
+`address` checks that the decoder on the programming track is the car's. It
+reads CV 29. Where bit 5 of it is set, the bit worth 32, the decoder has a
+long address: CV 17 and CV 18 are read, and the address is
+(CV 17 - 192) * 256 + CV 18. Otherwise the address is CV 1. The address,
+as decimal text, must be the car's.
+
+`setup` is the first setup of a decoder, on the programming track, in five
+steps:
+
+1. The address check. Nothing has been written where it fails.
+2. The make: the one the request names, or the one CV 8, CV 7 and each
+   candidate's product CVs fit (`tc49.lib.makes`). A candidate's index CVs
+   are written before its product CVs are read.
+3. Each of the make's straight-through writes, in order. A write of one bit
+   reads the CV, changes that bit and writes the whole value.
+4. Where the make has a mid CV, the start CV is read. The top-speed CV is
+   written at its highest value, then the mid CV at `mid_value`.
+5. The decoder's record: the make, each CV written in steps 3 and 4 and the
+   start CV read, with the value its answer carried, the time, and no
+   measurements. The index CVs are not in it.
+"""
+
+from collections.abc import Callable, Generator, Mapping
+from dataclasses import dataclass
+
+from tc49.lib.decoders import Decoder
+from tc49.lib.makes import Make, NotRecognised, candidates, mid_value, recognised
+
+
+@dataclass(frozen=True)
+class Ask:
+    """One CV request on the programming track: `value` None is a read."""
+
+    cv: int
+    value: int | None = None
+
+    @property
+    def step(self) -> str:
+        """What a setup row's `detail` calls the request."""
+        if self.value is None:
+            return f"reading CV {self.cv}"
+        return f"writing {self.value} to CV {self.cv}"
+
+
+@dataclass(frozen=True)
+class Done:
+    """How an action that succeeded ends: the row's `detail`, and the record
+    to write, None where the action writes none."""
+
+    detail: str | None = None
+    record: Decoder | None = None
+
+
+class Failed(Exception):
+    """The action cannot go on. The text is the setup row's `detail`."""
+
+
+type Steps = Generator[Ask, int, Done]
+
+
+def address(addr: str) -> Generator[Ask, int, None]:
+    """Fails unless the decoder on the programming track has address
+    `addr`."""
+    cv29 = yield Ask(29)
+    if cv29 & 1 << 5:
+        high = yield Ask(17)
+        low = yield Ask(18)
+        read = (high - 192) * 256 + low
+    else:
+        read = yield Ask(1)
+    if str(read) != addr:
+        raise Failed(
+            f"the decoder on the programming track has address {read}, not {addr}"
+        )
+
+
+def setup(
+    addr: str, makes: Mapping[str, Make], make: str | None, at: Callable[[], str]
+) -> Steps:
+    """The first setup of the decoder at `addr`, of the make named `make`
+    or, where None, of the one its CVs fit. `at` is the time the record
+    says it was set."""
+    yield from address(addr)
+    if make is not None:
+        if make not in makes:
+            raise Failed(f"no decoder make is named '{make}'")
+        chosen = makes[make]
+    else:
+        chosen = yield from _recognised(makes)
+    cvs: dict[int, int] = {}
+    for entry in chosen.straight:
+        value = entry.value
+        if entry.bit is not None:
+            held = yield Ask(entry.cv)
+            value = held | 1 << entry.bit if entry.value else held & ~(1 << entry.bit)
+        cvs[entry.cv] = yield Ask(entry.cv, value)
+    top, mid = chosen.top, chosen.mid
+    if mid is None:
+        cvs[top.cv] = yield Ask(top.cv, top.full)
+    else:
+        start = yield Ask(mid.start)
+        cvs[mid.start] = start
+        cvs[top.cv] = yield Ask(top.cv, top.full)
+        cvs[mid.cv] = yield Ask(mid.cv, mid_value(start, top.full))
+    return Done(
+        detail=f"{chosen.name}: CV {top.cv} at {top.full}",
+        record=Decoder(addr, (), chosen.make, cvs, at()),
+    )
+
+
+def _recognised(makes: Mapping[str, Make]) -> Generator[Ask, int, Make]:
+    """The make the decoder's CV 8, CV 7 and product CVs fit."""
+    cv8 = yield Ask(8)
+    cv7 = yield Ask(7)
+    products: dict[str, list[int]] = {}
+    for one in candidates(makes, cv8, cv7):
+        product = one.recognise.product if one.recognise is not None else None
+        if product is None:
+            continue
+        for cv, value in product.index:
+            yield Ask(cv, value)
+        read: list[int] = []
+        for cv in product.cvs:
+            read.append((yield Ask(cv)))
+        products[one.make] = read
+    try:
+        return recognised(makes, cv8, cv7, products)
+    except NotRecognised as refused:
+        raise Failed(str(refused)) from refused
