@@ -351,27 +351,20 @@ model has no decoder and the car no address it says *<model> has no decoder.*
 and offers *Fitted one to this car? Give it an address*, which shows the
 field. Emptying the field takes the address off and keeps the car.
 
-**The decoder**, where the car is a locomotive with an address
-([#1481](https://github.com/rails49/control/issues/1481),
-[#1537](https://github.com/rails49/control/issues/1537)), from the
-installation's record for that address, `GET /decoders/<addr>`. **Measured**
-reads *Up to <n> km/h, 1 pass* or *Up to <n> km/h, <m> passes*, `n` the
-curve row's highest speed measured in scale km/h rounded down as the
-throttle's lever rounds it, `m` the record's count of measurements. It reads
-*Not measured yet* where the record has no measurement, the curve row for
-the address gives no highest speed measured, or the settings row has not
-said the scale. The section reads the record when it is shown, when the
-curve row's highest speed measured, its top, its estimated top speed or its
-count of measurements changes, and when an action on the decoder ends
-`done`. While the record of another locomotive is being read it shows none:
-*Not measured yet*. Where the record cannot be read it shows the store's
-words under the **Measured** line. Under the **Measured** line stand the
-decoder's status, its make and the buttons that set it
-([Setting a decoder](#setting-a-decoder)). Under it stands the CV section
-([Reading and writing a CV](#reading-and-writing-a-cv)).
-
 **Camera address**, always shown, under the address: as above, empty where
 the car carries no camera.
+
+**Decoder**, where the car is a locomotive with an address
+([#1481](https://github.com/rails49/control/issues/1481),
+[#1537](https://github.com/rails49/control/issues/1537)): a section of its
+own after the fields above and before *Different from the model*, with the
+parts *Setup*, *Top speed* and *CV*
+([The Decoder section](#the-decoder-section)). It reads the installation's
+record for that address, `GET /decoders/<addr>`, when it is shown, when the
+curve row's highest speed measured, its top, its estimated top speed or its
+count of measurements changes, and when an action on the decoder ends
+`done`. Where the record cannot be read the store's words stand under the
+heading.
 
 **Different from the model.** *Length over buffers*, empty meaning the
 model's, with the model's length as its placeholder and waiting for power off
@@ -430,67 +423,73 @@ The measurements are the installation's, one record per address, shared by
 every railroad whose roster has a car at that address, and backed up with the
 store.
 
-### Setting a decoder
+### The Decoder section
 
-A locomotive with an address shows, under its **Measured** line, how its
-decoder stands and the buttons that set it. The `curves` app does the work
-and writes the decoder's record; the view sends the press and shows what
-`curves` says.
+A locomotive with an address has a section headed **Decoder** in its car
+editor, after the fields at the top and before *Different from the model*.
+It has three parts, each under its own subheading: **Setup**, **Top speed**
+and **CV**. The `curves` app does the work of Setup and Top speed and writes
+the decoder's record; the view sends the press and shows what `curves` says.
+While the record is being read, or cannot be read, Setup and Top speed are
+not shown.
 
-**Decoder** is the status, one of four:
+**Setup** reads *Not set up* where the record has no CVs, else *Set up,
+<make>*: the record's make by the name the makes row gives it, such as *Set
+up, Lenz Silver+ mini*, or as the record writes it. **Make** chooses what the
+next setup is told: *Recognise it*, where `curves` reads the make off the
+decoder, or one of the makes control ships, for a decoder it cannot tell.
+The choice stays as it is until another car is chosen, a setup that failed
+included. Before the makes row arrives the list holds *Recognise it* alone.
+**Set up decoder**, or **Set up again** on a decoder that is set up, asks for
+a setup with the make chosen. The hint under it: *The locomotive stands on
+the programming track, and nothing else does.* Under **Set up again** a
+second hint: *Set up again starts the measurements again.*
 
-| Status | When |
+**Top speed** gives the numbers on one line: *Up to 57 km/h measured, 7
+passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.*, with *1 pass*
+for one. The highest speed measured is the curve row's, in whole scale km/h
+rounded down as the throttle's lever rounds it, and the passes are the
+record's count of measurements. The line starts *Not measured yet.* instead
+where the record has no measurement, the curve row gives no highest speed
+measured, or the settings row has not said the scale. The estimate is the
+curve row's `estimated`, in whole scale km/h rounded down, fitted to the
+passes made since the top speed was last written. It is shown before setup
+too, from all the passes, and left out where there is none. The maximum
+speed is the car's own, else its model's, as the editor shows it.
+
+On a decoder that is set up a verdict stands under the numbers:
+
+| Verdict | When |
 |---|---|
-| *Not set* | the record has no CVs: control never set this decoder |
-| *Set, not measured yet* | set, and no pass has been timed since its top speed was last written, or the settings row has not said the scale |
-| *Set* | the estimated top speed is from 100% to 120% of the car's maximum speed, both included |
-| *Needs Set decoder* | the estimated top speed is outside that |
+| *Within 100% to 120% of the maximum speed.* | the estimated top speed is from 100% to 120% of the car's maximum speed, both included |
+| *Outside 100% to 120% of the maximum speed. Press Adjust top speed.* | the estimated top speed is outside that |
+| *No pass since the top speed was last written. Run the locomotive.* | no pass has been timed since the top speed was last written, or the settings row has not said the scale |
 
-Under it stand the two speeds: *Estimated top speed 81 km/h. Maximum speed
-75 km/h.* The estimate is the curve row's `estimated`, in whole scale km/h
-rounded down, fitted to the passes made since the top speed was last
-written; it is shown for a decoder that is not set too, from all its passes.
-The maximum speed is the car's own, else its model's, as the editor shows
-it. Without an estimate the line gives the maximum speed alone.
+**Adjust top speed** asks for an adjustment of the top speed, with the hint
+*The locomotive stands anywhere on the railroad, power on.* On a decoder that
+is not set up, *Set up the decoder first.* stands in place of the button and
+its hint.
 
-**Make** is the record's decoder make, by the name the makes row gives it,
-such as *Lenz Silver+ mini*, or *Not recorded* on a decoder that is not set.
-**Make at the next setup** chooses what the next setup is told: *Recognise
-it*, where `curves` reads the make off the decoder, or one of the makes
-control ships, for a decoder it cannot tell. The choice stays as it is until
-another car is chosen, a setup that failed included. Before the makes row
-arrives the list holds *Recognise it* alone.
-
-**Set decoder** on a decoder that is not set asks for the first setup, with
-the make chosen: the locomotive stands on the programming track. On a
-decoder that is set it asks for an adjustment of the top speed, and the
-locomotive stands anywhere on the railroad. **Reset decoder** asks for the
-first setup again; it shows on a set decoder only, and for it the locomotive
-stands on the programming track. The line under the buttons says where it
-must stand.
-
-Under that line stands what `curves` last said of an action on this decoder,
-from `tc49/curves/state/setup/<addr>`: what the action is and how it stands,
-*Setup on the programming track: running* or *Adjustment on the main:
-done*; and the row's detail under it, such as *CV 5 from 255 to 84*, or the
-step a failed action ended at and why. A failed action leaves the record as
-it was. Nothing stands there for a decoder with no action since `curves` last
-built the railroad.
+What `curves` last said of an action on this decoder, from
+`tc49/curves/state/setup/<addr>`, stands under the button of that action:
+*Setup on the programming track: running* under Setup, *Adjustment on the
+main: done* under Top speed. The row's detail is under it, such as *CV 5 from
+255 to 84*, or the step a failed action ended at and why. A failed action
+leaves the record as it was. Nothing stands there for a decoder with no
+action since `curves` last built the railroad.
 
 The buttons are disabled while any decoder's action is running, *A decoder
 action is running.*, since `curves` runs one at a time. They are disabled
 too where `curves` has no curve row for the address, *The running railroad
 has no locomotive at address 460.*: a car added or given its address here is
 not in the running railroad until the roster is saved and the railroad
-built. A row left `running` by an app that stopped goes when the railroad is
-next built. While the record is being read, or cannot be read, the status,
-the make and the buttons are not shown.
+built. The reason stands beside each button shown. A row left `running` by
+an app that stopped goes when the railroad is next built.
 The order of a whole setup is in the [owner's guide](../OWNER.md#decoder-setup).
 
 ### Reading and writing a CV
 
-A locomotive with an address has a CV section in its car editor, under the
-decoder section: a CV **Number** from 1 to 1024, a **Value** from 0 to 255,
+The **CV** part of a locomotive's Decoder section has a CV **Number** from 1 to 1024, a **Value** from 0 to 255,
 the **Track**, *Programming track* or *Main*, and **Read** and **Write**. A
 press sends one request to `layout` and shows what came of it under the
 buttons.
@@ -525,7 +524,7 @@ A CV written here is not kept in the decoder's record.
 A new locomotive can be measured over its whole range in a few minutes. Take
 it on a throttle and, on a granted move, run it through a few blocks at a
 slow, a medium and a near-full lever, each held steady through a whole block.
-The car editor's **Measured** line then reads up to the fastest of them. This
+The Top speed numbers then read up to the fastest of them. This
 is a choice: a locomotive not driven so measures itself in `automatic`,
 coming up to `caution` and `clear` over its first passes.
 
@@ -869,7 +868,7 @@ this screen writes to a decoder is one CV at a time, on a press in a
 locomotive's CV section
 ([Reading and writing a CV](#reading-and-writing-a-cv)), and what `curves`
 writes at decoder setup when asked here
-([Setting a decoder](#setting-a-decoder)). Which function number
+([The Decoder section](#the-decoder-section)). Which function number
 a name sits on is a fact about the product, kept for the translator and never
 shown by a view (ADR-0045).
 
@@ -914,13 +913,15 @@ measurements (`RunStatus.counts`) and estimated top speed
 (`RunStatus.setups`), the makes (`RunStatus.makes`), whether any action is
 running (`RunStatus.settingUp`), the last answer to a CV request
 (`RunStatus.cvAnswer`) and the settings row's scale, as the app hands them to
-the view. It shows the highest speed measured, and reads the record again
-when a figure of the curve row changes or the setup row turns `done`. It
-hands the record to `ui/src/ui/tc-decoder-setup.ts`, which shows the status,
-the make and the buttons and sends a press up as a `decoder-wanted` event,
-which the app hands to `Session.pressDecoder`.
-`ui/src/model/decoder-setup.ts` reads the two rows, works out the status and
-words everything the part shows. `decoderWanted` in `ui/src/model/trace.ts`
+the view. It reads the record again when a figure of the curve row changes
+or the setup row turns `done`, and shows the store's words where it cannot.
+It hands the record and the curve row's figures to
+`ui/src/ui/tc-decoder-setup.ts`, which shows the Setup and Top speed parts
+and sends a press up as a `decoder-wanted` event, which the app hands to
+`Session.pressDecoder`. The car editor gives the section its heading, and
+`tc-decoder` the CV part its subheading.
+`ui/src/model/decoder-setup.ts` reads the two rows, works out the verdict and
+words everything the two parts show. `decoderWanted` in `ui/src/model/trace.ts`
 is the frame.
 
 `ui/src/ui/tc-cv.ts` is a locomotive's CV section, a component of its own
@@ -1017,13 +1018,13 @@ the store fails as this screen shows them. The words themselves are
 `ui/test/asking.test.ts`'s, at the helper that decides them.
 
 `ui/test/decoder.test.ts` mounts the same app with the Re 460 at address 460:
-the decoder section in its car editor and in no coach's or unaddressed
-locomotive's, a **Measured** line, no other and no input, *Not measured yet*
-with no record, with a record of no measurement, with a curve row that gives
-no highest speed measured and with no settings row, *Up to <n> km/h, 1 pass*
-and *<m> passes*, `n` rounded down as the throttle's lever rounds it, the
-record read again on a new curve row, on a new count alone and on a new
-highest speed measured alone, and a record that cannot be read.
+the Decoder section in its car editor and in no coach's or unaddressed
+locomotive's, the Top speed numbers *Not measured yet.* with no record, with
+a record of no measurement, with a curve row that gives no highest speed
+measured and with no settings row, *Up to <n> km/h measured, 1 pass* and
+*<m> passes*, `n` rounded down as the throttle's lever rounds it, the record
+read again on a new curve row, on a new count alone and on a new highest
+speed measured alone, and a record that cannot be read.
 `ui/test/curve.test.ts` and `ui/test/panel.test.ts` read a
 row's highest speed measured, and none from a row without one or with one
 that is not a finite number above 0. `ui/test/session.test.ts` has a status
@@ -1040,14 +1041,19 @@ section emptied when another car is chosen. `ui/test/cv.test.ts` reads
 answers and fields with no DOM, and `ui/test/session.test.ts` has a CV request
 published and its answer reach `status.cvAnswer`.
 
-`ui/test/decoder-setup-section.test.ts` mounts the same app: each of the four
-statuses and the two speeds, a car's own maximum speed, the make by name and
-the choice of makes before and after the makes row, the frame each button
-publishes with and without a make chosen, the buttons disabled with no curve
-row and while any setup row says `running`, the setup row's state, detail and
-differences, the record read again when a row turns `done`, and a make that
-stays chosen after a failed setup. `ui/test/decoder-setup.test.ts` reads the
-two rows and works out the status and the words with no DOM.
+`ui/test/decoder-setup-section.test.ts` mounts the same app: the Decoder
+section between the car editor's fields and *Different from the model*, its
+heading and the subheadings Setup, Top speed and CV in that order, the labels
+it shows, *Not set up* and *Set up, <make>* with their button and hints, the
+numbers line in each of its forms, each verdict at and just past the band's
+edges and by a car's own maximum speed, *Set up the decoder first.* in place
+of Adjust top speed, the make by name and the choice of makes before and
+after the makes row, the frame each button publishes with and without a make
+chosen, the two buttons and no other, the buttons disabled with the reason
+beside each with no curve row and while any setup row says `running`, the
+setup row's state and detail under the button of its action, the record read
+again when a row turns `done`, and a make that stays chosen after a failed
+setup. `ui/test/decoder-setup.test.ts` reads the two rows with no DOM.
 `ui/test/cv-section.test.ts` has a write a make lists under `never` refused.
 
 `ui/test/photos.test.ts` mounts the same app against a camera, with
