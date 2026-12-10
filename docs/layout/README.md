@@ -351,7 +351,12 @@ them. A train with no locomotive gains speed at 30 up to 19.8 km/h, 33 % of
 60, and falls at 45
 ([#1564](https://github.com/rails49/control/issues/1564)). A locomotive of
 acceleration 30, maximum speed 80 and `full_power` 25 gains 3 km/h a step up
-to 20 km/h, 1.5 a step at 40 and 0.75 a step at 80. All of these are read off
+to 20 km/h, 1.5 a step at 40 and 0.75 a step at 80. One of acceleration 30,
+maximum speed 60 and `full_power` 33 reaches 19.8 km/h after 0.66 s and
+60 km/h after about 3.4 s: from `K` to a speed `v` takes
+(`v`² − `K`²) ÷ (2 `A` `K`). The Stock view's speed graph draws this rule
+from its own copy, `ui/src/model/momentum.ts`
+([#1636](https://github.com/rails49/control/issues/1636)). All of these are read off
 the roster at each step, so a train the roster is read again for runs at what
 it reads. The throttle holding a train may replace its acceleration,
 deceleration and full-power speed on `momentum_wanted`, from the next step, a
