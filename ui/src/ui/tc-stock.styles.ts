@@ -633,7 +633,7 @@ export const stockStyles = css`
 
   li.function {
     display: grid;
-    grid-template-columns: 74px minmax(0, 1fr) minmax(170px, 210px) 36px;
+    grid-template-columns: 74px minmax(0, 1fr) minmax(210px, 260px) 36px;
     align-items: center;
     gap: 8px;
   }
@@ -749,6 +749,11 @@ export const stockStyles = css`
   /* A momentary function: on only while held. */
   .fchip.hold {
     border-style: dashed;
+  }
+
+  /* A function that is off: kept off, on no throttle. */
+  .fchip.off {
+    color: var(--hint);
   }
 
   .fchip em {
