@@ -57,8 +57,10 @@ import {
   LATCHING,
   modelName,
   MOMENTARY,
+  MOTION,
   MOTION_DEFAULTS,
   MOTION_NAMES,
+  MOTION_TOPS,
   MOTION_UNITS,
   SCALES,
   Stock,
@@ -77,6 +79,7 @@ import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
 import "./tc-decoder.js";
+import "./tc-speed-graph.js";
 import { stockStyles } from "./tc-stock.styles.js";
 import { dot } from "./train-dot.js";
 
@@ -135,6 +138,24 @@ const MOTION_ROWS: Motion[][] = [
   ["max_speed"],
   ["acceleration", "deceleration", "full_power"],
 ];
+
+/** Each of the four as the speed graph's slider names it (#1636). */
+const SLIDER_NAMES: Record<Motion, string> = {
+  acceleration: "Up, km/h per second",
+  deceleration: "Down, km/h per second",
+  max_speed: "Maximum speed, km/h",
+  full_power: "Full power %",
+};
+
+/** The speed graph open from a model's or a car's editor: what each field
+ *  holds and reads as empty, how a field is written, and where the four
+ *  sliders stand. */
+interface Graphing {
+  own: Record<Motion, number | null>;
+  reads: Record<Motion, number>;
+  edit: (field: Motion, wanted: number | null) => string | null | undefined;
+  values: Record<Motion, number>;
+}
 
 /** What the bar says where no railroad is loaded and the presses that write
  *  are dead: this view is one of the app's views of the loaded railroad
@@ -277,6 +298,9 @@ export class TcStock extends LitElement {
   @state() private asked: string | null = null;
   @state() private refusal: string | null = null;
 
+  /** The speed graph, `null` while it is not open (#1636). */
+  @state() private graphing: Graphing | null = null;
+
   /** The car whose address field *Fitted one to this car?* has shown though
    *  its model has no decoder. */
   @state() private fitting: string | null = null;
@@ -391,6 +415,7 @@ export class TcStock extends LitElement {
         <section class="editor" aria-label="Editor">${this.editor()}</section>
       </div>
       ${this.deleting()} ${this.chooser()} ${this.picker()} ${this.addressing()}
+      ${this.speedGraph()}
       ${this.told === null ? nothing : html`<p class="toast" role="status">${this.told}</p>`}
     `;
   }
@@ -1283,6 +1308,26 @@ export class TcStock extends LitElement {
                   </label>
                 `,
               )}
+              ${
+                row === MOTION_ROWS[0]
+                  ? html`<button
+                      class="speed-graph"
+                      ?disabled=${held !== null}
+                      @click=${() => {
+                        this.graphing = {
+                          own,
+                          reads,
+                          edit,
+                          values: Object.fromEntries(
+                            MOTION.map((field) => [field, own[field] ?? reads[field]]),
+                          ) as Record<Motion, number>,
+                        };
+                      }}
+                    >
+                      Speed graph
+                    </button>`
+                  : nothing
+              }
             </div>
           `,
         )}
@@ -1290,6 +1335,81 @@ export class TcStock extends LitElement {
       </div>
     `;
   }
+
+  /**
+   * The speed graph (#1636): the graph of the four values the sliders stand
+   * at, a slider for each up to its field's limit, and *Apply* and
+   * *Cancel*. The graph redraws as a slider moves.
+   */
+  private speedGraph() {
+    const graphing = this.graphing;
+    if (graphing === null) return nothing;
+    return html`
+      <look-dialog
+        open
+        class="speed-graph"
+        size="large"
+        label="Speed graph"
+        @sl-after-hide=${() => {
+          this.graphing = null;
+        }}
+      >
+        <tc-speed-graph .motion=${graphing.values}></tc-speed-graph>
+        <div class="sliders">
+          ${MOTION_ROWS.flat().map(
+            (field) => html`
+              <label class="slider">
+                <span class="label">${SLIDER_NAMES[field]}</span>
+                <input
+                  type="range"
+                  class=${field.replace("_", "-")}
+                  min="1"
+                  max=${MOTION_TOPS[field]}
+                  step="1"
+                  .value=${String(graphing.values[field])}
+                  @input=${(event: Event) => {
+                    this.graphing = {
+                      ...graphing,
+                      values: { ...graphing.values, [field]: Number(value(event)) },
+                    };
+                  }}
+                />
+                <span class="amount">${graphing.values[field]}</span>
+              </label>
+            `,
+          )}
+        </div>
+        <sl-button
+          slot="footer"
+          class="cancel"
+          @click=${() => {
+            this.graphing = null;
+          }}
+        >
+          Cancel
+        </sl-button>
+        <sl-button slot="footer" variant="primary" class="apply" @click=${this.applyGraph}>
+          Apply
+        </sl-button>
+      </look-dialog>
+    `;
+  }
+
+  /** *Apply*: each of the four written into its field as if typed, and empty
+   *  where it is what the field reads as empty — the model's on a car, the
+   *  default on a model. A field that would not change is not written. */
+  private applyGraph = (): void => {
+    const graphing = this.graphing;
+    if (graphing === null) return;
+    this.graphing = null;
+    let refused: string | null = null;
+    for (const field of MOTION) {
+      const typed = graphing.values[field];
+      const wanted = typed === graphing.reads[field] ? null : typed;
+      if (wanted !== graphing.own[field]) refused ??= graphing.edit(field, wanted) ?? null;
+    }
+    this.did(refused);
+  };
 
   // --- the car's editor -----------------------------------------------------
 

@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 /**
  * The roster document's calls: which route each one asks, and what it makes of
  * the answer (#388).
@@ -7,12 +9,20 @@
  * the run views' derived one are two routes — `GET` and `PUT` on
  * `/rosters/<railroad>` are inverses over the file, and
  * `/rosters/<railroad>/trains` is what the panel and the throttle read.
+ *
+ * Then the speed graph of a locomotive's model and car, through the screen
+ * (#1636): where *Speed graph* shows, what the dialog opens at, and what
+ * *Apply* and *Cancel* leave in the four fields.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import "../src/ui/tc-app.js";
 import type { RosterDoc } from "../src/model/store.js";
 import { readRoster, readTrains, saveRoster } from "../src/model/store.js";
+import type { TcApp } from "../src/ui/tc-app.js";
+import { mounted, serving, settled, stocking, type Answers } from "./support/shell.js";
+import { brokering, loads, stored, unbrokered } from "./support/session.js";
 
 /** A car for each of the two Krokodils, and a rake of anonymous hoppers behind
  *  one of them: `cars` holds what there is something to say about, and the
@@ -42,27 +52,27 @@ const asked: Asked[] = [];
 let answer: { ok: boolean; body: unknown } = { ok: true, body: {} };
 let real: typeof globalThis.fetch;
 
-beforeEach(() => {
-  real = globalThis.fetch;
-  asked.length = 0;
-  globalThis.fetch = ((path: string, init?: RequestInit) => {
-    asked.push({
-      path,
-      method: init?.method ?? "GET",
-      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
-    });
-    return Promise.resolve({
-      ok: answer.ok,
-      json: () => Promise.resolve(answer.body),
-    } as unknown as Response);
-  }) as unknown as typeof fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = real;
-});
-
 describe("a railroad's roster", () => {
+  beforeEach(() => {
+    real = globalThis.fetch;
+    asked.length = 0;
+    globalThis.fetch = ((path: string, init?: RequestInit) => {
+      asked.push({
+        path,
+        method: init?.method ?? "GET",
+        body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      });
+      return Promise.resolve({
+        ok: answer.ok,
+        json: () => Promise.resolve(answer.body),
+      } as unknown as Response);
+    }) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = real;
+  });
+
   it("reads the document at the railroad's own path", async () => {
     answer = { ok: true, body: OVAL };
     expect(await readRoster("oval")).toEqual(OVAL);
@@ -118,5 +128,153 @@ describe("a railroad's roster", () => {
       "/rosters/east%20%26%20west",
       "/rosters/east%20%26%20west/trains",
     ]);
+  });
+});
+
+describe("the speed graph", () => {
+  let store: Answers;
+
+  beforeEach(() => {
+    brokering();
+    store = serving({
+      drawings: ["toy"],
+      read: stored,
+      catalogue: {
+        re460: { model: "re460", name: "Re 460", kind: "locomotive", length: 189, max_speed: 140 },
+        coach: { model: "coach", name: "EW IV B", kind: "passenger", length: 280 },
+      },
+      documentOf: () => ({
+        roster: "toy",
+        cars: { "Re 460 001": { model: "re460", acceleration: 20 }, "EW 1": { model: "coach" } },
+        trains: {},
+      }),
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    unbrokered();
+  });
+
+  async function opened(): Promise<TcApp> {
+    const shell = await mounted("stock");
+    await loads(shell, "toy");
+    return shell;
+  }
+
+  function part(shell: TcApp, selector: string): HTMLElement | null {
+    return stocking(shell).renderRoot.querySelector<HTMLElement>(selector);
+  }
+
+  async function pressed(shell: TcApp, selector: string): Promise<void> {
+    part(shell, selector)!.click();
+    await settled(shell);
+  }
+
+  /** One card of a list, by the name it shows, and its editor open. */
+  async function chosen(shell: TcApp, list: "cars" | "models", name: string): Promise<void> {
+    await pressed(shell, `button.tab[data-tab="${list}"]`);
+    const cards = [...stocking(shell).renderRoot.querySelectorAll<HTMLElement>("button.card")];
+    cards.find((one) => one.querySelector(".name")!.textContent!.trim() === name)!.click();
+    await settled(shell);
+  }
+
+  const FIELDS = ["max-speed", "acceleration", "deceleration", "full-power"];
+
+  /** The four fields of the editor open, as typed. */
+  function fields(shell: TcApp): string[] {
+    return FIELDS.map((field) => (part(shell, `.motion input.${field}`) as HTMLInputElement).value);
+  }
+
+  /** The four sliders of the dialog, by their values. */
+  function sliders(shell: TcApp): string[] {
+    return FIELDS.map(
+      (field) => (part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement).value,
+    );
+  }
+
+  /** A slider moved to `value`. */
+  async function slid(shell: TcApp, field: string, value: string): Promise<void> {
+    const slider = part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement;
+    slider.value = value;
+    slider.dispatchEvent(new Event("input"));
+    await settled(shell);
+  }
+
+  it("shows on a locomotive's model and on a car of one, and on no other", async () => {
+    const shell = await opened();
+    const shown: [string, boolean][] = [];
+    for (const [list, name] of [
+      ["models", "Re 460"],
+      ["models", "EW IV B"],
+      ["cars", "Re 460 001"],
+      ["cars", "EW 1"],
+    ] as const) {
+      await chosen(shell, list, name);
+      shown.push([name, part(shell, "button.speed-graph") !== null]);
+    }
+    expect(shown).toEqual([
+      ["Re 460", true],
+      ["EW IV B", false],
+      ["Re 460 001", true],
+      ["EW 1", false],
+    ]);
+  });
+
+  it("opens at the values in force: the car's own where set, else its model's", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    expect(sliders(shell)).toEqual(["140", "30", "45", "33"]);
+
+    await pressed(shell, "look-dialog.speed-graph .cancel");
+    await chosen(shell, "cars", "Re 460 001");
+    await pressed(shell, "button.speed-graph");
+    expect(sliders(shell)).toEqual(["140", "20", "45", "33"]);
+  });
+
+  it("redraws the graph as a slider moves", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    const graph = part(shell, "look-dialog.speed-graph tc-speed-graph")!;
+    const up = () => graph.shadowRoot!.querySelector(".up")!.textContent;
+    const before = up();
+    await slid(shell, "acceleration", "60");
+    expect(up()).not.toBe(before);
+  });
+
+  it("leaves a car's four empty on Apply with its model's values", async () => {
+    const shell = await opened();
+    await chosen(shell, "cars", "Re 460 001");
+    expect(fields(shell)).toEqual(["", "20", "", ""]);
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "acceleration", "30");
+    await slid(shell, "max-speed", "100");
+    await slid(shell, "max-speed", "140");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["", "", "", ""]);
+    expect(part(shell, "look-dialog.speed-graph")).toBeNull();
+  });
+
+  it("sets the one field changed on Apply, and no other", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    expect(fields(shell)).toEqual(["140", "", "", ""]);
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "deceleration", "60");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "", "60", ""]);
+  });
+
+  it("sets none on Cancel", async () => {
+    const shell = await opened();
+    await chosen(shell, "cars", "Re 460 001");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "full-power", "80");
+    await pressed(shell, "look-dialog.speed-graph .cancel");
+    expect(fields(shell)).toEqual(["", "20", "", ""]);
+    expect(part(shell, "look-dialog.speed-graph")).toBeNull();
+    expect(store.saved).toEqual([]);
   });
 });

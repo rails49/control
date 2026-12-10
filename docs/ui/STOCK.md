@@ -280,6 +280,26 @@ model gives none, with the default, 33, as its placeholder. Emptied, the key
 and at most 100 is refused the same way — *Full power must be a number above
 0 and at most 100.* — and it waits for power off as the other three do.
 
+**Speed graph**, a button beside Maximum speed on the first row, dead while
+the four wait for power off
+([#1636](https://github.com/rails49/control/issues/1636)). It opens a dialog
+*Speed graph* at the values in force: each field's own value, or what it reads
+as empty. The graph is speed in km/h against time in seconds on the throttle's
+test: the maximum speed asked at 0 s, and 0 asked 2 s after the speed reaches
+it. It has three lines: the speed in blue, the speed asked in grey, and in
+green the speed of the same locomotive with no full-power limit. Under it
+stand the time to reach the maximum speed, the same with no limit, and the
+time to stop. The speed follows `layout`'s rule
+([layout/README.md](../layout/README.md), "How soon"), from the page's copy
+in `ui/src/model/momentum.ts`. Under the graph is a slider for each of the
+four, *Up*, *Down*, *Maximum speed* and *Full power %*, with its number: each
+runs from 1 to its field's limit, 500 or 100, and the graph redraws as one
+moves. **Apply** writes the four into the fields as if typed, with the same
+limits and the same wait for power off, and the view's save writes them when
+it is left. A value equal to what its field reads as empty leaves the field
+empty, and a field that would not change is not written. **Cancel** and the
+dialog's close change nothing.
+
 **Decoder**: a switch. Turning it on with no functions adds F0 *Headlights*;
 turning it off drops the functions, a function being a bit on a decoder and
 the store refusing functions on a model without one (`lib/stock.py`).
@@ -360,7 +380,11 @@ like the address and the functions. On a car of a locomotive, in the model
 editor's two rows: *Maximum speed* alone on the first, then *Acceleration*,
 *Deceleration* and *Full power* on the second. Each is empty meaning the
 model's, with the model's value as the placeholder, or the default where the
-model gives none, refused the same way and waiting for power off.
+model gives none, refused the same way and waiting for power off. *Speed
+graph* stands beside Maximum speed as on the model: it opens at the car's own
+values where set and its model's elsewhere, and *Apply* leaves a field empty
+where its value is the model's, so a car that matches its model carries no
+override.
 **Functions**, where the model has a decoder or the car an address: the model's
 shown as chips — number, name, *hold* on a momentary one and *off* on one that
 is off — and *This car's decoder is different: give it its own functions*, which

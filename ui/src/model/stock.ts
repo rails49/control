@@ -114,7 +114,7 @@ export const MOTION_UNITS: Record<Motion, string> = {
 };
 
 /** The highest each may be; the lowest is above 0. */
-const MOTION_TOPS: Record<Motion, number> = {
+export const MOTION_TOPS: Record<Motion, number> = {
   acceleration: SPEED_MAX_KMH,
   deceleration: SPEED_MAX_KMH,
   max_speed: SPEED_MAX_KMH,

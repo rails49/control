@@ -96,6 +96,8 @@ src/
     throttle.ts  what the throttle draws for each train there is to drive
     curve.ts     a locomotive's speed curve row read, and a train's top
                  speed in km/h from its addresses' rows
+    momentum.ts  how a locomotive's speed follows the speed asked: the
+                 page's copy of `layout`'s rule, run on the throttle's test
     cv.ts        a CV request as the page makes it, its answer read, the
                  fields checked and the words shown
     decoder-setup.ts  the setup row and the makes row read, a decoder's
@@ -191,6 +193,8 @@ src/
     tc-stock.ts    the stock view: a bar saying what is unsaved, the list of
                    trains, cars or models, the editor of the one chosen, and
                    the divider between the two
+    tc-speed-graph.ts  a locomotive's speed against time on the throttle's
+                   test, drawn from its four motion numbers
     tc-decoder.ts  a locomotive's decoder in the car editor: its record
                    read, up to which speed it is measured, and the parts
                    that set it and write a CV
