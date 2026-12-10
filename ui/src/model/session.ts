@@ -30,6 +30,7 @@ import mqtt from "mqtt";
 
 import { clockOf, sameClock, type ClockChange, type FastClock } from "./clock.js";
 import { cvAnswer, type CvAnswer, type CvRequest } from "./cv.js";
+import type { ListedMake, SetupRow } from "./decoder-setup.js";
 import type { Drawing } from "./drawing.js";
 import { Panel, type Placed } from "./panel.js";
 import { settingsOf, type LayoutSettings, type SettingsChange } from "./settings.js";
@@ -39,6 +40,7 @@ import { WIDGET_PREFIX, type WidgetPress } from "./widgets.js";
 import {
   clockWanted,
   cvWanted,
+  decoderWanted,
   drivingWanted,
   functionWanted,
   Live,
@@ -50,6 +52,7 @@ import {
   takeWanted,
   throttleAlive,
   throttleWanted,
+  type DecoderAction,
   type DrivingMode,
   type Frame,
   type Power,
@@ -130,6 +133,21 @@ export interface RunStatus {
    *  (`Panel.counts()`), empty with no panel. The decoder section reads
    *  its record again when its own changes (#1481). */
   counts: ReadonlyMap<string, number>;
+  /** Each address's estimated top speed in mm/s, as the curve rows say
+   *  (`Panel.estimated()`), empty with no panel. The decoder section judges
+   *  its decoder by its own (rails49/.github#116). */
+  estimated: ReadonlyMap<string, number>;
+  /** Each address's setup row (`Panel.setups()`), empty with no panel. An
+   *  address it does not give has had no action since `curves` last built
+   *  (rails49/.github#116). */
+  setups: ReadonlyMap<string, SetupRow>;
+  /** The decoder makes as the makes row lists them (`Panel.makes()`), `null`
+   *  with no panel or before the row is heard (rails49/.github#116). */
+  makes: readonly ListedMake[] | null;
+  /** Whether any setup row says `running`. The stock view disables its
+   *  decoder buttons while it is `true`: `curves` runs one action at a time
+   *  (rails49/.github#116). */
+  settingUp: boolean;
   /** The last `cv_answered` whose `id` this page sent (`pressCv`), `null`
    *  before one. The stock view's CV section takes the one whose `id` it
    *  waits for (#1614). */
@@ -152,6 +170,10 @@ export const QUIET: RunStatus = {
   tops: new Map(),
   measured: new Map(),
   counts: new Map(),
+  estimated: new Map(),
+  setups: new Map(),
+  makes: null,
+  settingUp: false,
   cvAnswer: null,
 };
 
@@ -940,6 +962,14 @@ export class Session {
     this.send(cvWanted(request));
   }
 
+  /** A decoder section's Set decoder, Reset decoder or Read decoder: one
+   *  `decoder_wanted`. `curves` answers on `state/setup/<addr>`, which the
+   *  stock view shows; a press made while the broker is gone is dropped by
+   *  `send`, as every press is (rails49/.github#116). */
+  pressDecoder(addr: string, action: DecoderAction, make?: string): void {
+    this.send(decoderWanted(addr, action, make));
+  }
+
   /** One frame, published on its own topic: the presses above, and the
    *  gestures the run view composes. `connected` and not merely a client:
    *  MQTT.js queues a publish made while it is reconnecting, and a gesture
@@ -1054,6 +1084,7 @@ export class Session {
     const settings = joined && this.connected ? this.settings : null;
     // Off wherever no row is held (#1322).
     if (this.panel !== null) this.panel.withoutSensors = settings?.withoutSensors === true;
+    const setups = new Map(model?.setups() ?? []);
     const now: RunStatus = {
       joined,
       railroad: this.nameless ? "" : this.session,
@@ -1074,6 +1105,10 @@ export class Session {
       tops: new Map(model?.tops() ?? []),
       measured: new Map(model?.measured() ?? []),
       counts: new Map(model?.counts() ?? []),
+      estimated: new Map(model?.estimated() ?? []),
+      setups,
+      makes: model?.makes() ?? null,
+      settingUp: [...setups.values()].some(({ state }) => state === "running"),
       cvAnswer: this.answer,
     };
     if (!sameStatus(this.status, now)) this.status = now;
@@ -1173,16 +1208,21 @@ function sameStatus(was: RunStatus, now: RunStatus): boolean {
     sameByAddress(was.tops, now.tops) &&
     sameByAddress(was.measured, now.measured) &&
     sameByAddress(was.counts, now.counts) &&
+    sameByAddress(was.estimated, now.estimated) &&
+    sameByAddress(was.setups, now.setups) &&
+    was.makes === now.makes &&
+    was.settingUp === now.settingUp &&
     was.cvAnswer === now.cvAnswer
   );
 }
 
-/** Whether two maps of a number an address say the same thing, entry by
- *  entry: the top speeds, the highest speeds measured, and the counts of
- *  measurements. */
-function sameByAddress(
-  was: ReadonlyMap<string, number>,
-  now: ReadonlyMap<string, number>,
+/** Whether two maps of a value an address say the same thing, entry by
+ *  entry with `===`: the top speeds, the highest speeds measured, the counts
+ *  of measurements, the estimates, and the setup rows, of which the panel
+ *  keeps each object until another row for that address is read. */
+function sameByAddress<Value>(
+  was: ReadonlyMap<string, Value>,
+  now: ReadonlyMap<string, Value>,
 ): boolean {
   return was.size === now.size && [...was].every(([addr, value]) => now.get(addr) === value);
 }
