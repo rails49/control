@@ -106,6 +106,7 @@ src/tc49/
     makes.py      Make — a decoder make's file, its reader, and which make a
                   decoder's CVs fit
     decoder_makes/  one YAML file per decoder make
+    top_speed.py  the top-speed CV that brings a decoder to a target speed
     documents.py  Documents — the layout, the roster and the catalogue read
                   off the store's HTTP face by name, retried while the store
                   is not up (ADR-0059 decision 5), and the railroad the store
@@ -383,7 +384,7 @@ tests/
   harness.py  interleaving.py  invariants.py  brokers.py  apps.py
   generate.py  test_interleaving  test_invariants_check
   lib/         test_layout  test_bus  test_trace  test_invariants
-               test_timetable  test_makes
+               test_timetable  test_makes  test_top_speed
   store/       test_store  test_drawing  test_server  test_symbols
   scheduler/   test_scheduler  test_main  test_release  test_recording
                test_loading  test_edits  test_keeping
@@ -399,7 +400,7 @@ tests/
                test_railroad  test_cv_request  test_main
   camera/      test_face  test_stream  test_main
   recorder/    test_record  test_trip
-  curves/      test_fit  test_curves  test_main
+  curves/      test_fit  test_curves  test_main  test_three_presses
   stop_test/   test_program  test_occupancy  test_report  test_cli
   system/      test_skeleton  test_properties  test_gestures_and_readings
                test_layout_stateful
