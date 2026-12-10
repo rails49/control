@@ -191,6 +191,8 @@ src/
                    the divider between the two
     tc-decoder.ts  a locomotive's decoder in the car editor: up to which
                    speed it is measured, and from how many passes
+    tc-cv.ts       a locomotive's CV section in the car editor: one CV read
+                   or written by number
     dismissal.ts   the overlay a menu drops over the page, worn by all three
                    menu systems: the press outside that dismisses, and the
                    right-click that is handed on to what is underneath

@@ -40,6 +40,7 @@ import { palette, symbols } from "../src/ui/shared.styles.js";
 import { appStyles } from "../src/ui/tc-app.styles.js";
 import { backupStyles } from "../src/ui/tc-backup.styles.js";
 import { canvasStyles, exportStyles } from "../src/ui/tc-canvas.styles.js";
+import { cvStyles } from "../src/ui/tc-cv.styles.js";
 import { decoderStyles } from "../src/ui/tc-decoder.styles.js";
 import { drivingStyles } from "../src/ui/tc-driving.styles.js";
 import { editorStyles } from "../src/ui/tc-editor.styles.js";
@@ -62,6 +63,7 @@ const sheets: Record<string, CSSResult> = {
   backupStyles,
   canvasStyles,
   decoderStyles,
+  cvStyles,
   drivingStyles,
   editorStyles,
   exportStyles,

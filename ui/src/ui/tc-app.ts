@@ -68,6 +68,7 @@ import {
 import { Backing } from "../model/backup.js";
 import { watchUpdate } from "../model/box.js";
 import type { ClockChange, FastClock } from "../model/clock.js";
+import type { CvRequest } from "../model/cv.js";
 import { emptyDrawing } from "../model/drawing.js";
 import { Editor } from "../model/editor.js";
 import { Filing } from "../model/filing.js";
@@ -421,7 +422,9 @@ export class TcApp extends LitElement {
         .tops=${this.status.tops}
         .measured=${this.status.measured}
         .counts=${this.status.counts}
+        .cvAnswer=${this.status.cvAnswer}
         .scale=${this.status.settings?.scale ?? null}
+        @cv-wanted=${(event: CustomEvent<CvRequest>) => this.session?.pressCv(event.detail)}
       ></tc-stock>
 
       <tc-editor
