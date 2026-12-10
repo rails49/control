@@ -36,6 +36,10 @@ KEPT_PER_BIN = 50
 """How many measurements a decoder keeps in each bin of fraction. A pass
 beyond it drops the oldest of its bin."""
 
+KEPT_RESCALED = 5
+"""How many measurements a decoder keeps in each bin of fraction when its
+measurements are rescaled."""
+
 DIRECTIONS = ("forward", "reverse")
 """The direction a fraction was written in: `forward` for a positive one,
 `reverse` for a negative one."""
@@ -329,6 +333,40 @@ def appended(decoder: Decoder, one: Measurement) -> Decoder:
             continue
         kept.append(m)
     return replace(decoder, measurements=tuple(kept))
+
+
+def passes_since(
+    measurements: tuple[Measurement, ...], set_at: str | None
+) -> tuple[Measurement, ...]:
+    """The measurements whose `at` is later than `set_at`, when the top-speed
+    CV was last written, in their order, or all of them where `set_at` is
+    None. One at the second of `set_at` is not since. Both are in the form
+    `YYYY-MM-DDTHH:MM:SSZ`, whose order as text is the order in time."""
+    if set_at is None:
+        return measurements
+    return tuple(one for one in measurements if one.at > set_at)
+
+
+def rescaled(
+    measurements: tuple[Measurement, ...], ratio: float
+) -> tuple[Measurement, ...]:
+    """`measurements` after the top speed changed `ratio` times: each
+    fraction divided by `ratio` and rounded to six places, every other field
+    kept, `at` among them. One whose new fraction is above 1, or rounds to
+    0, is dropped. Of the rest, the newest `KEPT_RESCALED` in each bin of the
+    new fraction are kept, in their order."""
+    moved = [
+        replace(one, fraction=round(one.fraction / ratio, 6)) for one in measurements
+    ]
+    left = [one for one in moved if 0 < one.fraction <= 1]
+    kept: list[Measurement] = []
+    count = [0] * BINS
+    for one in reversed(left):
+        its = fraction_bin(one.fraction)
+        if count[its] < KEPT_RESCALED:
+            count[its] += 1
+            kept.append(one)
+    return tuple(reversed(kept))
 
 
 def address(addr: str) -> str:
