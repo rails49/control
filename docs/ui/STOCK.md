@@ -465,18 +465,16 @@ arrives the list holds *Recognise it* alone.
 the make chosen: the locomotive stands on the programming track. On a
 decoder that is set it asks for an adjustment of the top speed, and the
 locomotive stands anywhere on the railroad. **Reset decoder** asks for the
-first setup again and **Read decoder** checks the decoder against its
-record; both show on a set decoder only, and for both it stands on the
-programming track. The line under the buttons says where it must stand.
+first setup again; it shows on a set decoder only, and for it the locomotive
+stands on the programming track. The line under the buttons says where it
+must stand.
 
 Under that line stands what `curves` last said of an action on this decoder,
 from `tc49/curves/state/setup/<addr>`: what the action is and how it stands,
-*Setup on the programming track: running*, *Adjustment on the main: done* or
-*Read on the programming track: failed*; the row's detail under it, such as
-*CV 5 from 255 to 84*, or the step a failed action ended at and why; and
-after a read, *No difference from the record.* or one line for each CV that
-differs, *CV 5: record 84, read 80*. A failed action leaves the record as it
-was. Nothing stands there for a decoder with no action since `curves` last
+*Setup on the programming track: running* or *Adjustment on the main:
+done*; and the row's detail under it, such as *CV 5 from 255 to 84*, or the
+step a failed action ended at and why. A failed action leaves the record as
+it was. Nothing stands there for a decoder with no action since `curves` last
 built the railroad.
 
 The buttons are disabled while any decoder's action is running, *A decoder
