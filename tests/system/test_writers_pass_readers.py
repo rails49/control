@@ -27,7 +27,8 @@ Five kinds of run between them cover every writer in the table:
 4. one scheduler given a store that loads a timetable, starts it and
    releases an entry (#1353): the scheduler's `clock_wanted`;
 5. one `curves` app given a stub store, built with one addressed locomotive
-   and handed one timed pass (#1478).
+   and handed one timed pass (#1478); at its build it publishes the makes
+   row.
 
 A frame the test publishes itself is not checked: it is not an app's.
 """
@@ -52,6 +53,7 @@ from tc49.lib.cv_request import (
     said_answer,
     said_request,
 )
+from tc49.lib.decoder_setup import listed_makes
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.payload import (
     alignment,
@@ -180,9 +182,11 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/dispatch/move_granted",
         "grant, granted_aspect, readable_id",
-        lambda f: grant(f) is not None
-        and granted_aspect(f) is not None
-        and readable_id(f) is not None,
+        lambda f: (
+            grant(f) is not None
+            and granted_aspect(f) is not None
+            and readable_id(f) is not None
+        ),
     ),
     Rule("tc49/dispatch/route_chosen", "chosen", lambda f: chosen(f) is not None),
     Rule(
@@ -213,16 +217,20 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/schedule/state/facing",
         "kept_facing, kept_leading",
-        lambda f: _keeps(f, "facing", kept_facing(f))
-        and _keeps(f, "leading", kept_leading(f)),
+        lambda f: (
+            _keeps(f, "facing", kept_facing(f))
+            and _keeps(f, "leading", kept_leading(f))
+        ),
     ),
     Rule("tc49/schedule/state/timetable", "loaded_timetable, restarted", _timetable),
     Rule(
         "tc49/layout/clock_wanted",
         "wanted_clock",
-        lambda f: (read := wanted_clock(f)) is not None
-        and read.time == f.get("time")
-        and read.speed_up == f.get("speed_up"),
+        lambda f: (
+            (read := wanted_clock(f)) is not None
+            and read.time == f.get("time")
+            and read.speed_up == f.get("speed_up")
+        ),
     ),
     Rule("tc49/layout/state/power", "power", lambda f: power(f) == f.get("power")),
     Rule(
@@ -284,7 +292,18 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/curves/state/curve/+",
         "speed_curve",
-        lambda f: speed_curve(f) is not None,
+        lambda f: (
+            (read := speed_curve(f)) is not None
+            and read.estimated == f.get("estimated")
+        ),
+    ),
+    Rule(
+        "tc49/curves/state/makes",
+        "listed_makes",
+        lambda f: (
+            (read := listed_makes(f)) is not None
+            and [one.make for one in read] == [entry["make"] for entry in f["makes"]]
+        ),
     ),
     Rule(
         "tc49/layout/cv_asked",
@@ -517,6 +536,6 @@ def test_every_frame_an_app_writes_passes_its_reader(
             ):
                 if not rule.passes(cast(Frame, frame)):
                     failures[
-                        f"{topic}: {rule.reader} refused {frame!r} {how}" f" (in {run})"
+                        f"{topic}: {rule.reader} refused {frame!r} {how} (in {run})"
                     ] = None
     assert not failures, "\n".join(failures)

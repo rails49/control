@@ -185,7 +185,7 @@ APPS = (
         ),
     ),
     App("driver", rows=()),
-    App("curves", store=True, rows=()),
+    App("curves", store=True, rows=("tc49/curves/state/makes",)),
     App(
         "layout",
         store=True,
@@ -228,9 +228,9 @@ translator, which took a station and no railroad — hardware needs no layout
 (#587).
 
 `driver` opens with none: it holds no state and reads no documents, so
-silence is its cold start. `curves` opens with none here: crossover-yard's
-roster gives no car an address, so it has no locomotive to publish a row
-for. `layout` writes no desired speed here although it
+silence is its cold start. `curves` opens with the makes row only here:
+crossover-yard's roster gives no car an address, so it has no locomotive to
+publish a curve row for. `layout` writes no desired speed here although it
 zeroes one per address it finds: on an empty broker there is nothing to zero,
 which is the difference between a start and a restart.
 """
