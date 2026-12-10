@@ -33,7 +33,7 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/power_wanted`, `tc49/layout/driving_wanted`,
 `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`,
 `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`,
-`tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
+`tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/dispatch/state/allocation`, read once as it starts,
 `tc49/schedule/state/facing`, `tc49/layout/sensor`,
@@ -47,8 +47,8 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/state/power`, `tc49/layout/state/driving`,
 `tc49/layout/state/taken`, `tc49/layout/state/functions`,
 `tc49/layout/state/unknown_sensors`, `tc49/layout/state/overdue`,
-`tc49/layout/state/settled/sensor/<block>.<end>` and
-`tc49/layout/pass_timed`.
+`tc49/layout/state/settled/sensor/<block>.<end>`, `tc49/layout/pass_timed`,
+`tc49/layout/cv_asked` and `tc49/layout/cv_answered`.
 
 The facing is the one topic here that is nobody's hardware and nobody's
 command: it is the scheduler's state, and this app reads it because the sign of
@@ -934,6 +934,44 @@ no such row. This app reads the rows back, its own writes and the retained ones
 a bus that outlived it hands over at start, so a light a decoder still has on
 shows on after a restart. A row that cannot be read, or that no press would
 write, is left out.
+
+## A CV request
+
+A page asks to read or write one CV of a decoder on `tc49/layout/cv_wanted`
+`{id, track, addr?, cv, value?}`
+([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+This app is its one responder. A request it can read, and refuses for none of
+the reasons below, goes out on `tc49/layout/cv_asked` with the same five
+fields as the request gave them, for a translator to serve; a field the
+contract does not name is left out. Nothing about a request is kept, so the
+same request published twice is passed on twice.
+
+A request is refused, answered on `tc49/layout/cv_answered` with
+`{id, cv, failed}` and passed on to nothing, for the first of these that
+applies, what is wrong with the request itself before the state of the
+railroad:
+
+| Refused for | `failed` |
+| --- | --- |
+| `track` `programming` with an `addr` | `a request on the programming track names no address` |
+| `track` `main` with no `value`: a read | `a CV is read on the programming track only` |
+| `track` `main` with no `addr` | `a write on the main needs the decoder's address` |
+| `state/power` not `on`, `draining` included | `track power must be on for a write on the main` |
+| the last `wanted/traction` this app wrote on `addr` not `0.0` | `the locomotive must stand still for a write on the main` |
+
+A read on the main has no way back to the asker. A write while power is not
+on would be lost, and one to a running locomotive could change its speed
+under it. An address this app has written no traction for counts as
+standing. A request on the programming track is passed on at any power and
+whatever runs: the programming track is not the main.
+
+A request that cannot be read is answered on `tc49/layout/cv_answered` with
+`{id, failed}`, `failed` being `the request could not be read` and no `cv`
+given, where its `id` reads, and dropped where it does not
+([ADR-0034](../adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
+
+The simulator subscribes no `cv_wanted`, so under it nothing answers a CV
+request, and the asker counts it failed after 15 s.
 
 ## Alignment
 
