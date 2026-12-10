@@ -16,7 +16,8 @@
  * this view is left (`model/railroad.ts`, #758, #1233). What this sends
  * itself is a model's `DELETE` and a picture asked of the camera (#976,
  * #629), and a CV section's request goes up to the app, which publishes it
- * on the session (#1614).
+ * on the session (#1614), and so does a press that sets, resets or reads a
+ * decoder.
  *
  * It works nothing out. Every length, kind and function shown is
  * `model/stock.ts`'s answer, and so is every refusal and every key minted: a
@@ -70,12 +71,12 @@ import {
   type TrainRow,
 } from "../model/stock.js";
 import type { CvAnswer } from "../model/cv.js";
+import type { ListedMake, SetupRow } from "../model/decoder-setup.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
 import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
-import "./tc-cv.js";
 import "./tc-decoder.js";
 import { stockStyles } from "./tc-stock.styles.js";
 import { dot } from "./train-dot.js";
@@ -181,6 +182,22 @@ export class TcStock extends LitElement {
    *  (`RunStatus.counts`): a locomotive's decoder section reads its record
    *  again when its own changes. */
   @property({ attribute: false }) counts: ReadonlyMap<string, number> = new Map();
+
+  /** Each address's estimated top speed in mm/s, as the curve rows say
+   *  (`RunStatus.estimated`): a locomotive's decoder section judges its
+   *  decoder by its own. */
+  @property({ attribute: false }) estimated: ReadonlyMap<string, number> = new Map();
+
+  /** Each address's setup row (`RunStatus.setups`): a locomotive's decoder
+   *  section shows its own. */
+  @property({ attribute: false }) setups: ReadonlyMap<string, SetupRow> = new Map();
+
+  /** The decoder makes as the makes row lists them (`RunStatus.makes`). */
+  @property({ attribute: false }) makes: readonly ListedMake[] | null = null;
+
+  /** Whether any setup row says `running` (`RunStatus.settingUp`): the
+   *  decoder buttons are disabled while it is. */
+  @property({ attribute: false }) settingUp = false;
 
   /** The last answer to a CV request this page sent (`RunStatus.cvAnswer`),
    *  which a locomotive's CV section takes where it is its own. */
@@ -1321,8 +1338,13 @@ export class TcStock extends LitElement {
                   .measured=${this.measured.get(car.addr) ?? null}
                   .count=${this.counts.get(car.addr) ?? null}
                   .scale=${this.scale}
-                ></tc-decoder>
-                <tc-cv .addr=${car.addr} .answer=${this.cvAnswer}></tc-cv>`
+                  .estimated=${this.estimated.get(car.addr) ?? null}
+                  .maxSpeed=${car.motion.max_speed ?? car.modelMotion.max_speed}
+                  .setup=${this.setups.get(car.addr) ?? null}
+                  .makes=${this.makes}
+                  .busy=${this.settingUp}
+                  .cvAnswer=${this.cvAnswer}
+                ></tc-decoder>`
               : nothing
           }
           <label class="field wide">

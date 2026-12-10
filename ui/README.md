@@ -98,6 +98,8 @@ src/
                  speed in km/h from its addresses' rows
     cv.ts        a CV request as the page makes it, its answer read, the
                  fields checked and the words shown
+    decoder-setup.ts  the setup row and the makes row read, a decoder's
+                 status, and the words the stock view shows for them
     clock.ts     the fast clock: state/clock read, a time written and read
                  as [<day>d]HH:MM, and what a person types to set it
     picture.ts   the camera car's live picture: its stream read frame by frame
@@ -189,10 +191,13 @@ src/
     tc-stock.ts    the stock view: a bar saying what is unsaved, the list of
                    trains, cars or models, the editor of the one chosen, and
                    the divider between the two
-    tc-decoder.ts  a locomotive's decoder in the car editor: up to which
-                   speed it is measured, and from how many passes
+    tc-decoder.ts  a locomotive's decoder in the car editor: its record
+                   read, up to which speed it is measured, and the parts
+                   that set it and write a CV
     tc-cv.ts       a locomotive's CV section in the car editor: one CV read
                    or written by number
+    tc-decoder-setup.ts  a decoder's status, its make and the presses that
+                   set, reset and read it
     dismissal.ts   the overlay a menu drops over the page, worn by all three
                    menu systems: the press outside that dismisses, and the
                    right-click that is handed on to what is underneath

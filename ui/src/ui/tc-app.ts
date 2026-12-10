@@ -92,6 +92,7 @@ import type { TcBackup } from "./tc-backup.js";
 import type { TcEditor } from "./tc-editor.js";
 import type { TcPanel } from "./tc-panel.js";
 import type { TcStock } from "./tc-stock.js";
+import type { DecoderWanted } from "./tc-decoder-setup.js";
 import type { FunctionWanted, MomentumWanted, ThrottleWanted } from "./tc-driving.js";
 import type { TakeWanted } from "./tc-train-picker.js";
 import { editable } from "./tc-properties.js";
@@ -422,9 +423,15 @@ export class TcApp extends LitElement {
         .tops=${this.status.tops}
         .measured=${this.status.measured}
         .counts=${this.status.counts}
+        .estimated=${this.status.estimated}
+        .setups=${this.status.setups}
+        .makes=${this.status.makes}
+        .settingUp=${this.status.settingUp}
         .cvAnswer=${this.status.cvAnswer}
         .scale=${this.status.settings?.scale ?? null}
         @cv-wanted=${(event: CustomEvent<CvRequest>) => this.session?.pressCv(event.detail)}
+        @decoder-wanted=${(event: CustomEvent<DecoderWanted>) =>
+          this.session?.pressDecoder(event.detail.addr, event.detail.action, event.detail.make)}
       ></tc-stock>
 
       <tc-editor
