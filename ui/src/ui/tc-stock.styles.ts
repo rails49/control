@@ -453,6 +453,7 @@ export const stockStyles = css`
   button.take,
   button.new,
   button.new-car,
+  button.speed-graph,
   button.add-function,
   button.delete {
     position: relative;
@@ -470,6 +471,7 @@ export const stockStyles = css`
 
   button.new,
   button.new-car,
+  button.speed-graph,
   button.add-function {
     height: 32px;
     padding: 0 10px;
@@ -531,6 +533,32 @@ export const stockStyles = css`
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
+  }
+
+  /* *Speed graph* beside the maximum speed, on the line of its input. */
+  .motion button.speed-graph {
+    align-self: end;
+    justify-self: start;
+  }
+
+  /* The speed graph's sliders under its graph (#1636): a name, the slider
+     and its number on each line. */
+  .sliders {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .slider {
+    display: grid;
+    grid-template-columns: 180px 1fr 48px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .slider .amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   .seg {
