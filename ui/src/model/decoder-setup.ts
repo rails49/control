@@ -15,21 +15,12 @@ import type { DecoderAction, TraceEvent } from "./trace.js";
 /** How an action on a decoder stands. */
 export type SetupState = "running" | "done" | "failed";
 
-/** A CV whose value read off the decoder is not the one in its record. */
-export interface Difference {
-  cv: number;
-  record: number;
-  read: number;
-}
-
-/** One setup row, read: `detail` `null` where the row has none, `differs`
- *  `null` where it has none and empty where a read found no CV different. */
+/** One setup row, read: `detail` `null` where the row has none. */
 export interface SetupRow {
   addr: string;
   action: DecoderAction;
   state: SetupState;
   detail: string | null;
-  differs: readonly Difference[] | null;
 }
 
 /** A CV write refused for a decoder of a make: every write of `cv` where
@@ -47,7 +38,7 @@ export interface ListedMake {
   never: readonly NeverWrite[];
 }
 
-const ACTIONS: ReadonlySet<unknown> = new Set(["setup", "adjust", "read"]);
+const ACTIONS: ReadonlySet<unknown> = new Set(["setup", "adjust"]);
 const STATES: ReadonlySet<unknown> = new Set(["running", "done", "failed"]);
 
 /** Whether `value` is a non-empty string. */
@@ -60,50 +51,23 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** One `differs` entry read, `null` where it does not read. */
-function difference(entry: unknown): Difference | null {
-  if (!object(entry)) return null;
-  const { cv, record, read } = entry;
-  if (!whole(cv, 1, CV_MAX) || !whole(record, 0, VALUE_MAX) || !whole(read, 0, VALUE_MAX)) {
-    return null;
-  }
-  return { cv, record, read };
-}
-
 /**
  * A `setup` event read, `null` where it does not read as BUS.md states it.
- * `addr` is a non-empty string, `action` one of `setup`, `adjust` and
- * `read`, and `state` one of `running`, `done` and `failed`. `detail` absent
- * reads as `null`, and present is a string. `differs` absent reads as
- * `null`, and present is a list of `{cv, record, read}`, `cv` a whole number
- * from 1 to 1024 and `record` and `read` from 0 to 255, kept in the order
- * given. A field that is present and `null` is refused. `null` for any other
+ * `addr` is a non-empty string, `action` `setup` or `adjust`, and `state`
+ * one of `running`, `done` and `failed`. `detail` absent reads as `null`, and
+ * present is a string; present and `null` is refused. `null` for any other
  * event and for a cleared row.
- *
- * `JSON.parse` reads `5.0` as `5`, so the page takes a whole number written
- * with a fraction where `tc49.lib.decoder_setup` does not.
  */
 export function setupRow(event: TraceEvent): SetupRow | null {
   if (event.event !== "setup") return null;
-  const { addr, action, state, detail, differs } = event;
+  const { addr, action, state, detail } = event;
   if (!named(addr) || !ACTIONS.has(action) || !STATES.has(state)) return null;
   if (detail !== undefined && typeof detail !== "string") return null;
-  let read: Difference[] | null = null;
-  if (differs !== undefined) {
-    if (!Array.isArray(differs)) return null;
-    read = [];
-    for (const entry of differs) {
-      const one = difference(entry);
-      if (one === null) return null;
-      read.push(one);
-    }
-  }
   return {
     addr,
     action: action as DecoderAction,
     state: state as SetupState,
     detail: detail ?? null,
-    differs: read,
   };
 }
 
@@ -224,7 +188,7 @@ export function speedsLine(estimated: number | null, maxSpeed: number, scale: Sc
 /** Where the locomotive stands for each button, on a decoder set or not. */
 export function standing(set: boolean): string {
   return set
-    ? "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder and Read decoder it stands on the programming track."
+    ? "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder it stands on the programming track."
     : "For Set decoder the locomotive stands on the programming track.";
 }
 
@@ -232,7 +196,6 @@ export function standing(set: boolean): string {
 const ACTION_WORDS: Record<DecoderAction, string> = {
   setup: "Setup on the programming track",
   adjust: "Adjustment on the main",
-  read: "Read on the programming track",
 };
 
 /** What the action is and how it stands. */
@@ -240,12 +203,6 @@ export function outcome(row: SetupRow): string {
   return `${ACTION_WORDS[row.action]}: ${row.state}`;
 }
 
-/** One CV a read found different. */
-export function differing(difference: Difference): string {
-  return `CV ${difference.cv}: record ${difference.record}, read ${difference.read}`;
-}
-
-export const NO_DIFFERENCE = "No difference from the record.";
 export const NO_MAKE = "Not recorded";
 export const RECOGNISE = "Recognise it";
 export const MAKE_HINT = "Recognise it reads the make off the decoder. Pick one where that fails.";

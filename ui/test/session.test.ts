@@ -1604,14 +1604,13 @@ describe("decoder setup", () => {
       action: "setup",
       state: "running",
       detail: null,
-      differs: null,
     });
     expect(stood.session.status.settingUp).toBe(true);
 
     stood.broker.says(`${SETUP}460`, { addr: "460", action: "setup", state: "done" });
     expect(stood.session.status.settingUp).toBe(false);
 
-    stood.broker.says(`${SETUP}461`, { addr: "461", action: "read", state: "running" });
+    stood.broker.says(`${SETUP}461`, { addr: "461", action: "adjust", state: "running" });
     expect(stood.session.status.settingUp).toBe(true);
 
     stood.broker.saysRaw(`${SETUP}461`, "");

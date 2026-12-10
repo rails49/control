@@ -1,5 +1,5 @@
 /**
- * A decoder's status, its make and the presses that set, reset and read it,
+ * A decoder's status, its make and the presses that set and reset it,
  * in a locomotive's decoder section (ui/STOCK.md, rails49/.github#116).
  *
  * It reads no document and no bus: `tc-decoder` hands it the record, and the
@@ -16,11 +16,9 @@ import { lookTheme } from "@rails49/look";
 import {
   BUSY,
   decoderStatus,
-  differing,
   listed,
   MAKE_HINT,
   MAKES_UNSAID,
-  NO_DIFFERENCE,
   NO_MAKE,
   notRunning,
   outcome,
@@ -134,15 +132,12 @@ export class TcDecoderSetup extends LitElement {
           </button>
           ${set
             ? html`<button
-                  class="reset-decoder"
-                  ?disabled=${dead}
-                  @click=${() => this.pressed("setup")}
-                >
-                  Reset decoder
-                </button>
-                <button class="read-decoder" ?disabled=${dead} @click=${() => this.pressed("read")}>
-                  Read decoder
-                </button>`
+                class="reset-decoder"
+                ?disabled=${dead}
+                @click=${() => this.pressed("setup")}
+              >
+                Reset decoder
+              </button>`
             : nothing}
           ${why === null ? nothing : html`<span class="why">${why}</span>`}
         </div>
@@ -164,17 +159,10 @@ export class TcDecoderSetup extends LitElement {
   private row() {
     const setup = this.setup;
     if (setup === null) return nothing;
-    const { detail, differs } = setup;
+    const { detail } = setup;
     return html`
       <p class="state ${setup.state === "failed" ? "trouble" : ""}">${outcome(setup)}</p>
       ${detail === null ? nothing : html`<p class="detail">${detail}</p>`}
-      ${differs === null
-        ? nothing
-        : differs.length === 0
-          ? html`<p class="same">${NO_DIFFERENCE}</p>`
-          : html`<ul class="differs">
-              ${differs.map((one) => html`<li>${differing(one)}</li>`)}
-            </ul>`}
     `;
   }
 

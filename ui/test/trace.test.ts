@@ -128,7 +128,7 @@ describe("Live", () => {
     expect(
       live.read(
         "tc49/curves/state/setup/11",
-        JSON.stringify({ addr: "11", action: "read", state: "running" }),
+        JSON.stringify({ addr: "11", action: "adjust", state: "running" }),
       )!.event,
     ).toBe("setup");
     expect(live.read("tc49/curves/state/setup/11", "")).toEqual({
@@ -456,7 +456,7 @@ describe("Ordering", () => {
       event: "setup",
       at,
       addr,
-      action: "read",
+      action: "adjust",
       state: "done",
     });
     expect(ordering.accepts(setup(20, "11"))).toBe(true);

@@ -436,9 +436,8 @@ export function cvWanted(request: CvRequest): Frame {
 }
 
 /** What a person asks `curves` to do with a decoder: `setup`, the first
- *  setup, on the programming track; `adjust`, a later one, on the main; or
- *  `read`, a check against its record, on the programming track. */
-export type DecoderAction = "setup" | "adjust" | "read";
+ *  setup, on the programming track, or `adjust`, a later one, on the main. */
+export type DecoderAction = "setup" | "adjust";
 
 /** A `decoder_wanted` frame: an action on the decoder at `addr`. `make` goes
  *  with a setup only, and left out `curves` recognises the make from what it

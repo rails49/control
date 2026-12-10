@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   decoderStatus,
-  differing,
   listed,
   listedMakes,
   neverRefusal,
@@ -34,32 +33,20 @@ const UNSET: DecoderDoc = { addr: "460", measurements: [] };
 describe("setupRow", () => {
   const setup = (fields: Record<string, unknown>) => ({ event: "setup", at: 31, ...fields });
 
-  it("reads a done read with the CVs that differ", () => {
+  it("reads a done adjustment with its detail", () => {
     expect(
       setupRow(
-        setup({
-          addr: "11",
-          action: "read",
-          state: "done",
-          differs: [{ cv: 5, record: 84, read: 255 }],
-        }),
+        setup({ addr: "11", action: "adjust", state: "done", detail: "CV 5 from 255 to 84" }),
       ),
-    ).toEqual({
-      addr: "11",
-      action: "read",
-      state: "done",
-      detail: null,
-      differs: [{ cv: 5, record: 84, read: 255 }],
-    });
+    ).toEqual({ addr: "11", action: "adjust", state: "done", detail: "CV 5 from 255 to 84" });
   });
 
-  it("reads a row with nothing optional as having no detail and no differences", () => {
+  it("reads a row with nothing optional as having no detail", () => {
     expect(setupRow(setup({ addr: "11", action: "setup", state: "running" }))).toEqual({
       addr: "11",
       action: "setup",
       state: "running",
       detail: null,
-      differs: null,
     });
   });
 
@@ -70,33 +57,17 @@ describe("setupRow", () => {
     ).toBe(detail);
   });
 
-  it("reads no differences as an empty list", () => {
-    expect(
-      setupRow(setup({ addr: "11", action: "read", state: "done", differs: [] }))?.differs,
-    ).toEqual([]);
-  });
-
-  const good = { addr: "11", action: "read", state: "done" };
-  const entry = { cv: 5, record: 84, read: 80 };
+  const good = { addr: "11", action: "setup", state: "done" };
   it.each([
     ["an event named curve", { event: "curve", ...good }],
-    ["no addr", { event: "setup", action: "read", state: "done" }],
+    ["no addr", { event: "setup", action: "setup", state: "done" }],
     ["an empty addr", { event: "setup", ...good, addr: "" }],
     ["an addr that is a number", { event: "setup", ...good, addr: 11 }],
     ["the action reset", { event: "setup", ...good, action: "reset" }],
+    ["the action read", { event: "setup", ...good, action: "read" }],
     ["the state waiting", { event: "setup", ...good, state: "waiting" }],
     ["a detail that is a number", { event: "setup", ...good, detail: 7 }],
     ["a detail that is null", { event: "setup", ...good, detail: null }],
-    ["differs an object", { event: "setup", ...good, differs: {} }],
-    ["differs null", { event: "setup", ...good, differs: null }],
-    ["a difference that is a list", { event: "setup", ...good, differs: [[5, 84, 80]] }],
-    ["a difference with no read", { event: "setup", ...good, differs: [{ cv: 5, record: 84 }] }],
-    ["a difference at CV 0", { event: "setup", ...good, differs: [{ ...entry, cv: 0 }] }],
-    ["a difference at CV 1025", { event: "setup", ...good, differs: [{ ...entry, cv: 1025 }] }],
-    ["a difference at CV true", { event: "setup", ...good, differs: [{ ...entry, cv: true }] }],
-    ["a record of 256", { event: "setup", ...good, differs: [{ ...entry, record: 256 }] }],
-    ["a read of -1", { event: "setup", ...good, differs: [{ ...entry, read: -1 }] }],
-    ["a read of 3.5", { event: "setup", ...good, differs: [{ ...entry, read: 3.5 }] }],
     ["a cleared row", { event: "setup", addr: "11", cleared: true }],
   ])("is null for %s", (_, event) => {
     expect(setupRow(event)).toBeNull();
@@ -110,7 +81,7 @@ describe("setupCleared", () => {
 
   it("is null for a row that says a state, and for any other event", () => {
     expect(
-      setupCleared({ event: "setup", addr: "11", action: "read", state: "done" }),
+      setupCleared({ event: "setup", addr: "11", action: "setup", state: "done" }),
     ).toBeNull();
     expect(setupCleared({ event: "curve", addr: "11", cleared: true })).toBeNull();
   });
@@ -243,25 +214,18 @@ describe("the words", () => {
       "For Set decoder the locomotive stands on the programming track.",
     );
     expect(standing(true)).toBe(
-      "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder and Read decoder it stands on the programming track.",
+      "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder it stands on the programming track.",
     );
   });
 
   it("says what the action is and how it stands", () => {
-    const row = { addr: "460", detail: null, differs: null } as const;
+    const row = { addr: "460", detail: null } as const;
     expect(outcome({ ...row, action: "setup", state: "running" })).toBe(
       "Setup on the programming track: running",
     );
     expect(outcome({ ...row, action: "adjust", state: "done" })).toBe(
       "Adjustment on the main: done",
     );
-    expect(outcome({ ...row, action: "read", state: "failed" })).toBe(
-      "Read on the programming track: failed",
-    );
-  });
-
-  it("gives a CV that differs", () => {
-    expect(differing({ cv: 5, record: 84, read: 80 })).toBe("CV 5: record 84, read 80");
   });
 
   it("says the running railroad has no such locomotive", () => {
