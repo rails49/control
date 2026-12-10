@@ -1539,8 +1539,12 @@ Then it writes the decoder's whole record: the make, the CVs written and the
 start CV read, the time, and no measurements, since a pass made before says
 nothing of the decoder as it is now. A pass timed while a setup runs is
 dropped with them. `curves` publishes the curve row again and the `done` row
-after it, so a page that reads the record at `done` reads the new one. The
-setup rows are cleared as the app starts and at every rebuild, so a
+after it, so a page that reads the record at `done` reads the new one.
+`read` is on the programming track too. It checks the address as `setup`
+does, reads every CV in the decoder's record, and ends `done` with
+`differs`: each CV whose value read is not the record's, and an empty list
+where none differs. It writes no record. It fails where the decoder is not
+set. The setup rows are cleared as the app starts and at every rebuild, so a
 `running` row left by a process that stopped does not stand. Under the
 simulator nothing answers a CV request, and an action fails after 15 s.
 
