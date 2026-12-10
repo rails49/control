@@ -954,7 +954,7 @@ export class Session {
     this.send(cvWanted(request));
   }
 
-  /** A decoder section's Set decoder, Reset decoder or Read decoder: one
+  /** A Decoder section's Set up decoder, Set up again or Adjust top speed: one
    *  `decoder_wanted`. `curves` answers on `state/setup/<addr>`, which the
    *  stock view shows; a press made while the broker is gone is dropped by
    *  `send`, as every press is (rails49/.github#116). */

@@ -97,7 +97,6 @@ export class TcCv extends LitElement {
     const busy = this.waiting !== null;
     return html`
       <div class="field">
-        <span class="label">CV</span>
         <div class="fields">
           <label class="field">
             <span class="label">Number</span>

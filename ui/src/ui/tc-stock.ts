@@ -16,8 +16,8 @@
  * this view is left (`model/railroad.ts`, #758, #1233). What this sends
  * itself is a model's `DELETE` and a picture asked of the camera (#976,
  * #629), and a CV section's request goes up to the app, which publishes it
- * on the session (#1614), and so does a press that sets, resets or reads a
- * decoder.
+ * on the session (#1614), and so does a press that sets up a decoder or
+ * adjusts its top speed.
  *
  * It works nothing out. Every length, kind and function shown is
  * `model/stock.ts`'s answer, and so is every refusal and every key minted: a
@@ -1422,7 +1422,8 @@ export class TcStock extends LitElement {
 
   /**
    * The car editor, from the top as the mockup draws it: its model's photo,
-   * its name, its model, its address and camera, what is different from the
+   * its name, its model, its address and camera, a locomotive's Decoder
+   * section where it has an address, what is different from the
    * model — length, a locomotive's maximum speed, acceleration,
    * deceleration and full power, functions, notes — and the trains holding it, with Remove
    * at the top right, dead while a train does. Every edit is the roster's to
@@ -1470,23 +1471,6 @@ export class TcStock extends LitElement {
             </button>
           </div>
           ${this.address(car)}
-          ${
-            car.kind === "locomotive" && car.addr !== null
-              ? html`<tc-decoder
-                  .addr=${car.addr}
-                  .top=${this.tops.get(car.addr) ?? null}
-                  .measured=${this.measured.get(car.addr) ?? null}
-                  .count=${this.counts.get(car.addr) ?? null}
-                  .scale=${this.scale}
-                  .estimated=${this.estimated.get(car.addr) ?? null}
-                  .maxSpeed=${car.motion.max_speed ?? car.modelMotion.max_speed}
-                  .setup=${this.setups.get(car.addr) ?? null}
-                  .makes=${this.makes}
-                  .busy=${this.settingUp}
-                  .cvAnswer=${this.cvAnswer}
-                ></tc-decoder>`
-              : nothing
-          }
           <label class="field wide">
             <span class="label">Camera address</span>
             <input
@@ -1505,6 +1489,26 @@ export class TcStock extends LitElement {
             </span>
           </label>
         </div>
+        ${
+          car.kind === "locomotive" && car.addr !== null
+            ? html`<section class="sec car-decoder">
+                <h3>Decoder</h3>
+                <tc-decoder
+                  .addr=${car.addr}
+                  .top=${this.tops.get(car.addr) ?? null}
+                  .measured=${this.measured.get(car.addr) ?? null}
+                  .count=${this.counts.get(car.addr) ?? null}
+                  .scale=${this.scale}
+                  .estimated=${this.estimated.get(car.addr) ?? null}
+                  .maxSpeed=${car.motion.max_speed ?? car.modelMotion.max_speed}
+                  .setup=${this.setups.get(car.addr) ?? null}
+                  .makes=${this.makes}
+                  .busy=${this.settingUp}
+                  .cvAnswer=${this.cvAnswer}
+                ></tc-decoder>
+              </section>`
+            : nothing
+        }
         <section class="sec different">
           <div>
             <h3>Different from the model</h3>

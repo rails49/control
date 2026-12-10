@@ -1,12 +1,11 @@
 /**
- * The setup row and the makes row as the page reads them, a decoder's status
- * and the words the stock view shows for them (rails49/.github#116). No DOM.
+ * The setup row and the makes row as the page reads them, and the words the
+ * stock view shows for them (rails49/.github#116). No DOM.
  */
 
 import { describe, expect, it } from "vitest";
 
 import {
-  decoderStatus,
   listed,
   listedMakes,
   neverRefusal,
@@ -14,21 +13,7 @@ import {
   outcome,
   setupCleared,
   setupRow,
-  speedsLine,
-  standing,
-  STATUS_ADVICE,
-  STATUS_WORDS,
 } from "../src/model/decoder-setup.js";
-import type { DecoderDoc } from "../src/model/store.js";
-
-const SET: DecoderDoc = {
-  addr: "460",
-  make: "lenz-silver-plus-mini",
-  cvs: { "5": 84 },
-  set_at: "2026-12-01T19:02:11Z",
-  measurements: [],
-};
-const UNSET: DecoderDoc = { addr: "460", measurements: [] };
 
 describe("setupRow", () => {
   const setup = (fields: Record<string, unknown>) => ({ event: "setup", at: 31, ...fields });
@@ -153,71 +138,7 @@ describe("listed", () => {
   });
 });
 
-describe("decoderStatus", () => {
-  it("is not set with no record, or a record with no CVs", () => {
-    expect(decoderStatus(null, 150, 75, "N")).toBe("not-set");
-    expect(decoderStatus(UNSET, 150, 75, "N")).toBe("not-set");
-  });
-
-  it("is not measured with no estimate, or no scale", () => {
-    expect(decoderStatus(SET, null, 75, "N")).toBe("not-measured");
-    expect(decoderStatus(SET, 150, 75, null)).toBe("not-measured");
-  });
-
-  // In N, 1 mm/s is 0.576 km/h: 130.20833333333334 mm/s is 75 km/h, and
-  // 156.25 mm/s is 90 km/h.
-  it.each([130.20833333333334, 142, 156.25])(
-    "is set from 100%% to 120%% of the maximum speed, edges included: %s mm/s",
-    (estimated) => {
-      expect(decoderStatus(SET, estimated, 75, "N")).toBe("set");
-    },
-  );
-
-  it.each([130.2, 156.26, 250])("needs a setup outside that band: %s mm/s", (estimated) => {
-    expect(decoderStatus(SET, estimated, 75, "N")).toBe("needs-set");
-  });
-});
-
 describe("the words", () => {
-  it("names each status", () => {
-    expect(STATUS_WORDS).toEqual({
-      "not-set": "Not set",
-      "not-measured": "Set, not measured yet",
-      set: "Set",
-      "needs-set": "Needs Set decoder",
-    });
-  });
-
-  it("advises on a decoder not measured and one that needs a setup", () => {
-    expect(STATUS_ADVICE).toEqual({
-      "not-set": null,
-      "not-measured":
-        "A decoder is judged by the passes made since its top speed was last written. Run the locomotive, then press Set decoder again.",
-      set: null,
-      "needs-set":
-        "The estimated top speed is outside 100% to 120% of the maximum speed. Press Set decoder.",
-    });
-  });
-
-  it("gives the estimate rounded down and the maximum speed", () => {
-    expect(speedsLine(142, 75, "N")).toBe("Estimated top speed 81 km/h. Maximum speed 75 km/h.");
-  });
-
-  it("gives the maximum speed alone with no estimate or no scale", () => {
-    expect(speedsLine(null, 75, "N")).toBe("Maximum speed 75 km/h.");
-    expect(speedsLine(142, 75, null)).toBe("Maximum speed 75 km/h.");
-    expect(speedsLine(null, 62.5, "N")).toBe("Maximum speed 62.5 km/h.");
-  });
-
-  it("says where the locomotive stands", () => {
-    expect(standing(false)).toBe(
-      "For Set decoder the locomotive stands on the programming track.",
-    );
-    expect(standing(true)).toBe(
-      "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder it stands on the programming track.",
-    );
-  });
-
   it("says what the action is and how it stands", () => {
     const row = { addr: "460", detail: null } as const;
     expect(outcome({ ...row, action: "setup", state: "running" })).toBe(

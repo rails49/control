@@ -1,11 +1,12 @@
 import { css } from "lit";
 
-import { fields } from "./shared.styles.js";
+import { fields, subheading } from "./shared.styles.js";
 
 /**
- * A locomotive's decoder in the car editor (`tc-decoder`): its field stands
- * in the car editor's grid beside the address, the host adding no box of its
- * own, and is the stock view's field (`fields`).
+ * A locomotive's Decoder section in the car editor (`tc-decoder`): its parts
+ * stand in the car editor's section under its heading, the host adding no
+ * box of its own, and are the stock view's fields (`fields`). The CV part's
+ * subheading is its own.
  */
 export const decoderStyles = css`
   :host {
@@ -14,9 +15,9 @@ export const decoderStyles = css`
 
   ${fields}
 
-  p.measured {
+  ${subheading}
+
+  p.trouble {
     margin: 0;
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
   }
 `;

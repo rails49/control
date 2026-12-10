@@ -1,32 +1,33 @@
 import { css } from "lit";
 
-import { disabledButton, fields, pressButton, why } from "./shared.styles.js";
+import { disabledButton, fields, pressButton, subheading, why } from "./shared.styles.js";
 
 /**
- * A decoder's status, its make and its buttons (`tc-decoder-setup`): it spans
- * the car editor's grid under the Measured field, and is the stock view's
- * field (`fields`). Its buttons are the car editor's.
+ * The Setup and Top speed parts of a locomotive's Decoder section
+ * (`tc-decoder-setup`): each a column under its subheading, in the car
+ * editor's section, and the stock view's field (`fields`). Its buttons are
+ * the car editor's.
  */
 export const decoderSetupStyles = css`
   :host {
-    display: block;
-    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
   }
 
   ${fields}
 
-  .fields {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 14px 16px;
+  ${subheading}
+
+  .part {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
-  .actions {
-    margin-top: 14px;
-  }
-
-  p.status,
-  p.make {
+  p.line,
+  p.numbers,
+  p.verdict {
     margin: 0;
     font-size: 15px;
     font-variant-numeric: tabular-nums;
