@@ -103,6 +103,9 @@ src/tc49/
     stock.py      the validator that reads the roster and the catalogue into
                   those, beside the types because an app in its own process
                   reads a roster too and has no store to import
+    makes.py      Make — a decoder make's file, its reader, and which make a
+                  decoder's CVs fit
+    decoder_makes/  one YAML file per decoder make
     documents.py  Documents — the layout, the roster and the catalogue read
                   off the store's HTTP face by name, retried while the store
                   is not up (ADR-0059 decision 5), and the railroad the store
@@ -377,7 +380,7 @@ tests/
   harness.py  interleaving.py  invariants.py  brokers.py  apps.py
   generate.py  test_interleaving  test_invariants_check
   lib/         test_layout  test_bus  test_trace  test_invariants
-               test_timetable
+               test_timetable  test_makes
   store/       test_store  test_drawing  test_server  test_symbols
   scheduler/   test_scheduler  test_main  test_release  test_recording
                test_loading  test_edits  test_keeping
