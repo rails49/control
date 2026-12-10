@@ -24,6 +24,13 @@ import type { PlacementRefusal, Reason } from "../rejection.generated.js";
 import type { Aspect, Reading } from "../render/artwork.js";
 import type { Position } from "../symbols.generated.js";
 import { curveCleared, curveTop } from "./curve.js";
+import {
+  listedMakes,
+  setupCleared,
+  setupRow,
+  type ListedMake,
+  type SetupRow,
+} from "./decoder-setup.js";
 import type { Wire } from "./drawing.js";
 import { WHOLE, wiresOn } from "./inspect.js";
 import { requestRows, type Refused, type RequestRow } from "./requests.js";
@@ -618,6 +625,18 @@ export class Panel {
   /** address → how many measurements its curve row last said it was fitted
    *  from, where it said (#1481). */
   private curveCounts = new Map<string, number>();
+  /** address → the top speed in mm/s its curve row last said was estimated
+   *  from the passes since the top-speed CV was last written, where it said
+   *  (rails49/.github#116). */
+  private curveEstimated = new Map<string, number>();
+  /** address → how the last action on its decoder stands, as `curves` last
+   *  said on `tc49/curves/state/setup/<addr>` (rails49/.github#116). An
+   *  address the map does not give has had no action since the last build. */
+  private setupRows = new Map<string, SetupRow>();
+  /** The decoder makes as `curves` last listed them on
+   *  `tc49/curves/state/makes`, `null` before the row is heard
+   *  (rails49/.github#116). */
+  private listedMakes: readonly ListedMake[] | null = null;
   private requests = new Map<string, Request>();
   /** train → its last refused placement in words, as `placement_refused`
    *  said, until `train_placed` or `train_removed` answers for it or its row
@@ -727,6 +746,9 @@ export class Panel {
     this.curveTops.clear();
     this.curveMeasured.clear();
     this.curveCounts.clear();
+    this.curveEstimated.clear();
+    this.setupRows.clear();
+    this.listedMakes = null;
     this.requests.clear();
     this.refusals.clear();
     this.started = false;
@@ -1006,14 +1028,16 @@ export class Panel {
       }
       case "curve": {
         // One locomotive's speed curve, of which the page reads the top
-        // speed, the highest speed measured and the count of measurements
-        // (#1480, #1481, #1537). A row that was cleared is no row. One that
-        // does not read leaves the one held.
+        // speed, the highest speed measured, the count of measurements and
+        // the estimated top speed (#1480, #1481, #1537, rails49/.github#116).
+        // A row that was cleared is no row. One that does not read leaves
+        // the one held.
         const gone = curveCleared(event);
         if (gone !== null) {
           this.curveTops.delete(gone);
           this.curveMeasured.delete(gone);
           this.curveCounts.delete(gone);
+          this.curveEstimated.delete(gone);
           return;
         }
         const read = curveTop(event);
@@ -1023,6 +1047,28 @@ export class Panel {
         else this.curveMeasured.set(read.addr, read.measured);
         if (read.measurements === null) this.curveCounts.delete(read.addr);
         else this.curveCounts.set(read.addr, read.measurements);
+        if (read.estimated === null) this.curveEstimated.delete(read.addr);
+        else this.curveEstimated.set(read.addr, read.estimated);
+        return;
+      }
+      case "setup": {
+        // How the last action on one decoder stands (rails49/.github#116).
+        // A row that was cleared is no row. One that does not read leaves
+        // the one held.
+        const gone = setupCleared(event);
+        if (gone !== null) {
+          this.setupRows.delete(gone);
+          return;
+        }
+        const read = setupRow(event);
+        if (read !== null) this.setupRows.set(read.addr, read);
+        return;
+      }
+      case "makes": {
+        // The decoder makes `curves` lists (rails49/.github#116). A row that
+        // does not read leaves the list held.
+        const read = listedMakes(event);
+        if (read !== null) this.listedMakes = read;
         return;
       }
       case "disputed": {
@@ -1672,6 +1718,31 @@ export class Panel {
    */
   counts(): ReadonlyMap<string, number> {
     return this.curveCounts;
+  }
+
+  /**
+   * Each locomotive's estimated top speed in mm/s at fraction 1, by address,
+   * as its curve row last said: fitted to the passes made since its decoder's
+   * top-speed CV was last written. An address the map does not give has no
+   * row, or one that gave none (rails49/.github#116).
+   */
+  estimated(): ReadonlyMap<string, number> {
+    return this.curveEstimated;
+  }
+
+  /**
+   * How the last action on each decoder stands, by address, as `curves` last
+   * said on `tc49/curves/state/setup/<addr>`. An address the map does not
+   * give has had no action since `curves` last built (rails49/.github#116).
+   */
+  setups(): ReadonlyMap<string, SetupRow> {
+    return this.setupRows;
+  }
+
+  /** The decoder makes as `curves` last listed them, `null` before the row
+   *  is heard (rails49/.github#116). */
+  makes(): readonly ListedMake[] | null {
+    return this.listedMakes;
   }
 
   /**
