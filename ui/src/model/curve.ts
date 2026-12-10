@@ -24,7 +24,7 @@ import type { Scale } from "./settings.js";
 import type { TraceEvent } from "./trace.js";
 
 /** A train's top speed in scale km/h where none of its addresses has a
- *  curve row, or the scale has not been said. */
+ *  curve row and it has no maximum speed, or the scale has not been said. */
 export const ASSUMED_TOP_KMH = 250;
 
 /** Each scale and the `n` of its ratio 1:n: the page's copy of
@@ -100,19 +100,21 @@ export function curveCleared(event: TraceEvent): string | null {
 /**
  * A train's top speed in whole scale km/h: the lowest `top` in `tops`
  * (address → mm/s) of the train's `addresses`, at `scale`, rounded down
- * (`wholeKmh`). `ASSUMED_TOP_KMH` where none of the addresses has a row or
- * `scale` is `null`.
+ * (`wholeKmh`). Where none of the addresses has a row, `maximum`, the
+ * train's maximum speed from `state/speeds`, or `ASSUMED_TOP_KMH` where it
+ * has no entry. `ASSUMED_TOP_KMH` where `scale` is `null`.
  */
 export function topKmh(
   addresses: readonly string[],
   tops: ReadonlyMap<string, number>,
   scale: Scale | null,
+  maximum: number | null = null,
 ): number {
   if (scale === null) return ASSUMED_TOP_KMH;
   const known = addresses.flatMap((addr) => {
     const top = tops.get(addr);
     return top === undefined ? [] : [top];
   });
-  if (known.length === 0) return ASSUMED_TOP_KMH;
+  if (known.length === 0) return maximum ?? ASSUMED_TOP_KMH;
   return wholeKmh(Math.min(...known), scale);
 }

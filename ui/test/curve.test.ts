@@ -130,6 +130,15 @@ describe("topKmh", () => {
     expect(topKmh([], tops, "N")).toBe(250);
   });
 
+  it("is the train's maximum speed where none of its addresses has a row", () => {
+    expect(topKmh(["13"], tops, "N", 65)).toBe(65);
+    expect(topKmh(["13"], tops, "N", null)).toBe(250);
+  });
+
+  it("is a measured top unchanged by the maximum speed, even above it", () => {
+    expect(topKmh(["11"], tops, "N", 65)).toBe(150);
+  });
+
   it("is the assumed 250 km/h where the scale is not said", () => {
     expect(topKmh(["11"], tops, null)).toBe(250);
   });
