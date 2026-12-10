@@ -23,8 +23,9 @@ rather than to an app of its own — a `ui` package could not import
     DELETE /catalogue/<name>    delete it and its photo, if no roster uses it
     GET  /catalogue/<name>/photo that model's photo, as the JPEG it is
     PUT  /catalogue/<name>/photo save it, replacing any before it
-    GET  /decoders              every decoder's measurements, by address
+    GET  /decoders              every decoder's record, by address
     GET  /decoders/<addr>       one decoder, as the document it is
+    PUT  /decoders/<addr>       replace it, making the file where there is none
     POST /decoders/<addr>/measurements add one measurement, keeping the
                                 newest of its bin of fraction
     GET  /scripts/<railroad>    the translator script that railroad carries
@@ -194,23 +195,28 @@ when a person sets it, so it is on no proxy either (#1132, #1188,
 rails49/.github#88, rails49/.github#90).
 
 `/decoders` is the installation's decoders, `decoders/<addr>.yaml` at the
-store root, one per address (#1476, #1542). A document has exactly `addr`
-and `measurements`. `GET /decoders` answers `{"decoders": {<addr>:
-<document>}}`, `{}` where there are none, and `GET /decoders/<addr>` the one
-document, a 404 where there is none. `POST .../measurements` takes one
-measurement, exactly `at`, `fraction`, `direction`, `speed`, `block`,
-`entry`, `seconds`, `length` and `cars`, appends it, drops the oldest of its
-bin of fraction while that bin holds more than `KEPT_PER_BIN`
-(`tc49.lib.decoders`), whatever their directions, and answers the document
-written. It makes the file where there is none, and nothing else does. An
+store root, one per address (#1476, #1542). A document has `addr` and
+`measurements`, and `make`, `cvs` and `set_at` all three or none
+(rails49/.github#116). `cvs` is keyed by the CV number as text.
+`GET /decoders` answers `{"decoders": {<addr>: <document>}}`, `{}` where
+there are none, and `GET /decoders/<addr>` the one document, a 404 where
+there is none. `PUT /decoders/<addr>` takes a whole document, checked as a
+read is, writes it in place of what was and answers the document written; a
+body that does not read, or whose `addr` is not the route's, is a 400 and
+writes nothing. `POST .../measurements` takes one measurement, exactly
+`at`, `fraction`, `direction`, `speed`, `block`, `entry`, `seconds`,
+`length` and `cars`, appends it, drops the oldest of its bin of fraction
+while that bin holds more than `KEPT_PER_BIN` (`tc49.lib.decoders`),
+whatever their directions, keeps `make`, `cvs` and `set_at`, and answers the
+document written. It and `PUT` make the file where there is none. An
 address that is empty or starts with `.` is a 400, and one holding `/` is no
 route, a 404. A file that does not read is a 400 at its own route and is left
 out of `GET /decoders` with a line on the log, so the others are still
-answered. The `curves` app reads every decoder at each build and posts a
-measurement at each timed pass; the stock view reads one, and `/decoders` is
-on the proxy in front of a page. Nothing on `/decoders` arms the backup: the
-push timer commits what a `POST` moved (BACKUP.md, "What moved without a
-save").
+answered. The `curves` app reads every decoder at each build, posts a
+measurement at each timed pass and puts a decoder's whole record at decoder
+setup; the stock view reads one, and `/decoders` is on the proxy in front of
+a page. Nothing on `/decoders` arms the backup: the push timer commits what a
+`POST` or a `PUT` moved (BACKUP.md, "What moved without a save").
 
 `review` takes a *document* rather than a name because the interesting drawing is
 the one being edited, which has not been saved and may not derive. Work in
@@ -490,6 +496,8 @@ def _route(
                 return 200, store.decoder(addr)
             except FileNotFoundError:
                 return 404, {"error": f"no decoder '{addr}'"}
+        if method == "PUT" and not below:
+            return _put_decoder(store, addr, body)
         if method == "POST" and below == "measurements":
             return _post_measurement(store, addr, body)
 
@@ -1037,6 +1045,13 @@ def _post_measurement(store: AssetStore, addr: str, body: Any) -> Response:
     if not isinstance(body, dict):
         return 400, {"error": "a measurement is a document"}
     return 200, store.add_measurement(addr, cast(dict[str, Any], body))
+
+
+def _put_decoder(store: AssetStore, addr: str, body: Any) -> Response:
+    """The whole record of the decoder at `addr` replaced, answered with the
+    document written (rails49/.github#116). The backup is not armed: the
+    push timer commits what moved."""
+    return 200, store.put_decoder(addr, body)
 
 
 def make_server(

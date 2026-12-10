@@ -1874,12 +1874,179 @@ def test_an_installation_with_no_decoders_answers_an_empty_map(
     assert (status, body) == (200, {"decoders": {}})
 
 
-def test_a_put_on_a_decoder_is_no_route_and_writes_nothing(
+RECORD: dict[str, Any] = {
+    "addr": "11",
+    "make": "lenz-silver-plus-mini",
+    "cvs": {"2": 2, "3": 0, "4": 0, "5": 84, "6": 43, "29": 6, "51": 0},
+    "set_at": "2026-12-01T19:02:11Z",
+    "measurements": [PASS],
+}
+"""A decoder control has set, as `decoders/<addr>.yaml` has it
+(rails49/.github#116)."""
+
+UNSHIPPED = (
+    'addr: "12"\nmake: other\ncvs: {"5": 84}\n'
+    'set_at: "2026-12-01T19:02:11Z"\nmeasurements: []\n'
+)
+"""A record naming a make this build does not ship."""
+
+
+def test_a_put_writes_the_record_and_answers_it(
     store: AssetStore, backup: Backup, tmp_path: Path
 ) -> None:
-    put = handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
-    assert put == (404, {"error": "no route PUT /decoders/11"})
+    assert handle(store, backup, "PUT", "/decoders/11", RECORD) == (200, RECORD)
+    assert yaml.safe_load((tmp_path / "decoders" / "11.yaml").read_text()) == RECORD
+    assert handle(store, backup, "GET", "/decoders/11", None) == (200, RECORD)
+    assert handle(store, backup, "GET", "/decoders", None) == (
+        200,
+        {"decoders": {"11": RECORD}},
+    )
+
+
+def test_a_put_records_file_has_cvs_on_one_line(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    handle(store, backup, "PUT", "/decoders/11", RECORD)
+    assert (tmp_path / "decoders" / "11.yaml").read_text() == (
+        "addr: '11'\n"
+        "make: lenz-silver-plus-mini\n"
+        "cvs: {'2': 2, '3': 0, '4': 0, '5': 84, '6': 43, '29': 6, '51': 0}\n"
+        "set_at: '2026-12-01T19:02:11Z'\n"
+        "measurements:\n"
+        "- {at: '2026-12-02T20:14:05Z', fraction: 0.3, direction: forward,"
+        " speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700,"
+        " cars: 4}\n"
+    )
+
+
+def test_a_put_in_any_order_is_written_in_the_contracts_order(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    shuffled = dict(reversed(RECORD.items()))
+    shuffled["cvs"] = {"51": 0, "6": 43, "2": 2, "29": 6, "5": 84, "4": 0, "3": 0}
+    status, answer = handle(store, backup, "PUT", "/decoders/11", shuffled)
+    assert (status, answer) == (200, RECORD)
+    assert list(answer) == list(RECORD)
+    assert list(answer["cvs"]) == list(RECORD["cvs"])
+    written = yaml.safe_load((tmp_path / "decoders" / "11.yaml").read_text())
+    assert list(written) == list(RECORD)
+    assert list(written["cvs"]) == list(RECORD["cvs"])
+
+
+def test_a_second_put_replaces_the_record(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    handle(store, backup, "PUT", "/decoders/11", RECORD)
+    cleared: dict[str, Any] = {"addr": "11", "measurements": []}
+    assert handle(store, backup, "PUT", "/decoders/11", cleared) == (200, cleared)
+    assert yaml.safe_load((tmp_path / "decoders" / "11.yaml").read_text()) == cleared
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {**RECORD, "addr": "12"},
+        {k: v for k, v in RECORD.items() if k != "set_at"},
+        {**RECORD, "make": "other"},
+        {**RECORD, "cvs": {5: 84}},
+        {**RECORD, "cvs": {"05": 84}},
+        {**RECORD, "cvs": {"5": 256}},
+        {**RECORD, "set_at": "yesterday"},
+        {**RECORD, "top_speed": 120},
+        {**RECORD, "measurements": [{**PASS, "fraction": 0}]},
+        "fast",
+    ],
+    ids=[
+        "another addr",
+        "no set_at",
+        "a make not shipped",
+        "an int CV number",
+        "a leading zero",
+        "a value over 255",
+        "set_at not a time",
+        "a top speed",
+        "fraction 0",
+        "not a document",
+    ],
+)
+@pytest.mark.parametrize("before", [None, RECORD], ids=["no file", "a record"])
+def test_a_put_the_contract_refuses_writes_nothing(
+    store: AssetStore,
+    backup: Backup,
+    tmp_path: Path,
+    body: Any,
+    before: dict[str, Any] | None,
+) -> None:
+    if before is not None:
+        handle(store, backup, "PUT", "/decoders/11", before)
+    path = tmp_path / "decoders" / "11.yaml"
+    text = path.read_text() if before is not None else None
+
+    status, said = handle(store, backup, "PUT", "/decoders/11", body)
+
+    assert status == 400
+    assert said["error"]
+    if before is None:
+        assert decoder_files(tmp_path) == []
+    else:
+        assert path.read_text() == text
+        assert decoder_files(tmp_path) == ["11.yaml"]
+
+
+def test_a_put_with_another_addr_names_it(store: AssetStore, backup: Backup) -> None:
+    assert handle(store, backup, "PUT", "/decoders/11", {**RECORD, "addr": "12"}) == (
+        400,
+        {"error": "decoder '11': 'addr' is '12', not its file's name"},
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"make": "other"}, "make"),
+        ({"cvs": {5: 84}}, "cvs"),
+        ({"cvs": {"05": 84}}, "cvs"),
+        ({"cvs": {"5": 256}}, "cvs"),
+        ({"set_at": "yesterday"}, "set_at"),
+        ({"top_speed": 120}, "top_speed"),
+        ({"measurements": [{**PASS, "fraction": 0}]}, "fraction"),
+    ],
+)
+def test_a_put_the_contract_refuses_names_the_field(
+    store: AssetStore, backup: Backup, change: dict[str, Any], field: str
+) -> None:
+    status, said = handle(store, backup, "PUT", "/decoders/11", {**RECORD, **change})
+    assert status == 400
+    assert field in said["error"]
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/decoders/.x", 400), ("/decoders/", 400), ("/decoders/a%2Fb", 404)],
+)
+def test_a_put_at_an_address_that_cannot_be_a_file_name_writes_nothing(
+    store: AssetStore,
+    backup: Backup,
+    tmp_path: Path,
+    path: str,
+    status: int,
+) -> None:
+    assert handle(store, backup, "PUT", path, RECORD)[0] == status
     assert decoder_files(tmp_path) == []
+    assert not (tmp_path / "a").exists()
+
+
+def test_a_measurement_keeps_make_cvs_and_set_at(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    handle(store, backup, "PUT", "/decoders/11", RECORD)
+    second = {**PASS, "at": "2026-12-02T20:15:00Z", "direction": "reverse"}
+    expected = {**RECORD, "measurements": [PASS, second]}
+    assert handle(store, backup, "POST", "/decoders/11/measurements", second) == (
+        200,
+        expected,
+    )
+    assert yaml.safe_load((tmp_path / "decoders" / "11.yaml").read_text()) == expected
 
 
 def test_a_measurement_makes_the_file_and_is_answered_the_document(
@@ -2023,8 +2190,19 @@ def test_a_hand_written_decoder_that_does_not_read_is_a_bad_request(
         "addr: 12\nmeasurements: []\n",
         'addr: "12"\ntop_speed: 120\nmeasurements: []\n',
         "addr: [12\n",
+        UNSHIPPED,
+        (
+            'addr: "12"\nmake: lenz-silver-plus-mini\ncvs: {5: 84}\n'
+            'set_at: "2026-12-01T19:02:11Z"\nmeasurements: []\n'
+        ),
     ],
-    ids=["an unquoted address", "a top speed", "not YAML"],
+    ids=[
+        "an unquoted address",
+        "a top speed",
+        "not YAML",
+        "a make not shipped",
+        "an unquoted CV number",
+    ],
 )
 def test_a_decoder_that_does_not_read_is_left_out_of_the_list_and_logged(
     store: AssetStore,
@@ -2046,6 +2224,24 @@ def test_a_decoder_that_does_not_read_is_left_out_of_the_list_and_logged(
         {"decoders": {"11": {"addr": "11", "measurements": [PASS]}}},
     )
     assert ["decoders/12.yaml" in line for line in caplog.messages] == [True]
+
+
+def test_a_record_naming_a_make_not_shipped_does_not_read_until_a_put(
+    store: AssetStore, backup: Backup, tmp_path: Path
+) -> None:
+    (tmp_path / "decoders").mkdir()
+    path = tmp_path / "decoders" / "12.yaml"
+    path.write_text(UNSHIPPED)
+
+    status, body = handle(store, backup, "GET", "/decoders/12", None)
+    assert status == 400
+    assert "'make'" in body["error"]
+    status, body = handle(store, backup, "POST", "/decoders/12/measurements", PASS)
+    assert status == 400
+    assert path.read_text() == UNSHIPPED
+
+    record = {**RECORD, "addr": "12"}
+    assert handle(store, backup, "PUT", "/decoders/12", record) == (200, record)
 
 
 def test_a_decoders_file_has_one_line_per_measurement(
@@ -2078,7 +2274,7 @@ def test_nothing_on_decoders_arms_the_backup(tmp_path: Path) -> None:
     backup = Saving(tmp_path, log=lambda _: None)
     store = AssetStore(tmp_path)
     handle(store, backup, "POST", "/decoders/11/measurements", PASS)
-    handle(store, backup, "PUT", "/decoders/11", {"top_speed": 120})
+    assert handle(store, backup, "PUT", "/decoders/11", RECORD)[0] == 200
     handle(store, backup, "GET", "/decoders/11", None)
     handle(store, backup, "GET", "/decoders", None)
     assert saved == []

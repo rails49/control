@@ -739,6 +739,14 @@ class AssetStore:
         self._put_decoder(decoder)
         return decoder.document()
 
+    def put_decoder(self, addr: str, doc: object) -> dict[str, Any]:
+        """Replace the decoder at `addr` with `doc`, checked as a read is, and
+        answer the document written. A decoder with no file gets one. Checked
+        before anything is written."""
+        decoder = kept_decoder(doc, address(addr))
+        self._put_decoder(decoder)
+        return decoder.document()
+
     def _decoder(self, addr: str) -> Decoder:
         """The decoder at `addr` as its file says, or one with no
         measurements where there is no file."""
