@@ -1486,14 +1486,21 @@ that drives realistically later grows behind the same topic.
 
 ### Curves
 
-*Reads* `GET /decoders` and the roster at each build. *Writes*
-`POST /decoders/<addr>/measurements`. *Subscribes* `tc49/layout/pass_timed`
-and `tc49/layout/state/settings`. *Publishes*
-`tc49/curves/state/curve/<addr>`.
+*Reads* `GET /decoders`, the roster and the decoder make files shipped with
+control at each build. *Writes* `POST /decoders/<addr>/measurements`.
+*Subscribes* `tc49/layout/pass_timed` and `tc49/layout/state/settings`.
+*Publishes* `tc49/curves/state/curve/<addr>` and `tc49/curves/state/makes`.
 
 `curves` follows the railroad row and publishes, at each build, the speed
 curve of each locomotive on the roster that has an address, fitted from the
-decoder's record (GLOSSARY.md, **Speed curve**). Each `pass_timed` becomes a
+decoder's record (GLOSSARY.md, **Speed curve**). The row also says
+`estimated`, the top speed of the points fitted to the passes made since
+control last wrote the decoder's top-speed CV, or to all its passes where
+control has not set the decoder, and leaves it out where there is no such
+pass. The rest of the row is fitted from all the passes. At each build the
+app also publishes `state/makes`: the decoder makes control ships
+(GLOSSARY.md, **Decoder make**), each with its name and the CV writes refused
+for a decoder of that make. Each `pass_timed` becomes a
 measurement: the magnitude and direction of the fraction written, the speed
 in mm/s, the block, the end entered by, the seconds and the length, and the
 train's cars. It is added to the decoder's record in the store, which keeps
