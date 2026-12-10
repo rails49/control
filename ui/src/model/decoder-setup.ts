@@ -1,6 +1,6 @@
 /**
- * The setup row and the makes row as the page reads them, a decoder's status,
- * and the words the stock view shows for them
+ * The setup row and the makes row as the page reads them, a decoder's top
+ * speed verdict, and the words the stock view shows for them
  * ([rails49/.github#116](https://github.com/rails49/.github/issues/116),
  * BUS.md `tc49/curves/state/setup/<addr>` and `tc49/curves/state/makes`).
  * The names follow `tc49.lib.decoder_setup`. No DOM.
@@ -130,67 +130,86 @@ export function listed(
   return makes?.find((entry) => entry.make === make) ?? null;
 }
 
-/** How a decoder stands: not set by control, set and not measured since, set
- *  and its estimated top speed within the band, or outside it. */
-export type DecoderStatus = "not-set" | "not-measured" | "set" | "needs-set";
+/** Whether the decoder whose record is `record` is set up: the record has
+ *  `cvs`. */
+export function isSetUp(record: DecoderDoc | null): boolean {
+  return record?.cvs !== undefined;
+}
+
+/** The Setup line: not set up, or set up with the record's make by the name
+ *  the makes row gives it, else as the record writes it. */
+export function setupLine(record: DecoderDoc | null, makes: readonly ListedMake[] | null): string {
+  if (!isSetUp(record)) return "Not set up";
+  const make = record?.make;
+  if (make === undefined) return "Set up";
+  return `Set up, ${listed(makes, make)?.name ?? make}`;
+}
+
+/**
+ * The Top speed numbers on one line: up to which speed the curve is
+ * measured, in whole km/h rounded down as the throttle's lever rounds it
+ * (`wholeKmh`), and from how many passes, the record's count; the estimated
+ * top speed; and the maximum speed. Not measured yet where there is no
+ * measurement, no highest speed measured or no scale. The estimate is left
+ * out where there is none or no scale. `measured` and `estimated` are the
+ * curve row's, in mm/s; `maxSpeed` is in scale km/h.
+ */
+export function numbersLine(
+  passes: number,
+  measured: number | null,
+  estimated: number | null,
+  maxSpeed: number,
+  scale: Scale | null,
+): string {
+  const parts = [
+    passes === 0 || measured === null || scale === null
+      ? "Not measured yet."
+      : `Up to ${wholeKmh(measured, scale)} km/h measured, ${passes === 1 ? "1 pass" : `${passes} passes`}.`,
+  ];
+  if (estimated !== null && scale !== null) {
+    parts.push(`Estimated top speed ${wholeKmh(estimated, scale)} km/h.`);
+  }
+  parts.push(`Maximum speed ${String(maxSpeed)} km/h.`);
+  return parts.join(" ");
+}
+
+/** How a set-up decoder's top speed stands: no estimate since the top speed
+ *  was last written, or its estimate within the band or outside it. */
+export type Verdict = "no-pass" | "within" | "outside";
 
 /** The allowance on each edge of the band, in km/h, that `wholeKmh` makes:
  *  75 km/h in N is 130.20833333333334 mm/s and reads as 75. */
 const ALLOWANCE_KMH = 1e-6;
 
 /**
- * The status of the decoder whose record is `record`, `null` where the store
- * has none. `estimated` is the curve row's, in mm/s; `maxSpeed` the car's
- * maximum speed in scale km/h. Not set where the record has no `cvs`. Set,
- * not measured, where there is no estimate or no scale to put it in km/h.
- * Set where the estimate is from 100% to 120% of `maxSpeed`, both edges
- * included; needs a setup otherwise.
+ * The verdict on a set-up decoder's top speed. `estimated` is the curve
+ * row's, in mm/s; `maxSpeed` the car's maximum speed in scale km/h. No pass
+ * where there is no estimate or no scale to put it in km/h. Within where the
+ * estimate is from 100% to 120% of `maxSpeed`, both edges included; outside
+ * otherwise.
  */
-export function decoderStatus(
-  record: DecoderDoc | null,
-  estimated: number | null,
-  maxSpeed: number,
-  scale: Scale | null,
-): DecoderStatus {
-  if (record?.cvs === undefined) return "not-set";
-  if (estimated === null || scale === null) return "not-measured";
+export function verdict(estimated: number | null, maxSpeed: number, scale: Scale | null): Verdict {
+  if (estimated === null || scale === null) return "no-pass";
   const kmh = kmhOf(estimated, scale);
   const within = kmh >= maxSpeed - ALLOWANCE_KMH && kmh <= maxSpeed * 1.2 + ALLOWANCE_KMH;
-  return within ? "set" : "needs-set";
+  return within ? "within" : "outside";
 }
 
-/** The words for each status. */
-export const STATUS_WORDS: Record<DecoderStatus, string> = {
-  "not-set": "Not set",
-  "not-measured": "Set, not measured yet",
-  set: "Set",
-  "needs-set": "Needs Set decoder",
+/** The words for each verdict. */
+export const VERDICT_WORDS: Record<Verdict, string> = {
+  "no-pass": "No pass since the top speed was last written. Run the locomotive.",
+  within: "Within 100% to 120% of the maximum speed.",
+  outside: "Outside 100% to 120% of the maximum speed. Press Adjust top speed.",
 };
 
-/** What to do next, for the statuses that call for it. */
-export const STATUS_ADVICE: Record<DecoderStatus, string | null> = {
-  "not-set": null,
-  "not-measured":
-    "A decoder is judged by the passes made since its top speed was last written. Run the locomotive, then press Set decoder again.",
-  set: null,
-  "needs-set":
-    "The estimated top speed is outside 100% to 120% of the maximum speed. Press Set decoder.",
-};
-
-/** The estimate in whole km/h rounded down and the maximum speed; the
- *  maximum speed alone where there is no estimate or no scale. */
-export function speedsLine(estimated: number | null, maxSpeed: number, scale: Scale | null): string {
-  const maximum = `Maximum speed ${String(maxSpeed)} km/h.`;
-  if (estimated === null || scale === null) return maximum;
-  return `Estimated top speed ${wholeKmh(estimated, scale)} km/h. ${maximum}`;
-}
-
-/** Where the locomotive stands for each button, on a decoder set or not. */
-export function standing(set: boolean): string {
-  return set
-    ? "For Set decoder the locomotive stands anywhere on the railroad. For Reset decoder it stands on the programming track."
-    : "For Set decoder the locomotive stands on the programming track.";
-}
+/** Where the locomotive stands for a setup. */
+export const SETUP_WHERE = "The locomotive stands on the programming track, and nothing else does.";
+/** What a second setup costs. */
+export const AGAIN_HINT = "Set up again starts the measurements again.";
+/** Where the locomotive stands for an adjustment. */
+export const ADJUST_WHERE = "The locomotive stands anywhere on the railroad, power on.";
+/** What stands in place of Adjust top speed before setup. */
+export const SET_UP_FIRST = "Set up the decoder first.";
 
 /** What each action is, as a person reads it. */
 const ACTION_WORDS: Record<DecoderAction, string> = {
@@ -203,7 +222,6 @@ export function outcome(row: SetupRow): string {
   return `${ACTION_WORDS[row.action]}: ${row.state}`;
 }
 
-export const NO_MAKE = "Not recorded";
 export const RECOGNISE = "Recognise it";
 export const MAKE_HINT = "Recognise it reads the make off the decoder. Pick one where that fails.";
 export const MAKES_UNSAID = "The list of makes has not arrived yet.";

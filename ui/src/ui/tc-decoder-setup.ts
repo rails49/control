@@ -1,11 +1,13 @@
 /**
- * A decoder's status, its make and the presses that set and reset it,
- * in a locomotive's decoder section (ui/STOCK.md, rails49/.github#116).
+ * The Setup and Top speed parts of a locomotive's Decoder section
+ * (ui/STOCK.md, rails49/.github#116, #1638): whether the decoder is set up
+ * and its make, the press that sets it up, its top speed numbers and verdict,
+ * and the press that adjusts its top speed.
  *
  * It reads no document and no bus: `tc-decoder` hands it the record, and the
- * stock view the curve row's estimate, the setup row and the makes. A press
- * goes up as a `decoder-wanted` event, which the app hands to
- * `Session.pressDecoder`.
+ * stock view the curve row's highest speed measured and estimate, the setup
+ * row and the makes. A press goes up as a `decoder-wanted` event, which the
+ * app hands to `Session.pressDecoder`.
  */
 
 import { LitElement, html, nothing, type PropertyValues } from "lit";
@@ -14,19 +16,21 @@ import { live } from "lit/directives/live.js";
 import { lookTheme } from "@rails49/look";
 
 import {
+  ADJUST_WHERE,
+  AGAIN_HINT,
   BUSY,
-  decoderStatus,
-  listed,
+  isSetUp,
   MAKE_HINT,
   MAKES_UNSAID,
-  NO_MAKE,
   notRunning,
+  numbersLine,
   outcome,
   RECOGNISE,
-  speedsLine,
-  standing,
-  STATUS_ADVICE,
-  STATUS_WORDS,
+  SET_UP_FIRST,
+  SETUP_WHERE,
+  setupLine,
+  verdict,
+  VERDICT_WORDS,
   type ListedMake,
   type SetupRow,
 } from "../model/decoder-setup.js";
@@ -54,6 +58,9 @@ export class TcDecoderSetup extends LitElement {
   /** The record as `tc-decoder` last read it, `null` where the store has
    *  none. */
   @property({ attribute: false }) record: DecoderDoc | null = null;
+
+  /** The curve row's highest speed measured for the address, mm/s. */
+  @property({ attribute: false }) measured: number | null = null;
 
   /** The curve row's estimated top speed for the address, mm/s. */
   @property({ attribute: false }) estimated: number | null = null;
@@ -86,25 +93,14 @@ export class TcDecoderSetup extends LitElement {
   }
 
   override render() {
-    const set = this.record?.cvs !== undefined;
-    const status = decoderStatus(this.record, this.estimated, this.maxSpeed, this.scale);
-    const advice = STATUS_ADVICE[status];
+    const set = isSetUp(this.record);
     const why = !this.hasCurve ? notRunning(this.addr) : this.busy ? BUSY : null;
-    const dead = why !== null;
     return html`
-      <div class="fields">
-        <div class="field">
-          <span class="label">Decoder</span>
-          <p class="status">${STATUS_WORDS[status]}</p>
-          <p class="hint speeds">${speedsLine(this.estimated, this.maxSpeed, this.scale)}</p>
-          ${advice === null ? nothing : html`<p class="hint advice">${advice}</p>`}
-        </div>
-        <div class="field">
-          <span class="label">Make</span>
-          <p class="make">${this.make()}</p>
-        </div>
+      <div class="part setup">
+        <h4>Setup</h4>
+        <p class="line">${setupLine(this.record, this.makes)}</p>
         <label class="field">
-          <span class="label">Make at the next setup</span>
+          <span class="label">Make</span>
           <select
             class="next-make"
             .value=${live(this.picked)}
@@ -120,45 +116,51 @@ export class TcDecoderSetup extends LitElement {
           </select>
           <p class="hint">${this.makes === null ? MAKES_UNSAID : MAKE_HINT}</p>
         </label>
+        ${this.button("set-up", set ? "Set up again" : "Set up decoder", "setup", why)}
+        <p class="hint">${SETUP_WHERE}</p>
+        ${set ? html`<p class="hint">${AGAIN_HINT}</p>` : nothing}
+        ${this.row("setup")}
       </div>
-      <div class="field actions">
-        <div class="buttons">
-          <button
-            class="set-decoder"
-            ?disabled=${dead}
-            @click=${() => this.pressed(set ? "adjust" : "setup")}
-          >
-            Set decoder
-          </button>
-          ${set
-            ? html`<button
-                class="reset-decoder"
-                ?disabled=${dead}
-                @click=${() => this.pressed("setup")}
-              >
-                Reset decoder
-              </button>`
-            : nothing}
-          ${why === null ? nothing : html`<span class="why">${why}</span>`}
-        </div>
-        <p class="hint where">${standing(set)}</p>
-        ${this.row()}
+      <div class="part top-speed">
+        <h4>Top speed</h4>
+        <p class="numbers">
+          ${numbersLine(
+            this.record?.measurements.length ?? 0,
+            this.measured,
+            this.estimated,
+            this.maxSpeed,
+            this.scale,
+          )}
+        </p>
+        ${set
+          ? html`<p class="verdict">
+                ${VERDICT_WORDS[verdict(this.estimated, this.maxSpeed, this.scale)]}
+              </p>
+              ${this.button("adjust", "Adjust top speed", "adjust", why)}
+              <p class="hint">${ADJUST_WHERE}</p>`
+          : html`<p class="hint">${SET_UP_FIRST}</p>`}
+        ${this.row("adjust")}
       </div>
     `;
   }
 
-  /** The record's make by the name the makes row gives it, else as the
-   *  record writes it; `NO_MAKE` where the record has none. */
-  private make(): string {
-    const make = this.record?.make;
-    if (make === undefined) return NO_MAKE;
-    return listed(this.makes, make)?.name ?? make;
+  /** A button, and beside it why it is disabled, where it is. */
+  private button(name: string, words: string, action: DecoderAction, why: string | null) {
+    return html`
+      <div class="buttons">
+        <button class=${name} ?disabled=${why !== null} @click=${() => this.pressed(action)}>
+          ${words}
+        </button>
+        ${why === null ? nothing : html`<span class="why">${why}</span>`}
+      </div>
+    `;
   }
 
-  /** What `curves` last said of an action on this decoder. */
-  private row() {
+  /** What `curves` last said of an action on this decoder, where it was
+   *  `action`. */
+  private row(action: DecoderAction) {
     const setup = this.setup;
-    if (setup === null) return nothing;
+    if (setup === null || setup.action !== action) return nothing;
     const { detail } = setup;
     return html`
       <p class="state ${setup.state === "failed" ? "trouble" : ""}">${outcome(setup)}</p>

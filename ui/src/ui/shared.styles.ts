@@ -266,6 +266,20 @@ export const why = css`
 `;
 
 /**
+ * Whole rule set. A part's subheading (`h4`) in the car editor's Decoder
+ * section, in `tc-decoder` (CV) and `tc-decoder-setup` (Setup, Top speed):
+ * in ink, between the section's heading and a field's label in size.
+ */
+export const subheading = css`
+  h4 {
+    margin: 0;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 700;
+  }
+`;
+
+/**
  * Whole rule sets. The symbols themselves, drawn the same on the canvas and
  * on a palette tile: both are the symbol's own coordinates, one grid square to
  * one user unit, so one set of rules serves both and a tile shows what will be

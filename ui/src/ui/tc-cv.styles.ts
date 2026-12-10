@@ -3,15 +3,14 @@ import { css } from "lit";
 import { disabledButton, fields, pressButton, why } from "./shared.styles.js";
 
 /**
- * A locomotive's CV section in the car editor (`tc-cv`): it spans the car
- * editor's grid under the decoder setup, the decoder section (`tc-decoder`)
- * adding no box of its own, and is the stock view's field (`fields`). Its
- * buttons are the car editor's.
+ * A locomotive's CV part in the car editor (`tc-cv`): it stands under its
+ * subheading in the Decoder section, the section (`tc-decoder`) adding no
+ * box of its own, and is the stock view's field (`fields`). Its buttons are
+ * the car editor's.
  */
 export const cvStyles = css`
   :host {
     display: block;
-    grid-column: 1 / -1;
   }
 
   ${fields}

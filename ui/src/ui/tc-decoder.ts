@@ -1,7 +1,7 @@
 /**
- * A locomotive's decoder in the car editor (ui/STOCK.md, #1481, #1537,
- * rails49/.github#116): up to which speed its speed curve is measured and
- * from how many passes, and the parts that set it and write a CV.
+ * A locomotive's Decoder section in the car editor (ui/STOCK.md, #1481,
+ * #1537, rails49/.github#116, #1638), under the heading the car editor
+ * gives it: the Setup and Top speed parts, and the CV part.
  *
  * The one concern of a decoder's record (GLOSSARY.md, **Decoder**): the stock
  * view reads no document, and this reads the one it shows,
@@ -9,16 +9,15 @@
  * the address changes, when the curve row's highest speed measured, its top,
  * its estimated top speed or its count of measurements changes, and when the
  * setup row of the address turns `done`. While the record of a new address
- * is being read it shows none. It hands the record to the part that sets the
- * decoder (`tc-decoder-setup`), and the record's make to the CV section
- * (`tc-cv`).
+ * is being read it shows none, and where it cannot be read it shows the
+ * store's words. It hands the record to the Setup and Top speed parts
+ * (`tc-decoder-setup`), and the record's make to the CV part (`tc-cv`).
  */
 
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { lookTheme } from "@rails49/look";
 
-import { wholeKmh } from "../model/curve.js";
 import type { CvAnswer } from "../model/cv.js";
 import { listed, type ListedMake, type SetupRow } from "../model/decoder-setup.js";
 import type { Scale } from "../model/settings.js";
@@ -113,15 +112,12 @@ export class TcDecoder extends LitElement {
 
   override render() {
     return html`
-      <div class="field">
-        <span class="label">Measured</span>
-        <p class="measured">${this.howFar()}</p>
-        ${this.unread === null ? nothing : html`<span class="trouble">${this.unread}</span>`}
-      </div>
+      ${this.unread === null ? nothing : html`<p class="trouble">${this.unread}</p>`}
       ${this.known
         ? html`<tc-decoder-setup
             .addr=${this.addr}
             .record=${this.record}
+            .measured=${this.measured}
             .estimated=${this.estimated}
             .maxSpeed=${this.maxSpeed}
             .scale=${this.scale}
@@ -131,24 +127,13 @@ export class TcDecoder extends LitElement {
             .busy=${this.busy}
           ></tc-decoder-setup>`
         : nothing}
+      <h4>CV</h4>
       <tc-cv
         .addr=${this.addr}
         .answer=${this.cvAnswer}
         .make=${listed(this.makes, this.record?.make)}
       ></tc-cv>
     `;
-  }
-
-  /** Up to which speed the curve is measured, the row's highest speed
-   *  measured in whole km/h rounded down as the throttle's lever rounds it
-   *  (`wholeKmh`), and from how many passes, the record's count. Not
-   *  measured yet where the record has no measurement, the row gives no
-   *  highest speed measured or the scale has not been said. */
-  private howFar(): string {
-    const count = this.record?.measurements.length ?? 0;
-    if (count === 0 || this.measured === null || this.scale === null) return "Not measured yet";
-    const passes = count === 1 ? "1 pass" : `${count} passes`;
-    return `Up to ${wholeKmh(this.measured, this.scale)} km/h, ${passes}`;
   }
 
   /** The record read again. */
