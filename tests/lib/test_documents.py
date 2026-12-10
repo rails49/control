@@ -118,6 +118,49 @@ def test_the_decoders_are_what_the_measurements_wrote(url: str) -> None:
     assert documents.decoders() == {"11": written}
 
 
+ONE = Measurement(
+    "2026-12-02T20:14:05Z", 0.3, "forward", 707.7, "up_w", "up_w.A", 2.402, 1700, 4
+)
+
+
+def test_a_decoder_put_is_its_whole_record_and_a_measurement_keeps_it(
+    url: str,
+) -> None:
+    """What decoder setup writes (rails49/.github#116), and a pass after it."""
+    documents = client(url)
+    decoder = Decoder(
+        "11",
+        (ONE,),
+        "lenz-silver-plus-mini",
+        {5: 84, 6: 43, 2: 2},
+        "2026-12-01T19:02:11Z",
+    )
+
+    assert documents.put_decoder(decoder) == decoder
+    assert documents.decoders() == {"11": decoder}
+
+    later = Measurement(
+        "2026-12-02T20:15:00Z", 0.3, "reverse", 700.0, "up_w", "up_w.B", 2.4, 1700, 4
+    )
+    after = documents.add_measurement("11", later)
+    assert (after.make, after.cvs, after.set_at) == (
+        decoder.make,
+        decoder.cvs,
+        decoder.set_at,
+    )
+
+
+def test_a_decoder_the_store_refuses_raises_and_writes_nothing(
+    url: str, root: Path
+) -> None:
+    said: list[str] = []
+    decoder = Decoder("11", (ONE,), "other", {5: 84}, "2026-12-01T19:02:11Z")
+    with pytest.raises(ValueError, match="'make'"):
+        client(url, said).put_decoder(decoder)
+    assert not (root / "decoders").exists()
+    assert said == []
+
+
 def test_a_railroad_with_no_drawing_is_not_found(url: str) -> None:
     """An answer, so it ends the waiting rather than being retried: what would
     change it is a person drawing something."""
