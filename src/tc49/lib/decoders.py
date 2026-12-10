@@ -10,6 +10,14 @@ track, and where and how it was timed: the block, the end entered by, the
 seconds and the length the speed comes from, and the train's cars (#1536).
 A record keeps the newest `KEPT_PER_BIN` measurements in each bin of
 fraction, whatever their direction.
+
+Once control has set the decoder, a record also has `make`, `cvs` and
+`set_at`, all three or none (rails49/.github#116): the name of the decoder
+make file control ships that it was set by, the value of each CV control
+last wrote to it or, for the start CV, read, and when control last wrote
+its top-speed CV, UTC as a measurement's `at` is. A `cvs` key is the CV
+number as text in the document, `"1"` to `"1024"` with no leading zero, and
+an `int` in a `Decoder`.
 """
 
 import math
@@ -18,6 +26,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, cast
 
+from tc49.lib.makes import shipped
 from tc49.lib.timetable import segment
 
 BINS = 20
@@ -32,6 +41,10 @@ DIRECTIONS = ("forward", "reverse")
 `reverse` for a negative one."""
 
 _AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+
+_CV = re.compile(r"[1-9]\d{0,3}")
+
+_SET_FIELDS = ("make", "cvs", "set_at")
 
 _MEASUREMENT_FIELDS = (
     "at",
@@ -88,17 +101,29 @@ class Measurement:
 @dataclass(frozen=True)
 class Decoder:
     """What the store keeps of one decoder address: the measurements, newest
-    last."""
+    last, and, once control has set the decoder, the name of its make file,
+    the value of each CV control last wrote to it or, for the start CV,
+    read, and when control last wrote its top-speed CV. The last three are
+    set together or not at all."""
 
     addr: str
     measurements: tuple[Measurement, ...]
+    make: str | None = None
+    cvs: dict[int, int] | None = None
+    set_at: str | None = None
 
     def document(self) -> dict[str, object]:
-        """The store's document."""
-        return {
-            "addr": self.addr,
-            "measurements": [one.document() for one in self.measurements],
-        }
+        """The store's document: `cvs` keyed by the CV number as text, in
+        ascending order."""
+        doc: dict[str, object] = {"addr": self.addr}
+        if self.make is not None:
+            doc["make"] = self.make
+            doc["cvs"] = {
+                str(cv): value for cv, value in sorted((self.cvs or {}).items())
+            }
+            doc["set_at"] = self.set_at
+        doc["measurements"] = [one.document() for one in self.measurements]
+        return doc
 
 
 def _number(value: object) -> bool:
@@ -199,19 +224,45 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
     """The `Decoder` a store document filed under `addr` says, or
     `ValueError` or `TypeError` naming what is wrong: `addr` that is `addr`,
     `measurements` each as `measurement` reads it and at most `KEPT_PER_BIN`
-    in each bin of fraction, and nothing else."""
+    in each bin of fraction, and `make`, `cvs` and `set_at` all three or
+    none: `make` the name of a shipped make file, `cvs` a map, not empty,
+    from a CV number as text, `"1"` to `"1024"`, to a value from 0 to 255,
+    and `set_at` a time as a measurement's `at` is. Nothing else."""
     if not isinstance(doc, dict):
         raise TypeError(f"decoder '{addr}': a document of 'addr' and 'measurements'")
     fields = cast(dict[str, Any], doc)
-    if set(fields) != {"addr", "measurements"}:
+    missing = sorted({"addr", "measurements"} - set(fields))
+    extra = sorted(map(str, set(fields) - {"addr", "measurements", *_SET_FIELDS}))
+    if missing or extra:
         raise ValueError(
-            f"decoder '{addr}' has exactly 'addr' and 'measurements', not"
-            f" {sorted(map(str, fields))}"
+            f"decoder '{addr}' has 'addr', 'measurements' and optionally 'make',"
+            f" 'cvs' and 'set_at': missing {missing}, extra {extra}"
         )
     if fields["addr"] != addr:
         raise ValueError(
             f"decoder '{addr}': 'addr' is {fields['addr']!r}, not its file's name"
         )
+    absent = [key for key in _SET_FIELDS if key not in fields]
+    if 0 < len(absent) < len(_SET_FIELDS):
+        raise ValueError(
+            f"decoder '{addr}' has 'make', 'cvs' and 'set_at' together or none"
+            f" of them: missing {absent}"
+        )
+    make: str | None = None
+    cvs: dict[int, int] | None = None
+    set_at: str | None = None
+    if not absent:
+        make = _make(addr, fields["make"])
+        cvs = _cvs(addr, fields["cvs"])
+        set_at = fields["set_at"]
+        if (
+            not isinstance(set_at, str)
+            or not _AT.fullmatch(set_at)
+            or not _a_time(set_at)
+        ):
+            raise ValueError(
+                f"decoder '{addr}': 'set_at' is {set_at!r}, not 'YYYY-MM-DDTHH:MM:SSZ'"
+            )
     listed = fields["measurements"]
     if not isinstance(listed, list):
         raise TypeError(f"decoder '{addr}': 'measurements' is a list")
@@ -223,7 +274,46 @@ def kept_decoder(doc: object, addr: str) -> Decoder:
                 f"decoder '{addr}': {count} measurements in the bin of fraction"
                 f" {each / BINS:g} to {(each + 1) / BINS:g}, more than {KEPT_PER_BIN}"
             )
-    return Decoder(addr, measurements)
+    return Decoder(addr, measurements, make, cvs, set_at)
+
+
+def _make(addr: str, make: object) -> str:
+    """`make` where it names a shipped make file, or `ValueError`."""
+    makes = shipped()
+    if not isinstance(make, str) or make not in makes:
+        raise ValueError(
+            f"decoder '{addr}': 'make' is {make!r}, not a shipped make: "
+            + ", ".join(makes)
+        )
+    return make
+
+
+def _cvs(addr: str, cvs: object) -> dict[int, int]:
+    """`cvs` read as a map from a CV number to a value, or `ValueError`
+    naming the key or the value that is wrong."""
+    if not isinstance(cvs, dict) or not cvs:
+        raise ValueError(
+            f"decoder '{addr}': 'cvs' is {cvs!r}, not a map from a CV number to"
+            " a value, not empty"
+        )
+    read: dict[int, int] = {}
+    for key, value in cast(dict[object, object], cvs).items():
+        if not isinstance(key, str) or not _CV.fullmatch(key) or int(key) > 1024:
+            raise ValueError(
+                f"decoder '{addr}': 'cvs' has the key {key!r}, not a CV number"
+                " from '1' to '1024' as text"
+            )
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 0 <= value <= 255
+        ):
+            raise ValueError(
+                f"decoder '{addr}': 'cvs' '{key}' is {value!r}, not a whole number"
+                " from 0 to 255"
+            )
+        read[int(key)] = value
+    return read
 
 
 def appended(decoder: Decoder, one: Measurement) -> Decoder:
