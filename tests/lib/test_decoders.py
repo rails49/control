@@ -1,6 +1,7 @@
 """Tests of a decoder's document: what one locomotive has measured (#1476,
 #1542)."""
 
+from dataclasses import replace
 from typing import cast
 
 import pytest
@@ -13,6 +14,8 @@ from tc49.lib.decoders import (
     fraction_bin,
     kept_decoder,
     measurement,
+    passes_since,
+    rescaled,
 )
 
 PASS = {
@@ -266,3 +269,78 @@ def test_an_address_that_cannot_be_a_file_name_is_refused(addr: str) -> None:
 
 def test_an_address_is_itself() -> None:
     assert address("11") == "11"
+
+
+FOUR = tuple(timed("forward", s) for s in (1, 2, 3, 4))
+
+
+def test_the_passes_since_are_those_after_set_at_in_their_order() -> None:
+    assert passes_since(FOUR, "2026-12-02T20:00:02Z") == FOUR[2:]
+
+
+def test_with_no_set_at_every_pass_counts() -> None:
+    assert passes_since(FOUR, None) == FOUR
+
+
+def test_a_pass_at_the_second_of_set_at_is_not_since() -> None:
+    assert passes_since(FOUR, "2026-12-02T20:00:04Z") == ()
+
+
+def fractions(measurements: tuple[Measurement, ...]) -> list[float]:
+    return [one.fraction for one in measurements]
+
+
+def test_a_rescaled_measurement_keeps_its_at() -> None:
+    """Every measurement rescaled is before the new `set_at`."""
+    two = tuple(timed("forward", s, 0.3) for s in (1, 2))
+    assert passes_since(rescaled(two, 0.5), "2026-12-02T20:00:02Z") == ()
+
+
+def test_rescaling_divides_each_fraction_and_drops_one_above_1() -> None:
+    three = tuple(timed("forward", s, f) for s, f in ((1, 0.2), (2, 0.4), (3, 0.6)))
+    assert rescaled(three, 0.5) == (
+        replace(three[0], fraction=0.4),
+        replace(three[1], fraction=0.8),
+    )
+
+
+@pytest.mark.parametrize(
+    ("fraction", "ratio", "expected"),
+    [(0.5, 0.5, 1.0), (0.3, 2.0, 0.15), (0.3, 84 / 255, 0.910714)],
+)
+def test_a_rescaled_fraction_is_rounded_to_six_places(
+    fraction: float, ratio: float, expected: float
+) -> None:
+    (one,) = rescaled((timed("forward", 1, fraction),), ratio)
+    assert one.fraction == expected
+
+
+def test_a_fraction_that_rescales_to_0_is_dropped() -> None:
+    assert rescaled((timed("forward", 1, 0.000001),), 4.0) == ()
+
+
+def test_rescaling_keeps_the_newest_five_of_a_bin() -> None:
+    eight = tuple(timed("forward", s, 0.26) for s in range(8))
+    assert rescaled(eight, 0.5) == tuple(
+        replace(one, fraction=0.52) for one in eight[3:]
+    )
+
+
+def test_rescaling_keeps_five_of_the_new_bin_where_two_bins_fall_in_one() -> None:
+    eight = tuple(timed("forward", s, 0.5 if s < 4 else 0.58) for s in range(8))
+    after = rescaled(eight, 2.0)
+    assert fractions(after) == [0.25, 0.29, 0.29, 0.29, 0.29]
+    assert [one.at for one in after] == [one.at for one in eight[3:]]
+
+
+def test_rescaling_keeps_five_in_each_bin() -> None:
+    twelve = tuple(timed("forward", s, 0.26 if s < 6 else 0.46) for s in range(12))
+    assert fractions(rescaled(twelve, 0.5)) == [0.52] * 5 + [0.92] * 5
+
+
+def test_a_record_of_rescaled_measurements_reads() -> None:
+    measurements = rescaled(
+        tuple(timed("forward", s, 0.1 + s / 100) for s in range(60)), 0.8
+    )
+    doc = Decoder("11", measurements).document()
+    assert kept_decoder(doc, "11").measurements == measurements
