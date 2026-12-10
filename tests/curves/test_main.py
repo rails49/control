@@ -20,6 +20,7 @@ from rails49_testing.broker import Broker, until
 
 from tc49.curves.__main__ import serve
 from tc49.lib.bus import Payload
+from tc49.lib.decoder_setup import MAKES_ROW, listed_makes
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, RAILROAD
 from tc49.lib.mqtt import MqttBus
@@ -136,6 +137,10 @@ def test_standing_it_publishes_nothing_and_named_it_publishes_the_row(
     curve = speed_curve(rows(held, ROW)[-1])
     assert curve is not None
     assert curve.measurements == 0
+    assert drained(late, lambda: rows(held, MAKES_ROW) != [], UP_S), "no makes row"
+    makes = listed_makes(rows(held, MAKES_ROW)[-1])
+    assert makes is not None
+    assert len(makes) == 5
     late.close()
     assert app.running, "the app stopped on its own"
 
@@ -195,7 +200,7 @@ def test_a_pass_reaches_the_store_and_a_new_row_is_retained(
     witness.close()
 
 
-def test_the_railroad_built_again_clears_the_row_and_publishes_it_again(
+def test_the_railroad_built_again_clears_the_rows_and_publishes_them_again(
     broker: Broker, store: Store, app: App
 ) -> None:
     store.start()
@@ -207,7 +212,7 @@ def test_the_railroad_built_again_clears_the_row_and_publishes_it_again(
     up(app, 2)
 
     assert any(
-        f"loading '{NAME}': 1 rows of '{NAME}' cleared" == line for line in app.said
+        f"loading '{NAME}': 2 rows of '{NAME}' cleared" == line for line in app.said
     ), app.said
     late, held = watching(broker)
     assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"

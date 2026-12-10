@@ -1,7 +1,10 @@
 """The `curves` app on a bus: each locomotive's speed curve, published as a
-row, and fitted again from each timed pass (rails49/.github#90, #1478).
+row, and fitted again from each timed pass (rails49/.github#90, #1478), and
+the decoder makes control ships, published as a row (rails49/.github#116).
 
-At its build it publishes the row `tc49/curves/state/curve/<addr>` for each
+At its build it publishes `tc49/curves/state/makes`, the decoder makes shipped
+in `tc49.lib`, each with its name and the CV writes refused for it, sorted by
+`make`. It also publishes the row `tc49/curves/state/curve/<addr>` for each
 of the railroad's locomotives, fitted from the decoder's record read at the
 build, at the scale the row `tc49/layout/state/settings` on the bus says then
 and at `SCALE` where the bus holds none that states one. On each `tc49/layout/pass_timed` it adds a measurement to that
@@ -10,21 +13,30 @@ record the store answers. On a `tc49/layout/state/settings` saying another
 scale it publishes its rows again at that scale, since a curve with no
 measurements is a speed in km/h at the scale.
 
+The curve row's `estimated` is the top speed of the points fitted to the
+passes made since the record's `set_at`, when control last wrote the
+decoder's top-speed CV, and to all passes where the record has no `set_at`.
+It is absent where there is no such pass. The rest of the row is fitted from
+all the measurements.
+
 A pass under `SHORTEST_PASS_S` seconds is not counted: it writes nothing to the
 store and publishes nothing.
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol, cast
 
-from tc49.curves.fit import fitted
+from tc49.curves.fit import fitted, points
 from tc49.lib.bus import Bus, Payload
-from tc49.lib.decoders import Decoder, Measurement
+from tc49.lib.decoder_setup import MAKES_ROW, ListedMake, NeverWrite, said_makes
+from tc49.lib.decoders import Decoder, Measurement, passes_since
+from tc49.lib.makes import Make, shipped
 from tc49.lib.payload import timed_pass
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Roster
 from tc49.lib.settings import SCALE, scale
-from tc49.lib.speed_curve import curve_topic, said_curve
+from tc49.lib.speed_curve import curve_topic, estimated_top, said_curve
 
 SETTINGS = "tc49/layout/state/settings"
 PASS_TIMED = "tc49/layout/pass_timed"
@@ -52,6 +64,17 @@ def locomotives(roster: Roster) -> list[str]:
     }
     made_up = {addr for train in roster.trains.values() for addr in train.locomotives}
     return sorted(owned | made_up)
+
+
+def listed(makes: Mapping[str, Make]) -> tuple[ListedMake, ...]:
+    """The makes row's entries: each make with its name and the writes it
+    refuses, sorted by `make`."""
+    return tuple(
+        ListedMake(
+            one.make, one.name, tuple(NeverWrite(n.cv, n.value) for n in one.never)
+        )
+        for one in sorted(makes.values(), key=lambda one: one.make)
+    )
 
 
 def _stated(settings: object) -> str | None:
@@ -85,6 +108,7 @@ class Curves:
         self._published: set[str] = set()
         bus.subscribe(SETTINGS, self._on_settings)
         bus.subscribe(PASS_TIMED, self._on_pass)
+        bus.publish(MAKES_ROW, said_makes(listed(shipped())))
         for addr in locomotives(roster):
             self._publish(addr)
 
@@ -93,8 +117,12 @@ class Curves:
         over the measurements of both directions."""
         record = self._decoders.get(addr)
         measurements = () if record is None else record.measurements
+        since = () if record is None else passes_since(measurements, record.set_at)
         curve = fitted(addr, [(m.fraction, m.speed) for m in measurements], self._scale)
-        self._bus.publish(curve_topic(addr), said_curve(curve))
+        estimated = estimated_top(points([(m.fraction, m.speed) for m in since]))
+        self._bus.publish(
+            curve_topic(addr), said_curve(replace(curve, estimated=estimated))
+        )
         self._published.add(addr)
 
     def _on_settings(self, topic: str, payload: Payload) -> None:
