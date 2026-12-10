@@ -301,6 +301,9 @@ functions:                # function number -> what it does on this product
 
 ```yaml
 addr: "11"
+make: lenz-silver-plus-mini   # make, cvs and set_at: all three, or none on a decoder never set
+cvs: {"2": 2, "3": 0, "4": 0, "5": 84, "6": 43, "29": 6, "51": 0}
+set_at: "2026-12-01T19:02:11Z"
 measurements:             # newest last
   - {at: "2026-12-02T20:14:05Z", fraction: 0.3, direction: forward, speed: 707.7, block: up_w, entry: up_w.A, seconds: 2.402, length: 1700, cars: 4}
 ```
@@ -309,10 +312,23 @@ measurements:             # newest last
   like the catalogue: every railroad whose roster has a car at that address
   shares the file (GLOSSARY.md, **Decoder**). Two railroads that give one
   address to two different locomotives share one file.
-- **A document has exactly `addr` and `measurements`.** One with any other
-  field does not read.
 - **`addr` is the file's own name**, as text. A document whose `addr` is not
   its file's name is refused.
+- **A document has `addr` and `measurements`, and `make`, `cvs` and `set_at`
+  all three or none.** A decoder that control never set has none of the
+  three. A document with any other field, or with one or two of the three,
+  does not read.
+- **`make` is the name of a decoder make file control ships** (GLOSSARY.md,
+  **Decoder make**). A record naming a make this build does not ship does not
+  read.
+- **`cvs` maps a CV number to the value control last wrote to it**, or, for
+  the start CV of a make with a mid CV, the value it read. A value is a whole
+  number from 0 to 255, and the map is not empty. The CV number is written as
+  a string, `"1"` to `"1024"` with no leading zero, because YAML integer keys
+  and JSON object keys do not agree; an unquoted number is refused, as a
+  function number is.
+- **`set_at` is when control last wrote the top-speed CV**, in UTC as text,
+  `YYYY-MM-DDTHH:MM:SSZ`, as a measurement's `at`.
 - **`measurements` are timed passes, newest last**, possibly none. Each has
   exactly these fields:
   - `at`: UTC, as text, `YYYY-MM-DDTHH:MM:SSZ`;
@@ -345,15 +361,19 @@ measurements:             # newest last
 | --- | --- |
 | `GET /decoders` | `{"decoders": {"<addr>": <document>, …}}`, `{}` where there is no `decoders/`; a file that does not read is left out and logged |
 | `GET /decoders/<addr>` | the document; 404 where there is none, 400 where the file does not read |
-| `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps the newest 50 of its bin, and answers the document written |
+| `PUT /decoders/<addr>` | body the whole document: checked as a read is, written in place of what was, and answered as the document written; 400 where it does not read, or where its `addr` is not the route's |
+| `POST /decoders/<addr>/measurements` | body one measurement: appends it, keeps the newest 50 of its bin, keeps `make`, `cvs` and `set_at`, and answers the document written |
 
-`/decoders/<addr>` takes `GET` only, and any other method on it is answered
-as a route the store does not have. Only `POST` makes the file where there is
-none. A body that does not read is a 400 and writes nothing, and so is an
-address that is empty or starts with `.`. Nothing on `/decoders` arms the
-backup, and the push timer commits what a `POST` moved
-([BACKUP.md](BACKUP.md)). The `curves` app reads every decoder at each build
-and posts a measurement at each timed pass; the stock view reads one decoder.
+`/decoders/<addr>` takes `GET` and `PUT`, and any other method on it is
+answered as a route the store does not have. A `POST` or a `PUT` makes the
+file where there is none. A body that does not read is a 400 and writes
+nothing, and so is an address that is empty or starts with `.`. A file that
+does not read, one naming a make this build does not ship among them, is left
+out of `GET /decoders`, and a `POST` to its address is a 400 until a `PUT`
+replaces it. Nothing on `/decoders` arms the backup, and the push timer
+commits what a `POST` or a `PUT` moved ([BACKUP.md](BACKUP.md)). The `curves`
+app reads every decoder at each build, posts a measurement at each timed
+pass, and is the one caller of `PUT`; the stock view reads one decoder.
 
 ## Roster schema
 

@@ -194,8 +194,8 @@ so a roster edited by hand in another window is named as readily as a drawing
 saved from the editor.
 
 A decoder's file, `decoders/<addr>.yaml`, is named `decoder <addr>`. Its
-measurements are written by the `curves` app without a save, so the push
-timer commits them
+measurements and its record are written by the `curves` app without a save,
+so the push timer commits them
 ([#1476](https://github.com/rails49/control/issues/1476)).
 
 **Every push names the store's key and sets an upstream**
