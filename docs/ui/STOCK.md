@@ -342,7 +342,8 @@ said the scale. The section reads the record when it is shown, and when the
 curve row's highest speed measured, its top or its count of measurements
 changes. While the record of another locomotive is being read it shows none:
 *Not measured yet*. Where the record cannot be read it shows the store's
-words under the **Measured** line.
+words under the **Measured** line. Under it stands the CV section
+([Reading and writing a CV](#reading-and-writing-a-cv)).
 
 **Camera address**, always shown, under the address: as above, empty where
 the car carries no camera.
@@ -397,6 +398,33 @@ pass moves the measured part up.
 The measurements are the installation's, one record per address, shared by
 every railroad whose roster has a car at that address, and backed up with the
 store.
+
+### Reading and writing a CV
+
+A locomotive with an address has a CV section in its car editor, under the
+decoder section: a CV **Number** from 1 to 1024, a **Value** from 0 to 255,
+the **Track**, *Programming track* or *Main*, and **Read** and **Write**. A
+press sends one request to `layout` and shows what came of it under the
+buttons.
+
+On the programming track a request reads or writes whichever decoder stands
+there, whatever its address, and the answer is what that decoder
+acknowledged: *CV 8 is 151.*, or *CV 5 is 84. The decoder confirmed the
+write.* On the main a request writes to the car's address wherever the
+locomotive stands. Nothing tells whether the decoder took it, so the answer
+says only that it was sent: *Sent 84 to CV 5 at address 460. A decoder on the
+main does not confirm a write.* **Read** works on the programming track only,
+and is disabled with the main chosen, the reason beside it.
+
+A request that fails says why in the words of whatever refused it: *Writing 84
+to CV 5 failed: track power is not on*. `layout` refuses a write on the main
+while power is not on, and while that locomotive moves. A request with no
+answer within 15 s has failed: *Reading CV 8 failed: no answer within 15 s*.
+Under the simulator nothing answers. A number or a value out of range is
+refused under the buttons, and nothing is sent. While a request waits both
+buttons are disabled. Choosing another car empties the section.
+
+A CV written here is not kept in the decoder's record.
 
 ### Measuring a new locomotive
 
@@ -740,11 +768,14 @@ back a document.
 **Not a place where a train is placed.** Where a train stands is the run's, and
 the run view's roster pane is where a rake goes onto the rails (ADR-0039).
 
-**Not a decoder programmer.** The address is the number already programmed into
-that decoder, recorded here so the roster can say which item is which; nothing
-on this screen writes to a command station, and which function number a name
-sits on is a fact about the product, kept for the translator and never shown
-by a view (ADR-0045).
+**Not where the address is written to the decoder.** The address field is the
+number already programmed into that decoder, recorded here so the roster can
+say which item is which, and changing it writes nothing to the decoder. What
+this screen writes to a decoder is one CV at a time, on a press in a
+locomotive's CV section
+([Reading and writing a CV](#reading-and-writing-a-cv)). Which function number
+a name sits on is a fact about the product, kept for the translator and never
+shown by a view (ADR-0045).
 
 **Not a count of what the railroad owns.** A train may name more hoppers than
 there are, and the number drifts the moment an item is bought or broken with
@@ -786,6 +817,15 @@ measured (`RunStatus.measured`) and count of measurements
 (`RunStatus.counts`) for it, and the settings row's scale, as the app hands
 them to the view. It shows the highest speed measured, and reads the record
 again when any of the three changes.
+
+`ui/src/ui/tc-cv.ts` is a locomotive's CV section, a component of its own
+because it is the one part of this view that publishes on the bus. The view
+hands it the car's address and the last answer to a CV request of this page
+(`RunStatus.cvAnswer`). It sends a request up as a `cv-wanted` event, which
+the app hands to `Session.pressCv`, and it counts a request with no answer
+within 15 s as failed. `ui/src/model/cv.ts` checks the fields, makes the
+request's `id`, reads `cv_answered` and words what came of a request.
+`cvWanted` in `ui/src/model/trace.ts` is the frame.
 
 The view has no pane of the shell's width. `--pane` is the width of the
 strip beside a drawing surface — the editor's palette and the run view's
@@ -880,6 +920,16 @@ row's highest speed measured, and none from a row without one or with one
 that is not a finite number above 0. `ui/test/session.test.ts` has a status
 whose `tops`, `measured` or `counts` differ be a change, and one with the
 same entries not.
+
+`ui/test/cv-section.test.ts` mounts the same app: the CV section on an
+addressed locomotive and on no other car, a read and a write on the
+programming track and a write on the main with the frame each publishes and
+the words its answer shows, a failed answer, another request's answer
+ignored, no answer within 15 s and a late answer ignored, a number or a value
+out of range refused with nothing sent, Read disabled on the main, and the
+section emptied when another car is chosen. `ui/test/cv.test.ts` reads
+answers and fields with no DOM, and `ui/test/session.test.ts` has a CV request
+published and its answer reach `status.cvAnswer`.
 
 `ui/test/photos.test.ts` mounts the same app against a camera, with
 `toJpeg` replaced: the photo route a model's, a car's and a train's card show,
