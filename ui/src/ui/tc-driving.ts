@@ -3,10 +3,9 @@
  * out as `docs/ui/images/throttle-mockup.html` draws a held panel
  * ([#968](https://github.com/rails49/control/issues/968)): the train's
  * picture across the top, and below it two columns — the clock, the blocks
- * the train is at and heading for, the signal it reads, its maximum and top
- * speeds, the two fields that tune its momentum and its functions on the
- * left, and the speed asked, the speed now, the slider and the one button
- * under it on the right, where a right thumb is. The same layout at every width a panel is
+ * the train is at and heading for, the signal it reads and its functions on
+ * the left, and the speed asked, the slider and the one button under it on
+ * the right, where a right thumb is. The same layout at every width a panel is
  * drawn at, 360–440 px (ADR-0089).
  *
  * `tc-throttle` draws one in each panel whose throttle holds a train
@@ -31,21 +30,11 @@
 
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
-import { ifDefined } from "lit/directives/if-defined.js";
 
 import { watchPicture, type Watching } from "../model/picture.js";
 import type { Ahead } from "../model/panel.js";
-import { SPEED_MAX_KMH } from "../model/settings.js";
 import { photoUrl, pictureUrl, RETRY_MS } from "../model/store.js";
-import {
-  driveRefusal,
-  fullPowerSpeed,
-  fullPowerPercent,
-  rate,
-  type Cab,
-  type CabFunction,
-  type Rates,
-} from "../model/throttle.js";
+import { driveRefusal, type Cab, type CabFunction } from "../model/throttle.js";
 import type { Aspect } from "../render/artwork.js";
 import type { Power } from "../model/trace.js";
 import "./tc-clock.js";
@@ -69,15 +58,6 @@ export interface FunctionWanted {
   throttle: string;
   function: string;
   on: boolean;
-}
-
-/** A tuning field committed: the train, the panel's throttle id, and both
- *  rates and the full-power speed, the one committed and the others as
- *  their fields show them. The app carries it to `Session.pressMomentum`. */
-export interface MomentumWanted {
-  train: string;
-  throttle: string;
-  rates: Rates;
 }
 
 /** What an arrow key moves it by, in km/h: one step, the whole km/h a person
@@ -327,7 +307,7 @@ export class TcDriving extends LitElement {
             <tc-clock .time=${this.clock}></tc-clock>
             ${this.blocks(cab)} ${this.signal(cab)}
           </div>
-          ${this.limits(cab)} ${this.tuning(cab)} ${this.functions(cab)}
+          ${this.functions(cab)}
         </div>
         <div class="right">${this.driving(cab)}</div>
         ${still === null ? nothing : html`<p class="still">${still}</p>`}
@@ -463,78 +443,6 @@ export class TcDriving extends LitElement {
   }
 
   /**
-   * How fast the train may run and can run: *max* its maximum speed from
-   * `state/speeds`, *—* while the row has no entry for it, and *top* its top
-   * speed, which the slider runs to, followed by *assumed* while no curve
-   * row of its addresses says it was measured (#1569).
-   */
-  private limits(cab: Cab) {
-    return html`<div class="limits">
-      <span class="maximum">${this.figure("max", cab.speeds?.maximum ?? null)}</span>
-      <span class="top"
-        >${this.figure("top", cab.top)}
-        ${cab.assumed ? html`<span class="assumed">assumed</span>` : nothing}</span
-      >
-    </div>`;
-  }
-
-  /**
-   * *Up* and *Down*, two number fields in km/h per second showing the rates
-   * in force from `state/speeds`, and *Full power %*, the full-power speed in
-   * force as a whole percentage of the maximum speed, which may be above
-   * 100. All three are empty while the row has no entry for the train. They
-   * tune the train's momentum while it is driven and save nothing (#1569,
-   * #1578).
-   */
-  private tuning(cab: Cab) {
-    const rates = cab.speeds?.rates ?? null;
-    const field = (
-      label: string,
-      which: "up" | "down" | "full-power",
-      unit: string,
-      max: number | undefined,
-      shown: number | undefined,
-    ) =>
-      html`<label
-        ><span class="label">${label}</span
-        ><input
-          class=${which}
-          type="number"
-          inputmode="decimal"
-          min="0"
-          max=${ifDefined(max)}
-          step="any"
-          aria-label=${`${label}, ${unit}`}
-          .value=${shown === undefined ? "" : String(shown)}
-          ?disabled=${!this.live || rates === null}
-          @change=${() => this.tuned(cab)}
-      /></label>`;
-    return html`<div class="tuning">
-      ${field("up", "up", "km/h per second", SPEED_MAX_KMH, rates?.acceleration)}
-      ${field("down", "down", "km/h per second", SPEED_MAX_KMH, rates?.deceleration)}
-      <span class="unit">km/h/s</span>
-      ${field("full power", "full-power", "% of maximum speed", undefined, this.shownFullPower(cab))}
-      <span class="unit">%</span>
-    </div>`;
-  }
-
-  /** What *Full power %* shows for the train, `undefined` without a row. */
-  private shownFullPower(cab: Cab): number | undefined {
-    const speeds = cab.speeds;
-    return speeds === null
-      ? undefined
-      : fullPowerPercent(speeds.rates.fullPowerSpeed, speeds.maximum);
-  }
-
-  /** A small label and a whole km/h after it, or *—* for `null`. */
-  private figure(label: string, kmh: number | null) {
-    return html`<span class="label">${label}</span>
-      ${kmh === null
-        ? html`<span class="value">—</span>`
-        : html`<span class="value">${Math.round(kmh)}</span> <span class="unit">km/h</span>`}`;
-  }
-
-  /**
    * The signal the train reads, as an SBB system L main signal over its
    * distant signal (ADR-0094, FDV R 300.2 figs 519, 524 and 528). Stop
    * lights the main red and leaves the distant dark, caution the main green
@@ -644,9 +552,10 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as whole scale km/h, with no sign — under it *now*, the
-   * speed the train runs at now from `state/speeds` (#1569), and under that
-   * which way the reverser is set. The slider runs from 0 at the bottom
+   * The speed reads as whole scale km/h, with no sign — by it *assumed* while
+   * no curve row of the train's addresses says its top speed was measured
+   * (#1569, #1635), and under it which way the reverser is set. It is the one
+   * speed the panel shows. The slider runs from 0 at the bottom
    * to the train's top speed at the top in steps of 1 km/h (#1480) and is
    * live whenever this throttle holds the train over live rails, granted
    * move or not (ADR-0081). A drag on the thumb moves it by the distance the
@@ -669,7 +578,7 @@ export class TcDriving extends LitElement {
     const moving = this.slider > 0;
     return html`
       <div class="reading">${this.slider}<span class="unit">km/h</span></div>
-      <div class="now">${this.figure("now", cab.speeds?.now ?? null)}</div>
+      ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <div
         class="track"
@@ -781,36 +690,6 @@ export class TcDriving extends LitElement {
       train,
       speed: this.reverse && speed !== 0 ? -speed : speed,
       throttle: this.throttle,
-    });
-  }
-
-  /** A tuning field committed: one `momentum_wanted` with what the three
-   *  fields show, *Full power %* as km/h of the maximum speed. A *Full
-   *  power %* that still shows the full-power speed in force sends that
-   *  speed, not the whole percentage read back. A field that does not show
-   *  a value it can send (`rate`, `fullPowerSpeed`) publishes nothing and shows
-   *  the value in force again. */
-  private tuned(cab: Cab): void {
-    const speeds = cab.speeds;
-    if (!this.live || speeds === null) return;
-    const rates = speeds.rates;
-    const up = this.renderRoot.querySelector<HTMLInputElement>("input.up")!;
-    const down = this.renderRoot.querySelector<HTMLInputElement>("input.down")!;
-    const power = this.renderRoot.querySelector<HTMLInputElement>("input.full-power")!;
-    const acceleration = rate(up.value);
-    const deceleration = rate(down.value);
-    const full =
-      power.value === String(this.shownFullPower(cab))
-        ? rates.fullPowerSpeed
-        : fullPowerSpeed(power.value, speeds.maximum);
-    if (acceleration === null) up.value = String(rates.acceleration);
-    if (deceleration === null) down.value = String(rates.deceleration);
-    if (full === null) power.value = String(this.shownFullPower(cab));
-    if (acceleration === null || deceleration === null || full === null) return;
-    this.say<MomentumWanted>("momentum-wanted", {
-      train: cab.train,
-      throttle: this.throttle,
-      rates: { acceleration, deceleration, fullPowerSpeed: full },
     });
   }
 

@@ -305,77 +305,13 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
-  /* The speed the train runs at now, under the speed asked. */
-  .now {
-    display: flex;
-    justify-content: center;
-    align-items: baseline;
-    gap: 4px;
-  }
-
-  /* Its maximum speed and its top speed, under the readout. */
-  .limits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    align-items: baseline;
-  }
-
-  .limits > span {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-  }
-
-  .now .value,
-  .limits .value {
-    font-size: 15px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-  }
-
-  .now .unit,
-  .limits .unit,
-  .limits .assumed {
+  /* *assumed*, by the speed asked, while no curve row measured the top
+     speed. */
+  .assumed {
+    margin-top: -6px;
+    text-align: center;
     font-size: 12px;
-    color: var(--hint);
-  }
-
-  .limits .assumed {
     font-style: italic;
-  }
-
-  /* Up, Down and Full power %, the three fields that tune the train's
-     momentum. */
-  .tuning {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    align-items: center;
-  }
-
-  .tuning label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  .tuning input {
-    box-sizing: border-box;
-    width: 4.5em;
-    padding: 5px 6px;
-    border: 1px solid var(--rule);
-    border-radius: 7px;
-    background: var(--body);
-    color: var(--ink);
-    font: inherit;
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .tuning .unit {
-    font-size: 12px;
     color: var(--hint);
   }
 
@@ -495,7 +431,6 @@ export const drivingStyles = css`
   /* The rails not live: what drives is dimmed, the readout stays readable,
      and why sits over the bottom of the lower area. */
   .dead .functions,
-  .dead .tuning,
   .dead .right {
     opacity: 0.4;
     pointer-events: none;

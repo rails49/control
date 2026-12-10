@@ -910,10 +910,6 @@ describe("the slider", () => {
 
 const SPEEDS = "tc49/layout/state/speeds";
 
-/** The tuning fields by class: *Up*, *Down* and *Full power %*. */
-type Tuning = "up" | "down" | "full-power";
-const MOMENTUM_WANTED = "tc49/layout/momentum_wanted";
-
 /** `layout`'s row for `goods` running at 41.6 km/h backwards towards a
  *  speed asked, with a maximum speed of 80 km/h, the rates 30 up and 45
  *  down, and a full-power speed of 20 km/h (#1565, #1576). */
@@ -934,43 +930,21 @@ function reads(shell: TcApp, selector: string): string | null {
   return part(shell, selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
 }
 
-/** One of the first panel's three tuning fields. */
-function tuning(shell: TcApp, which: Tuning): HTMLInputElement {
-  return part<HTMLInputElement>(shell, `input.${which}`)!;
-}
-
-/** Type `value` into a tuning field and commit it, as Enter or leaving the
- *  field does. */
-async function committed(shell: TcApp, which: Tuning, value: string): Promise<void> {
-  const field = tuning(shell, which);
-  field.value = value;
-  field.dispatchEvent(new Event("change", { bubbles: true }));
-  await settled(shell);
-}
-
 /**
- * How fast the train runs now, how fast it is meant to run and how fast it
- * can run, and its momentum tuned while driving (#1569).
+ * The speed asked is the one speed shown, with *assumed* by it while no
+ * curve row has measured the top speed the slider runs to (#1635).
  */
 describe("the speeds", () => {
-  it("shows the speed now and the maximum speed from state/speeds, and nothing without a row", async () => {
+  it("shows the speed asked and no speed now, maximum, top or tuning fields", async () => {
     const shell = await driving();
     await held(shell);
-    expect(reads(shell, ".now")).toBe("now —");
-    expect(reads(shell, ".maximum")).toBe("max —");
-
     await said(shell, SPEEDS, RUNNING);
-    expect(reads(shell, ".now")).toBe("now 42 km/h");
-    expect(reads(shell, ".maximum")).toBe("max 80 km/h");
+    await moved(shell, 35);
 
-    await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 79.6 } },
-    });
-    expect(reads(shell, ".maximum")).toBe("max 80 km/h");
-
-    await said(shell, SPEEDS, { speeds: {} });
-    expect(reads(shell, ".now")).toBe("now —");
-    expect(reads(shell, ".maximum")).toBe("max —");
+    expect(reads(shell, ".reading")).toBe("35km/h");
+    for (const gone of [".now", ".limits", ".maximum", ".top", ".tuning", "input"]) {
+      expect(part(shell, gone), gone).toBeNull();
+    }
   });
 
   /** With no curve row the guess is the train's maximum speed, 250 km/h
@@ -979,193 +953,36 @@ describe("the speeds", () => {
     const shell = await driving();
     await held(shell);
     await said(shell, SETTINGS, { scale: "N" });
-    expect(reads(shell, ".top")).toBe("top 250 km/h assumed");
+    expect(top(lever(shell)!)).toBe(250);
+    expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, SPEEDS, {
       speeds: { goods: { ...RUNNING.speeds.goods, maximum: 65 } },
     });
-    expect(reads(shell, ".top")).toBe("top 65 km/h assumed");
-    expect(lever(shell)!.getAttribute("aria-valuemax")).toBe("65");
+    expect(top(lever(shell)!)).toBe(65);
+    expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, curve("12"), { addr: "12", top: TOP_120, measured: 50 });
-    expect(reads(shell, ".top")).toBe("top 120 km/h");
+    expect(top(lever(shell)!)).toBe(120);
+    expect(part(shell, ".assumed")).toBeNull();
   });
 
   /** `goods` is addresses 12 and 47. A row with no `measured` gives a top
    *  that is still a guess; one with it, for either address, does not. */
-  it("marks the top speed assumed until a curve row of the train has a measurement", async () => {
+  it("says assumed until a curve row of the train has a measurement", async () => {
     const shell = await driving();
     await held(shell);
-    expect(reads(shell, ".top")).toBe("top 250 km/h assumed");
+    expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, SETTINGS, { scale: "N" });
     await said(shell, curve("47"), { addr: "47", top: TOP_120 });
-    expect(reads(shell, ".top")).toBe("top 120 km/h assumed");
+    expect(top(lever(shell)!)).toBe(120);
+    expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, curve("12"), { addr: "12", top: 300, measured: 50 });
-    expect(reads(shell, ".top")).toBe("top 120 km/h");
+    expect(top(lever(shell)!)).toBe(120);
+    expect(part(shell, ".assumed")).toBeNull();
   });
-
-  it("shows the rates in force in Up and Down, and nothing without a row", async () => {
-    const shell = await driving();
-    await held(shell);
-    expect(tuning(shell, "up").value).toBe("");
-    expect(tuning(shell, "down").value).toBe("");
-
-    await said(shell, SPEEDS, RUNNING);
-    expect(tuning(shell, "up").value).toBe("30");
-    expect(tuning(shell, "down").value).toBe("45");
-    expect(tuning(shell, "up").type).toBe("number");
-  });
-
-  /** 20 km/h of 80 is 25 %; 100.3 km/h of 80 is 125 %, a train whose
-   *  full-power speed is above its maximum speed (#1578). */
-  it("shows the full-power speed as a whole % of the maximum speed, and nothing without a row", async () => {
-    const shell = await driving();
-    await held(shell);
-    expect(tuning(shell, "full-power").value).toBe("");
-
-    await said(shell, SPEEDS, RUNNING);
-    expect(tuning(shell, "full-power").value).toBe("25");
-    expect(tuning(shell, "full-power").type).toBe("number");
-
-    await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 100.3 } },
-    });
-    expect(tuning(shell, "full-power").value).toBe("125");
-
-    await said(shell, SPEEDS, { speeds: {} });
-    expect(tuning(shell, "full-power").value).toBe("");
-  });
-
-  it("publishes momentum_wanted with all three values and this throttle on a commit of Up", async () => {
-    const shell = await driving();
-    await held(shell);
-    await said(shell, SPEEDS, RUNNING);
-    const before = written().length;
-
-    await committed(shell, "up", "12.5");
-
-    expect(written().slice(before)).toEqual([
-      {
-        topic: MOMENTUM_WANTED,
-        payload: {
-          train: "goods",
-          throttle: mine(),
-          acceleration: 12.5,
-          deceleration: 45,
-          full_power_speed: 20,
-        },
-      },
-    ]);
-  });
-
-  /** 30 km/h of 80 shows as 38 %, which reads back as 30.4 km/h: an
-   *  unchanged *Full power %* sends the full-power speed in force. */
-  it("publishes the full-power speed in force on a commit of Up, not the % shown", async () => {
-    const shell = await driving();
-    await held(shell);
-    await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 30 } },
-    });
-    expect(tuning(shell, "full-power").value).toBe("38");
-    const before = written().length;
-
-    await committed(shell, "up", "12.5");
-
-    expect(written().slice(before)).toEqual([
-      {
-        topic: MOMENTUM_WANTED,
-        payload: {
-          train: "goods",
-          throttle: mine(),
-          acceleration: 12.5,
-          deceleration: 45,
-          full_power_speed: 30,
-        },
-      },
-    ]);
-  });
-
-  /** 0.3 km/h of 80 shows as 0 %, which no field can send. */
-  it("publishes on a commit of Down while Full power % shows 0 for a full-power speed in force", async () => {
-    const shell = await driving();
-    await held(shell);
-    await said(shell, SPEEDS, {
-      speeds: { goods: { ...RUNNING.speeds.goods, full_power_speed: 0.3 } },
-    });
-    expect(tuning(shell, "full-power").value).toBe("0");
-    const before = written().length;
-
-    await committed(shell, "down", "20");
-
-    expect(written().slice(before)).toEqual([
-      {
-        topic: MOMENTUM_WANTED,
-        payload: {
-          train: "goods",
-          throttle: mine(),
-          acceleration: 30,
-          deceleration: 20,
-          full_power_speed: 0.3,
-        },
-      },
-    ]);
-  });
-
-  /** 50 % of a maximum speed of 80 km/h is 40 km/h. */
-  it("publishes Full power % as km/h of the maximum speed, with both rates", async () => {
-    const shell = await driving();
-    await held(shell);
-    await said(shell, SPEEDS, RUNNING);
-    const before = written().length;
-
-    await committed(shell, "full-power", "50");
-
-    expect(written().slice(before)).toEqual([
-      {
-        topic: MOMENTUM_WANTED,
-        payload: {
-          train: "goods",
-          throttle: mine(),
-          acceleration: 30,
-          deceleration: 45,
-          full_power_speed: 40,
-        },
-      },
-    ]);
-  });
-
-  it.each(["0", "501", "-3", ""])(
-    "publishes nothing for %j and shows the rate in force again",
-    async (value) => {
-      const shell = await driving();
-      await held(shell);
-      await said(shell, SPEEDS, RUNNING);
-      const before = written().length;
-
-      await committed(shell, "down", value);
-
-      expect(written().length).toBe(before);
-      expect(tuning(shell, "down").value).toBe("45");
-    },
-  );
-
-  /** 626 % of 80 km/h is 500.8 km/h, over 500. */
-  it.each(["0", "626", "-3", "", "x"])(
-    "publishes nothing for Full power %j and shows the value in force again",
-    async (value) => {
-      const shell = await driving();
-      await held(shell);
-      await said(shell, SPEEDS, RUNNING);
-      const before = written().length;
-
-      await committed(shell, "full-power", value);
-
-      expect(written().length).toBe(before);
-      expect(tuning(shell, "full-power").value).toBe("25");
-    },
-  );
 });
 
 /**
@@ -1341,7 +1158,6 @@ describe("the blocks", () => {
       functions: [],
       top: 250,
       assumed: true,
-      speeds: null,
       ...cab,
     };
     controls.throttle = "here";
