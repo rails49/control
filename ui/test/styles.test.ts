@@ -168,6 +168,25 @@ describe("a train's dot", () => {
   });
 });
 
+/** The car editor's buttons, in the stock view and in the decoder section's
+ *  CV section and decoder setup (#1614, #1623): one rule, one look when
+ *  disabled, and one line saying why a control is dead. */
+describe("the car editor's buttons", () => {
+  it("are one rule worn by the stock view, the CV section and the decoder setup", () => {
+    for (const sheet of [stockStyles, cvStyles, decoderSetupStyles]) {
+      expect(sheet.cssText).toContain(shared.pressButton.cssText);
+      expect(sheet.cssText).toContain(shared.disabledButton.cssText);
+      expect(sheet.cssText).toContain(shared.why.cssText);
+    }
+  });
+
+  it("are dimmed when disabled, not drawn in the hint colour", () => {
+    const disabled = rule(shared.disabledButton.cssText, "button:disabled");
+    expect(disabled).toMatch(/opacity:\s*0\.5/);
+    expect(disabled).not.toContain("color");
+  });
+});
+
 describe("the drawing's own rules", () => {
   it("are worn by everything that draws a symbol", () => {
     expect(paletteStyles.cssText).toContain(symbols.cssText);

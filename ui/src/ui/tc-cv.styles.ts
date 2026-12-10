@@ -1,11 +1,12 @@
 import { css } from "lit";
 
-import { fields } from "./shared.styles.js";
+import { disabledButton, fields, pressButton, why } from "./shared.styles.js";
 
 /**
  * A locomotive's CV section in the car editor (`tc-cv`): it spans the car
- * editor's grid below the decoder section, and is the stock view's field
- * (`fields`). Its buttons are the car editor's.
+ * editor's grid under the decoder setup, the decoder section (`tc-decoder`)
+ * adding no box of its own, and is the stock view's field (`fields`). Its
+ * buttons are the car editor's.
  */
 export const cvStyles = css`
   :host {
@@ -29,28 +30,12 @@ export const cvStyles = css`
 
   button.read,
   button.write {
-    display: inline-flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    background: var(--paper);
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
+    ${pressButton}
   }
 
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  ${disabledButton}
 
-  /* Why a control is dead, said where the control is. */
-  .why {
-    color: var(--hint);
-    font-size: 12px;
-  }
+  ${why}
 
   p.answer {
     margin: 0;

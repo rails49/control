@@ -45,8 +45,8 @@ export const ANSWER_LIMIT_MS = 15_000;
 
 /** What the CV section says of a CV number it does not send, and of a
  *  value. */
-export const CV_REFUSED = "A CV number is a whole number from 1 to 1024.";
-export const VALUE_REFUSED = "A value is a whole number from 0 to 255.";
+export const CV_REFUSED = `A CV number is a whole number from 1 to ${CV_MAX}.`;
+export const VALUE_REFUSED = `A value is a whole number from 0 to ${VALUE_MAX}.`;
 
 /** This page's part of every id it makes, minted once when the module loads.
  *  From `getRandomValues` and not `randomUUID`, which a page served over
@@ -74,7 +74,7 @@ export function wholeIn(text: string, low: number, high: number): number | null 
 }
 
 /** Whether `value` is a whole number from `low` to `high`. */
-function whole(value: unknown, low: number, high: number): value is number {
+export function whole(value: unknown, low: number, high: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= low && value <= high;
 }
 
@@ -112,7 +112,7 @@ export function asking(request: CvRequest): string {
  *  within `ANSWER_LIMIT_MS`. */
 export function answered(request: CvRequest, answer: CvAnswer | null): string {
   const { cv, value } = request;
-  const failed = answer === null ? "no answer within 15 s" : answer.failed;
+  const failed = answer === null ? `no answer within ${ANSWER_LIMIT_MS / 1000} s` : answer.failed;
   if (failed !== null) {
     const doing = value === undefined ? `Reading CV ${cv}` : `Writing ${value} to CV ${cv}`;
     return `${doing} failed: ${failed}`;

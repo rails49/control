@@ -1542,15 +1542,13 @@ export class TcStock extends LitElement {
             rows.length === 0
               ? html`<span class="hint">None</span>`
               : rows.map((row) => {
-                  const said =
-                    row.mode === MOMENTARY
-                      ? "hold"
-                      : row.mode === KEPT_OFF
-                        ? "off"
-                        : "";
-                  return html`<span class=${`fchip ${said}`}
+                  const mark =
+                    row.mode === MOMENTARY || row.mode === KEPT_OFF
+                      ? MODE_WORDS[row.mode].toLowerCase()
+                      : "";
+                  return html`<span class=${`fchip ${mark}`}
                     ><code>F${row.number}</code>${row.name}${
-                      said === "" ? nothing : html`<em>${said}</em>`
+                      mark === "" ? nothing : html`<em>${mark}</em>`
                     }</span
                   >`;
                 })

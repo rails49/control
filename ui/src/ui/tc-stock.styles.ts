@@ -1,7 +1,13 @@
 import { css } from "lit";
 
 import { LIMITS, SPACE } from "../model/divider.js";
-import { dot, fields } from "./shared.styles.js";
+import {
+  disabledButton,
+  dot,
+  fields,
+  pressButton,
+  why,
+} from "./shared.styles.js";
 
 /**
  * The stock view (`tc-stock`), as
@@ -476,10 +482,7 @@ export const stockStyles = css`
     color: var(--wrong);
   }
 
-  button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  ${disabledButton}
 
   input.file {
     position: absolute;
@@ -679,27 +682,14 @@ export const stockStyles = css`
     font-size: 14px;
   }
 
-  /* Why a control is dead, said where the control is. */
-  .why {
-    color: var(--hint);
-    font-size: 12px;
-  }
+  ${why}
 
   /* --- the car editor --- */
 
   button.open-model,
   button.remove-car,
   button.unmake {
-    display: inline-flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    background: var(--paper);
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
+    ${pressButton}
   }
 
   button.remove-car,

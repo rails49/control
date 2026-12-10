@@ -5,8 +5,9 @@
  * It sends a request up as a `cv-wanted` event, which the app hands to
  * `Session.pressCv`, and takes the answer the view hands down
  * (`RunStatus.cvAnswer`) where its `id` is the one it waits for. A request
- * with no answer within `ANSWER_LIMIT_MS` has failed. It is the one part of
- * the stock view that publishes on the bus.
+ * with no answer within `ANSWER_LIMIT_MS` has failed. It is, with the
+ * decoder setup (`tc-decoder-setup`), one of the two parts of the stock view
+ * whose presses are published on the bus.
  */
 
 import { LitElement, html, nothing, type PropertyValues } from "lit";
@@ -103,7 +104,7 @@ export class TcCv extends LitElement {
             <input
               class="cv"
               inputmode="numeric"
-              placeholder="1 to 1024"
+              placeholder=${`1 to ${CV_MAX}`}
               .value=${live(this.cv)}
               @change=${(event: Event) => {
                 this.cv = (event.target as HTMLInputElement).value;
@@ -115,7 +116,7 @@ export class TcCv extends LitElement {
             <input
               class="value"
               inputmode="numeric"
-              placeholder="0 to 255"
+              placeholder=${`0 to ${VALUE_MAX}`}
               .value=${live(this.value)}
               @change=${(event: Event) => {
                 this.value = (event.target as HTMLInputElement).value;

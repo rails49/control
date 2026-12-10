@@ -1565,14 +1565,15 @@ simulator nothing answers a CV request, and an action fails after 15 s.
 *Reads* the layout and the roster, and `/loaded` as it starts; *writes*
 `/loaded` each time it is built on a railroad
 ([ADR-0072](adr/0072-the-railroad-is-loaded-from-a-settings-dialog-and-the-store-records-which.md)).
-*Subscribes* `tc49/layout/align`,
-`tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/dispatch/train_placed` /
-`train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
-`tc49/schedule/state/facing`, `tc49/layout/sensor`, `tc49/layout/state/device/#` and
-`tc49/layout/cv_wanted` (`layout` only). *Publishes*
-`state/railroad`, `state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
-`state/unknown_sensors`, `state/overdue`, `pass_timed`, `cv_asked` and `cv_answered`
-(`layout` only) and the desired half of the device vocabulary
+*Subscribes* `tc49/layout/align`, `tc49/layout/move`,
+`tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`,
+`tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`,
+`tc49/dispatch/state/moving`, `tc49/schedule/state/facing`,
+`tc49/layout/sensor`, `tc49/layout/state/device/#` and `tc49/layout/cv_wanted`
+(`layout` only). *Publishes* `state/railroad`,
+`state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
+`state/unknown_sensors`, `state/overdue`, `pass_timed`, `cv_asked` and
+`cv_answered` (`layout` only) and the desired half of the device vocabulary
 ([BUS.md](BUS.md#device-vocabulary)).
 
 That is the **role's** footprint, and its two bindings meet all of it. The
@@ -1776,8 +1777,10 @@ tabs being two of them. `layout` comes up `manual` with no train taken, and
 publishes `state/driving`, `state/taken` and `state/functions`, which is
 where a view reads who is driving what and which functions are on. At each
 build it writes off every function a model or a car marks `off`, for every car
-with an address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)). A second take of a held train is dropped, and a throttle not
-heard for 5 s by default, set per installation in `installation.yaml`
+with an address
+([rails49/.github#116](https://github.com/rails49/.github/issues/116)). A second
+take of a held train is dropped, and a throttle not heard for 5 s by default,
+set per installation in `installation.yaml`
 ([DEPLOY.md](DEPLOY.md#a-silent-throttle)), has its trains released.
 
 Within a granted move, a train no throttle holds is driven on its grant's
