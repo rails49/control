@@ -38,28 +38,36 @@ Setup is a choice. A locomotive whose decoder was never set runs as it did.
 
 On the locomotive's car in the stock view, "Set decoder". control reads the
 address off the decoder and refuses where it is not the car's. It recognises
-the decoder's make from what it reads; where it cannot, pick the make beside
-the button and press again. It writes the CVs that give straight-through
-running, reads each back, and sets the top speed to the decoder's highest. The
-decoder's measurements start again.
+the decoder's make from what it reads; where it cannot, choose the make under
+"Make at the next setup", above the buttons, and press again. It writes the
+CVs that give straight-through running, and sets the top speed to the
+decoder's highest. It reads no CV back after a write: on the programming
+track whatever serves the request verifies each write, and its answer carries
+the value written (BUS.md, `tc49/layout/cv_answered`). The decoder's
+measurements start again.
 
 ### Later presses
 
 Run the locomotive in ordinary use until its decoder section shows an
 estimated top speed. Then "Set decoder" again, with power on and the
 locomotive standing anywhere on the railroad. control computes the top-speed
-CV from the speed curve and the line under the buttons says the change, such
-as "CV 5 from 255 to 84". The measurements are rescaled, so the locomotive
-runs at about the right speeds straight away.
+CV from the speed curve. Under the buttons and the hint on where the
+locomotive stands, the line "Adjustment on the main: done" appears, and the
+line under it says the change, such as "CV 5 from 255 to 84". The
+measurements are rescaled, so the locomotive runs at about the right speeds
+straight away.
 
 A decoder is judged only by the passes made since its top speed was last
-written. So after a press the status reads "Set, not measured yet" until the
-locomotive has run again, and a press with no pass since the last one is
-refused. A first estimate from slow passes is rough. Press again after more
-passes. The status reads "Set" once the estimated top speed is from 100% to
-120% of the maximum speed. A locomotive whose motor cannot reach its maximum
-speed stays at the decoder's highest setting, and the line says nothing was
-changed.
+written. So after a press that writes the top-speed CV the status reads "Set,
+not measured yet" until the locomotive has run again. A press that ends "CV 5
+stays at 255" writes nothing and leaves the status as it was, and so does a
+press that failed. A press with no pass timed since the last press that wrote
+the top-speed CV fails: the line reads "Adjustment on the main: failed", and
+the line under it "no pass has been timed since the decoder was last set". A
+first estimate from slow passes is rough. Press again after more passes. The
+status reads "Set" once the estimated top speed is from 100% to 120% of the
+maximum speed. A locomotive whose motor cannot reach its maximum speed stays
+at the decoder's highest setting, and the line says nothing was changed.
 
 ### Checking a decoder
 
