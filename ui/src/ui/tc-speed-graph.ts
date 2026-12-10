@@ -5,8 +5,7 @@
  * full-power limit. Under it, the time to reach the maximum speed, the same
  * with no limit, and the time to stop.
  *
- * It reads no bus and no store. It moves to `rails49/look` when a second UI
- * wants a graph.
+ * It reads no bus and no store.
  */
 
 import { LitElement, html, svg } from "lit";
@@ -87,7 +86,7 @@ export class TcSpeedGraph extends LitElement {
         </div>
         <div class="key free">
           <dt>With no full-power limit</dt>
-          <dd class="free-up">${seconds(trial(free).up)}</dd>
+          <dd class="free-up">${seconds(freeSpeeds.indexOf(top) * STEP_S)}</dd>
         </div>
         <div>
           <dt>Stops in</dt>
