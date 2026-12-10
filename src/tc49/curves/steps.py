@@ -29,15 +29,10 @@ steps:
    start CV read, with the value its answer carried, the time, and no
    measurements. The index CVs are not in it.
 
-`read` checks a decoder against its record, on the programming track: the
-address check, then each CV of the record read, in ascending order of CV
-number. It returns each CV whose value read is not the record's. It fails
-where the record has no CVs, before anything is asked.
-
 `adjust` is a later press of decoder setup, on the main, in four steps:
 
 1. The points fitted to the passes since the record's `set_at`. It fails
-   where the decoder is not set or there is no pass since.
+   where the decoder is not set up or there is no pass since.
 2. The new value of the top-speed CV: the one that brings the points to
    `target`, by `fraction_reaching` and `new_top` (`tc49.lib.top_speed`).
    Where it is the value the record holds, the action ends and writes
@@ -53,7 +48,6 @@ from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, replace
 
 from tc49.curves.fit import points
-from tc49.lib.decoder_setup import Difference
 from tc49.lib.decoders import Decoder, passes_since, rescaled
 from tc49.lib.makes import Make, NotRecognised, candidates, mid_value, recognised
 from tc49.lib.top_speed import fraction_reaching, new_top, ratio_applied, target
@@ -76,11 +70,10 @@ class Ask:
 
 @dataclass(frozen=True)
 class Done:
-    """How an action that succeeded ends: the row's `detail` and `differs`,
-    and the record to write, None where the action writes none."""
+    """How an action that succeeded ends: the row's `detail`, and the record
+    to write, None where the action writes none."""
 
     detail: str | None = None
-    differs: tuple[Difference, ...] | None = None
     record: Decoder | None = None
 
 
@@ -90,7 +83,7 @@ class Failed(Exception):
 
 type Steps = Generator[Ask, int, Done]
 
-NOT_SET = "the decoder is not set"
+NOT_SET = "the decoder is not set up"
 """The `detail` of an action that needs a record with CVs and finds none."""
 
 
@@ -144,20 +137,6 @@ def setup(
     )
 
 
-def read(addr: str, record: Decoder | None) -> Steps:
-    """The CVs of the decoder at `addr` whose value read is not the one in
-    `record`, sorted by CV."""
-    if record is None or record.cvs is None:
-        raise Failed(NOT_SET)
-    yield from address(addr)
-    differs: list[Difference] = []
-    for cv, kept in sorted(record.cvs.items()):
-        value = yield Ask(cv)
-        if value != kept:
-            differs.append(Difference(cv, kept, value))
-    return Done(differs=tuple(differs))
-
-
 def adjust(
     record: Decoder | None,
     max_speed: float,
@@ -174,7 +153,7 @@ def adjust(
     since = passes_since(record.measurements, record.set_at)
     fitted = points([(m.fraction, m.speed) for m in since])
     if not fitted:
-        raise Failed("no pass has been timed since the decoder was last set")
+        raise Failed("no pass has been timed since the decoder was last set up")
     f = fraction_reaching(fitted, target(max_speed, scale))
     top, mid = make.top, make.mid
     current = record.cvs[top.cv]

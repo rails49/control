@@ -695,12 +695,11 @@ def test_every_addressed_row_repeats_the_address_after_the_stamp() -> None:
         "action",
         "state",
         "detail",
-        "differs",
     )
 
 
 def test_a_page_asks_curves_for_an_action_on_a_decoder() -> None:
-    """Set up, adjust or read a decoder (rails49/.github#116): a gesture any
+    """Set up or adjust a decoder (rails49/.github#116): a gesture any
     page may write, which `curves` answers."""
     assert DECODER_WANTED in INBOUND
     assert not is_state_topic(DECODER_WANTED)

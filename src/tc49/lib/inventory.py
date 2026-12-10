@@ -498,7 +498,7 @@ ADDRESSED_TOPICS: dict[str, Topic] = {
         address="addr",
     ),
     "tc49/curves/state/setup": Topic(
-        (AT, "addr", "action", "state", "detail", "differs"), address="addr"
+        (AT, "addr", "action", "state", "detail"), address="addr"
     ),
 }
 """The rows outside the device vocabulary whose topic ends in an address,
@@ -661,15 +661,13 @@ class Link(StrEnum):
 
 
 class DecoderAction(StrEnum):
-    """The three values of ``action`` on ``tc49/curves/decoder_wanted`` and
+    """The two values of ``action`` on ``tc49/curves/decoder_wanted`` and
     on ``tc49/curves/state/setup/<addr>``: the first setup of a decoder, on
-    the programming track; a later adjustment, on the main; and a read that
-    checks the decoder against its record, on the programming track
-    (GLOSSARY.md, **Decoder setup**)."""
+    the programming track, and a later adjustment, on the main (GLOSSARY.md,
+    **Decoder setup**)."""
 
     SETUP = "setup"
     ADJUST = "adjust"
-    READ = "read"
 
 
 class SetupState(StrEnum):

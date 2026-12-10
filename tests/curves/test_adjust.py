@@ -227,11 +227,11 @@ def test_where_the_value_does_not_change_nothing_is_written(
     [
         (
             lenz(255, 128, passed(10, 0.5, 173.6)),
-            "no pass has been timed since the decoder was last set",
+            "no pass has been timed since the decoder was last set up",
         ),
-        (lenz(255, 128), "no pass has been timed since the decoder was last set"),
-        (None, "the decoder is not set"),
-        (Decoder("11", (passed(40, 0.5, 173.6),)), "the decoder is not set"),
+        (lenz(255, 128), "no pass has been timed since the decoder was last set up"),
+        (None, "the decoder is not set up"),
+        (Decoder("11", (passed(40, 0.5, 173.6),)), "the decoder is not set up"),
     ],
     ids=["a pass before", "no pass", "no record", "not set"],
 )
