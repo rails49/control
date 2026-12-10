@@ -1,6 +1,8 @@
 """Tests of a decoder's document: what one locomotive has measured (#1476,
 #1542)."""
 
+from typing import cast
+
 import pytest
 
 from tc49.lib.decoders import (
@@ -38,6 +40,15 @@ def timed(direction: str, second: int, fraction: float = 0.5) -> Measurement:
         200,
         3,
     )
+
+
+SET = Decoder(
+    "3",
+    (timed("forward", 5),),
+    "lenz-silver-plus-mini",
+    {2: 2, 3: 0, 5: 255, 6: 129, 29: 6},
+    "2026-12-02T20:00:01Z",
+)
 
 
 def test_the_51st_of_a_bin_drops_that_bins_oldest_whatever_its_direction() -> None:
@@ -91,10 +102,16 @@ def test_a_bin_under_50_keeps_every_measurement() -> None:
     [
         Decoder("11", ()),
         Decoder("3", (timed("forward", 0), timed("reverse", 1))),
+        SET,
     ],
 )
 def test_a_decoder_reads_back_from_its_document(decoder: Decoder) -> None:
     assert kept_decoder(decoder.document(), decoder.addr) == decoder
+
+
+def test_a_decoder_never_set_has_no_make_cvs_or_set_at() -> None:
+    decoder = Decoder("11", ())
+    assert (decoder.make, decoder.cvs, decoder.set_at) == (None, None, None)
 
 
 def test_a_document_of_addr_and_measurements_reads() -> None:
@@ -104,13 +121,13 @@ def test_a_document_of_addr_and_measurements_reads() -> None:
 
 @pytest.mark.parametrize("extra", [{"top_speed": 120}, {"x": 1}])
 def test_a_document_with_another_field_is_refused(extra: dict[str, object]) -> None:
-    """The refusal names the two fields a document has."""
-    with pytest.raises(ValueError, match="'addr' and 'measurements'"):
+    """The refusal names the fields a document has."""
+    with pytest.raises(ValueError, match="'addr', 'measurements' and optionally"):
         kept_decoder({"addr": "11", **extra, "measurements": []}, "11")
 
 
 def test_a_document_missing_a_field_is_refused() -> None:
-    with pytest.raises(ValueError, match="'addr' and 'measurements'"):
+    with pytest.raises(ValueError, match="'addr', 'measurements' and optionally"):
         kept_decoder({"addr": "11"}, "11")
 
 
@@ -118,6 +135,72 @@ def test_the_document_has_its_keys_in_the_contracts_order() -> None:
     doc = Decoder("11", (measurement(PASS),)).document()
     assert list(doc) == ["addr", "measurements"]
     assert doc["measurements"] == [PASS]
+
+
+def test_a_set_document_has_its_keys_and_cvs_in_the_contracts_order() -> None:
+    doc = SET.document()
+    assert list(doc) == ["addr", "make", "cvs", "set_at", "measurements"]
+    cvs = {"2": 2, "3": 0, "5": 255, "6": 129, "29": 6}
+    assert doc["cvs"] == cvs
+    assert list(cast(dict[str, int], doc["cvs"])) == list(cvs)
+
+
+@pytest.mark.parametrize(
+    "taken",
+    [
+        ("make",),
+        ("cvs",),
+        ("set_at",),
+        ("make", "cvs"),
+        ("make", "set_at"),
+        ("cvs", "set_at"),
+    ],
+)
+def test_a_document_with_one_or_two_of_make_cvs_and_set_at_is_refused(
+    taken: tuple[str, ...],
+) -> None:
+    doc = {key: value for key, value in SET.document().items() if key not in taken}
+    with pytest.raises(ValueError, match="'make', 'cvs' and 'set_at' together"):
+        kept_decoder(doc, "3")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("make", "other"),
+        ("make", 3),
+        ("make", None),
+        ("cvs", {}),
+        ("cvs", []),
+        ("cvs", {"05": 1}),
+        ("cvs", {"0": 1}),
+        ("cvs", {"1025": 1}),
+        ("cvs", {5: 84}),
+        ("cvs", {"x": 1}),
+        ("cvs", {"5": 256}),
+        ("cvs", {"5": -1}),
+        ("cvs", {"5": True}),
+        ("cvs", {"5": 84.0}),
+        ("set_at", "yesterday"),
+        ("set_at", "2026-13-01T00:00:00Z"),
+        ("set_at", 0),
+    ],
+)
+def test_a_set_field_the_contract_refuses_names_the_field(
+    field: str, value: object
+) -> None:
+    with pytest.raises(ValueError, match=f"'{field}'"):
+        kept_decoder({**SET.document(), field: value}, "3")
+
+
+def test_cvs_1_and_1024_with_values_0_and_255_read() -> None:
+    doc = {**SET.document(), "cvs": {"1": 0, "1024": 255}}
+    assert kept_decoder(doc, "3").cvs == {1: 0, 1024: 255}
+
+
+def test_a_measurement_appended_keeps_make_cvs_and_set_at() -> None:
+    after = appended(SET, timed("reverse", 9))
+    assert (after.make, after.cvs, after.set_at) == (SET.make, SET.cvs, SET.set_at)
 
 
 def test_a_document_filed_under_another_address_is_refused() -> None:
