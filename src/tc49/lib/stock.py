@@ -506,7 +506,8 @@ def _functions(spec: Any, where: str) -> dict[str, Function]:
         mode = held.get("mode", MODES[0])
         if mode not in MODES:
             raise ValueError(
-                f"{at}: mode must be {' or '.join(repr(one) for one in MODES)},"
+                f"{at}: mode must be"
+                f" {', '.join(repr(one) for one in MODES[:-1])} or {MODES[-1]!r},"
                 f" got {mode!r}"
             )
         functions[number] = Function(name, mode)

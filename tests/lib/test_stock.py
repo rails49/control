@@ -176,8 +176,15 @@ def test_a_function_without_a_mode_is_latching() -> None:
     assert Function("Headlights").mode == "latching"
 
 
-def test_a_mode_is_latching_or_momentary() -> None:
-    with pytest.raises(ValueError, match="mode must be 'latching' or 'momentary'"):
+def test_a_mode_is_latching_momentary_or_off() -> None:
+    shunting = {"4": {"name": "Shunting", "mode": "off"}}
+    assert models({**AE66, "functions": shunting})["sbb-ae66"].functions[
+        "4"
+    ] == Function("Shunting", "off")
+    with pytest.raises(
+        ValueError,
+        match="mode must be 'latching', 'momentary' or 'off', got 'hold'",
+    ):
         models({**AE66, "functions": {"0": {"name": "Horn", "mode": "hold"}}})
 
 
@@ -466,6 +473,23 @@ def test_a_car_overriding_a_field_keeps_the_others() -> None:
     assert car.kind == CATALOGUE["sbb-ic2000"].kind
     assert car.functions == CATALOGUE["sbb-ic2000"].functions
     assert car.addr is None  # no decoder, so no address
+
+
+VACUUM_OFF = {
+    "model": "sbb-re460",
+    "functions": {
+        "0": {"name": "headlights"},
+        "5": {"name": "vacuum", "mode": "off"},
+    },
+}
+
+
+def test_a_car_marks_a_function_off_by_listing_its_own() -> None:
+    """A car's own functions replace its model's list, and the model keeps its
+    own."""
+    car = roster({"re460_a": VACUUM_OFF}).cars["re460_a"]
+    assert car.functions["5"] == Function("vacuum", "off")
+    assert CATALOGUE["sbb-re460"].functions["5"] == Function("vacuum")
 
 
 def test_a_car_names_a_model_and_that_model_exists() -> None:
@@ -810,6 +834,21 @@ def test_a_trains_functions_are_its_cars_by_name_and_each_name_once() -> None:
     assert [function.name for function in functions] == ["headlights", "vacuum"]
     # A train whose cars declare none has none.
     assert stock.trains["ic_721"].functions == ()
+
+
+def test_a_trains_functions_leave_out_an_off_one() -> None:
+    """An off function is skipped before its name is taken, so a later car
+    declaring the name latching is the one that stands."""
+    cars = {"a": VACUUM_OFF, "b": {"model": "sbb-re460"}}
+    alone = roster(cars, {"t": {"cars": [{"car": "a"}], "colour": "orange"}})
+    assert alone.trains["t"].functions == (Function("headlights"),)
+    pair = roster(
+        cars, {"t": {"cars": [{"car": "a"}, {"car": "b"}], "colour": "orange"}}
+    )
+    assert pair.trains["t"].functions == (
+        Function("headlights"),
+        Function("vacuum"),
+    )
 
 
 def test_a_train_with_no_priority_sorts_after_every_train_that_has_one() -> None:
