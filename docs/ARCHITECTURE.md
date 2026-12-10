@@ -119,6 +119,9 @@ src/tc49/
     cv_request.py CvRequest, CvAnswer — a CV request and its answer on the
                   bus: the three topics, their readers and the 15 s an
                   asker waits
+    decoder_setup.py DecoderWanted, SetupRow, ListedMake — the request and
+                  the two rows of decoder setup on the bus, and their
+                  readers
     following.py  follow() — what one sensor reading says about a move
                   whose readings are still expected: tail out, head in,
                   whole train in, at the far sensor. The dispatcher and

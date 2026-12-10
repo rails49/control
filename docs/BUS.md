@@ -270,8 +270,10 @@ arrives from the bus
 A topic is named `tc49/<component>/<leaf>`: `layout`, `schedule`,
 `dispatch`, `drive`, `curves` or `ui`. `drive` holds one topic, the driver saying it is
 up: every other topic the driver publishes is a command, which sits under the
-component that answers it. `curves` holds one row per decoder address, a
-locomotive's speed curve. The component comes first because it is the component that
+component that answers it. `curves` holds two rows per decoder address, a
+locomotive's speed curve and how the last action on its decoder stands, the
+row listing the decoder makes, and the request that starts an action on a
+decoder. The component comes first because it is the component that
 **declares** the topic — the events it emits, and the requests it responds
 to. Naming topics this way means rule 1 can be checked by reading the name,
 `tc49/layout/*` keeps its meaning when hardware replaces the simulator, and a
@@ -293,7 +295,7 @@ would carry were one built
 ([ADR-0034](adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md),
 [ADR-0059](adr/0059-the-bus-is-a-broker-each-app-is-its-own-process-and-the-bridge-is-deleted.md)
 decision 4).
-Today the mark sits on exactly the twenty-five gesture rows. The throttle a
+Today the mark sits on exactly the twenty-six gesture rows. The throttle a
 person
 drives with ([#207](https://github.com/rails49/control/issues/207),
 [ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
@@ -307,7 +309,8 @@ the fast clock and the railroad's settings a person sets
 [#1126](https://github.com/rails49/control/issues/1126))
 and a CV request ([rails49/.github#116](https://github.com/rails49/.github/issues/116))
 are eleven of them, under `layout`, which is the component that responds to
-them. Beyond them, one state row carries the mark: a toggle's,
+them. One is under `curves`: `decoder_wanted`, a person asking for a decoder
+to be set up, adjusted or read. Beyond them, one state row carries the mark: a toggle's,
 `tc49/ui/state/toggle/<name>`, which a page writes when a person presses the
 toggle. It is rule 1's widget exception: concurrent pages do it no harm,
 because the row is always the whole value and the last one written is the
@@ -328,7 +331,7 @@ control writes the text row ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-
 
 A row ending in `<addr>` is one topic per decoder address, the address as the
 last level and repeated in the payload as `addr`, as on the device rows below.
-`curves` declares the one such row.
+`curves` declares the two such rows.
 
 | Topic | Kind | Writer | Meaning |
 | --- | --- | --- | --- |
@@ -403,7 +406,10 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/disputed` | state | dispatcher | the blocks with a sensor whose `occupied` reading no train explained when it came ([#153](https://github.com/rails49/control/issues/153), [#1164](https://github.com/rails49/control/issues/1164), [#1492](https://github.com/rails49/control/issues/1492)) |
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
-| `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534)) |
+| `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed, and the top speed estimated from the passes since its decoder was last set ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534), [rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/curves/decoder_wanted` | event | any (browser) | set up, adjust or read the decoder at one address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/curves/state/setup/<addr>` | state | curves | how the last setup, adjust or read of the decoder at one address stands, and the CVs a read found different ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/curves/state/makes` | state | curves | the decoder makes control ships, and the CV writes refused for each ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/button/<name>` | event | any (browser) | a button was pressed ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
@@ -440,7 +446,7 @@ Two things the inventory has to keep true:
 - **A leaf name is unique across all topics.** The trace records the leaf
   alone in its `event` field, so two topics sharing a leaf could not be told
   apart there. A row ending in `<addr>` is recorded by the leaf of the topic
-  above the address, `curve`, which is unique the same way.
+  above the address, `curve` or `setup`, which is unique the same way.
 - **A consumer subscribes by prefix filter, not by list** (rule 3), and
   ignores what a filter brings that it does not answer. A component's own
   filter now matches its own announcements: the dispatcher's `tc49/layout/#`
@@ -501,6 +507,8 @@ Each set has one home:
 | `occupancy` | `inventory`, `OCCUPIED`, `CLEAR`, `UNKNOWN` |
 | `position` | `inventory`, `CLOSED`, `THROWN` |
 | `track` on a CV request | `inventory`, `CV_TRACKS` |
+| `action` on `decoder_wanted` and on `state/setup` | `inventory`, `DecoderAction` |
+| `state` on `state/setup` | `inventory`, `SetupState` |
 | `aspect` | `inventory`, `Aspect` |
 | `link` | `inventory`, `Link` |
 | `reason` on `grant_refused` | `inventory`, `Refusal` |
@@ -527,6 +535,9 @@ what a drop would cost:
 - A `point_wanted` whose `position` is neither value is dropped.
 - A CV request whose `track` is neither value cannot be read: `layout` answers
   it `failed` where its `id` can be read and drops it where it cannot.
+- A `decoder_wanted` whose `action` is none of the three is dropped. A setup
+  row whose `action` or `state` is none of its three is dropped, and the row
+  read last for that address stands.
 - A grant whose `aspect` the driver has no speed for sends no move, so the
   train stays where it is, as on `stop`.
 - Any `link` but `up` reads as not up, and the railroad's power folds to
@@ -1334,9 +1345,9 @@ what a drop would cost:
 
 #### `schedule`
 
-The twenty-five browser-writable rows — the nine here, the five under
-`dispatch`
-and the eleven under `layout` above — are where rule 4 bites hardest: each
+The twenty-six browser-writable rows — the nine here, the five under
+`dispatch`, the eleven under `layout` above and the one under `curves`
+below — are where rule 4 bites hardest: each
 payload is read defensively, and one that fails the read is dropped.
 
 - `tc49/schedule/request_wanted` — browser-writable — `train`; `dest`: list,
@@ -1795,8 +1806,17 @@ payload is read defensively, and one that fails the read is dropped.
   A locomotive slower than 250 km/h at full runs slower than asked there, and
   its stops fall short of the sensor. One faster than that runs faster than
   asked there until its first pass. `measurements`: a whole number from 0, how many
-  measurements the curve was fitted from. `top`: mm/s at fraction 1. Fraction
-  0 is speed 0; between two points, and between the origin and the first
+  measurements the curve was fitted from. `top`: mm/s at fraction 1.
+  `estimated`: *optional*, mm/s at fraction 1 on the straight line from the
+  origin through the highest point fitted to the passes made since the
+  decoder's top-speed CV was last written, and to all its passes for a decoder
+  control has not set; that point's speed where it is at fraction 1; above 0.
+  It is bound to no other field: it is fitted from other passes than `top` and
+  `measured` are, and can be above `top`. Absent where there are no such
+  passes. The stock view judges a decoder by it, and `curves` computes the
+  next top-speed CV from the same passes
+  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  Fraction 0 is speed 0; between two points, and between the origin and the first
   point, the speed is on the straight line joining them. Nothing is read above
   the last point, since it is at fraction 1. A payload whose points do not end
   at fraction 1 is no row. An address with no row reads as the assumed curve:
@@ -1813,6 +1833,52 @@ payload is read defensively, and one that fails the read is dropped.
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1534](https://github.com/rails49/control/issues/1534)).
   `tc49.lib.speed_curve` reads it.
+- `tc49/curves/decoder_wanted` — browser-writable — `addr`: a decoder
+  address, a non-empty string; `action`: enum `setup`, `adjust` or `read`;
+  `make`: *optional*, with `setup` only, a non-empty string, the `make` of an
+  entry of `state/makes`. A frame with a missing or empty `addr`, any other
+  `action`, a `make` that is not a non-empty string, or a `make` beside
+  `adjust` or `read` is dropped. `setup` is the first press of decoder setup,
+  on the programming track, and with no `make` `curves` recognises the make
+  from what it reads. `adjust` is a later press, on the main. `read` checks
+  the decoder against its record, on the programming track (GLOSSARY.md,
+  **Decoder setup**). `curves` runs one action at a time: a frame that arrives
+  while one runs is dropped, and so is one whose `addr` is not a locomotive
+  car of the railroad. Nothing answers a frame; how its action stands is on
+  `state/setup/<addr>`
+  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  `tc49.lib.decoder_setup` reads it.
+- `tc49/curves/state/setup/<addr>` — how the last action on the decoder at
+  one address stands. Retained. `addr`: the address, as the topic's last level
+  gives it. `action`: enum `setup`, `adjust` or `read`. `state`: enum
+  `running`, `done` or `failed`. `detail`: *optional*, free text for a person:
+  the step a failed action ended at and why, or what a done one changed, such
+  as "CV 5 from 255 to 84"; no consumer acts on what it says. `differs`:
+  *optional*, a list sorted by `cv`, each `{cv, record, read}`, `cv` a whole
+  number from 1 to 1024, `record` the value in the decoder's record and `read`
+  the value read off the decoder, each a whole number from 0 to 255; present
+  on a `read` that is `done`, and empty where no CV differs. The rows are
+  cleared at each build, the first after `curves` starts included, so a
+  `running` row left by a process that died does not stand, and an address
+  with no row has had no action since the last build. A row that cannot be
+  read is dropped, and the row read last for that address stands. The stock
+  view shows the row, and disables its decoder buttons while any row says
+  `running`
+  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  `tc49.lib.decoder_setup` reads it.
+- `tc49/curves/state/makes` — the decoder makes control ships (GLOSSARY.md,
+  **Decoder make**). Retained, published at each build. `makes`: a list
+  sorted by `make`, each `{make, name, never}`. `make`: the make file's name,
+  a non-empty string, which a decoder's record and `decoder_wanted` name it
+  by. `name`: the make as a person reads it, a non-empty string. `never`: a
+  list, which may be empty, of the CV writes refused for a decoder of this
+  make: `{cv}` is every write of that CV and `{cv, value}` a write of that
+  value, `cv` a whole number from 1 to 1024 and `value` from 0 to 255. One
+  entry that does not read makes the whole row unreadable; a row that cannot
+  be read is dropped, and the row read last stands. The stock view offers the
+  makes for the next setup and refuses a CV write a make lists
+  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  `tc49.lib.decoder_setup` reads it.
 
 #### `ui`
 
