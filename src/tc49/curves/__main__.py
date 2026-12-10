@@ -2,12 +2,15 @@
 
 It reads the railroad's roster and every decoder's record from the store
 (`GET /decoders`) at each build, with the decoder make files shipped in
-`tc49.lib`, and writes each measurement to the store
-(`POST /decoders/<addr>/measurements`). It subscribes
-`tc49/layout/pass_timed` and `tc49/layout/state/settings`, and publishes the
-row `tc49/curves/state/curve/<addr>` for each of the railroad's locomotives
-and for each address a pass was timed for. Beside them it publishes
-`tc49/curves/state/makes` once at each build.
+`tc49.lib`, writes each measurement to the store
+(`POST /decoders/<addr>/measurements`) and writes a decoder's whole record
+at the end of a decoder action (`PUT /decoders/<addr>`). It subscribes
+`tc49/layout/pass_timed`, `tc49/layout/state/settings`,
+`tc49/curves/decoder_wanted` and `tc49/layout/cv_answered`, and publishes
+the row `tc49/curves/state/curve/<addr>` for each of the railroad's
+locomotives and for each address a pass was timed for, the setup row
+`tc49/curves/state/setup/<addr>` and the requests on `tc49/layout/cv_wanted`.
+Beside them it publishes `tc49/curves/state/makes` once at each build.
 
 Two flags, as the dispatcher's: where the broker is and where the store is.
 It follows the row naming the railroad (ADR-0086) and stands until one is
@@ -17,6 +20,8 @@ every row again. Before each build it waits for the broker to hand over
 `tc49/layout/state/settings`, so the first rows are at the installation's
 scale, and at `SCALE` where the broker holds no such row. At every rebuild, the railroad built again under the same
 name included, it clears the rows it owns before the next build publishes.
+It clears the setup rows as it starts too. It calls `tick` each turn of its
+loop, so an action whose request has no answer within 15 s ends.
 
 The write of a measurement is made on the loop's thread and waited for: the
 row is fitted from the store's answer. A store that does not answer holds the
@@ -30,6 +35,7 @@ import threading
 from collections.abc import Callable
 
 from tc49.curves.curves import SETTINGS, Curves
+from tc49.lib.decoder_setup import SETUP
 from tc49.lib.decoders import Decoder
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
@@ -49,6 +55,10 @@ CLIENT_ID = "tc49-curves"
 OWNED = ("tc49/curves/state/#",)
 """The retained rows this app writes, as a filter: a rebuild drops them all
 before the next build publishes its own (ADR-0060)."""
+
+SETUP_ROWS = f"{SETUP}/#"
+"""The setup rows, as a filter: cleared as the process starts, so a
+`running` row left by a process that stopped does not stand."""
 
 
 def to_stderr(line: str) -> None:
@@ -79,6 +89,7 @@ def serve(
     loaded = Loaded(railroad)
     if not connected(bus, stop, log):
         return
+    dropped(bus, (SETUP_ROWS,), stop, retained_s)
     read = standing(
         bus,
         loaded,
@@ -93,12 +104,13 @@ def serve(
     roster, decoders = read
     while not stop.is_set():
         retained(bus, SETTINGS, stop, retained_s)
-        Curves(bus, roster, decoders, documents, log)
+        curves = Curves(bus, roster, decoders, documents, log)
         loaded.follow(bus)
         built = loaded.name
         log(f"up on {named(built)}")
         while not stop.is_set() and not loaded.moved:
             bus.drain()
+            curves.tick()
             bus.wait(period_s)
         if not loaded.moved:
             return

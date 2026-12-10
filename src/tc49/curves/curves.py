@@ -21,6 +21,21 @@ all the measurements.
 
 A pass under `SHORTEST_PASS_S` seconds is not counted: it writes nothing to the
 store and publishes nothing.
+
+A `tc49/curves/decoder_wanted` for a locomotive of the railroad starts a
+decoder action, which `Actions` runs and says on the setup row
+`tc49/curves/state/setup/<addr>`. One action runs at a time, and a request
+that arrives while one runs is dropped. An action asks one CV at a time
+through `tc49/layout/cv_wanted`; an answer that says `failed`, or none within
+15 s, ends it `failed` and leaves the decoder's record as it was. `setup`
+checks the decoder's address on the programming track, takes or recognises
+its make, and writes the make's straight-through CVs and the top-speed CV at
+its highest value (`steps.py`). At its end the decoder's whole record is
+written: the make, the CVs written and the start CV read, the time, and no
+measurements, since a pass made before says nothing of the decoder as it is
+now. A pass timed while a setup runs is added as always and dropped with the
+others at the end. Then the curve row is published again, and the `done` row
+after it.
 """
 
 from collections.abc import Callable, Mapping

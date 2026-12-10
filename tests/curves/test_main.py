@@ -18,19 +18,27 @@ from pathlib import Path
 import pytest
 from rails49_testing.broker import Broker, until
 
+from tc49.curves import actions
 from tc49.curves.__main__ import serve
 from tc49.lib.bus import Payload
-from tc49.lib.decoder_setup import MAKES_ROW, listed_makes
+from tc49.lib.decoder_setup import (
+    DECODER_WANTED,
+    MAKES_ROW,
+    listed_makes,
+    setup_row,
+)
 from tc49.lib.documents import Documents
 from tc49.lib.loading import NO_RAILROAD, RAILROAD
 from tc49.lib.mqtt import MqttBus
 from tc49.lib.speed_curve import speed_curve
-from tests.brokers import drained
+from tests.brokers import drained, settle
+from tests.curves.decoder import PretendDecoder
 from tests.dispatcher.test_main import Store, quiet, rows, watching
 from tests.harness import ASSETS, catalogued
 
 NAME = "crossover-yard"
 ROW = "tc49/curves/state/curve/11"
+SETUP_ROW = "tc49/curves/state/setup/11"
 PASS_TIMED = "tc49/layout/pass_timed"
 SETTINGS = "tc49/layout/state/settings"
 UP_S = 10.0
@@ -218,3 +226,66 @@ def test_the_railroad_built_again_clears_the_rows_and_publishes_them_again(
     assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"
     late.close()
     assert app.running, "the app stopped on its own"
+
+
+def test_a_setup_row_left_on_the_broker_is_gone_once_the_app_is_up(
+    broker: Broker, store: Store, app: App
+) -> None:
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected(), "the hand never reached the broker"
+    hand.publish(SETUP_ROW, {"addr": "11", "action": "setup", "state": "running"})
+    hand.close()
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+
+    late, held = watching(broker)
+    assert drained(late, lambda: rows(held, ROW) != [], UP_S), "nothing retained"
+    settle(late)
+    assert rows(held, SETUP_ROW) == []
+    late.close()
+
+
+def failed_row(broker: Broker, detail: str) -> None:
+    """A client that connects now is handed the setup row of "11", `failed`
+    with `detail`."""
+    late, held = watching(broker)
+
+    def failed() -> bool:
+        said = [setup_row(row) for row in rows(held, SETUP_ROW)]
+        return any(row is not None and row.detail == detail for row in said)
+
+    assert drained(late, failed, UP_S), held
+    late.close()
+
+
+def test_an_action_runs_over_the_broker(broker: Broker, store: Store, app: App) -> None:
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+    witness = MqttBus(port=broker.port)
+    assert witness.wait_connected(), "the witness never reached the broker"
+    decoder = PretendDecoder(witness, {29: 10, 1: 3})
+    witness.publish(DECODER_WANTED, {"addr": "11", "action": "setup"})
+
+    assert drained(witness, lambda: len(decoder.asked) == 2, UP_S), decoder.asked
+    witness.close()
+    failed_row(broker, "the decoder on the programming track has address 3, not 11")
+
+
+def test_the_loop_ends_an_action_with_no_answer(
+    broker: Broker, store: Store, app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(actions, "ANSWER_LIMIT_S", 0.2)
+    store.start()
+    app.start()
+    name(broker)
+    up(app)
+    hand = MqttBus(port=broker.port)
+    assert hand.wait_connected(), "the hand never reached the broker"
+    hand.publish(DECODER_WANTED, {"addr": "11", "action": "setup"})
+    hand.close()
+
+    failed_row(broker, "reading CV 29: no answer within 0.2 s")
