@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/ui/tc-app.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcCv } from "../src/ui/tc-cv.js";
-import { mounted, serving, settled, stocking } from "./support/shell.js";
+import type { TcDecoder } from "../src/ui/tc-decoder.js";
+import { mounted, serving, settled, stocking, type Answers } from "./support/shell.js";
 import {
   brokering,
   DERIVES,
@@ -28,10 +29,12 @@ const CV_WANTED = "tc49/layout/cv_wanted";
 const CV_ANSWERED = "tc49/layout/cv_answered";
 const ID = /^[0-9a-f]{8}-[1-9][0-9]*$/;
 
+let store: Answers;
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   brokering();
-  serving({
+  store = serving({
     drawings: ["toy"],
     read: stored,
     review: () => Promise.resolve(DERIVES),
@@ -84,9 +87,11 @@ async function chosen(shell: TcApp, car: string): Promise<void> {
   await settled(shell);
 }
 
-/** The car editor's CV section, `null` where it shows none. */
+/** The car editor's CV section, in its decoder section, `null` where it
+ *  shows none. */
 function section(shell: TcApp): TcCv | null {
-  return stocking(shell).renderRoot.querySelector("tc-cv");
+  const decoder = stocking(shell).renderRoot.querySelector<TcDecoder>("tc-decoder");
+  return decoder?.renderRoot.querySelector("tc-cv") ?? null;
 }
 
 /** One part of the CV section. */
@@ -284,5 +289,98 @@ describe("the CV section", () => {
 
     await said(shell, CV_ANSWERED, { id, cv: 8, value: 151 });
     expect(line(shell)).toBeNull();
+  });
+});
+
+/** A write the decoder's make lists under `never` (rails49/.github#116). */
+describe("a write the make refuses", () => {
+  const ESU = "esu-lokpilot-5-micro-dcc";
+  const MAKES = {
+    makes: [
+      {
+        make: ESU,
+        name: "ESU LokPilot 5 micro DCC",
+        never: [{ cv: 8 }, { cv: 54, value: 0 }],
+      },
+    ],
+  };
+
+  /** The app with a set record of `make` at 460, and the makes row said. */
+  async function made(make?: string): Promise<TcApp> {
+    store.decoders = {
+      "460": {
+        addr: "460",
+        ...(make === undefined ? {} : { make }),
+        cvs: { "5": 84 },
+        set_at: "2026-12-01T19:02:11Z",
+        measurements: [],
+      },
+    };
+    const shell = await opened();
+    await said(shell, "tc49/curves/state/makes", MAKES);
+    return shell;
+  }
+
+  async function wrote(shell: TcApp, cv: string, value: string): Promise<void> {
+    await typed(shell, "input.cv", cv);
+    await typed(shell, "input.value", value);
+    await pressed(shell, "write");
+  }
+
+  it("is not sent on either track", async () => {
+    const shell = await made(ESU);
+    await wrote(shell, "8", "3");
+    expect(line(shell)).toEqual([
+      "trouble",
+      "Not sent: ESU LokPilot 5 micro DCC refuses any write of CV 8.",
+    ]);
+    await typed(shell, "select.track", "main");
+    await wrote(shell, "8", "3");
+    expect(line(shell)).toEqual([
+      "trouble",
+      "Not sent: ESU LokPilot 5 micro DCC refuses any write of CV 8.",
+    ]);
+    expect(requests()).toEqual([]);
+  });
+
+  it("is the one value listed, and another value is sent", async () => {
+    const shell = await made(ESU);
+    await wrote(shell, "54", "0");
+    expect(line(shell)).toEqual([
+      "trouble",
+      "Not sent: ESU LokPilot 5 micro DCC refuses the value 0 in CV 54.",
+    ]);
+    expect(requests()).toEqual([]);
+
+    await wrote(shell, "54", "1");
+    expect(requests()).toEqual([
+      { id: expect.stringMatching(ID), track: "programming", cv: 54, value: 1 },
+    ]);
+  });
+
+  it("leaves a read of that CV alone", async () => {
+    const shell = await made(ESU);
+    await typed(shell, "input.cv", "8");
+    await pressed(shell, "read");
+    expect(requests()).toEqual([{ id: expect.stringMatching(ID), track: "programming", cv: 8 }]);
+  });
+
+  it("is sent with no makes row", async () => {
+    store.decoders = {
+      "460": { addr: "460", make: ESU, cvs: { "5": 84 }, set_at: "x", measurements: [] },
+    };
+    const shell = await opened();
+    await wrote(shell, "8", "3");
+    expect(requests()).toEqual([
+      { id: expect.stringMatching(ID), track: "programming", cv: 8, value: 3 },
+    ]);
+  });
+
+  it("is sent for a record with no make", async () => {
+    const shell = await made();
+    await wrote(shell, "8", "3");
+    expect(requests()).toEqual([
+      { id: expect.stringMatching(ID), track: "programming", cv: 8, value: 3 },
+    ]);
   });
 });

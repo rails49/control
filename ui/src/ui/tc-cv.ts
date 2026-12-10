@@ -28,6 +28,7 @@ import {
   type CvRequest,
   type CvTrack,
 } from "../model/cv.js";
+import { neverRefusal, type ListedMake } from "../model/decoder-setup.js";
 import { cvStyles } from "./tc-cv.styles.js";
 
 /** The line under the buttons: its words, and whether they say a failure. */
@@ -45,6 +46,11 @@ export class TcCv extends LitElement {
 
   /** The last answer to a CV request of this page (`RunStatus.cvAnswer`). */
   @property({ attribute: false }) answer: CvAnswer | null = null;
+
+  /** The make of the car's decoder as the makes row lists it, `null` where
+   *  the record has none, the row has not arrived or the row does not list
+   *  it. A write it lists under `never` is not sent. */
+  @property({ attribute: false }) make: ListedMake | null = null;
 
   /** The CV number as typed. */
   @state() private cv = "";
@@ -168,6 +174,11 @@ export class TcCv extends LitElement {
     const value = write ? wholeIn(this.value, 0, VALUE_MAX) : null;
     if (write && value === null) {
       this.line = { text: VALUE_REFUSED, failed: true };
+      return;
+    }
+    const never = value === null ? null : neverRefusal(this.make, cv, value);
+    if (never !== null) {
+      this.line = { text: never, failed: true };
       return;
     }
     const request: CvRequest = {
