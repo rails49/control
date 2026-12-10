@@ -39,6 +39,15 @@ after it. `read` checks the address on the programming track and reads each
 CV of the decoder's record, the one held when it starts. Its `done` row says
 in `differs` each CV whose value read is not the record's. It writes no
 record and publishes no curve row, and it fails where the decoder is not set.
+
+`adjust` is a later press, on the main at the car's address. From the
+passes timed since the record's `set_at` it works out the top-speed CV that
+brings the car to 110% of its maximum speed at the scale held when it
+starts, and writes it and the mid CV (`steps.py`). Where that is the value
+the record holds it writes nothing. Otherwise the record is written with the
+new CVs, the time and every measurement rescaled. It is the record held when
+the action starts: a pass timed while an `adjust` runs is not in it, since
+it cannot be said which top-speed CV it ran under.
 """
 
 from collections.abc import Callable, Mapping
@@ -48,7 +57,7 @@ from typing import Protocol, cast
 
 from tc49.curves.actions import Actions
 from tc49.curves.fit import fitted, points
-from tc49.curves.steps import Failed, Steps, read, setup
+from tc49.curves.steps import Failed, Steps, adjust, read, setup
 from tc49.lib.bus import Bus, Payload
 from tc49.lib.decoder_setup import (
     MAKES_ROW,
@@ -61,7 +70,7 @@ from tc49.lib.decoders import Decoder, Measurement, passes_since
 from tc49.lib.inventory import DecoderAction
 from tc49.lib.makes import Make, shipped
 from tc49.lib.payload import timed_pass
-from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Roster
+from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Car, Roster
 from tc49.lib.settings import SCALE, scale
 from tc49.lib.speed_curve import curve_topic, estimated_top, said_curve
 
@@ -93,6 +102,20 @@ def locomotives(roster: Roster) -> list[str]:
     }
     made_up = {addr for train in roster.trains.values() for addr in train.locomotives}
     return sorted(owned | made_up)
+
+
+def locomotive_cars(roster: Roster) -> dict[str, Car]:
+    """The locomotive car at each address `locomotives` lists: a car of the
+    roster, then of each train, whose kind is locomotive and that has an
+    address. The first car found at an address stands."""
+    found: dict[str, Car] = {}
+    cars = [*roster.cars.values()] + [
+        coupled.car for train in roster.trains.values() for coupled in train.cars
+    ]
+    for car in cars:
+        if car.kind == LOCOMOTIVE and car.addr is not None:
+            found.setdefault(car.addr, car)
+    return found
 
 
 def listed(makes: Mapping[str, Make]) -> tuple[ListedMake, ...]:
@@ -136,6 +159,7 @@ class Curves:
         self._now = now
         self._makes = shipped() if makes is None else makes
         self._locomotives = locomotives(roster)
+        self._cars = locomotive_cars(roster)
         self._scale = _stated(bus.last_values.get(SETTINGS)) or SCALE
         # The addresses this build has published a row for.
         self._published: set[str] = set()
@@ -164,6 +188,14 @@ class Curves:
             return setup(wanted.addr, self._makes, wanted.make, self._at)
         if wanted.action is DecoderAction.READ:
             return read(wanted.addr, self._decoders.get(wanted.addr))
+        if wanted.action is DecoderAction.ADJUST:
+            return adjust(
+                self._decoders.get(wanted.addr),
+                self._cars[wanted.addr].max_speed,
+                self._scale,
+                self._makes,
+                self._at,
+            )
         return None
 
     def _keep(self, record: Decoder) -> None:
