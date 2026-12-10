@@ -500,9 +500,16 @@ export async function deleteModel(model: string): Promise<void> {
 
 /** One decoder's record, as `GET /decoders/<addr>` answers it (#1476): the
  *  timed passes its speed curve is fitted from. The page reads their number
- *  and nothing in them. */
+ *  and nothing in them. `make`, `cvs` and `set_at` are there all three or
+ *  none, written by decoder setup (rails49/.github#116): `make` is a shipped
+ *  make's name, and `cvs` is keyed by the CV number as a decimal string. The
+ *  page reads whether `cvs` is there and the `make`, and nothing in `cvs` or
+ *  `set_at`. */
 export interface DecoderDoc {
   addr: string;
+  make?: string;
+  cvs?: Record<string, number>;
+  set_at?: string;
   measurements: unknown[];
 }
 
