@@ -9,16 +9,21 @@ The roster is a train `freight` of a locomotive at `"11"`, a locomotive with
 no address and a freight car at `"12"`.
 """
 
+import json
 import random
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
 from tc49.curves import Curves
+from tc49.curves.curves import listed
 from tc49.curves.fit import fitted
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
+from tc49.lib.decoder_setup import MAKES_ROW, ListedMake, NeverWrite, listed_makes
 from tc49.lib.decoders import Decoder, Measurement, appended
+from tc49.lib.makes import shipped
 from tc49.lib.roster import LOCOMOTIVE, Car, Colour, Coupled, Roster, Train
 from tc49.lib.settings import mm_per_s
 from tc49.lib.speed_curve import SpeedCurve, assumed, fraction_for, speed_curve
@@ -72,7 +77,9 @@ class Running:
         self.store = store
         self.said: list[str] = []
         self.heard: list[tuple[str, Payload]] = []
+        self.makes: list[Payload] = []
         self.bus.subscribe(CURVES, lambda topic, p: self.heard.append((topic, p)))
+        self.bus.subscribe(MAKES_ROW, lambda topic, p: self.makes.append(p))
         if settings is not None:
             self.bus.publish(SETTINGS, settings)
             self.bus.drain()
@@ -117,8 +124,176 @@ def test_a_record_with_measurements_gives_the_fitted_curve() -> None:
         ),
     )
     running = Running(Store(), read)
-    expected = fitted("11", [(0.5, 100.0), (0.3, 50.0)], "N")
+    expected = replace(fitted("11", [(0.5, 100.0), (0.3, 50.0)], "N"), estimated=200.0)
     assert running.curves() == [("tc49/curves/state/curve/11", expected)]
+
+
+def passed(second: int, fraction: float, speed: float) -> Measurement:
+    """A pass forward through `b` on 2026-12-01 at 10:00:`second`."""
+    return Measurement(
+        f"2026-12-01T10:00:{second:02d}Z",
+        fraction,
+        "forward",
+        speed,
+        "b",
+        "b.A",
+        2.0,
+        round(2 * speed),
+        1,
+    )
+
+
+SET_AT = "2026-12-01T10:00:30Z"
+"""When control last wrote the top-speed CV of a set record."""
+
+
+def set_record(*measurements: Measurement) -> Decoder:
+    """A record of a decoder control has set, at `SET_AT`."""
+    return Decoder(
+        "11",
+        measurements,
+        make="lenz-silver-plus-mini",
+        cvs={2: 2, 5: 84, 6: 43},
+        set_at=SET_AT,
+    )
+
+
+BEFORE_AND_AFTER = (
+    passed(10, 0.5, 300.0),
+    passed(20, 0.6, 360.0),
+    passed(40, 0.25, 100.0),
+    passed(50, 0.5, 220.0),
+)
+"""Two passes before `SET_AT` and two after."""
+
+
+def test_with_no_set_at_every_pass_gives_the_estimated_top() -> None:
+    """180 mm/s at 0.6 is 300 mm/s at full."""
+    read = Decoder(
+        "11", (passed(10, 0.2, 60.0), passed(20, 0.4, 130.0), passed(40, 0.6, 180.0))
+    )
+    running = Running(Store(), read)
+
+    [(_topic, curve)] = running.curves()
+    assert curve is not None
+    expected = fitted("11", [(0.2, 60.0), (0.4, 130.0), (0.6, 180.0)], "N")
+    assert curve == replace(expected, estimated=300.0)
+    assert curve.measured == 180.0
+    assert curve.measurements == 3
+    assert curve.top == pytest.approx(434.03, abs=0.005)
+    assert curve.estimated == pytest.approx(300.0, abs=1e-9)
+
+
+def test_estimated_is_from_the_passes_since_set_at_and_the_rest_from_all() -> None:
+    """The two passes after `SET_AT` give 220 mm/s at 0.5, 440 at full; all
+    four would give 600."""
+    running = Running(Store(), set_record(*BEFORE_AND_AFTER))
+
+    [(_topic, curve)] = running.curves()
+    assert curve is not None
+    every = [(m.fraction, m.speed) for m in BEFORE_AND_AFTER]
+    assert curve == replace(fitted("11", every, "N"), estimated=440.0)
+    assert curve.points == ((0.25, 100.0), (0.5, 260.0), (0.6, 360.0), (1.0, 600.0))
+    assert (curve.measured, curve.measurements, curve.top) == (360.0, 4, 600.0)
+    assert curve.estimated == pytest.approx(440.0, abs=1e-9)
+
+
+def test_a_new_scale_keeps_estimated() -> None:
+    running = Running(Store(), set_record(*BEFORE_AND_AFTER))
+    running.heard.clear()
+
+    running.say(SETTINGS, {"scale": "H0"})
+
+    [(_topic, curve)] = running.curves()
+    assert curve is not None
+    assert curve.top == pytest.approx(798.2, abs=0.1)
+    assert curve.estimated == pytest.approx(440.0, abs=1e-9)
+
+
+def test_with_no_pass_since_set_at_the_row_has_no_estimated() -> None:
+    running = Running(Store(), set_record(*BEFORE_AND_AFTER[:2]))
+
+    [(_topic, payload)] = running.heard
+    assert isinstance(payload, dict)
+    assert "estimated" not in payload
+    curve = speed_curve(payload)
+    assert curve is not None
+    assert curve.estimated is None
+    assert (curve.measured, curve.measurements, curve.top) == (360.0, 2, 600.0)
+
+
+def test_a_pass_after_the_build_updates_estimated() -> None:
+    """1000 mm in 5 s at 0.5 is 200 mm/s, 400 at full."""
+    record = set_record(*BEFORE_AND_AFTER[:2])
+    running = Running(Store(record), record)
+    running.heard.clear()
+
+    running.say(PASS_TIMED, timed(fraction=0.5, seconds=5.0))
+
+    [(_topic, curve)] = running.curves()
+    assert curve is not None
+    assert curve.estimated == pytest.approx(400.0, abs=1e-9)
+    assert curve.measurements == 3
+    assert curve.points == ((0.5, 250.0), (0.6, 360.0), (1.0, 600.0))
+    assert curve.top == 600.0
+
+
+def test_with_no_record_a_pass_gives_estimated() -> None:
+    """250 mm/s at 0.3 is 833.33 mm/s at full."""
+    running = Running(Store())
+    [(_topic, payload)] = running.heard
+    assert speed_curve(payload) == assumed("11", "N")
+    assert isinstance(payload, dict)
+    assert "estimated" not in payload
+    running.heard.clear()
+
+    running.say(PASS_TIMED, timed())
+
+    [(_topic, curve)] = running.curves()
+    assert curve is not None
+    assert curve.estimated == pytest.approx(833.33, abs=0.01)
+
+
+def test_the_makes_row_lists_the_shipped_makes_sorted() -> None:
+    running = Running(Store())
+
+    [payload] = running.makes
+    expected = (
+        ListedMake("doehler-haass-dh05c", "Döhler & Haass DH05C", (NeverWrite(8),)),
+        ListedMake(
+            "esu-lokpilot-5-micro-dcc",
+            "ESU LokPilot 5 micro DCC",
+            (NeverWrite(8), NeverWrite(54, 0)),
+        ),
+        ListedMake("kato-em13", "Kato EM13", (NeverWrite(8),)),
+        ListedMake("lenz-silver-plus-mini", "Lenz Silver+ mini", (NeverWrite(8),)),
+        ListedMake("nmra", "NMRA standard CVs", (NeverWrite(8),)),
+    )
+    assert listed_makes(payload) == expected
+    assert listed_makes(json.loads(json.dumps(payload))) == expected
+    assert isinstance(payload, dict)
+    entries = payload["makes"]
+    assert isinstance(entries, list)
+    assert {"make": "kato-em13", "name": "Kato EM13", "never": [{"cv": 8}]} in entries
+    assert entries[1]["never"] == [{"cv": 8}, {"cv": 54, "value": 0}]
+
+
+def test_the_makes_row_is_published_once_per_build() -> None:
+    running = Running(Store())
+
+    running.say(PASS_TIMED, timed())
+    running.say(SETTINGS, {"scale": "H0"})
+
+    assert len(running.makes) == 1
+
+
+def test_listed_sorts_the_makes_by_make() -> None:
+    makes = shipped()
+    given = {
+        "b": replace(makes["lenz-silver-plus-mini"], make="b"),
+        "a": replace(makes["nmra"], make="a"),
+    }
+    assert [one.make for one in listed(given)] == ["a", "b"]
 
 
 def timed(addr: str = "11", fraction: float = -0.3, **changed: object) -> Payload:

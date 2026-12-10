@@ -1,11 +1,13 @@
 """`python -m tc49.curves` — the `curves` app as a process of its own.
 
 It reads the railroad's roster and every decoder's record from the store
-(`GET /decoders`) at each build, and writes each measurement to the store
+(`GET /decoders`) at each build, with the decoder make files shipped in
+`tc49.lib`, and writes each measurement to the store
 (`POST /decoders/<addr>/measurements`). It subscribes
 `tc49/layout/pass_timed` and `tc49/layout/state/settings`, and publishes the
 row `tc49/curves/state/curve/<addr>` for each of the railroad's locomotives
-and for each address a pass was timed for.
+and for each address a pass was timed for. Beside them it publishes
+`tc49/curves/state/makes` once at each build.
 
 Two flags, as the dispatcher's: where the broker is and where the store is.
 It follows the row naming the railroad (ADR-0086) and stands until one is
