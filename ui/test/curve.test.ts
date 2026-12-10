@@ -132,6 +132,7 @@ describe("topKmh", () => {
 
   it("is the train's maximum speed where none of its addresses has a row", () => {
     expect(topKmh(["13"], tops, "N", 65)).toBe(65);
+    expect(topKmh(["13"], tops, "N", 79.6)).toBe(79);
     expect(topKmh(["13"], tops, "N", null)).toBe(250);
   });
 

@@ -102,7 +102,7 @@ export function curveCleared(event: TraceEvent): string | null {
  * (address → mm/s) of the train's `addresses`, at `scale`, rounded down
  * (`wholeKmh`). Where none of the addresses has a row, `maximum`, the
  * train's maximum speed from `state/speeds`, or `ASSUMED_TOP_KMH` where it
- * has no entry. `ASSUMED_TOP_KMH` where `scale` is `null`.
+ * has no entry, rounded down. `ASSUMED_TOP_KMH` where `scale` is `null`.
  */
 export function topKmh(
   addresses: readonly string[],
@@ -115,6 +115,6 @@ export function topKmh(
     const top = tops.get(addr);
     return top === undefined ? [] : [top];
   });
-  if (known.length === 0) return maximum ?? ASSUMED_TOP_KMH;
+  if (known.length === 0) return maximum === null ? ASSUMED_TOP_KMH : Math.floor(maximum);
   return wholeKmh(Math.min(...known), scale);
 }
