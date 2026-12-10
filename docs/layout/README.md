@@ -906,15 +906,27 @@ does not name, or a name no addressed car declares, is dropped with a log
 line. A press is accepted at any power and in either driving mode: a light is
 not a wheel, and the row waits for the supply.
 
-Nothing else writes a function row, with one exception: when this app lets go
-of a train (a release, `take_wanted` with `throttle: null`, a silent throttle),
-each of the train's **momentary** functions that `state/functions` says is on
-is written off, on the row a press of its name writes
-([#998](https://github.com/rails49/control/issues/998)). Nobody holds its
-button any more, so the off its throttle sends later is dropped as not the
-holder's, and on the real locomotive the horn would keep sounding. Latching
-functions, `train_removed`, a cut and a restart leave the rows as they are, so
-the lights a person left on stay on.
+Besides the build's writes below, nothing else writes a function row, with one
+exception: when this app lets go of a train (a release, `take_wanted` with
+`throttle: null`, a silent throttle), each of the train's **momentary**
+functions that `state/functions` says is on is written off, on the row a press
+of its name writes ([#998](https://github.com/rails49/control/issues/998)).
+Nobody holds its button any more, so the off its throttle sends later is
+dropped as not the holder's, and on the real locomotive the horn would keep
+sounding. Latching functions, `train_removed`, a cut and a restart leave the
+rows as they are, so the lights a person left on stay on.
+
+**A function that is `off`** (GLOSSARY.md, **Function**) is kept off. Each time
+the railroad is built, this app writes `value: false` on the `wanted/function`
+row of each number an `off` function sits on, for every car of the roster that
+has an address, in a train or not, sorted by address and then number. It writes
+them after `state/functions` is said empty and before it subscribes to the
+function rows, so a row a bus that outlived the app hands back is the one just
+written. A decoder that remembers a shunting or momentum key as on is put right
+when the row reaches it. A press never reaches an `off` function: a car that
+declares the name only as `off` is not written, and a train's functions, which
+the throttle shows, leave it out
+([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
 
 `tc49/layout/state/functions` says which of each train's functions are on, by
 name: the `value` of the row a press of that name writes, absent where there is
