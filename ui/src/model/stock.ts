@@ -63,10 +63,12 @@ export const REVERSE = "reverse";
 export const SCALES = ["Z", "N", "TT", "H0", "S", "0", "1", "G"] as const;
 
 /** How a function answers its button: on at one press and off at the next,
- *  or on only while it is held (GLOSSARY.md, **Function**). The stock view
- *  calls them *toggle* and *hold*. Absent reads as latching. */
+ *  on only while it is held, or kept off by control and shown on no throttle
+ *  (GLOSSARY.md, **Function**). The stock view calls them *toggle*, *hold*
+ *  and *off*. Absent reads as latching. */
 export const LATCHING = "latching";
 export const MOMENTARY = "momentary";
+export const KEPT_OFF = "off";
 
 /** The highest function number a decoder has: F0 to F68. */
 export const TOP_FUNCTION = 68;
@@ -341,6 +343,9 @@ export function trainKind(
  * locomotive at each end has one headlight to press, not two. No number —
  * which DCC function a name sits on is a decoder detail no view shows
  * (ADR-0045).
+ *
+ * A function that is off is skipped before its name is taken, as
+ * `Train.functions` does (#1624).
  */
 export function trainFunctions(
   train: RosterTrain,
@@ -352,6 +357,7 @@ export function trainFunctions(
     const one = stands(entry, roster, catalogue);
     if (one === null) continue;
     for (const fn of Object.values(one.functions)) {
+      if (fn.mode === KEPT_OFF) continue;
       if (!byName.has(fn.name)) {
         byName.set(fn.name, { name: fn.name, mode: fn.mode ?? LATCHING });
       }
