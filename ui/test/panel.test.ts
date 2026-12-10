@@ -3285,4 +3285,101 @@ describe("the speed curve rows", () => {
     );
     expect(model.measured()).toEqual(new Map());
   });
+
+  it("holds each row's estimated top speed, and drops it with a row without one or a cleared row", () => {
+    const model = panel();
+    feed(
+      model,
+      { event: "curve", addr: "460", top: 434, estimated: 142 },
+      { event: "curve", addr: "461", top: 434, estimated: 150 },
+      { event: "curve", addr: "462", top: 434, estimated: 160 },
+    );
+    expect(model.estimated()).toEqual(
+      new Map([
+        ["460", 142],
+        ["461", 150],
+        ["462", 160],
+      ]),
+    );
+    feed(
+      model,
+      { event: "curve", addr: "460", top: 434 },
+      { event: "curve", addr: "461", cleared: true },
+    );
+    expect(model.estimated()).toEqual(new Map([["462", 160]]));
+  });
+});
+
+describe("the decoder setup rows", () => {
+  /** `tc49/curves/state/setup/<addr>` (rails49/.github#116). */
+  const row = (addr: string, state: string, at?: number): Partial<TraceEvent> => ({
+    event: "setup",
+    addr,
+    action: "setup",
+    state,
+    ...(at === undefined ? {} : { at }),
+  });
+  const makes = {
+    event: "makes",
+    makes: [{ make: "nmra", name: "NMRA standard CVs", never: [{ cv: 8 }] }],
+  };
+
+  it("holds the row read for each address", () => {
+    const model = panel();
+    feed(model, row("460", "running"), row("461", "done"));
+    expect([...model.setups().keys()]).toEqual(["460", "461"]);
+    expect(model.setups().get("460")).toEqual({
+      addr: "460",
+      action: "setup",
+      state: "running",
+      detail: null,
+      differs: null,
+    });
+  });
+
+  it("keeps the row held when one does not read", () => {
+    const model = panel();
+    feed(model, row("460", "running"), row("460", "waiting"));
+    expect(model.setups().get("460")?.state).toBe("running");
+  });
+
+  it("drops the address of a cleared row and leaves another's", () => {
+    const model = panel();
+    feed(model, row("460", "done"), row("461", "done"), {
+      event: "setup",
+      addr: "460",
+      cleared: true,
+    });
+    expect([...model.setups().keys()]).toEqual(["461"]);
+  });
+
+  it("does not take an older row for the same address", () => {
+    const model = panel();
+    feed(model, row("460", "done", 20), row("460", "running", 10));
+    expect(model.setups().get("460")?.state).toBe("done");
+  });
+
+  it("holds the makes row's list, and keeps it when a row does not read", () => {
+    const model = panel();
+    expect(model.makes()).toBeNull();
+    feed(model, makes);
+    const list = model.makes();
+    expect(list?.map((entry) => entry.make)).toEqual(["nmra"]);
+    feed(model, { event: "makes", makes: {} });
+    expect(model.makes()).toBe(list);
+  });
+
+  it("forgets the rows and the estimates at a reset", () => {
+    const model = panel();
+    feed(model, row("460", "done"), makes, {
+      event: "curve",
+      addr: "460",
+      top: 434,
+      estimated: 142,
+    });
+    model.reset();
+    expect(model.estimated()).toEqual(new Map());
+    expect(model.setups()).toEqual(new Map());
+    expect(model.makes()).toBeNull();
+  });
 });
