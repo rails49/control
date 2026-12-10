@@ -351,6 +351,15 @@ distance**, over which a train is braked to rest from its far sensor's first
 least its end's stopping distance, plus a margin, in from where its block
 ends.
 
+A decoder runs straight-through: its own momentum, speed table and switched
+modes are off, so it passes each fraction `layout` writes to the motor on a
+straight line from stop to its top speed. control sets that top speed to a
+little above the locomotive's maximum speed, from the passes ordinary running
+gives, when a person asks for it in the stock view (GLOSSARY.md, **Decoder
+setup**). Momentum and the speed curve stay control's
+([ADR-0099](adr/0099-the-speed-table-lives-in-control.md),
+[rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+
 ## Approach
 
 The app does not talk to hardware. It talks to the **layout interface**: sensor
@@ -563,5 +572,3 @@ one it does not know is moving.
 - **Share a model catalogue between railroaders.** The catalogue is one local
   database for the installation, shared between one owner's railroads and no
   further ([#199](https://github.com/rails49/control/issues/199)).
-- **Program decoders.** Tools made for it reach the command station directly,
-  and the app never knows.
