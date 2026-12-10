@@ -144,8 +144,9 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
     DELETE /catalogue/<name>    delete it and its photo, if no roster uses it
     GET  /catalogue/<name>/photo that model's photo, as the JPEG it is
     PUT  /catalogue/<name>/photo create or replace it
-    GET  /decoders              every decoder's measurements, by address
+    GET  /decoders              every decoder's record, by address
     GET  /decoders/<addr>       one decoder, whole
+    PUT  /decoders/<addr>       create or replace it
     POST /decoders/<addr>/measurements add one measurement, keeping the
                                 newest of its bin of fraction (LAYOUT.md)
     GET  /scripts/<railroad>    the translator script that railroad carries
