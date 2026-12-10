@@ -7,8 +7,8 @@ views of the loaded railroad, the [run view](PANEL.md) and the
 [editor](EDITOR.md) being the others
 ([ADR-0038](../adr/0038-the-ui-is-one-app-with-views-of-one-railroad.md)), and
 its commands ride the bus like everything else — the gestures
-`tc49/layout/take_wanted`, `tc49/layout/throttle_wanted`,
-`tc49/layout/momentum_wanted` and `tc49/layout/throttle_alive`, which are rows of the inventory marked
+`tc49/layout/take_wanted`, `tc49/layout/throttle_wanted` and
+`tc49/layout/throttle_alive`, which are rows of the inventory marked
 browser-writable and are answered by `layout`
 ([ADR-0035](../adr/0035-a-topic-has-one-writing-role.md), BUS.md). They are
 gestures because there are any number of throttles, two tabs being two of
@@ -116,11 +116,11 @@ layout at every panel width, 360–440 px
 - **Below it, two columns**: the left `minmax(0, 1fr)`, the right
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
 - **Left, at the top**: the clock in the first row, the blocks in the second,
-  and the signal beside both. Under them the maximum speed and the top speed,
-  then the *Up*, *Down* and *Full power %* fields, then **the functions**.
-- **Right**: the speed asked, the speed now under it, the reverser's way under
-  that, the slider filling the height left, and one 64 px button under the
-  slider, where a right thumb holding a phone is.
+  and the signal beside both. Under them **the functions**.
+- **Right**: the speed asked, *assumed* under it while the top speed is a
+  guess, the reverser's way under that, the slider filling the height left,
+  and one 64 px button under the slider, where a right thumb holding a phone
+  is.
 
 **The blocks** are three rows, each a small upper-case label and a block name
 in a monospace pill: *at* the block the train stands in, or *crossing a
@@ -149,24 +149,12 @@ none ([ADR-0025](../adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md
 The housing is near-black and its rim follows the theme; the lamps keep their
 colours in either.
 
-**The speed** asked in whole scale km/h, 36 px, with no
-sign. Under it *now* and the speed the train runs at now, the `speed` of its
-entry on `tc49/layout/state/speeds` in whole scale km/h with no sign, and
-under that ▶ *Forward* or ◀ *Reverse*, the way the reverser is set. The speed
-now follows the speed asked under momentum, so a person sees the train
-slowing and can judge where it stops
-([#1569](https://github.com/rails49/control/issues/1569)).
-
-**The maximum speed and the top speed** are a line under the clock and the
-blocks: *max* the train's maximum speed, the `maximum` of its entry on
-`state/speeds` in whole scale km/h, and *top* its top speed, which the slider
-runs to (below). *Top* is followed by *assumed* while none of the train's
-addresses has a curve row that gives `measured`: a top speed nothing has
-measured is a guess (GLOSSARY.md, **Top speed**, **Maximum speed**).
-
-While `state/speeds` has no entry for the train, the speed now and the
-maximum speed read *—* and the *Up*, *Down* and *Full power %* fields are
-empty.
+**The speed** asked in whole scale km/h, 36 px, with no sign. It is the one
+speed the panel shows. Under it *assumed* in small type while none of the
+train's addresses has a curve row that gives `measured`: the top speed the
+slider runs to (below) is then a guess (GLOSSARY.md, **Top speed**). Under
+that ▶ *Forward* or ◀ *Reverse*, the way the reverser is set
+([#1635](https://github.com/rails49/control/issues/1635)).
 
 **The theme** is the page's: every colour comes from the palette and follows
 the system's light or dark setting. The clock and the signal are pictures of
@@ -297,26 +285,9 @@ a faster pass is driven and measures it. One faster than that runs faster than
 the slider shows until its first pass. The slider still reaches the top speed on any locomotive,
 measured or not.
 
-**Up, Down and Full power % tune the train's momentum while it is driven.**
-*Up* and *Down* are two number fields in scale km/h per second showing the
-train's `acceleration` and `deceleration` from `state/speeds`, the rates in
-force. *Full power %* shows the train's `full_power_speed` from
-`state/speeds` as a whole percentage of its `maximum` (GLOSSARY.md,
-**Full-power speed**). It may show more than 100, for a train whose
-full-power speed is above its maximum speed. A train of two locomotives shows
-one value, the train's. Committing any of the three, with Enter or by leaving
-it, publishes one `tc49/layout/momentum_wanted` `{train, throttle,
-acceleration, deceleration, full_power_speed}` with the panel's throttle id
-and all three values, the others as their fields show them. *Full power %* is
-sent as `value / 100 × maximum`, in scale km/h, and while it still shows
-the full-power speed in force it sends that speed, not the whole percentage
-read back. `layout` applies them from
-its next step until the train is released, and answers on `state/speeds`
-(BUS.md). A rate that is not a number above 0 and at most 500, or a *Full
-power %* that is not a number above 0 or whose km/h is over 500, publishes
-nothing, and the field shows the value in force again. Nothing is saved: a
-locomotive's own values are set in Stock ([STOCK.md](STOCK.md)). The fields
-are dead with the rails, as the slider is.
+**A locomotive's momentum is set in Stock.** Its acceleration, deceleration,
+maximum speed and full power are set and saved there ([STOCK.md](STOCK.md)).
+The throttle shows none of them and changes none.
 
 **The button under the slider** is the stop and the reverser, by where the
 slider stands, since the reverser moves only with the slider at 0
@@ -344,7 +315,7 @@ curve. The train reaches the speed sent under momentum (GLOSSARY.md,
 slowly above its full-power speed, and lowers it at its deceleration, the
 slider's `0` and the stop included, so the reading
 above the slider
-is the speed asked and the train follows it, as the speed now under it shows
+is the speed asked and the train follows it
 ([layout/README.md](../layout/README.md#the-traction-write)). `+` is the way
 the train points, not a locomotive's own
 forward. `layout` composes the sign each car's decoder is given from the
@@ -506,16 +477,13 @@ the train of each `take-wanted` its selector sends, and closes the selector
 once `state/taken` names its throttle for that train. The selector sends
 `take-wanted` `{train, throttle}`, carried to the session's `pressTake`, and
 `release-wanted`, the train its detail, carried to `pressRelease`; the slider sends `throttle-wanted` `{train,
-speed, throttle}`, carried to `pressThrottle`, *Up*, *Down* and *Full power
-%* `momentum-wanted` `{train, throttle, rates}`, the rates and full-power
-speed as a `Rates`, carried to `pressMomentum`, and a function button
+speed, throttle}`, carried to `pressThrottle`, and a function button
 `function-wanted` `{train, throttle, function, on}`, carried to
 `pressFunction`. Neither works anything out: every train offered, the id of the
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
 end each points at, the aspects at both ends of its block, the road ahead, the
-functions, its first locomotive's model, its top speed and whether that is
-assumed, its speed now, maximum speed, rates and full-power speed arrive as
-`Cab`s from
+functions, its first locomotive's model, and its top speed and whether that
+is assumed arrive as `Cab`s from
 `ui/src/model/throttle.ts`, which is a pure function over the apps' answers,
 compares no ids, and holds no state of its own. A panel compares `cab.holder`
 with its own id. The panel model
@@ -642,19 +610,11 @@ the arrows and 10 km/h on
 PageUp and PageDown, that it stays where it was when a granted move ends or
 the head enters the next block, that it goes to rest when power reads off and
 stays put on a frame that ends no move, that 21 marks
-light up to the value, that the speed now and the maximum speed read off a
-`state/speeds` entry and *—* without one, that the top speed is marked
-*assumed* until a curve row of one of the train's addresses gives `measured`,
-that *Up* and *Down* show the entry's rates, that a commit of *Up* writes one
-`momentum_wanted` with all three values and the panel's id, and that 0, 501, a
-negative value and an empty field write nothing and show the rate in force
-again, that *Full power %* shows the entry's full-power speed as a whole
-percentage of its maximum speed, more than 100 included, and nothing without
-an entry, that a commit of *Up* or *Down* writes the full-power speed in
-force where the field shows its percentage unchanged, 38 % for 30 of 80 km/h
-and 0 % for 0.3, that a commit of it writes the km/h with both rates, and that 0, a
-value over 500 km/h, a negative value, an empty field and text write nothing
-and show the value in force again, that the speed reads as whole km/h and which way the
+light up to the value, that the speed asked is the one speed shown, with no
+speed now, maximum speed, top speed or tuning field, that *assumed* shows
+under it until a curve row of one of the train's addresses gives `measured`,
+the slider running to the train's maximum speed from `state/speeds` before
+then, that the speed reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
 the new top, that the button under the slider publishes 0 above 0 and
