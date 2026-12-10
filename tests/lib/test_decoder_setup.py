@@ -6,7 +6,6 @@ import json
 
 from tc49.lib.decoder_setup import (
     DecoderWanted,
-    Difference,
     ListedMake,
     NeverWrite,
     SetupRow,
@@ -28,9 +27,6 @@ def test_a_request_reads_as_the_action_it_names() -> None:
     ) == DecoderWanted("11", DecoderAction.SETUP, "nmra")
     assert wanted_decoder({"addr": "11", "action": "adjust"}) == DecoderWanted(
         "11", DecoderAction.ADJUST, None
-    )
-    assert wanted_decoder({"addr": "11", "action": "read"}) == DecoderWanted(
-        "11", DecoderAction.READ, None
     )
 
 
@@ -55,12 +51,12 @@ def test_a_request_that_cannot_be_read_is_dropped() -> None:
         {**whole, "addr": 11},
         without("action"),
         {**whole, "action": "reset"},
+        {**whole, "action": "read"},
         {**whole, "action": 1},
         {**whole, "make": ""},
         {**whole, "make": None},
         {**whole, "make": 7},
         {"addr": "11", "action": "adjust", "make": "nmra"},
-        {"addr": "11", "action": "read", "make": "nmra"},
     ]
     for payload in refused:
         assert wanted_decoder(payload) is None, payload
@@ -69,13 +65,7 @@ def test_a_request_that_cannot_be_read_is_dropped() -> None:
 ROWS = (
     SetupRow("11", DecoderAction.SETUP, SetupState.RUNNING),
     SetupRow("11", DecoderAction.ADJUST, SetupState.FAILED, detail="no answer"),
-    SetupRow("11", DecoderAction.READ, SetupState.DONE, differs=()),
-    SetupRow(
-        "11",
-        DecoderAction.READ,
-        SetupState.DONE,
-        differs=(Difference(5, 84, 255), Difference(6, 43, 128)),
-    ),
+    SetupRow("11", DecoderAction.SETUP, SetupState.DONE, detail="Lenz: CV 5 at 255"),
 )
 
 
@@ -95,25 +85,26 @@ def test_a_setup_row_says_nothing_optional_it_does_not_have() -> None:
     assert said_setup(row) == {"addr": "11", "action": "setup", "state": "running"}
 
 
-def test_a_read_that_found_no_difference_says_an_empty_list() -> None:
-    row = SetupRow("11", DecoderAction.READ, SetupState.DONE, differs=())
-    assert said_setup(row)["differs"] == []
+def test_a_done_setup_row_says_its_action_state_and_detail_and_nothing_else() -> None:
+    row = SetupRow("11", DecoderAction.ADJUST, SetupState.DONE, "CV 5 from 255 to 84")
+    assert said_setup(row) == {
+        "addr": "11",
+        "action": "adjust",
+        "state": "done",
+        "detail": "CV 5 from 255 to 84",
+    }
 
 
 def test_a_setup_row_that_cannot_be_read_is_dropped() -> None:
     whole: dict[str, object] = {
         "at": 31.0,
         "addr": "11",
-        "action": "read",
+        "action": "setup",
         "state": "done",
-        "differs": [{"cv": 5, "record": 84, "read": 255}],
     }
 
     def without(field: str) -> dict[str, object]:
         return {key: value for key, value in whole.items() if key != field}
-
-    def differing(entry: object) -> dict[str, object]:
-        return {**whole, "differs": [entry]}
 
     refused: list[object] = [
         None,
@@ -124,37 +115,13 @@ def test_a_setup_row_that_cannot_be_read_is_dropped() -> None:
         {**whole, "addr": 11},
         without("action"),
         {**whole, "action": "reset"},
+        {**whole, "action": "read"},
         without("state"),
         {**whole, "state": "waiting"},
         {**whole, "detail": 7},
-        {**whole, "differs": {}},
-        differing([5, 84, 255]),
-        differing({"cv": 5, "record": 84}),
-        differing({"cv": 0, "record": 84, "read": 255}),
-        differing({"cv": 1025, "record": 84, "read": 255}),
-        differing({"cv": 5.0, "record": 84, "read": 255}),
-        differing({"cv": True, "record": 84, "read": 255}),
-        differing({"cv": 5, "record": 256, "read": 255}),
-        differing({"cv": 5, "record": 84, "read": -1}),
     ]
     for payload in refused:
         assert setup_row(payload) is None, payload
-
-
-def test_a_difference_reads_at_the_ends_of_its_ranges() -> None:
-    row = setup_row(
-        {
-            "addr": "11",
-            "action": "read",
-            "state": "done",
-            "differs": [
-                {"cv": 1, "record": 0, "read": 255},
-                {"cv": 1024, "record": 255, "read": 0},
-            ],
-        }
-    )
-    assert row is not None
-    assert row.differs == (Difference(1, 0, 255), Difference(1024, 255, 0))
 
 
 MAKES = (

@@ -165,17 +165,17 @@ def test_a_setup_line_is_named_by_its_row_and_not_by_its_address() -> None:
     bus.publish(
         "tc49/curves/state/setup/11",
         {
-            "differs": [{"cv": 5, "record": 84, "read": 255}],
+            "detail": "CV 5 from 255 to 84",
             "state": "done",
-            "action": "read",
+            "action": "adjust",
             "addr": "11",
         },
     )
     bus.drain()
 
     assert out.getvalue() == (
-        '{"time":0.0,"event":"setup","at":0.0,"addr":"11","action":"read",'
-        '"state":"done","differs":[{"cv":5,"record":84,"read":255}]}\n'
+        '{"time":0.0,"event":"setup","at":0.0,"addr":"11","action":"adjust",'
+        '"state":"done","detail":"CV 5 from 255 to 84"}\n'
     )
 
 

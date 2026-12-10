@@ -4,15 +4,13 @@ rows `tc49/curves/state/setup/<addr>` and `tc49/curves/state/makes`
 
 A page asks on `decoder_wanted` for an action on the decoder at `addr`:
 `setup`, the first setup, on the programming track, with `make` naming the
-decoder's make or left out for `curves` to recognise it; `adjust`, a later
-one, on the main; or `read`, a check of the decoder against its record, on
-the programming track. Nothing answers the request itself.
+decoder's make or left out for `curves` to recognise it; or `adjust`, a later
+one, on the main. Nothing answers the request itself.
 
 How the last action on a decoder stands is its setup row, one per address,
 the address as the topic's last level: `running`, `done` or `failed`, with
-free text for a person in `detail`, and on a `read` that is `done` the CVs
-that differ from the record in `differs`. The setup rows are cleared at each
-build, so an address with no row has had no action since the last build.
+free text for a person in `detail`. The setup rows are cleared at each build,
+so an address with no row has had no action since the last build.
 
 The makes row lists the decoder makes control ships, each with the CV writes
 refused for a decoder of that make.
@@ -49,24 +47,13 @@ class DecoderWanted:
 
 
 @dataclass(frozen=True)
-class Difference:
-    """A CV whose value read off the decoder is not the one in its record."""
-
-    cv: int
-    record: int
-    read: int
-
-
-@dataclass(frozen=True)
 class SetupRow:
-    """One setup row, read: `differs` None where the row has none, and empty
-    where a read found no CV different."""
+    """One setup row, read."""
 
     addr: str
     action: DecoderAction
     state: SetupState
     detail: str | None = None
-    differs: tuple[Difference, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -106,9 +93,7 @@ def wanted_decoder(payload: object) -> DecoderWanted | None:
 
 
 def setup_row(payload: object) -> SetupRow | None:
-    """The row a setup payload states, or None where it states none. The
-    entries of `differs` are kept in the order given, and `differs` is not
-    checked against the action."""
+    """The row a setup payload states, or None where it states none."""
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
@@ -120,27 +105,7 @@ def setup_row(payload: object) -> SetupRow | None:
         return None
     if "detail" in row and not isinstance(detail, str):
         return None
-    differs = _differs(row.get("differs")) if "differs" in row else None
-    if "differs" in row and differs is None:
-        return None
-    return SetupRow(addr, action, state, cast(str | None, detail), differs)
-
-
-def _differs(stated: object) -> tuple[Difference, ...] | None:
-    if not isinstance(stated, list):
-        return None
-    differs: list[Difference] = []
-    for entry in cast(list[object], stated):
-        if not isinstance(entry, dict):
-            return None
-        fields = cast(dict[str, object], entry)
-        cv = stated_whole(fields.get("cv"), 1, CV_MAX)
-        record = stated_whole(fields.get("record"), 0, VALUE_MAX)
-        read = stated_whole(fields.get("read"), 0, VALUE_MAX)
-        if cv is None or record is None or read is None:
-            return None
-        differs.append(Difference(cv, record, read))
-    return tuple(differs)
+    return SetupRow(addr, action, state, cast(str | None, detail))
 
 
 def said_setup(row: SetupRow) -> Payload:
@@ -150,10 +115,6 @@ def said_setup(row: SetupRow) -> Payload:
     said["state"] = str(row.state)
     if row.detail is not None:
         said["detail"] = row.detail
-    if row.differs is not None:
-        said["differs"] = [
-            {"cv": d.cv, "record": d.record, "read": d.read} for d in row.differs
-        ]
     return said
 
 

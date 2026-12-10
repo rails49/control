@@ -408,6 +408,15 @@ def test_a_request_for_no_locomotive_or_no_action_is_dropped(
     assert setting.decoder.asked == []
 
 
+def test_a_read_of_a_decoder_that_is_set_up_is_dropped() -> None:
+    setting = WithDecoder(LENZ, Decoder("11", (), "lenz-silver-plus-mini", LENZ_CVS))
+
+    setting.wants("read")
+
+    assert setting.rows == []
+    assert setting.decoder.asked == []
+
+
 def test_a_decoder_set_before_is_set_again_with_no_measurements() -> None:
     before = Decoder(
         "11",

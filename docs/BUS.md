@@ -310,7 +310,7 @@ the fast clock and the railroad's settings a person sets
 and a CV request ([rails49/.github#116](https://github.com/rails49/.github/issues/116))
 are eleven of them, under `layout`, which is the component that responds to
 them. One is under `curves`: `decoder_wanted`, a person asking for a decoder
-to be set up, adjusted or read. Beyond them, one state row carries the mark: a toggle's,
+to be set up or adjusted. Beyond them, one state row carries the mark: a toggle's,
 `tc49/ui/state/toggle/<name>`, which a page writes when a person presses the
 toggle. It is rule 1's widget exception: concurrent pages do it no harm,
 because the row is always the whole value and the last one written is the
@@ -407,8 +407,8 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/state/unfit` | state | dispatcher | the trains the last rebuild under the same name took off the layout, and why ([#709](https://github.com/rails49/control/issues/709)) |
 | `tc49/dispatch/state/broken` | state | dispatcher | the lock table's rules it found broken ([#1118](https://github.com/rails49/control/issues/1118)) |
 | `tc49/curves/state/curve/<addr>` | state | curves | the speed curve of the locomotive at one address, the same both ways, the highest speed measured and its top speed, and the top speed estimated from the passes since its decoder was last set ([rails49/.github#90](https://github.com/rails49/.github/issues/90), [#1534](https://github.com/rails49/control/issues/1534), [rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
-| `tc49/curves/decoder_wanted` | event | any (browser) | set up, adjust or read the decoder at one address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
-| `tc49/curves/state/setup/<addr>` | state | curves | how the last setup, adjust or read of the decoder at one address stands, and the CVs a read found different ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/curves/decoder_wanted` | event | any (browser) | set up or adjust the decoder at one address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
+| `tc49/curves/state/setup/<addr>` | state | curves | how the last setup or adjust of the decoder at one address stands ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/curves/state/makes` | state | curves | the decoder makes control ships, and the CV writes refused for each ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/ui/state/text/<name>` | state | any | the text a text widget shows ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
 | `tc49/ui/state/toggle/<name>` | state | any (browser) | a toggle's position ([ADR-0087](adr/0087-a-widget-is-on-the-drawing-and-control-carries-its-payload-without-reading-it.md)) |
@@ -1834,14 +1834,13 @@ payload is read defensively, and one that fails the read is dropped.
   [#1534](https://github.com/rails49/control/issues/1534)).
   `tc49.lib.speed_curve` reads it.
 - `tc49/curves/decoder_wanted` — browser-writable — `addr`: a decoder
-  address, a non-empty string; `action`: enum `setup`, `adjust` or `read`;
-  `make`: *optional*, with `setup` only, a non-empty string, the `make` of an
-  entry of `state/makes`. A frame with a missing or empty `addr`, any other
+  address, a non-empty string; `action`: enum `setup` or `adjust`; `make`:
+  *optional*, with `setup` only, a non-empty string, the `make` of an entry
+  of `state/makes`. A frame with a missing or empty `addr`, any other
   `action`, a `make` that is not a non-empty string, or a `make` beside
-  `adjust` or `read` is dropped. `setup` is the first press of decoder setup,
-  on the programming track, and with no `make` `curves` recognises the make
-  from what it reads. `adjust` is a later press, on the main. `read` checks
-  the decoder against its record, on the programming track (GLOSSARY.md,
+  `adjust` is dropped. `setup` is the first press of decoder setup, on the
+  programming track, and with no `make` `curves` recognises the make from
+  what it reads. `adjust` is a later press, on the main (GLOSSARY.md,
   **Decoder setup**). `curves` runs one action at a time: a frame that arrives
   while one runs is dropped, and so is one whose `addr` is not a locomotive
   car of the railroad. Nothing answers a frame; how its action stands is on
@@ -1850,14 +1849,10 @@ payload is read defensively, and one that fails the read is dropped.
   `tc49.lib.decoder_setup` reads it.
 - `tc49/curves/state/setup/<addr>` — how the last action on the decoder at
   one address stands. Retained. `addr`: the address, as the topic's last level
-  gives it. `action`: enum `setup`, `adjust` or `read`. `state`: enum
+  gives it. `action`: enum `setup` or `adjust`. `state`: enum
   `running`, `done` or `failed`. `detail`: *optional*, free text for a person:
   the step a failed action ended at and why, or what a done one changed, such
-  as "CV 5 from 255 to 84"; no consumer acts on what it says. `differs`:
-  *optional*, a list sorted by `cv`, each `{cv, record, read}`, `cv` a whole
-  number from 1 to 1024, `record` the value in the decoder's record and `read`
-  the value read off the decoder, each a whole number from 0 to 255; present
-  on a `read` that is `done`, and empty where no CV differs. The rows are
+  as "CV 5 from 255 to 84"; no consumer acts on what it says. The rows are
   cleared at each build, the first after `curves` starts included, so a
   `running` row left by a process that died does not stand, and an address
   with no row has had no action since the last build. A row that cannot be

@@ -483,17 +483,15 @@ def loading_run() -> Recorded:
 def curves_run() -> Recorded:
     """A `curves` app as `tests/curves/test_curves.py` builds one: a
     locomotive at "11" and a stub store, handed one timed pass, and one
-    decoder set up against a pretend decoder, read back, and adjusted on the
-    main after a second pass. The passes, the requests and the pretend
+    decoder set up against a pretend decoder and adjusted on the main after a
+    second pass. The passes, the requests and the pretend
     decoder's answers are the test's and left out, so what is left is the
     app's."""
     running = test_curves.Running(test_curves.Store())
     seen = recording(running.bus)
     running.say(test_curves.PASS_TIMED, test_curves.timed())
-    decoder = PretendDecoder(running.bus, LENZ)
+    PretendDecoder(running.bus, LENZ)
     running.say(DECODER_WANTED, {"addr": "11", "action": "setup"})
-    decoder.cvs[5] = 200
-    running.say(DECODER_WANTED, {"addr": "11", "action": "read"})
     running.now += timedelta(seconds=1)
     running.say(test_curves.PASS_TIMED, test_curves.timed())
     running.say(DECODER_WANTED, {"addr": "11", "action": "adjust"})

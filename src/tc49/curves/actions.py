@@ -8,7 +8,7 @@ The rules of every action:
 - The action asks through `tc49/layout/cv_wanted`, one request at a time,
   and waits for each answer on `tc49/layout/cv_answered`. It takes only the
   answer whose `id` it waits for. An `adjust` asks on the main at the
-  action's address; `setup` and `read` ask on the programming track with no
+  action's address; `setup` asks on the programming track with no
   address.
 - An answer that says `failed`, or no answer within `ANSWER_LIMIT_S`, ends
   the action. The row says `failed` with the step in `detail`, and the
@@ -39,7 +39,6 @@ from tc49.lib.cv_request import (
 from tc49.lib.decoder_setup import (
     DECODER_WANTED,
     DecoderWanted,
-    Difference,
     SetupRow,
     said_setup,
     setup_topic,
@@ -140,7 +139,7 @@ class Actions:
             except Failed as failed:
                 self._end(SetupState.FAILED, str(failed))
                 return
-            self._end(SetupState.DONE, done.detail, done.differs)
+            self._end(SetupState.DONE, done.detail)
             return
         except Failed as failed:
             self._end(SetupState.FAILED, str(failed))
@@ -155,16 +154,11 @@ class Actions:
             request = CvRequest(running.waiting.id, PROGRAMMING, ask.cv, ask.value)
         self._bus.publish(CV_WANTED, said_request(request))
 
-    def _end(
-        self,
-        state: SetupState,
-        detail: str | None,
-        differs: tuple[Difference, ...] | None = None,
-    ) -> None:
+    def _end(self, state: SetupState, detail: str | None) -> None:
         running = self._running
         assert running is not None
         self._running = None
-        self._publish(SetupRow(running.addr, running.action, state, detail, differs))
+        self._publish(SetupRow(running.addr, running.action, state, detail))
         said = f"{running.action} of '{running.addr}' {state}"
         self._log(said if detail is None else f"{said}: {detail}")
 

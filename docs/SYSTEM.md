@@ -1540,13 +1540,9 @@ start CV read, the time, and no measurements, since a pass made before says
 nothing of the decoder as it is now. A pass timed while a setup runs is
 dropped with them. `curves` publishes the curve row again and the `done` row
 after it, so a page that reads the record at `done` reads the new one.
-`read` is on the programming track too. It checks the address as `setup`
-does, reads every CV in the decoder's record, and ends `done` with
-`differs`: each CV whose value read is not the record's, and an empty list
-where none differs. It writes no record. It fails where the decoder is not
-set. `adjust` is on the main, at the car's address. It fits the passes timed
+`adjust` is on the main, at the car's address. It fits the passes timed
 since the top-speed CV was last written, and fails where there is none or
-the decoder is not set. From them it works out the value of the top-speed CV
+the decoder is not set up. From them it works out the value of the top-speed CV
 that brings full throttle to 110% of the car's maximum speed at the
 installation's scale, within the range the decoder's make gives. Where that
 is the value the record holds it writes nothing. Otherwise it writes the
