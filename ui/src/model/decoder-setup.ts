@@ -173,9 +173,10 @@ export function numbersLine(
   return parts.join(" ");
 }
 
-/** How a set-up decoder's top speed stands: no estimate since the top speed
- *  was last written, or its estimate within the band or outside it. */
-export type Verdict = "no-pass" | "within" | "outside";
+/** How a set-up decoder's top speed stands: no estimate to judge, there
+ *  being none since the top speed was last written or no scale to put it in
+ *  km/h, or its estimate within the band or outside it. */
+export type Verdict = "no-estimate" | "within" | "outside";
 
 /** The allowance on each edge of the band, in km/h, that `wholeKmh` makes:
  *  75 km/h in N is 130.20833333333334 mm/s and reads as 75. */
@@ -183,13 +184,13 @@ const ALLOWANCE_KMH = 1e-6;
 
 /**
  * The verdict on a set-up decoder's top speed. `estimated` is the curve
- * row's, in mm/s; `maxSpeed` the car's maximum speed in scale km/h. No pass
- * where there is no estimate or no scale to put it in km/h. Within where the
- * estimate is from 100% to 120% of `maxSpeed`, both edges included; outside
- * otherwise.
+ * row's, in mm/s; `maxSpeed` the car's maximum speed in scale km/h. No
+ * estimate where there is none or no scale to put it in km/h. Within where
+ * the estimate is from 100% to 120% of `maxSpeed`, both edges included;
+ * outside otherwise.
  */
 export function verdict(estimated: number | null, maxSpeed: number, scale: Scale | null): Verdict {
-  if (estimated === null || scale === null) return "no-pass";
+  if (estimated === null || scale === null) return "no-estimate";
   const kmh = kmhOf(estimated, scale);
   const within = kmh >= maxSpeed - ALLOWANCE_KMH && kmh <= maxSpeed * 1.2 + ALLOWANCE_KMH;
   return within ? "within" : "outside";
@@ -197,7 +198,7 @@ export function verdict(estimated: number | null, maxSpeed: number, scale: Scale
 
 /** The words for each verdict. */
 export const VERDICT_WORDS: Record<Verdict, string> = {
-  "no-pass": "No pass since the top speed was last written. Run the locomotive.",
+  "no-estimate": "No pass since the top speed was last written. Run the locomotive.",
   within: "Within 100% to 120% of the maximum speed.",
   outside: "Outside 100% to 120% of the maximum speed. Press Adjust top speed.",
 };

@@ -179,10 +179,10 @@ export const dot = css`
 
 /**
  * Whole rule set. A labelled field of an editor in the stock view, in
- * `tc-stock` and in the decoder section it shows (`tc-decoder`): the label
- * small and upper-case in the hint colour, as a section's heading and
- * eyebrow are, the control 44 px high under it, the hint and what was
- * refused under that. `.wide` spans the editor's grid.
+ * `tc-stock` and in the Decoder section it shows (`tc-decoder`, `tc-cv` and
+ * `tc-decoder-setup`): the label small and upper-case in the hint colour, as
+ * a section's heading and eyebrow are, the control 44 px high under it, the
+ * hint and what was refused under that. `.wide` spans the editor's grid.
  */
 export const fields = css`
   .eyebrow,
@@ -274,8 +274,8 @@ export const subheading = css`
   h4 {
     margin: 0;
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 700;
+    font-size: var(--sl-font-size-small);
+    font-weight: var(--sl-font-weight-bold);
   }
 `;
 

@@ -39,7 +39,7 @@ Setup is a choice. A locomotive whose decoder was never set up runs as it did.
 On the locomotive's car in the stock view, "Set up decoder", under Setup in
 its Decoder section. control reads the address off the decoder and refuses
 where it is not the car's. It recognises the decoder's make from what it
-reads; where it cannot, choose the make under "Make", above the button, and
+reads; where it cannot, choose the make under "Make", beside the button, and
 press again. It writes the
 CVs that give straight-through running, and sets the top speed to the
 decoder's highest. It reads no CV back after a write: on the programming
@@ -59,17 +59,18 @@ measurements are rescaled, so the locomotive runs at about the right speeds
 straight away.
 
 A decoder is judged only by the passes made since its top speed was last
-written. So after a press that writes the top-speed CV the verdict reads "No
-pass since the top speed was last written. Run the locomotive." until the
-locomotive has run again. A press that ends "CV 5 stays at 255" writes
-nothing and leaves the verdict as it was, and so does a
+written. So after a press that writes the top-speed CV the line under the
+numbers reads "No pass since the top speed was last written. Run the
+locomotive." until the locomotive has run again. A press that ends "CV 5
+stays at 255" writes nothing and leaves that line as it was, and so does a
 press that failed. A press with no pass timed since the last press that wrote
 the top-speed CV fails: the line reads "Adjustment on the main: failed", and
 the line under it "no pass has been timed since the decoder was last set up". A
 first estimate from slow passes is rough. Press again after more passes. The
-verdict reads "Within 100% to 120% of the maximum speed." once the estimated
-top speed is in that band. A locomotive whose motor cannot reach its maximum speed stays
-at the decoder's highest setting, and the line says nothing was changed.
+line under the numbers reads "Within 100% to 120% of the maximum speed." once
+the estimated top speed is in that band. A locomotive whose motor cannot
+reach its maximum speed stays at the decoder's highest setting, and the line
+says nothing was changed.
 
 ### Checking a decoder
 

@@ -435,15 +435,17 @@ not shown.
 
 **Setup** reads *Not set up* where the record has no CVs, else *Set up,
 <make>*: the record's make by the name the makes row gives it, such as *Set
-up, Lenz Silver+ mini*, or as the record writes it. **Make** chooses what the
-next setup is told: *Recognise it*, where `curves` reads the make off the
-decoder, or one of the makes control ships, for a decoder it cannot tell.
+up, Lenz Silver+ mini*, or as the record writes it. **Make**, beside the
+setup button, chooses what the next setup is told: *Recognise it*, where
+`curves` reads the make off the decoder, or one of the makes control ships,
+for a decoder it cannot tell.
 The choice stays as it is until another car is chosen, a setup that failed
 included. Before the makes row arrives the list holds *Recognise it* alone.
 **Set up decoder**, or **Set up again** on a decoder that is set up, asks for
-a setup with the make chosen. The hint under it: *The locomotive stands on
-the programming track, and nothing else does.* Under **Set up again** a
-second hint: *Set up again starts the measurements again.*
+a setup with the make chosen. Under the two, the make's hint, then the
+button's: *The locomotive stands on the programming track, and nothing else
+does.* Under **Set up again** a second hint: *Set up again starts the
+measurements again.*
 
 **Top speed** gives the numbers on one line: *Up to 57 km/h measured, 7
 passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.*, with *1 pass*
@@ -457,9 +459,10 @@ passes made since the top speed was last written. It is shown before setup
 too, from all the passes, and left out where there is none. The maximum
 speed is the car's own, else its model's, as the editor shows it.
 
-On a decoder that is set up a verdict stands under the numbers:
+On a decoder that is set up a line under the numbers says how the top speed
+stands:
 
-| Verdict | When |
+| Line | When |
 |---|---|
 | *Within 100% to 120% of the maximum speed.* | the estimated top speed is from 100% to 120% of the car's maximum speed, both included |
 | *Outside 100% to 120% of the maximum speed. Press Adjust top speed.* | the estimated top speed is outside that |
@@ -920,9 +923,9 @@ It hands the record and the curve row's figures to
 and sends a press up as a `decoder-wanted` event, which the app hands to
 `Session.pressDecoder`. The car editor gives the section its heading, and
 `tc-decoder` the CV part its subheading.
-`ui/src/model/decoder-setup.ts` reads the two rows, works out the verdict and
-words everything the two parts show. `decoderWanted` in `ui/src/model/trace.ts`
-is the frame.
+`ui/src/model/decoder-setup.ts` reads the two rows, works out how the top
+speed stands and words everything the two parts show. `decoderWanted` in
+`ui/src/model/trace.ts` is the frame.
 
 `ui/src/ui/tc-cv.ts` is a locomotive's CV section, a component of its own
 because it is, with `ui/src/ui/tc-decoder-setup.ts`, one of the two parts of
@@ -1045,9 +1048,9 @@ published and its answer reach `status.cvAnswer`.
 section between the car editor's fields and *Different from the model*, its
 heading and the subheadings Setup, Top speed and CV in that order, the labels
 it shows, *Not set up* and *Set up, <make>* with their button and hints, the
-numbers line in each of its forms, each verdict at and just past the band's
-edges and by a car's own maximum speed, *Set up the decoder first.* in place
-of Adjust top speed, the make by name and the choice of makes before and
+numbers line in each of its forms, each line under the numbers at and just
+past the band's edges and by a car's own maximum speed, *Set up the decoder
+first.* in place of Adjust top speed, the make by name and the choice of makes before and
 after the makes row, the frame each button publishes with and without a make
 chosen, the two buttons and no other, the buttons disabled with the reason
 beside each with no curve row and while any setup row says `running`, the

@@ -5,8 +5,8 @@ import { disabledButton, fields, pressButton, subheading, why } from "./shared.s
 /**
  * The Setup and Top speed parts of a locomotive's Decoder section
  * (`tc-decoder-setup`): each a column under its subheading, in the car
- * editor's section, and the stock view's field (`fields`). Its buttons are
- * the car editor's.
+ * editor's section, and the stock view's field (`fields`). The Make picker
+ * and the setup button share a row. Its buttons are the car editor's.
  */
 export const decoderSetupStyles = css`
   :host {
@@ -31,6 +31,17 @@ export const decoderSetupStyles = css`
     margin: 0;
     font-size: 15px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .pick .field {
+    flex: 0 1 240px;
   }
 
   .buttons {
