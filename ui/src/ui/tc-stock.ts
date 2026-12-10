@@ -129,6 +129,13 @@ const EDGE_PX = 40;
 const STEP_PX = 12;
 const STEP_MS = 16;
 
+/** A locomotive's motion fields as the editors draw them: maximum speed on
+ *  one row, acceleration, deceleration and full power on the next (#1632). */
+const MOTION_ROWS: Motion[][] = [
+  ["max_speed"],
+  ["acceleration", "deceleration", "full_power"],
+];
+
 /** What the bar says where no railroad is loaded and the presses that write
  *  are dead: this view is one of the app's views of the loaded railroad
  *  (ADR-0038), so without one there is no roster and no catalogue to write
@@ -1252,10 +1259,9 @@ export class TcStock extends LitElement {
     held: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
-    const rows: Motion[][] = [["max_speed"], ["acceleration", "deceleration", "full_power"]];
     return html`
       <div class="motion">
-        ${rows.map(
+        ${MOTION_ROWS.map(
           (row) => html`
             <div class="row">
               ${row.map(

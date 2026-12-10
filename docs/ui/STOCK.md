@@ -259,7 +259,7 @@ the hint *On every item of this product.*, under
 the decoder and its functions. **Notes**: a textarea; emptied, the key goes
 from the document.
 
-On a locomotive only, two rows below the length
+On a locomotive only, two rows sit below the length
 ([#1567](https://github.com/rails49/control/issues/1567),
 [#1632](https://github.com/rails49/control/issues/1632)). **Maximum speed**,
 in km/h, stands alone on the first, one field wide. **Acceleration** and
@@ -963,8 +963,8 @@ a second car of a decoder model asked for its address and refusing the first
 car's, an address refused and put back, a camera URL set, a bare host
 refused and the URL emptied, a length override written and removed by emptying it, a
 locomotive's four with its model's values or the defaults as placeholders,
-in the model editor's two rows, a maximum speed of its own written, refused and removed, a full power of its
-own written and refused, the car's own
+in the model editor's two rows, a maximum speed of its own written, refused
+and removed, a full power of its own written and refused, the car's own
 functions written and removed, its notes reaching the roster document, Remove
 disabled while a train holds the car, and its links to its model and its trains;
 the train editor — New train and New train (2) with the picker open, a name
