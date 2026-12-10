@@ -387,9 +387,11 @@ them and by no number, from `GET /rosters/<railroad>/trains` — a train's funct
 are derived from its cars, name by name, the first car declaring one being the
 one that stands (ADR-0045). A function that is `off` is not among them: the
 route leaves it out, and `layout` keeps it off
-([rails49/.github#116](https://github.com/rails49/.github/issues/116)). A name is the whole of what a function is: it is
-one bit on the wire, so there is no value list to draw a chooser from
-([ADR-0063](../adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)). A train whose cars declare none shows none,
+([rails49/.github#116](https://github.com/rails49/.github/issues/116)). A name
+is the whole of what a function is: it is one bit on the wire, so there is no
+value list to draw a chooser from
+([ADR-0063](../adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
+A train whose cars declare none shows none,
 which is most of the stock a railroad owns.
 
 All of them show, two across, every button at least 50 px high, in the left

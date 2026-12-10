@@ -1,6 +1,6 @@
 import { css } from "lit";
 
-import { fields } from "./shared.styles.js";
+import { disabledButton, fields, pressButton, why } from "./shared.styles.js";
 
 /**
  * A decoder's status, its make and its buttons (`tc-decoder-setup`): it spans
@@ -40,28 +40,12 @@ export const decoderSetupStyles = css`
   }
 
   .buttons button {
-    display: inline-flex;
-    align-items: center;
-    height: 44px;
-    padding: 0 14px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    background: var(--paper);
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
+    ${pressButton}
   }
 
-  .buttons button:disabled {
-    color: var(--hint);
-    cursor: not-allowed;
-  }
+  ${disabledButton}
 
-  /* Why a control is dead, said where the control is. */
-  .why {
-    color: var(--hint);
-    font-size: 12px;
-  }
+  ${why}
 
   .state,
   .detail,

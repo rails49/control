@@ -281,14 +281,14 @@ and at most 100 is refused the same way — *Full power must be a number above
 turning it off drops the functions, a function being a bit on a decoder and
 the store refusing functions on a model without one (`lib/stock.py`).
 **Functions**, while it is on: one row each — the number F0–F68, the name,
-**Toggle · Hold · Off** (`latching` · `momentary` · `off`, GLOSSARY.md **Function**) and a
-remove. *Add a function* takes the lowest number not in use. A number listed
-twice says *F2 is listed twice. One number names one function.* under the rows,
-and the save is refused while it stands; so is a function with no name, *F1 needs
-a name.* A latching function's document says nothing about its mode, absent
-reading as latching. Off is for a key that changes how the decoder drives,
-such as a shunting or momentum key: `layout` writes it off each time the
-railroad is built, and no throttle shows it.
+**Toggle · Hold · Off** (`latching` · `momentary` · `off`, GLOSSARY.md
+**Function**) and a remove. *Add a function* takes the lowest number not in use.
+A number listed twice says *F2 is listed twice. One number names one function.*
+under the rows, and the save is refused while it stands; so is a function with
+no name, *F1 needs a name.* A latching function's document says nothing about
+its mode, absent reading as latching. Off is for a key that changes how the
+decoder drives, such as a shunting or momentum key: `layout` writes it off each
+time the railroad is built, and no throttle shows it.
 
 **Used by**: the loaded railroad's cars of this model, then its trains with
 entries naming it. **Delete model** is disabled while the list is not empty.
@@ -357,15 +357,15 @@ like the address and the functions. On a car of a locomotive, *Acceleration*,
 *Deceleration*, *Maximum speed* and *Full power*, as the model editor's: empty meaning the
 model's, with the model's value as the placeholder, or the default where the
 model gives none, refused the same way and waiting for power off.
-**Functions**, where the model has a
-decoder or the car an address: the model's shown as chips — number, name, *hold* on a momentary one and *off* on one that is off — and *This
-car's decoder is different: give it its own functions*, which copies them onto
-the car as function rows edited as the model editor's are, the save refused the
-same way while a number is listed twice or a function has no name. *Use the
-model's functions again* takes the car's own off. **Notes**: the model's shown
-above, read-only, and a textarea for the car's own `notes`, kept apart from
-the model's ([#975](https://github.com/rails49/control/issues/975)); emptied,
-the key goes.
+**Functions**, where the model has a decoder or the car an address: the model's
+shown as chips — number, name, *hold* on a momentary one and *off* on one that
+is off — and *This car's decoder is different: give it its own functions*, which
+copies them onto the car as function rows edited as the model editor's are, the
+save refused the same way while a number is listed twice or a function has no
+name. *Use the model's functions again* takes the car's own off. **Notes**: the
+model's shown above, read-only, and a textarea for the car's own `notes`, kept
+apart from the model's ([#975](https://github.com/rails49/control/issues/975));
+emptied, the key goes.
 
 **In trains**: each train whose entries name the car, as a link that opens it
 in the Trains list.
@@ -899,14 +899,15 @@ words everything the part shows. `decoderWanted` in `ui/src/model/trace.ts`
 is the frame.
 
 `ui/src/ui/tc-cv.ts` is a locomotive's CV section, a component of its own
-because it is the one part of this view that publishes on the bus. The
-decoder section hands it the car's address, the last answer to a CV request
-of this page (`RunStatus.cvAnswer`) and the make in the decoder's record, by
-which it refuses a write the make lists under `never`. It sends a request up as a `cv-wanted` event, which
-the app hands to `Session.pressCv`, and it counts a request with no answer
-within 15 s as failed. `ui/src/model/cv.ts` checks the fields, makes the
-request's `id`, reads `cv_answered` and words what came of a request.
-`cvWanted` in `ui/src/model/trace.ts` is the frame.
+because it is, with `ui/src/ui/tc-decoder-setup.ts`, one of the two parts of
+this view whose presses are published on the bus. The decoder section hands
+it the car's address, the last answer to a CV request of this page
+(`RunStatus.cvAnswer`) and the make in the decoder's record, by which it
+refuses a write the make lists under `never`. It sends a request up as a
+`cv-wanted` event, which the app hands to `Session.pressCv`, and it counts a
+request with no answer within 15 s as failed. `ui/src/model/cv.ts` checks the
+fields, makes the request's `id`, reads `cv_answered` and words what came of a
+request. `cvWanted` in `ui/src/model/trace.ts` is the frame.
 
 The view has no pane of the shell's width. `--pane` is the width of the
 strip beside a drawing surface — the editor's palette and the run view's
@@ -928,13 +929,14 @@ Split the way the app's suites are split. `ui/test/composing.test.ts` drives
 the model with no DOM — what a model put in a train goes in as, New train's
 names, a car refused a second place in a train, an entry moved, a priority,
 New train's colour and a colour edit written with power on or refused off the
-list, the derived length, kind and functions, an `off` function left out, what holds a car or a
-model, the edits that wait for power off, and the model editor's rules: New model's names, the
-key minted from a name and kept, a name refused, the decoder and its function
-rows with their mode, a number listed twice stopping the save, a photo held
-for the save, a locomotive's acceleration, deceleration, maximum speed and
-full power written, emptied and refused out of range; and the car editor's: an address out of 1 to 10239 or another
-car's refused, a car's own notes, and its own functions copied from the model,
+list, the derived length, kind and functions, an `off` function left out, what
+holds a car or a model, the edits that wait for power off, and the model
+editor's rules: New model's names, the key minted from a name and kept, a name
+refused, the decoder and its function rows with their mode, a number listed
+twice stopping the save, a photo held for the save, a locomotive's acceleration,
+deceleration, maximum speed and full power written, emptied and refused out of
+range; and the car editor's: an address out of 1 to 10239 or another car's
+refused, a car's own notes, and its own functions copied from the model,
 stopping the save while one has no name, and taken off again.
 `ui/test/railroad.test.ts` has a save write a model made here, its photo and
 the roster, in that order and under the key minted; a save asked for during

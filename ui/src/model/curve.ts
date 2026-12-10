@@ -9,13 +9,13 @@
  * at (#1534), its `measurements`, how many the curve was fitted from, and
  * its `estimated`, the top speed in mm/s at fraction 1 estimated from the
  * passes made since the decoder's top-speed CV was last written, by which
- * the stock view judges a decoder (rails49/.github#116), and no other field. A train runs at most at the lowest top of its
- * locomotives, which is where `layout` holds it (#1470), so the throttle's
- * lever runs to that in scale km/h. The car editor's decoder section says
- * how far the locomotive is measured, and reads its record again when the
- * highest speed measured, the top, the estimate or the count changes
- * (#1481, #1537). A
- * row `curves` cleared, an empty payload, is no row (`curveCleared`).
+ * the stock view judges a decoder (rails49/.github#116), and no other
+ * field. A train runs at most at the lowest top of its locomotives, which is
+ * where `layout` holds it (#1470), so the throttle's lever runs to that in
+ * scale km/h. The car editor's decoder section says how far the locomotive
+ * is measured, and reads its record again when the highest speed measured,
+ * the top, the estimate or the count changes (#1481, #1537). A row `curves`
+ * cleared, an empty payload, is no row (`curveCleared`).
  *
  * No DOM: the panel holds the tops and the throttle reads them through here.
  */

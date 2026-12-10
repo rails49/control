@@ -6,7 +6,7 @@
  * The names follow `tc49.lib.decoder_setup`. No DOM.
  */
 
-import { CV_MAX, VALUE_MAX } from "./cv.js";
+import { CV_MAX, VALUE_MAX, whole } from "./cv.js";
 import { kmhOf, wholeKmh } from "./curve.js";
 import type { Scale } from "./settings.js";
 import type { DecoderDoc } from "./store.js";
@@ -49,11 +49,6 @@ export interface ListedMake {
 
 const ACTIONS: ReadonlySet<unknown> = new Set(["setup", "adjust", "read"]);
 const STATES: ReadonlySet<unknown> = new Set(["running", "done", "failed"]);
-
-/** Whether `value` is a whole number from `low` to `high`. */
-function whole(value: unknown, low: number, high: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= low && value <= high;
-}
 
 /** Whether `value` is a non-empty string. */
 function named(value: unknown): value is string {

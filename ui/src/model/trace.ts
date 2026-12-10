@@ -616,8 +616,7 @@ export class Ordering {
 function topicOf(event: TraceEvent): string {
   const addr = event["addr"];
   return (event.event.startsWith("device/") ||
-    event.event === "curve" ||
-    event.event === "setup") &&
+    ADDRESSED.some(([, name]) => name === event.event)) &&
     typeof addr === "string"
     ? `${event.event}/${addr}`
     : event.event;
