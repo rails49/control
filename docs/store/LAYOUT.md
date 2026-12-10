@@ -211,6 +211,7 @@ notes: |                  # optional, free text
 functions:                # function number -> what it does on this product
   "0": { name: Headlights }                  # mode absent reads as latching
   "2": { name: Horn, mode: momentary }
+  "4": { name: Shunting, mode: off }         # kept off, on no throttle
 ```
 
 - **One file per model, and the catalogue is the installation's**, not the
@@ -281,10 +282,15 @@ functions:                # function number -> what it does on this product
   What people mean by a range is decoder configuration, a different capability
   that would be a different row. A `values:` is an unknown key like any other
   here and is ignored.
-- **A function is latching or momentary**: on at one press and off at the
-  next, or on only while the throttle's button is held (GLOSSARY.md,
-  **Function**). `mode` absent reads as `latching`; anything but the two
-  words is refused.
+- **A function is latching, momentary or off**: on at one press and off at
+  the next, on only while the throttle's button is held, or kept off by
+  control and shown on no throttle, for a key that changes how the decoder
+  drives, such as a shunting or momentum key (GLOSSARY.md, **Function**).
+  `mode` absent reads as `latching`; anything but the three words is refused:
+  `model 'sbb-ae66': function '4': mode must be 'latching', 'momentary' or
+  'off', got 'hold'`. `GET /rosters/<name>/trains` leaves an `off` function
+  out of a train's functions, and `layout` writes it off each time the
+  railroad is built.
 - **The function number is written as a string**, because YAML integer keys
   and JSON object keys do not agree. It is refused with that message rather
   than silently coerced.
@@ -391,6 +397,10 @@ trains:
   own, else its model's, else the defaults above, with the model's range. A car naming no
   model, or one the catalogue has not, is refused. Scratch-built stock earns a
   model of its own rather than a second kind of car.
+- **A car's own `functions` replace its model's whole list**, not one function
+  at a time. A car whose decoder maps a key differently from its model, or
+  that marks a function `off` that its model does not, lists all of its
+  functions.
 - **`addr` is the number programmed into the decoder**, naming no system as a
   point's does not, and absent where a car has no decoder. It is programmed
   once and generally kept, and it is the same number whichever command station
