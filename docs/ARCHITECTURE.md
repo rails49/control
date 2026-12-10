@@ -345,6 +345,7 @@ docs/
   SYSTEM.md        the apps, the store's contract, the footprints, the trace
   BUS.md           the bus contract: topics, payloads, time, device vocabulary
   ARCHITECTURE.md  this page: repo organization and tests
+  OWNER.md         the owner's guide: jobs that take more than one view
   adr/             every decision, one numbered sequence
   dispatcher/      DISPATCH.md  SAFETY.md  INTERNALS.md
   store/           LAYOUT.md  DRAWING.md

@@ -23,6 +23,8 @@ This repo (eventually) implements the features described in the docs:
   installation's door, living in [deploy/](deploy).
 - [Sensors](docs/SENSORS.md) — how a layout owner publishes the readings of
   detectors of their own.
+- [Owner's guide](docs/OWNER.md) — jobs that take more than one view, in
+  order: decoder setup.
 
 Each app's implementation details live beside it:
 

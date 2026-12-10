@@ -460,6 +460,7 @@ not in the running railroad until the roster is saved and the railroad
 built. A row left `running` by an app that stopped goes when the railroad is
 next built. While the record is being read, or cannot be read, the status,
 the make and the buttons are not shown.
+The order of a whole setup is in the [owner's guide](../OWNER.md#decoder-setup).
 
 ### Reading and writing a CV
 
