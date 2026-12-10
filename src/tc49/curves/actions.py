@@ -8,7 +8,9 @@ The rules of every action:
   action for.
 - The action asks through `tc49/layout/cv_wanted`, one request at a time,
   and waits for each answer on `tc49/layout/cv_answered`. It takes only the
-  answer whose `id` it waits for.
+  answer whose `id` it waits for. An `adjust` asks on the main at the
+  action's address; `setup` and `read` ask on the programming track with no
+  address.
 - An answer that says `failed`, or no answer within `ANSWER_LIMIT_S`, ends
   the action. The row says `failed` with the step in `detail`, and the
   record is not written.
@@ -45,7 +47,7 @@ from tc49.lib.decoder_setup import (
     wanted_decoder,
 )
 from tc49.lib.decoders import Decoder
-from tc49.lib.inventory import PROGRAMMING, DecoderAction, SetupState
+from tc49.lib.inventory import MAIN, PROGRAMMING, DecoderAction, SetupState
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,12 @@ class Actions:
             return
         self._asked += 1
         running.waiting = _Waiting(f"{self._nonce}-{self._asked}", ask, self._now())
-        request = CvRequest(running.waiting.id, PROGRAMMING, ask.cv, ask.value)
+        if running.action is DecoderAction.ADJUST:
+            request = CvRequest(
+                running.waiting.id, MAIN, ask.cv, ask.value, running.addr
+            )
+        else:
+            request = CvRequest(running.waiting.id, PROGRAMMING, ask.cv, ask.value)
         self._bus.publish(CV_WANTED, said_request(request))
 
     def _end(

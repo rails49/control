@@ -36,6 +36,7 @@ A frame the test publishes itself is not checked: it is not an app's.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
@@ -488,9 +489,10 @@ def loading_run() -> Recorded:
 def curves_run() -> Recorded:
     """A `curves` app as `tests/curves/test_curves.py` builds one: a
     locomotive at "11" and a stub store, handed one timed pass, and one
-    decoder set up against a pretend decoder and read back. The pass, the
-    requests and the pretend decoder's answers are the test's and left out,
-    so what is left is the app's."""
+    decoder set up against a pretend decoder, read back, and adjusted on the
+    main after a second pass. The passes, the requests and the pretend
+    decoder's answers are the test's and left out, so what is left is the
+    app's."""
     running = test_curves.Running(test_curves.Store())
     seen = recording(running.bus)
     running.say(test_curves.PASS_TIMED, test_curves.timed())
@@ -498,6 +500,9 @@ def curves_run() -> Recorded:
     running.say(DECODER_WANTED, {"addr": "11", "action": "setup"})
     decoder.cvs[5] = 200
     running.say(DECODER_WANTED, {"addr": "11", "action": "read"})
+    running.now += timedelta(seconds=1)
+    running.say(test_curves.PASS_TIMED, test_curves.timed())
+    running.say(DECODER_WANTED, {"addr": "11", "action": "adjust"})
     ours = {test_curves.PASS_TIMED, DECODER_WANTED, CV_ANSWERED}
     return [(topic, payload) for topic, payload in seen if topic not in ours]
 
@@ -511,6 +516,25 @@ def runs() -> dict[str, Recorded]:
     recorded["loading"] = loading_run()
     recorded["curves"] = curves_run()
     return recorded
+
+
+def test_the_curves_run_writes_on_the_main_and_ends_its_adjust_done(
+    runs: dict[str, Recorded],
+) -> None:
+    """So the readers test reads the frames of an `adjust`."""
+    seen = runs["curves"]
+    requests = [cv_request(p) for topic, p in seen if topic == CV_WANTED]
+    on_main = [
+        (one.cv, one.value)
+        for one in requests
+        if one is not None and (one.track, one.addr) == ("main", "11")
+    ]
+    assert on_main == [(6, 18), (5, 35)]
+    rows = [setup_row(p) for topic, p in seen if topic == "tc49/curves/state/setup/11"]
+    assert [(row.action, row.state, row.detail) for row in rows if row][-2:] == [
+        ("adjust", "running", None),
+        ("adjust", "done", "CV 5 from 255 to 35"),
+    ]
 
 
 def rule_for(topic: str) -> Rule | None:

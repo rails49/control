@@ -33,19 +33,35 @@ steps:
 address check, then each CV of the record read, in ascending order of CV
 number. It returns each CV whose value read is not the record's. It fails
 where the record has no CVs, before anything is asked.
+
+`adjust` is a later press of decoder setup, on the main, in four steps:
+
+1. The points fitted to the passes since the record's `set_at`. It fails
+   where the decoder is not set or there is no pass since.
+2. The new value of the top-speed CV: the one that brings the points to
+   `target`, by `fraction_reaching` and `new_top` (`tc49.lib.top_speed`).
+   Where it is the value the record holds, the action ends and writes
+   nothing.
+3. The top-speed CV, and the mid CV at `mid_value` where the make has one.
+   The mid CV is written first when the top goes down, so that it is never
+   above the top CV in the decoder.
+4. The decoder's record: the CVs written, the time, and every measurement
+   rescaled by the ratio the top speed changed by.
 """
 
 from collections.abc import Callable, Generator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from tc49.curves.fit import points
 from tc49.lib.decoder_setup import Difference
-from tc49.lib.decoders import Decoder
+from tc49.lib.decoders import Decoder, passes_since, rescaled
 from tc49.lib.makes import Make, NotRecognised, candidates, mid_value, recognised
+from tc49.lib.top_speed import fraction_reaching, new_top, ratio_applied, target
 
 
 @dataclass(frozen=True)
 class Ask:
-    """One CV request on the programming track: `value` None is a read."""
+    """One CV request: `value` None is a read."""
 
     cv: int
     value: int | None = None
@@ -140,6 +156,50 @@ def read(addr: str, record: Decoder | None) -> Steps:
         if value != kept:
             differs.append(Difference(cv, kept, value))
     return Done(differs=tuple(differs))
+
+
+def adjust(
+    record: Decoder | None,
+    max_speed: float,
+    scale: str,
+    makes: Mapping[str, Make],
+    at: Callable[[], str],
+) -> Steps:
+    """A later setup of the decoder `record` is of, whose car's maximum
+    speed is `max_speed` scale km/h at the installation's `scale`. `at` is
+    the time the record says it was set."""
+    if record is None or record.cvs is None or record.make is None:
+        raise Failed(NOT_SET)
+    make = makes[record.make]
+    since = passes_since(record.measurements, record.set_at)
+    fitted = points([(m.fraction, m.speed) for m in since])
+    if not fitted:
+        raise Failed("no pass has been timed since the decoder was last set")
+    f = fraction_reaching(fitted, target(max_speed, scale))
+    top, mid = make.top, make.mid
+    current = record.cvs[top.cv]
+    start = None if mid is None else record.cvs[mid.start]
+    new = new_top(top, current, f, start)
+    if new == current:
+        return Done(detail=f"CV {top.cv} stays at {current}")
+    writes = [(top.cv, new)]
+    if mid is not None:
+        mid_write = (mid.cv, mid_value(record.cvs[mid.start], new))
+        writes = [mid_write, *writes] if new < current else [*writes, mid_write]
+    cvs = dict(record.cvs)
+    for cv, value in writes:
+        cvs[cv] = yield Ask(cv, value)
+    return Done(
+        detail=f"CV {top.cv} from {current} to {new}",
+        record=replace(
+            record,
+            cvs=cvs,
+            set_at=at(),
+            measurements=rescaled(
+                record.measurements, ratio_applied(top, current, new)
+            ),
+        ),
+    )
 
 
 def _recognised(makes: Mapping[str, Make]) -> Generator[Ask, int, Make]:
