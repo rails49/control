@@ -1511,3 +1511,62 @@ describe("a drawing reviewed again under the same name", () => {
     expect(stood.session.cabs).toBe(cabs);
   });
 });
+
+/**
+ * A CV request (#1614): published as the stock view's CV section made it, and
+ * its answer handed on as `status.cvAnswer` where its `id` is one this page
+ * sent.
+ */
+describe("a CV request", () => {
+  const CV_ANSWERED = "tc49/layout/cv_answered";
+
+  it("is published as it was pressed", () => {
+    const stood = joined();
+    stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
+    expect(written(stood)).toEqual([
+      { topic: "tc49/layout/cv_wanted", payload: { id: "k3x9-1", track: "programming", cv: 8 } },
+    ]);
+  });
+
+  it("carries its fields in the row's order", () => {
+    const stood = joined();
+    stood.session.pressCv({ id: "k3x9-2", track: "main", addr: "460", cv: 5, value: 84 });
+    const [frame] = stood.broker.published;
+    expect(Object.keys(JSON.parse(frame!.payload) as object)).toEqual([
+      "id",
+      "track",
+      "addr",
+      "cv",
+      "value",
+    ]);
+  });
+
+  it("has its answer handed on in a new status", () => {
+    const stood = joined();
+    stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
+    const status = stood.session.status;
+    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
+    expect(stood.session.status).not.toBe(status);
+    expect(stood.session.status.cvAnswer).toEqual({
+      id: "k3x9-1",
+      cv: 8,
+      value: 151,
+      failed: null,
+    });
+  });
+
+  it("leaves status as it was for another page's answer, one not read and one said again", () => {
+    const stood = joined();
+    stood.session.pressCv({ id: "k3x9-1", track: "programming", cv: 8 });
+    let status = stood.session.status;
+    stood.broker.says(CV_ANSWERED, { id: "other-1", cv: 8, value: 151 });
+    expect(stood.session.status).toBe(status);
+    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8 });
+    expect(stood.session.status).toBe(status);
+
+    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
+    status = stood.session.status;
+    stood.broker.says(CV_ANSWERED, { id: "k3x9-1", cv: 8, value: 151 });
+    expect(stood.session.status).toBe(status);
+  });
+});

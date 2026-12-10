@@ -7,6 +7,7 @@
  * byte-identical replays — and the browser no longer reads one.
  */
 
+import type { CvRequest } from "./cv.js";
 import type { SettingsChange } from "./settings.js";
 import type { Rates } from "./throttle.js";
 import type { Entry } from "./timetable.js";
@@ -412,6 +413,25 @@ export function functionWanted(
   return {
     topic: FUNCTION_WANTED,
     payload: { train, throttle, function: fn, on },
+  };
+}
+
+/** A `cv_wanted` frame: read or write one CV of a decoder, on the main or on
+ *  the programming track. `layout` answers it, passes it on or refuses it,
+ *  and the page reads the answer off `cv_answered`, by the request's `id`
+ *  (rails49/.github#116). The payload's keys are in the row's order, `addr`
+ *  and `value` left out where the request has none. */
+export function cvWanted(request: CvRequest): Frame {
+  const { id, track, addr, cv, value } = request;
+  return {
+    topic: CV_WANTED,
+    payload: {
+      id,
+      track,
+      ...(addr === undefined ? {} : { addr }),
+      cv,
+      ...(value === undefined ? {} : { value }),
+    },
   };
 }
 
