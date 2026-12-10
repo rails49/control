@@ -148,12 +148,14 @@ const SLIDER_NAMES: Record<Motion, string> = {
 };
 
 /** The speed graph open from a model's or a car's editor: what each field
- *  holds and reads as empty, how a field is written, and where the four
- *  sliders stand. */
+ *  holds and reads as empty, how a field is written, whether a value equal
+ *  to what it reads as empty is written empty (on a car), and where the
+ *  four sliders stand. */
 interface Graphing {
   own: Record<Motion, number | null>;
   reads: Record<Motion, number>;
   edit: (field: Motion, wanted: number | null) => string | null | undefined;
+  blank: boolean;
   values: Record<Motion, number>;
 }
 
@@ -1318,6 +1320,7 @@ export class TcStock extends LitElement {
                           own,
                           reads,
                           edit,
+                          blank: owner.startsWith("car:"),
                           values: Object.fromEntries(
                             MOTION.map((field) => [field, own[field] ?? reads[field]]),
                           ) as Record<Motion, number>,
@@ -1395,9 +1398,10 @@ export class TcStock extends LitElement {
     `;
   }
 
-  /** *Apply*: each of the four written into its field as if typed, and empty
-   *  where it is what the field reads as empty — the model's on a car, the
-   *  default on a model. A field that would not change is not written. */
+  /** *Apply*: each of the four written into its field as if typed. On a
+   *  car one equal to the model's is written empty; on a model one whose
+   *  slider is where it opened is left as it was. A field that would not
+   *  change is not written. */
   private applyGraph = (): void => {
     const graphing = this.graphing;
     if (graphing === null) return;
@@ -1405,8 +1409,11 @@ export class TcStock extends LitElement {
     let refused: string | null = null;
     for (const field of MOTION) {
       const typed = graphing.values[field];
-      const wanted = typed === graphing.reads[field] ? null : typed;
-      if (wanted !== graphing.own[field]) refused ??= graphing.edit(field, wanted) ?? null;
+      const own = graphing.own[field];
+      let wanted: number | null = typed;
+      if (graphing.blank && typed === graphing.reads[field]) wanted = null;
+      if (!graphing.blank && typed === (own ?? graphing.reads[field])) wanted = own;
+      if (wanted !== own) refused ??= graphing.edit(field, wanted) ?? null;
     }
     this.did(refused);
   };

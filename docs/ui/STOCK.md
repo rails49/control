@@ -296,9 +296,8 @@ four, *Up*, *Down*, *Maximum speed* and *Full power %*, with its number: each
 runs from 1 to its field's limit, 500 or 100, and the graph redraws as one
 moves. **Apply** writes the four into the fields as if typed, with the same
 limits and the same wait for power off, and the view's save writes them when
-it is left. A value equal to what its field reads as empty leaves the field
-empty, and a field that would not change is not written. **Cancel** and the
-dialog's close change nothing.
+it is left. A field whose slider has not moved is left as it was. **Cancel**
+and the dialog's close change nothing.
 
 **Decoder**: a switch. Turning it on with no functions adds F0 *Headlights*;
 turning it off drops the functions, a function being a bit on a decoder and

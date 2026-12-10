@@ -17,7 +17,7 @@ export const STEP_S = 0.1;
 
 /** How long the throttle's test holds the maximum speed once the speed
  *  reaches it, in seconds. */
-export const HOLD_S = 2;
+const HOLD_S = 2;
 
 /** One step of the throttle's test: its time in seconds, the speed then and
  *  the speed asked then. */

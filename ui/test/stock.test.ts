@@ -267,6 +267,15 @@ describe("the speed graph", () => {
     expect(fields(shell)).toEqual(["140", "", "60", ""]);
   });
 
+  it("leaves a model's field that holds the default as it was on Apply", async () => {
+    store.catalogue["re460"]!.acceleration = 30;
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "deceleration", "60");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "30", "60", ""]);
+  });
   it("sets none on Cancel", async () => {
     const shell = await opened();
     await chosen(shell, "cars", "Re 460 001");
