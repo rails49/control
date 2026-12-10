@@ -24,6 +24,7 @@ from tc49.lib.inventory import AUTOMATIC
 from tc49.lib.layout import Layout
 from tc49.lib.roster import (
     FORWARD,
+    KEPT_OFF,
     LATCHING,
     MOMENTARY,
     REVERSE,
@@ -160,13 +161,16 @@ def loco(addr: str | None) -> Car:
 def lit(addr: str | None, functions: dict[str, str]) -> Car:
     """A car of a model with functions, number to name as a catalogue writes
     them and in the order it declares them: the bench's lit stock (#849).
-    Its horn is momentary (#975) and every other function latching."""
+    Its horn is momentary (#975), its shunting `off` (rails49/.github#116)
+    and every other function latching."""
     return Car(
         "bench-lit",
         "locomotive",
         600,
         functions={
-            number: Function(name, MOMENTARY if name == "horn" else LATCHING)
+            number: Function(
+                name, {"horn": MOMENTARY, "shunting": KEPT_OFF}.get(name, LATCHING)
+            )
             for number, name in functions.items()
         },
         addr=addr,

@@ -323,6 +323,8 @@ gives it, on `function_wanted`, and the press is the holding throttle's
 alone, at any power and in either driving mode. It reaches every car in the
 train that has an address and declares the name, each on its first number for
 it, whichever way the train runs: one `wanted/function` row a car (#1097).
+A function that is `off` is never reached by a press, and each build writes
+it off on every car of the roster with an address (rails49/.github#116).
 The one other write is a train let go of — a release, a silent throttle —
 having each momentary function that is on written off, nobody holding its
 button any more (#998); latching functions, `train_removed`, a cut and a
@@ -401,7 +403,7 @@ from tc49.lib.payload import (
     withdrawal,
 )
 from tc49.lib.power import TrackPower
-from tc49.lib.roster import FORWARD, LOCOMOTIVE, MOMENTARY, Roster
+from tc49.lib.roster import FORWARD, KEPT_OFF, LOCOMOTIVE, MOMENTARY, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
     SPEEDS,
@@ -1044,6 +1046,10 @@ class LayoutInterface:
         # no train rolling, and a row handed back is what the decoder was
         # last told, so it is what `state/functions` says (#849).
         bus.publish(FUNCTIONS, {"functions": {}})
+        # Each function that is `off` is written off rather than read back
+        # as the other function rows are: it is control's to keep off
+        # (rails49/.github#116).
+        self._keep_off()
         # The railroad's settings, retained so that every open page shows
         # what a person can change, and said with each build: a loaded
         # railroad starts on a broker cleared of the last one's (#1125).
@@ -2789,10 +2795,12 @@ class LayoutInterface:
         first number for it, in the train's order: `Train.functions` lists a
         name once, and a press reaches each decoder that has it (#1097). Which
         way the train runs is not asked. A train the roster does not name, or
-        a name no addressed car of it declares, is dropped with a log line:
-        the throttle showed a button the roster cannot back.
+        a name no addressed car of it declares other than as `off`, is
+        dropped with a log line: the throttle showed a button the roster
+        cannot back.
 
-        Nothing else writes a function row, with one exception: a train let
+        Besides the build writing each `off` function off (`_keep_off`),
+        nothing else writes a function row, with one exception: a train let
         go of has its momentary functions that are on written off
         (`_unhold`). Latching functions, `train_removed`, a cut and a restart
         leave the rows as they are.
@@ -2838,6 +2846,33 @@ class LayoutInterface:
                 )
                 self._function_known(addr, number, False)
 
+    def _keep_off(self) -> None:
+        """Each function a car of the roster with an address marks `off`,
+        written off on every number it is `off` on, the car in a train or
+        not, sorted by address and then number (rails49/.github#116).
+
+        A decoder that remembers a shunting or momentum key as on is put
+        right, and the key is control's to keep off: no press reaches it
+        (`_reaches`). Held off without saying `state/functions` again, which
+        never carries an `off` function, so the row read back changes
+        nothing."""
+        cars = [*self._roster.cars.values()]
+        for made_up in self._roster.trains.values():
+            cars.extend(coupled.car for coupled in made_up.cars)
+        kept = {
+            (car.addr, number)
+            for car in cars
+            if car.addr is not None
+            for number, function in car.functions.items()
+            if function.mode == KEPT_OFF
+        }
+        for addr, number in sorted(kept):
+            self._bus.publish(
+                device_topic(WANTED_FUNCTION, addr, number),
+                {"addr": addr, "function": number, "value": False},
+            )
+            self._lit[(addr, number)] = False
+
     def _on_function_row(self, topic: str, payload: Payload) -> None:
         """A `wanted/function` row: this app's own write coming back, or one
         a bus that outlived it hands over at start. Read rather than trusted
@@ -2881,16 +2916,17 @@ class LayoutInterface:
     def _reaches(self, train: str, name: str) -> list[tuple[str, str]]:
         """The address and function number of each row a press of `name` on
         `train` writes: every car in the train's order that has an address
-        and declares the name, on the first number it declares it on. Empty
-        for a train the roster does not name and a name no addressed car
-        declares."""
+        and declares the name, on the first number it declares it on. A
+        function that is `off` is skipped, so a car declaring the name only
+        as `off` is not reached (rails49/.github#116). Empty for a train the
+        roster does not name and a name no addressed car declares."""
         made_up = self._roster.trains.get(train)
         reached: list[tuple[str, str]] = []
         for coupled in made_up.cars if made_up is not None else ():
             if coupled.car.addr is None:
                 continue
             for number, function in coupled.car.functions.items():
-                if function.name == name:
+                if function.name == name and function.mode != KEPT_OFF:
                     reached.append((coupled.car.addr, number))
                     break
         return reached
