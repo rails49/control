@@ -25,8 +25,8 @@ where somebody writes ``browser=True``.
 Where a field's *values* are a closed set the contract names, they live here
 too, beside the field they belong to: ``run``, ``mode``, ``driving``,
 ``power``, the
-supply, ``occupancy``, ``position``, ``track``, ``aspect``, the ``grant_refused``
-``reason`` and ``link``. The ``request_rejected`` and ``placement_refused``
+supply, ``occupancy``, ``position``, ``track``, the decoder ``action``, the
+setup ``state``, ``aspect``, the ``grant_refused`` ``reason`` and ``link``. The ``request_rejected`` and ``placement_refused``
 reasons are ``tc49.lib.rejection``, and the ``request_cancelled`` reasons
 ``tc49.lib.cancellation``. What an
 **enum** is, and which way an unreadable one falls, is BUS.md, payload
@@ -338,6 +338,11 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/state/allocation": Topic(
         (AT, "trains", "crossing", "locks", "occupied", "requests")
     ),
+    # A person asking `curves` to set up, adjust or read the decoder at
+    # `addr`, `make` naming the make for a setup (rails49/.github#116).
+    "tc49/curves/decoder_wanted": Topic(("addr", "action", "make"), browser=True),
+    # The decoder makes control ships, and the CV writes refused for each.
+    "tc49/curves/state/makes": Topic((AT, "makes")),
 }
 
 
@@ -489,12 +494,18 @@ power, and nothing keeps it (ADR-0087 decisions 2 and 3)."""
 
 ADDRESSED_TOPICS: dict[str, Topic] = {
     "tc49/curves/state/curve": Topic(
-        (AT, "addr", "points", "measured", "measurements", "top"), address="addr"
+        (AT, "addr", "points", "measured", "measurements", "top", "estimated"),
+        address="addr",
+    ),
+    "tc49/curves/state/setup": Topic(
+        (AT, "addr", "action", "state", "detail", "differs"), address="addr"
     ),
 }
 """The rows outside the device vocabulary whose topic ends in an address,
 keyed by the topic above the address: `tc49/curves/state/curve/11` is the
-speed curve of the locomotive at address `11` (rails49/.github#90). The
+speed curve of the locomotive at address `11` (rails49/.github#90), and
+`tc49/curves/state/setup/11` how the last action on its decoder stands
+(rails49/.github#116). The
 address repeats in the payload as the row's ``address`` field, and the trace
 names a row by the key's leaf, `curve`, which is unique like any other leaf."""
 
@@ -649,6 +660,27 @@ class Link(StrEnum):
     DOWN = "down"
 
 
+class DecoderAction(StrEnum):
+    """The three values of ``action`` on ``tc49/curves/decoder_wanted`` and
+    on ``tc49/curves/state/setup/<addr>``: the first setup of a decoder, on
+    the programming track; a later adjustment, on the main; and a read that
+    checks the decoder against its record, on the programming track
+    (GLOSSARY.md, **Decoder setup**)."""
+
+    SETUP = "setup"
+    ADJUST = "adjust"
+    READ = "read"
+
+
+class SetupState(StrEnum):
+    """The three values of ``state`` on ``tc49/curves/state/setup/<addr>``:
+    how the last action on a decoder stands."""
+
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
 def is_state_topic(topic: str) -> bool:
     """Whether a topic is a state topic, read off the path: state is marked
     structurally by a ``state`` level under the component, so the split is a
@@ -667,9 +699,9 @@ INBOUND = frozenset(topic for topic, row in TOPICS.items() if row.browser)
 """The topics a client writes: the page's write surface, and what a broker's
 ACL would grant it were one built (ADR-0034, ADR-0059 decision 4). Read off
 the rows' marks rather than off a prefix — a topic names the component that
-responds to it, so the twenty-five gestures sit under `schedule`, `dispatch`
-and `layout` beside everything else those three answer, and only the mark
-says a page may send them.
+responds to it, so the twenty-six gestures sit under `schedule`, `dispatch`,
+`layout` and `curves` beside everything else those four answer, and only the
+mark says a page may send them.
 
 Event topics only. A page has concurrent instances — two tabs are two of
 them — and concurrent writers may not write a state topic at all

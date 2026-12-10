@@ -26,8 +26,8 @@ a **device row**, where it is the key past ``tc49/layout/state/``: the
 address is trailing levels a railroad's wiring decides, so a leaf there
 would be an accessory number and the row it belongs to would be lost
 (ADR-0043). On an addressed row the topic ends in a decoder address, and
-``event`` is the leaf of the topic above it: `curve`. ``_row`` is that one
-rule, and the namespaces are one, so a name still names one row.
+``event`` is the leaf of the topic above it: `curve` or `setup`. ``_row`` is
+that one rule, and the namespaces are one, so a name still names one row.
 
 That is a promise about what the *apps* write. The browser-writable topics
 carry whatever a browser published, and an unreadable frame's only record is
