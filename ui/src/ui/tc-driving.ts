@@ -552,9 +552,9 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as whole scale km/h, with no sign — by it *assumed* while
+   * The speed reads as whole scale km/h, with no sign — under it *assumed* while
    * no curve row of the train's addresses says its top speed was measured
-   * (#1569, #1635), and under it which way the reverser is set. It is the one
+   * (#1569, #1635), and under that which way the reverser is set. It is the one
    * speed the panel shows. The slider runs from 0 at the bottom
    * to the train's top speed at the top in steps of 1 km/h (#1480) and is
    * live whenever this throttle holds the train over live rails, granted

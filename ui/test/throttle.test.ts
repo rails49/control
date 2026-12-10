@@ -910,9 +910,8 @@ describe("the slider", () => {
 
 const SPEEDS = "tc49/layout/state/speeds";
 
-/** `layout`'s row for `goods` running at 41.6 km/h backwards towards a
- *  speed asked, with a maximum speed of 80 km/h, the rates 30 up and 45
- *  down, and a full-power speed of 20 km/h (#1565, #1576). */
+/** `layout`'s row for `goods`, with a maximum speed of 80 km/h (#1565,
+ *  #1576). */
 const RUNNING = {
   speeds: {
     goods: {

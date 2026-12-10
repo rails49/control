@@ -305,7 +305,7 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
-  /* *assumed*, by the speed asked, while no curve row measured the top
+  /* *assumed*, under the speed asked, while no curve row measured the top
      speed. */
   .assumed {
     margin-top: -6px;
