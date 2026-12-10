@@ -28,10 +28,19 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol, cast
 
+from tc49.curves.actions import Actions
 from tc49.curves.fit import fitted, points
+from tc49.curves.steps import Failed, Steps, setup
 from tc49.lib.bus import Bus, Payload
-from tc49.lib.decoder_setup import MAKES_ROW, ListedMake, NeverWrite, said_makes
+from tc49.lib.decoder_setup import (
+    MAKES_ROW,
+    DecoderWanted,
+    ListedMake,
+    NeverWrite,
+    said_makes,
+)
 from tc49.lib.decoders import Decoder, Measurement, passes_since
+from tc49.lib.inventory import DecoderAction
 from tc49.lib.makes import Make, shipped
 from tc49.lib.payload import timed_pass
 from tc49.lib.roster import FORWARD, LOCOMOTIVE, REVERSE, Roster
@@ -45,9 +54,11 @@ SHORTEST_PASS_S = 1.0
 
 
 class Measurements(Protocol):
-    """Where a decoder's measurements are kept: `Documents`."""
+    """Where a decoder's measurements and its record are kept: `Documents`."""
 
     def add_measurement(self, addr: str, one: Measurement) -> Decoder: ...
+
+    def put_decoder(self, decoder: Decoder) -> Decoder: ...
 
 
 def _utc_now() -> datetime:
@@ -94,23 +105,57 @@ class Curves:
         store: Measurements,
         log: Callable[[str], None],
         now: Callable[[], datetime] = _utc_now,
+        makes: Mapping[str, Make] | None = None,
     ) -> None:
         """`decoders` are the records read at the build, by address. The
         scale is the one `bus.last_values` holds on `state/settings`, which
-        whoever builds this waits for (`__main__`)."""
+        whoever builds this waits for (`__main__`). `makes` are the decoder
+        makes it knows, `shipped()` where None."""
         self._bus = bus
         self._decoders = dict(decoders)
         self._store = store
         self._log = log
         self._now = now
+        self._makes = shipped() if makes is None else makes
+        self._locomotives = locomotives(roster)
         self._scale = _stated(bus.last_values.get(SETTINGS)) or SCALE
         # The addresses this build has published a row for.
         self._published: set[str] = set()
         bus.subscribe(SETTINGS, self._on_settings)
         bus.subscribe(PASS_TIMED, self._on_pass)
-        bus.publish(MAKES_ROW, said_makes(listed(shipped())))
-        for addr in locomotives(roster):
+        self._actions = Actions(bus, self._steps, self._keep, log, now)
+        bus.publish(MAKES_ROW, said_makes(listed(self._makes)))
+        for addr in self._locomotives:
             self._publish(addr)
+
+    def tick(self) -> None:
+        """Ends a decoder action whose request has waited too long for an
+        answer. The loop calls it each turn."""
+        self._actions.tick()
+
+    def _at(self) -> str:
+        """The time now, as a measurement's `at` is written."""
+        return self._now().strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _steps(self, wanted: DecoderWanted) -> Steps | None:
+        """The action `wanted` asks for, None where the address is no
+        locomotive of the railroad or the action is not run here."""
+        if wanted.addr not in self._locomotives:
+            return None
+        if wanted.action is DecoderAction.SETUP:
+            return setup(wanted.addr, self._makes, wanted.make, self._at)
+        return None
+
+    def _keep(self, record: Decoder) -> None:
+        """`record` written as the decoder's whole record, and its curve row
+        published from the record the store answers. A write the store does
+        not take raises `Failed` and publishes nothing. The write is made on
+        this thread and waited for, as a measurement's is."""
+        try:
+            self._decoders[record.addr] = self._store.put_decoder(record)
+        except (OSError, ValueError, TypeError) as refused:
+            raise Failed(f"writing the record: {refused}") from refused
+        self._publish(record.addr)
 
     def _publish(self, addr: str) -> None:
         """The row for `addr`, fitted from the record held for it, one curve
@@ -149,7 +194,7 @@ class Curves:
         if passed is None or passed.seconds < SHORTEST_PASS_S:
             return
         one = Measurement(
-            at=self._now().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            at=self._at(),
             fraction=abs(passed.fraction),
             direction=FORWARD if passed.fraction > 0 else REVERSE,
             speed=round(passed.length / passed.seconds, 1),
