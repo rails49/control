@@ -1100,18 +1100,24 @@ what a drop would cost:
   catalogue gives it, a non-empty string; `on`: a boolean, any other value
   failing the read. A frame whose `throttle` does not hold the train is
   dropped. Otherwise `layout` writes the `wanted/function` row of every car
-  in the train that has an address and declares a function of that name, in
-  the train's order, each on the car's number for it — the first in the car's
-  declared order where it has two — with `value` set to `on`
-  ([#1097](https://github.com/rails49/control/issues/1097)). A train the roster does
-  not name, or a name no addressed car of the train declares, is dropped with
-  a log line. Accepted at any power and in either driving mode. Nothing else
-  writes a function row, with one exception: when `layout` lets go of a train
-  (a release, `take_wanted` with `throttle: null`, a silent throttle), each of
-  the train's **momentary** functions that `state/functions` says is on is
-  written off, on each row a press of its name writes that is on
-  ([#998](https://github.com/rails49/control/issues/998)). Latching functions,
-  `train_removed`, a cut and a restart leave the rows as they are
+  in the train that has an address and declares a function of that name that
+  is not `off`, in the train's order, each on the car's number for it — the
+  first in the car's declared order where it has two — with `value` set to
+  `on` ([#1097](https://github.com/rails49/control/issues/1097)). A train the
+  roster does not name, or a name no addressed car of the train declares
+  other than as `off`, is dropped with a log line. Accepted at any power and
+  in either driving mode. Nothing else writes a function row, with two
+  exceptions. When `layout` lets go of a train (a release, `take_wanted` with
+  `throttle: null`, a silent throttle), each of the train's **momentary**
+  functions that `state/functions` says is on is written off, on each row a
+  press of its name writes that is on
+  ([#998](https://github.com/rails49/control/issues/998)). Each time the
+  railroad is built, each function that is `off` (GLOSSARY.md, **Function**)
+  on a car of the roster that has an address, in a train or not, is written
+  off on each number it is `off` on
+  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+  Otherwise the rows of latching and momentary functions stay as they are
+  through `train_removed`, a cut and a restart
   ([#849](https://github.com/rails49/control/issues/849)).
 - `tc49/layout/state/functions` — `functions`: map of train to a map of
   function name to boolean, `true` where any `wanted/function` row a press
@@ -1907,9 +1913,12 @@ block by, whichever end it came in at, for 2 × that distance ÷ its speed on
 the track. Where the end gives no stopping distance the `0.0` is written at
 once, and so is every other stop `layout` makes of its own.
 `wanted/function` is written on each `function_wanted` it applies
-([#849](https://github.com/rails49/control/issues/849)) and off for each
+([#849](https://github.com/rails49/control/issues/849)), off for each
 momentary function on when it lets go of a train
-([#998](https://github.com/rails49/control/issues/998)). `wanted/function`'s
+([#998](https://github.com/rails49/control/issues/998)), and off for each
+`off` function of every car with an address each time the railroad is built
+([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
+`wanted/function`'s
 `value` is a **boolean** and not a word out of a catalogue:
 a function is one bit on the wire wherever it was checked, and setting a
 volume or a brightness is decoder configuration, a different capability: a CV

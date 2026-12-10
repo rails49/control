@@ -1718,7 +1718,9 @@ turned, and `function_wanted` switches one of the train's functions by name
 writer is `layout` (rule 1), while a throttle is any number of writers, two
 tabs being two of them. `layout` comes up `manual` with no train taken, and
 publishes `state/driving`, `state/taken` and `state/functions`, which is
-where a view reads who is driving what and which functions are on. A second take of a held train is dropped, and a throttle not
+where a view reads who is driving what and which functions are on. At each
+build it writes off every function a model or a car marks `off`, for every car
+with an address ([rails49/.github#116](https://github.com/rails49/.github/issues/116)). A second take of a held train is dropped, and a throttle not
 heard for 5 s by default, set per installation in `installation.yaml`
 ([DEPLOY.md](DEPLOY.md#a-silent-throttle)), has its trains released.
 
