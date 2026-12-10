@@ -128,6 +128,7 @@ export const SETTINGS_WANTED = "tc49/layout/settings_wanted";
 export const TAKE_WANTED = "tc49/layout/take_wanted";
 export const THROTTLE_ALIVE = "tc49/layout/throttle_alive";
 export const FUNCTION_WANTED = "tc49/layout/function_wanted";
+export const CV_WANTED = "tc49/layout/cv_wanted";
 
 /** What the layout says about whether a train may move at all: `on`;
  *  `draining`, the supply kept on while each moving train stops and nothing

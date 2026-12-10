@@ -25,7 +25,7 @@ where somebody writes ``browser=True``.
 Where a field's *values* are a closed set the contract names, they live here
 too, beside the field they belong to: ``run``, ``mode``, ``driving``,
 ``power``, the
-supply, ``occupancy``, ``position``, ``aspect``, the ``grant_refused``
+supply, ``occupancy``, ``position``, ``track``, ``aspect``, the ``grant_refused``
 ``reason`` and ``link``. The ``request_rejected`` and ``placement_refused``
 reasons are ``tc49.lib.rejection``, and the ``request_cancelled`` reasons
 ``tc49.lib.cancellation``. What an
@@ -244,6 +244,18 @@ TOPICS: dict[str, Topic] = {
         ),
         browser=True,
     ),
+    # A CV request (rails49/.github#116): a page asks to read or write one CV
+    # of a decoder, on the main at `addr` or on the programming track, under
+    # an `id` it makes. `layout` is the one responder: it passes a request it
+    # can read on as `cv_asked`, which a translator subscribes, or answers it
+    # `failed` itself. The answer, a `value` or a `failed`, comes on
+    # `cv_answered` from whatever serves the request. All three are events:
+    # none is retained, and none is replayed (`tc49.lib.cv_request`).
+    "tc49/layout/cv_wanted": Topic(
+        ("id", "track", "addr", "cv", "value"), browser=True
+    ),
+    "tc49/layout/cv_asked": Topic(("id", "track", "addr", "cv", "value")),
+    "tc49/layout/cv_answered": Topic(("id", "cv", "value", "failed")),
     "tc49/schedule/request_wanted": Topic(("train", "dest"), browser=True),
     "tc49/schedule/reversal_wanted": Topic(("train",), browser=True),
     "tc49/schedule/leading_end_wanted": Topic(("train",), browser=True),
@@ -390,7 +402,7 @@ row carries a name or a number. A function is one bit on the wire wherever it
 was checked, so the row carries the bit and the catalogue carries a name on a
 number and no value list at all; what people mean by a range — volume,
 brightness, momentum — is written as decoder configuration, a different
-capability that would be a different row (ADR-0063).
+capability: a CV request, an event in ``TOPICS`` (ADR-0063).
 ``tc49.lib.payload.desired_function`` is the reader.
 
 For an address the drawing lists as `reported`, `device/point` is where the
@@ -596,6 +608,15 @@ THROWN = "thrown"
 ``tc49/layout/align``. The gesture is read against them, so a word outside
 the two is dropped there rather than carried on to a point (ADR-0068)."""
 
+MAIN = "main"
+PROGRAMMING = "programming"
+CV_TRACKS = (MAIN, PROGRAMMING)
+"""The two values of ``track`` on ``tc49/layout/cv_wanted`` and
+``tc49/layout/cv_asked``. `main` writes to the decoder at an address wherever
+its car stands; `programming` reads or writes the decoder standing on the
+programming track (GLOSSARY.md, **Programming track**). A request naming any
+other word cannot be read."""
+
 
 class Aspect(StrEnum):
     """The three values of ``aspect`` on ``tc49/dispatch/move_granted``, and
@@ -646,7 +667,7 @@ INBOUND = frozenset(topic for topic, row in TOPICS.items() if row.browser)
 """The topics a client writes: the page's write surface, and what a broker's
 ACL would grant it were one built (ADR-0034, ADR-0059 decision 4). Read off
 the rows' marks rather than off a prefix — a topic names the component that
-responds to it, so the twenty-one gestures sit under `schedule`, `dispatch`
+responds to it, so the twenty-five gestures sit under `schedule`, `dispatch`
 and `layout` beside everything else those three answer, and only the mark
 says a page may send them.
 
