@@ -11,6 +11,8 @@ import {
   arrival,
   CANCEL_WANTED,
   cancellation,
+  DECODER_WANTED,
+  decoderWanted,
   DRIVING_WANTED,
   CLOCK_WANTED,
   clockWanted,
@@ -116,6 +118,25 @@ describe("Live", () => {
     });
     expect(live.read("tc49/curves/state/curve/", "")).toBeNull();
     expect(live.read("tc49/layout/state/power", "")).toBeNull();
+  });
+
+  /** How the last action on a decoder stands is a row per address too,
+   *  named `setup`, and cleared at a rebuild as a curve is
+   *  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)). */
+  it("names a decoder's setup row without its address and reads it cleared", () => {
+    const live = new Live();
+    expect(
+      live.read(
+        "tc49/curves/state/setup/11",
+        JSON.stringify({ addr: "11", action: "read", state: "running" }),
+      )!.event,
+    ).toBe("setup");
+    expect(live.read("tc49/curves/state/setup/11", "")).toEqual({
+      event: "setup",
+      addr: "11",
+      cleared: true,
+    });
+    expect(live.read("tc49/curves/state/setup/", "")).toBeNull();
   });
 
   /** Only the device vocabulary is named that way. Everything else under the
@@ -275,6 +296,26 @@ describe("functionWanted", () => {
   });
 });
 
+/** A person asks `curves` to set up, adjust or read a decoder
+ *  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)). */
+describe("decoderWanted", () => {
+  it("names the address, the action and, for a setup, the make", () => {
+    expect(decoderWanted("11", "setup", "nmra")).toEqual({
+      topic: "tc49/curves/decoder_wanted",
+      payload: { addr: "11", action: "setup", make: "nmra" },
+    });
+    expect(DECODER_WANTED).toBe("tc49/curves/decoder_wanted");
+  });
+
+  it("leaves the make out where none is given or the action is no setup", () => {
+    expect(decoderWanted("11", "setup").payload).toEqual({ addr: "11", action: "setup" });
+    expect(decoderWanted("11", "adjust", "nmra").payload).toEqual({
+      addr: "11",
+      action: "adjust",
+    });
+  });
+});
+
 describe("throttleAlive", () => {
   it("names the throttle and nothing else", () => {
     expect(throttleAlive("k3x9")).toEqual({
@@ -409,6 +450,20 @@ describe("Ordering", () => {
     expect(ordering.accepts({ event: "curve", at: 10, addr: "12", top: 300 })).toBe(true);
   });
 
+  it("holds a setup row's stamp per address", () => {
+    const ordering = new Ordering();
+    const setup = (at: number, addr: string) => ({
+      event: "setup",
+      at,
+      addr,
+      action: "read",
+      state: "done",
+    });
+    expect(ordering.accepts(setup(20, "11"))).toBe(true);
+    expect(ordering.accepts(setup(10, "11"))).toBe(false);
+    expect(ordering.accepts(setup(10, "12"))).toBe(true);
+  });
+
   it("forgets its stamps when a page starts over", () => {
     const ordering = new Ordering();
     expect(ordering.accepts(power(20, "off"))).toBe(true);
@@ -436,12 +491,14 @@ describe("Ordering", () => {
       "exhausted",
       "facing",
       "functions",
+      "makes",
       "moving",
       "overdue",
       "power",
       "railroad",
       "set",
       "settings",
+      "setup",
       "speeds",
       "taken",
       "timetable",

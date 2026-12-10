@@ -43,10 +43,21 @@ const DEVICE = "tc49/layout/state/";
  *  it (`ADDRESSED_TOPICS`, `tc49.lib.inventory`, #1469). */
 const CURVE = "tc49/curves/state/curve/";
 
+/** The topic above how the last action on a decoder stands, its address the
+ *  level under it (`ADDRESSED_TOPICS`, `tc49.lib.inventory`,
+ *  [rails49/.github#116](https://github.com/rails49/.github/issues/116)). */
+const SETUP = "tc49/curves/state/setup/";
+
+/** The addressed rows' keys and the name each is read as. */
+const ADDRESSED: ReadonlyArray<readonly [string, string]> = [
+  [CURVE, "curve"],
+  [SETUP, "setup"],
+];
+
 /** What the model calls the event a message carries: the topic's leaf, except
  *  under the device vocabulary, where it is the two levels past
- *  `tc49/layout/state/`, and for a speed curve, which is `curve` whatever
- *  its address.
+ *  `tc49/layout/state/`, and for a speed curve or a setup row, which is
+ *  `curve` or `setup` whatever its address.
  *
  *  The same name `tc49.lib.trace` gives a device row, and for the same reason:
  *  the address is trailing levels a railroad's wiring decides, so the leaf of
@@ -59,7 +70,9 @@ function named(topic: string): string {
     const [row, under] = topic.slice(DEVICE.length).split("/");
     if (under !== undefined) return `${row}/${under}`;
   }
-  if (topic.startsWith(CURVE) && !topic.slice(CURVE.length).includes("/")) return "curve";
+  for (const [key, name] of ADDRESSED) {
+    if (topic.startsWith(key) && !topic.slice(key.length).includes("/")) return name;
+  }
   return topic.slice(topic.lastIndexOf("/") + 1);
 }
 
@@ -77,13 +90,18 @@ function named(topic: string): string {
  * because something published a stray one under `tc49/`. An empty payload on
  * a speed curve's topic is read as that address's row cleared, `{event:
  * "curve", addr, cleared: true}`: `curves` clears its rows at a rebuild, and
- * an address that is no longer a locomotive's gets no new one (#1478).
+ * an address that is no longer a locomotive's gets no new one (#1478). A
+ * setup row's empty payload reads the same way, `{event: "setup", addr,
+ * cleared: true}`: `curves` clears those rows at each build too.
  */
 export class Live {
   read(topic: string, payload: string): TraceEvent | null {
-    if (payload === "" && named(topic) === "curve") {
-      const addr = topic.slice(CURVE.length);
-      return addr === "" ? null : { event: "curve", addr, cleared: true };
+    if (payload === "") {
+      for (const [key, name] of ADDRESSED) {
+        if (!topic.startsWith(key) || named(topic) !== name) continue;
+        const addr = topic.slice(key.length);
+        return addr === "" ? null : { event: name, addr, cleared: true };
+      }
     }
     let body: unknown;
     try {
@@ -130,6 +148,7 @@ export const TAKE_WANTED = "tc49/layout/take_wanted";
 export const THROTTLE_ALIVE = "tc49/layout/throttle_alive";
 export const FUNCTION_WANTED = "tc49/layout/function_wanted";
 export const CV_WANTED = "tc49/layout/cv_wanted";
+export const DECODER_WANTED = "tc49/curves/decoder_wanted";
 
 /** What the layout says about whether a train may move at all: `on`;
  *  `draining`, the supply kept on while each moving train stops and nothing
@@ -435,6 +454,23 @@ export function cvWanted(request: CvRequest): Frame {
   };
 }
 
+/** What a person asks `curves` to do with a decoder: `setup`, the first
+ *  setup, on the programming track; `adjust`, a later one, on the main; or
+ *  `read`, a check against its record, on the programming track. */
+export type DecoderAction = "setup" | "adjust" | "read";
+
+/** A `decoder_wanted` frame: an action on the decoder at `addr`. `make` goes
+ *  with a setup only, and left out `curves` recognises the make from what it
+ *  reads. Nothing answers the frame: how the action stands is the `setup`
+ *  row of that address
+ *  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)). */
+export function decoderWanted(addr: string, action: DecoderAction, make?: string): Frame {
+  return {
+    topic: DECODER_WANTED,
+    payload: action === "setup" && make !== undefined ? { addr, action, make } : { addr, action },
+  };
+}
+
 /** A `throttle_alive` frame: this throttle is still here. A throttle says it
  *  once a second while it holds a train, and `layout` releases every train
  *  of one it has not heard for 5 s, so a phone gone to sleep does not leave
@@ -489,7 +525,10 @@ export function sensorReport(
  *  ([ADR-0043](../../../docs/adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md),
  *  [#602](https://github.com/rails49/control/issues/602), #898). So is
  *  `curve`, a locomotive's speed curve, named by the leaf of the topic above
- *  its address (`ADDRESSED_TOPICS`, #1469).
+ *  its address (`ADDRESSED_TOPICS`, #1469), and `setup`, how the last action
+ *  on a decoder stands, named the same way. `makes` is the decoder makes
+ *  `curves` lists
+ *  ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
  *
  *  `moving` is the dispatcher's `state/moving`: a boolean, true while any
  *  train is crossing, and a payload that cannot be read says `true`
@@ -516,6 +555,8 @@ export const STATE_NAMES: ReadonlySet<string> = new Set([
   "broken",
   "allocation",
   "curve",
+  "setup",
+  "makes",
   "device/track",
   "device/point",
 ]);
@@ -567,14 +608,16 @@ export class Ordering {
   }
 }
 
-/** Which topic a state value is a value of: its name, and for a device row
- *  or a speed curve addressed under that name the address too, which the
- *  payload's `addr` repeats (BUS.md). Two points are two topics, and a
- *  retained position of one must not lose to a later one of another; so are
- *  two locomotives' curves. */
+/** Which topic a state value is a value of: its name, and for a device row,
+ *  a speed curve or a setup row addressed under that name the address too,
+ *  which the payload's `addr` repeats (BUS.md). Two points are two topics,
+ *  and a retained position of one must not lose to a later one of another;
+ *  so are two locomotives' curves and two decoders' setup rows. */
 function topicOf(event: TraceEvent): string {
   const addr = event["addr"];
-  return (event.event.startsWith("device/") || event.event === "curve") &&
+  return (event.event.startsWith("device/") ||
+    event.event === "curve" ||
+    event.event === "setup") &&
     typeof addr === "string"
     ? `${event.event}/${addr}`
     : event.event;
