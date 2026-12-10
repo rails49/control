@@ -96,6 +96,8 @@ src/
     throttle.ts  what the throttle draws for each train there is to drive
     curve.ts     a locomotive's speed curve row read, and a train's top
                  speed in km/h from its addresses' rows
+    cv.ts        a CV request as the page makes it, its answer read, the
+                 fields checked and the words shown
     clock.ts     the fast clock: state/clock read, a time written and read
                  as [<day>d]HH:MM, and what a person types to set it
     picture.ts   the camera car's live picture: its stream read frame by frame
