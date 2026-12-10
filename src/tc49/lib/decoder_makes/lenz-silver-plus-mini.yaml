@@ -1,0 +1,16 @@
+# From rails49/.github docs/research/decoder-setup-cvs.md, section 2. The
+# number after a line is the question under it. Bits are counted from 0.
+make: lenz-silver-plus-mini
+name: Lenz Silver+ mini
+recognise:
+  cv8: 99                           # 2.7
+  cv7: [96, 96]                     # 2.7
+straight:
+  - { cv: 3, value: 0 }             # 2.4
+  - { cv: 4, value: 0 }             # 2.4
+  - { cv: 29, bit: 4, value: 0 }    # 2.3 the curve from CV 2, 5 and 6
+  - { cv: 51, bit: 7, value: 0 }    # 2.4 constant braking distance at step 0
+top: { cv: 5, low: 2, full: 255, scale: linear }   # 2.1 scale not stated
+mid: { cv: 6, start: 2 }            # 2.2
+never:
+  - { cv: 8 }                       # 2.6 a reset

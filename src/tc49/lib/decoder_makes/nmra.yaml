@@ -1,0 +1,12 @@
+# From rails49/.github docs/research/decoder-setup-cvs.md, sections 5 and
+# 7. No `recognise`: a person picks this make.
+make: nmra
+name: NMRA standard CVs
+straight:
+  - { cv: 3, value: 0 }             # section 7, item 3
+  - { cv: 4, value: 0 }             # section 7, item 3
+  - { cv: 29, bit: 4, value: 0 }    # section 5 the curve from CV 2, 5 and 6
+top: { cv: 5, low: 2, full: 255, scale: linear }   # section 5 0 and 1 mean "not used"
+mid: { cv: 6, start: 2 }            # section 5
+never:
+  - { cv: 8 }                       # section 7, item 13

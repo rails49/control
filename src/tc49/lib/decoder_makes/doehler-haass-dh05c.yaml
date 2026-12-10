@@ -1,0 +1,23 @@
+# From rails49/.github docs/research/decoder-setup-cvs.md, section 1. The
+# number after a line is the question under it. One file for both
+# generations: they carry the same CV 8 and CV 261 (1.7).
+make: doehler-haass-dh05c
+name: Döhler & Haass DH05C
+recognise:
+  cv8: 97                           # 1.7
+  product:
+    cvs: [261]                      # 1.7 the decoder number
+    value: 52
+straight:
+  - { cv: 3, value: 0 }             # 1.4 acceleration time
+  - { cv: 4, value: 0 }             # 1.4 braking time
+  - { cv: 48, value: 0 }            # 1.3 0 is the straight characteristic
+  - { cv: 63, value: 0 }            # 1.4 start delay
+  - { cv: 66, value: 0 }            # 1.3 forward trim, 0 is off
+  - { cv: 95, value: 0 }            # 1.3 backward trim, 0 is off
+  - { cv: 124, value: 0 }           # 1.4 the keys that switch the start delay
+  - { cv: 154, value: 0 }           # 1.4 brake ramp, 0 is off
+  - { cv: 155, value: 0 }           # 1.4 brake ramp, 0 is off
+top: { cv: 5, low: 0, full: 127, scale: { ratio: 1.017 } }   # 1.1
+never:
+  - { cv: 8 }                       # section 7, item 13
