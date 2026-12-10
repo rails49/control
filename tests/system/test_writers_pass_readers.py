@@ -488,14 +488,16 @@ def loading_run() -> Recorded:
 def curves_run() -> Recorded:
     """A `curves` app as `tests/curves/test_curves.py` builds one: a
     locomotive at "11" and a stub store, handed one timed pass, and one
-    decoder set up against a pretend decoder. The pass, the request and the
-    pretend decoder's answers are the test's and left out, so what is left
-    is the app's."""
+    decoder set up against a pretend decoder and read back. The pass, the
+    requests and the pretend decoder's answers are the test's and left out,
+    so what is left is the app's."""
     running = test_curves.Running(test_curves.Store())
     seen = recording(running.bus)
     running.say(test_curves.PASS_TIMED, test_curves.timed())
-    PretendDecoder(running.bus, LENZ)
+    decoder = PretendDecoder(running.bus, LENZ)
     running.say(DECODER_WANTED, {"addr": "11", "action": "setup"})
+    decoder.cvs[5] = 200
+    running.say(DECODER_WANTED, {"addr": "11", "action": "read"})
     ours = {test_curves.PASS_TIMED, DECODER_WANTED, CV_ANSWERED}
     return [(topic, payload) for topic, payload in seen if topic not in ours]
 
