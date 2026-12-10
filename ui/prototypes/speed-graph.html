@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE (throwaway): locomotive speed versus time</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  .tag { background: #fde68a; padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+  fieldset { border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 14px; margin: 12px 0; }
+  legend { font-weight: 600; }
+  .row { display: grid; grid-template-columns: 190px 1fr 90px; align-items: center; gap: 8px; margin: 4px 0; }
+  canvas { width: 100%; height: 380px; border: 1px solid #d1d5db; border-radius: 6px; }
+  .out { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 8px 0; }
+  .out b { font-size: 18px; }
+  small { color: #6b7280; }
+</style>
+</head>
+<body>
+<h1>Locomotive speed versus time <span class="tag">PROTOTYPE, throwaway</span></h1>
+<small>The throttle asks for a speed at time 0 and asks for 0 at the stop time. The graph shows how the locomotive's speed follows. Move any slider and the graph redraws.</small>
+
+<canvas id="c" width="1000" height="420"></canvas>
+<small>Blue: speed now. Grey: speed asked. Faint green: the same locomotive with no full-power limit (Full power % very high).</small>
+
+<div class="out" id="out"></div>
+
+<fieldset>
+  <legend>The locomotive</legend>
+  <div class="row">Maximum speed <input id="max" type="range" min="10" max="200" value="60"><span id="maxv"></span></div>
+  <div class="row">Up (acceleration) <input id="up" type="range" min="1" max="100" value="30"><span id="upv"></span></div>
+  <div class="row">Down (deceleration) <input id="down" type="range" min="1" max="100" value="30"><span id="downv"></span></div>
+  <div class="row">Full power % <input id="fp" type="range" min="1" max="200" value="33"><span id="fpv"></span></div>
+</fieldset>
+<fieldset>
+  <legend>The throttle</legend>
+  <div class="row">Speed asked (slider) <input id="ask" type="range" min="0" max="60" value="60"><span id="askv"></span></div>
+  <div class="row">Asks 0 (stop) at <input id="hold" type="range" min="1" max="60" value="15"><span id="holdv"></span></div>
+</fieldset>
+
+<script>
+// ---------- the model: pure, no DOM ----------
+const STEP_S = 0.1;
+const fullPowerSpeed = p => p.fullPercent / 100 * p.maximum;
+function gainRate(p, v) {                       // km/h per s while speeding up from v
+  const K = fullPowerSpeed(p);
+  return v <= K ? p.up : p.up * K / v;
+}
+function step(p, v, asked) {                    // one 0.1 s step
+  if (asked > v) return Math.min(asked, v + gainRate(p, v) * STEP_S);
+  if (asked < v) return Math.max(asked, v - p.down * STEP_S);
+  return v;
+}
+// speed at each step: throttle asks `asked` until `hold` seconds, then 0
+function simulate(p, asked, hold, total) {
+  const out = []; let v = 0;
+  for (let t = 0; t <= total + 1e-9; t += STEP_S) {
+    const a = t < hold ? asked : 0;
+    out.push({ t, v, a });
+    v = step(p, v, a);
+  }
+  return out;
+}
+// ---------- the throwaway page ----------
+const $ = id => document.getElementById(id);
+function params() {
+  return { maximum: +$('max').value, up: +$('up').value, down: +$('down').value, fullPercent: +$('fp').value };
+}
+function firstTime(tr, pred) { const r = tr.find(pred); return r ? r.t : null; }
+const fmt = s => s === null ? '—' : s.toFixed(1) + ' s';
+
+function update() {
+  const p = params();
+  $('ask').max = p.maximum;
+  if (+$('ask').value > p.maximum) $('ask').value = p.maximum;
+  const asked = +$('ask').value, hold = +$('hold').value;
+  $('maxv').textContent = p.maximum + ' km/h'; $('upv').textContent = p.up + ' km/h/s';
+  $('downv').textContent = p.down + ' km/h/s'; $('fpv').textContent = p.fullPercent + ' %';
+  $('askv').textContent = asked + ' km/h'; $('holdv').textContent = hold + ' s';
+
+  const K = fullPowerSpeed(p);
+  const total = hold + Math.max(5, asked / p.down + 3);
+  const tr = simulate(p, asked, hold, total);
+  const free = simulate({ ...p, fullPercent: 1e6 }, asked, hold, total);
+  const tUp = firstTime(tr, r => r.t < hold && r.v >= asked - 1e-9);
+  const tUpFree = firstTime(free, r => r.t < hold && r.v >= asked - 1e-9);
+  const tStopFrom = tr.find(r => r.t >= hold);
+  const tStop = tStopFrom && firstTime(tr, r => r.t > hold && r.v <= 1e-9);
+  $('out').innerHTML =
+    `<span>Reaches ${asked} km/h: <b>${fmt(tUp)}</b></span>` +
+    `<span>…with no limit: <b>${fmt(tUpFree)}</b></span>` +
+    `<span>Stop takes: <b>${tStop === null ? '—' : (tStop - hold).toFixed(1) + ' s'}</b></span>`;
+  draw(p, tr, free, total, K);
+}
+
+function draw(p, tr, free, total, K) {
+  const c = $('c'), g = c.getContext('2d'), W = c.width, H = c.height;
+  const L = 50, B = 30, T = 10, R = 10;
+  const top = p.maximum * 1.08;
+  const X = t => L + t / total * (W - L - R), Y = s => H - B - s / top * (H - B - T);
+  g.clearRect(0, 0, W, H);
+  g.font = '12px system-ui'; g.fillStyle = '#6b7280'; g.strokeStyle = '#e5e7eb';
+  for (let s = 0; s <= top; s += top > 120 ? 40 : top > 60 ? 20 : 10) {
+    g.beginPath(); g.moveTo(L, Y(s)); g.lineTo(W - R, Y(s)); g.stroke(); g.fillText(s + '', 8, Y(s) + 4);
+  }
+  const dt = total > 60 ? 10 : total > 25 ? 5 : 2;
+  for (let t = 0; t <= total; t += dt) { g.beginPath(); g.moveTo(X(t), T); g.lineTo(X(t), H - B); g.stroke(); g.fillText(t + ' s', X(t) - 8, H - 10); }
+  g.fillText('km/h', 8, 10);
+  const line = (rows, key, color, w, dash) => {
+    g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath();
+    rows.forEach((r, i) => i ? g.lineTo(X(r.t), Y(r[key])) : g.moveTo(X(r.t), Y(r[key]))); g.stroke(); g.setLineDash([]);
+  };
+  line(tr, 'a', '#9ca3af', 1.5);
+  line(free, 'v', '#86efac', 2);
+  line(tr, 'v', '#2563eb', 3);
+}
+['max', 'up', 'down', 'fp', 'ask', 'hold'].forEach(i => $(i).addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
