@@ -27,8 +27,8 @@ Five kinds of run between them cover every writer in the table:
 4. one scheduler given a store that loads a timetable, starts it and
    releases an entry (#1353): the scheduler's `clock_wanted`;
 5. one `curves` app given a stub store, built with one addressed locomotive
-   and handed one timed pass (#1478); at its build it publishes the makes
-   row.
+   and handed one timed pass (#1478), and one decoder set up against a
+   pretend decoder; at its build it publishes the makes row.
 
 A frame the test publishes itself is not checked: it is not an app's.
 """
@@ -47,13 +47,14 @@ from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload, matches
 from tc49.lib.clock import Clock
 from tc49.lib.cv_request import (
+    CV_ANSWERED,
     CV_WANTED,
     cv_answer,
     cv_request,
     said_answer,
     said_request,
 )
-from tc49.lib.decoder_setup import listed_makes
+from tc49.lib.decoder_setup import DECODER_WANTED, listed_makes, setup_row
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.payload import (
     alignment,
@@ -89,6 +90,7 @@ from tc49.lib.speed_curve import speed_curve
 from tc49.lib.timetable import Entry, Timetable
 from tc49.scheduler.release import restarted
 from tests.curves import test_curves
+from tests.curves.decoder import LENZ, PretendDecoder
 from tests.harness import ASSETS, load
 from tests.layout.railroad import (
     ALIGN,
@@ -315,6 +317,12 @@ TABLE: tuple[Rule, ...] = (
         "cv_answer",
         lambda f: (read := cv_answer(f)) is not None and said_answer(read) == f,
     ),
+    Rule(
+        "tc49/layout/cv_wanted",
+        "cv_request",
+        lambda f: (read := cv_request(f)) is not None and said_request(read) == f,
+    ),
+    Rule("tc49/curves/state/setup/+", "setup_row", lambda f: setup_row(f) is not None),
 )
 
 
@@ -479,14 +487,17 @@ def loading_run() -> Recorded:
 
 def curves_run() -> Recorded:
     """A `curves` app as `tests/curves/test_curves.py` builds one: a
-    locomotive at "11" and a stub store, handed one timed pass. The pass is
-    the test's and left out, so what is left is the app's."""
+    locomotive at "11" and a stub store, handed one timed pass, and one
+    decoder set up against a pretend decoder. The pass, the request and the
+    pretend decoder's answers are the test's and left out, so what is left
+    is the app's."""
     running = test_curves.Running(test_curves.Store())
     seen = recording(running.bus)
     running.say(test_curves.PASS_TIMED, test_curves.timed())
-    return [
-        (topic, payload) for topic, payload in seen if topic != test_curves.PASS_TIMED
-    ]
+    PretendDecoder(running.bus, LENZ)
+    running.say(DECODER_WANTED, {"addr": "11", "action": "setup"})
+    ours = {test_curves.PASS_TIMED, DECODER_WANTED, CV_ANSWERED}
+    return [(topic, payload) for topic, payload in seen if topic not in ours]
 
 
 @pytest.fixture(scope="module")
