@@ -277,8 +277,10 @@ nothing stops a held train at its block's ends.
 **The train's top speed** is the lowest top speed of the curve rows
 `tc49/curves/state/curve/<addr>` for the train's addresses, turned into km/h
 at the scale `tc49/layout/state/settings` says and rounded down to a whole
-km/h; the assumed 250 km/h where none of its addresses has a row or the scale
-is not said (#1480). The trains route does not say which addresses are
+km/h; where none of its addresses has a row, the train's `maximum` from
+`tc49/layout/state/speeds`, and 250 km/h where it has no entry there or the scale
+is not said (#1480, #1633). A measured top is used as it is, above the maximum
+speed or not. The trains route does not say which addresses are
 locomotives, and `curves` publishes a row for every addressed locomotive car
 and no other, so this is the top speed `layout` holds the train to whatever
 the slider sends. A row `curves` clears, as it does for every address when a
@@ -290,7 +292,7 @@ within the new range.
 
 **Above the highest speed measured the km/h is assumed.** There the speed
 curve is assumed ([STOCK.md](STOCK.md#a-locomotives-decoder)). A locomotive
-slower than 250 km/h at full runs slower than the km/h the slider shows, until
+slower than the assumed top at full runs slower than the km/h the slider shows, until
 a faster pass is driven and measures it. One faster than that runs faster than
 the slider shows until its first pass. The slider still reaches the top speed on any locomotive,
 measured or not.
@@ -601,12 +603,12 @@ other end, the blocks ahead and their claims, the first locomotive's model or
 `null` where the field is absent, a camera only where the route says `true`,
 which trains are offered at all, a function on where `state/functions` gives it as on for the train and
 off where the row does not name it, has not been heard or cannot be read, and
-the train's top speed: 250 km/h before any curve row, 120 km/h with a row for
+the train's top speed: its maximum speed from `state/speeds` before any curve row, 250 km/h with no such entry, 120 km/h with a row for
 one of its addresses at 120 km/h in N, unchanged by a row for another address
-or one that cannot be read, and 250 km/h again after a reset.
+or one that cannot be read, and the assumed top again after a reset.
 `ui/test/curve.test.ts` checks the km/h of a mm/s at a scale, which curve rows
 are read, and the top speed as the lowest of the train's addresses' rows,
-rounded down, and the assumed 250 km/h.
+rounded down, and the assumed top: the maximum speed, or 250 km/h without one.
 `ui/test/session.test.ts` checks the ids — `throttleFor(0)` the same twice and
 not `throttleFor(1)` — the frames the session writes — the take, the speed and
 a function press naming the id they were pressed with, the release `null` —
@@ -630,7 +632,7 @@ selector closes only when `state/taken` names the panel's id for the train and
 stays open when a third throttle has it, that Release writes one `null` and is
 disabled with no train, that the
 slider drives a held train with no move outstanding and runs from 0 to 250
-km/h with no curve row and to 120 km/h with a row for the train's address at
+km/h with no curve row and no `state/speeds` entry and to 120 km/h with a row for the train's address at
 120 km/h, that a
 drag of the handle moves it by the distance dragged in whole km/h and a
 touch on it publishes nothing, that a press on the grey publishes the value

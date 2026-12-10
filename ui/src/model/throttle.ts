@@ -217,7 +217,7 @@ export function cabs(driving: Driving): Cab[] {
         locomotive: stock[train]?.locomotive ?? null,
         addresses,
         camera: stock[train]?.camera === true,
-        top: topKmh(addresses, tops, scale),
+        top: topKmh(addresses, tops, scale, running?.maximum ?? null),
         assumed: !addresses.some((addr) => measured.has(addr)),
         speeds:
           running === undefined
