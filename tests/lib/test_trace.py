@@ -131,6 +131,91 @@ def test_a_field_outside_the_curve_row_fails_loudly() -> None:
         bus.drain()
 
 
+def test_a_curves_estimate_is_recorded_after_its_top() -> None:
+    clock = Clock()
+    bus = InProcessBus(clock)
+    out = io.StringIO()
+    TraceTap(bus, out, clock)
+
+    bus.publish(
+        "tc49/curves/state/curve/11",
+        {
+            "estimated": 180.0,
+            "top": 304.2,
+            "measurements": 7,
+            "points": [[1.0, 304.2]],
+            "addr": "11",
+        },
+    )
+    bus.drain()
+
+    assert out.getvalue() == (
+        '{"time":0.0,"event":"curve","at":0.0,"addr":"11",'
+        '"points":[[1.0,304.2]],"measurements":7,"top":304.2,"estimated":180.0}\n'
+    )
+
+
+def test_a_setup_line_is_named_by_its_row_and_not_by_its_address() -> None:
+    """How the last action on a decoder stands (rails49/.github#116)."""
+    clock = Clock()
+    bus = InProcessBus(clock)
+    out = io.StringIO()
+    TraceTap(bus, out, clock)
+
+    bus.publish(
+        "tc49/curves/state/setup/11",
+        {
+            "differs": [{"cv": 5, "record": 84, "read": 255}],
+            "state": "done",
+            "action": "read",
+            "addr": "11",
+        },
+    )
+    bus.drain()
+
+    assert out.getvalue() == (
+        '{"time":0.0,"event":"setup","at":0.0,"addr":"11","action":"read",'
+        '"state":"done","differs":[{"cv":5,"record":84,"read":255}]}\n'
+    )
+
+
+def test_a_field_outside_the_setup_row_fails_loudly() -> None:
+    bus = InProcessBus(Clock())
+    TraceTap(bus, io.StringIO(), Clock())
+    bus.publish("tc49/curves/state/setup/11", {"adrr": "11"})
+
+    with pytest.raises(ValueError):
+        bus.drain()
+
+
+def test_the_makes_line_is_named_makes() -> None:
+    clock = Clock()
+    bus = InProcessBus(clock)
+    out = io.StringIO()
+    TraceTap(bus, out, clock)
+
+    bus.publish("tc49/curves/state/makes", {"makes": []})
+    bus.drain()
+
+    assert out.getvalue() == '{"time":0.0,"event":"makes","at":0.0,"makes":[]}\n'
+
+
+def test_a_decoder_request_is_recorded_as_given() -> None:
+    bus = InProcessBus(Clock())
+    out = io.StringIO()
+    TraceTap(bus, out, Clock())
+    bus.publish(
+        "tc49/curves/decoder_wanted",
+        {"junk": 1, "make": "nmra", "action": "setup", "addr": "11"},
+    )
+    bus.drain()
+
+    assert out.getvalue() == (
+        '{"time":0.0,"event":"decoder_wanted","addr":"11","action":"setup",'
+        '"make":"nmra","junk":1}\n'
+    )
+
+
 def test_a_settled_sensor_is_named_past_the_prefix_and_not_by_its_address() -> None:
     """Not `sensor`, which is the name of the event `tc49/layout/sensor`
     (#1168)."""

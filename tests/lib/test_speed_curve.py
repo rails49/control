@@ -2,6 +2,7 @@
 it is read, and the fraction that gives a speed (rails49/.github#90, #1534)."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -9,6 +10,7 @@ from tc49.lib.settings import SCALE_RATIOS, kmh, mm_per_s
 from tc49.lib.speed_curve import (
     SpeedCurve,
     assumed,
+    estimated_top,
     fraction_for,
     said_curve,
     speed_at,
@@ -206,3 +208,51 @@ def test_a_top_is_read_as_stated() -> None:
     curve = speed_curve(_with(top=123.0, measured=100.0))
     assert curve is not None
     assert curve.top == 123.0
+
+
+def test_a_curve_with_no_estimate_says_no_estimated() -> None:
+    said = said_curve(CURVE)
+    assert "estimated" not in said
+    curve = speed_curve(said)
+    assert curve is not None
+    assert curve.estimated is None
+
+
+def test_an_estimate_is_said_last_and_reads_back() -> None:
+    curve = replace(CURVE, estimated=200.0)
+    said = said_curve(curve)
+    assert said == {
+        "addr": "11",
+        "points": [[0.25, 25.0], [0.5, 100.0], [1.0, 400.0]],
+        "measured": 100.0,
+        "measurements": 7,
+        "top": 400.0,
+        "estimated": 200.0,
+    }
+    assert list(said)[-1] == "estimated"
+    assert speed_curve(said) == curve
+    assert speed_curve(json.loads(json.dumps({"at": 12.5, **said}))) == curve
+
+
+def test_an_estimate_that_is_not_a_speed_is_no_curve() -> None:
+    for estimated in (0, -100.0, "200", None, True, float("nan"), float("inf")):
+        assert speed_curve(_with(estimated=estimated)) is None, estimated
+
+
+def test_an_estimate_is_bound_to_no_other_field() -> None:
+    """Fitted from other passes than `top` and `measured` are."""
+    for estimated in (450.0, 50.0, 200):
+        curve = speed_curve(_with(estimated=estimated))
+        assert curve is not None, estimated
+        assert curve.estimated == float(estimated)
+    payload = _with(estimated=200.0)
+    del payload["measured"]
+    curve = speed_curve(payload)
+    assert curve is not None
+    assert curve.estimated == 200.0
+
+
+def test_the_estimated_top_lies_on_the_line_through_the_highest_point() -> None:
+    assert estimated_top(()) is None
+    assert estimated_top(((0.25, 25.0), (0.5, 100.0))) == 200.0
+    assert estimated_top(((0.5, 100.0), (1.0, 180.0))) == 180.0

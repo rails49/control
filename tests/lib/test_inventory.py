@@ -6,6 +6,7 @@ ADR-0043)."""
 import pytest
 
 from tc49.lib.cv_request import CV_ANSWERED, CV_ASKED, CV_WANTED
+from tc49.lib.decoder_setup import DECODER_WANTED, MAKES_ROW, SETUP, setup_topic
 from tc49.lib.inventory import (
     ADDRESSED_TOPICS,
     AT,
@@ -378,6 +379,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         FUNCTION_WANTED,
         SETTINGS_WANTED,
         CV_WANTED,
+        DECODER_WANTED,
     }
     assert not any(is_state_topic(topic) for topic in INBOUND)
 
@@ -685,4 +687,35 @@ def test_every_addressed_row_repeats_the_address_after_the_stamp() -> None:
         "measured",
         "measurements",
         "top",
+        "estimated",
     )
+    assert ADDRESSED_TOPICS[SETUP].fields == (
+        AT,
+        "addr",
+        "action",
+        "state",
+        "detail",
+        "differs",
+    )
+
+
+def test_a_page_asks_curves_for_an_action_on_a_decoder() -> None:
+    """Set up, adjust or read a decoder (rails49/.github#116): a gesture any
+    page may write, which `curves` answers."""
+    assert DECODER_WANTED in INBOUND
+    assert not is_state_topic(DECODER_WANTED)
+    assert TOPICS[DECODER_WANTED].fields == ("addr", "action", "make")
+
+
+def test_the_decoder_makes_are_state_no_page_writes() -> None:
+    assert is_state_topic(MAKES_ROW)
+    assert MAKES_ROW not in INBOUND
+    assert TOPICS[MAKES_ROW].fields == (AT, "makes")
+
+
+def test_a_setup_row_is_a_state_row_addressed_by_the_decoder() -> None:
+    topic = setup_topic("11")
+    assert is_state_topic(topic)
+    assert split_addressed(topic) == (SETUP, "11")
+    assert split_device(topic) is None
+    assert split_addressed(SETUP) is None

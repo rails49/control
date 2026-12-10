@@ -11,6 +11,13 @@ decoder has none, `measurements` counts what the curve was fitted from, and
 `top` is the speed at fraction 1. Above `measured` the curve is assumed
 (#1534).
 
+`estimated`, where present, is the speed at fraction 1 on the straight line
+from the origin through the highest point fitted to the passes made since the
+decoder's top-speed CV was last written, or to all its passes where control
+has not set the decoder. It is bound to no other field: it is fitted from
+other passes than `top` and `measured` are, and can be above `top`
+(rails49/.github#116).
+
 Reading a curve: fraction 0 is speed 0. Between two points, and between the
 origin and the first point, the speed lies on the straight line joining them.
 Nothing is read above the last point, since it is at fraction 1. A payload
@@ -54,12 +61,14 @@ class SpeedCurve:
     measured: float | None
     measurements: int
     top: float
+    estimated: float | None = None
 
 
 def speed_curve(payload: object) -> SpeedCurve | None:
     """The curve a row states, or None where it states none the contract
     allows. `top` is read as stated and not checked against the points;
-    `measured`, where given, is above 0 and at most `top`."""
+    `measured`, where given, is above 0 and at most `top`; `estimated`, where
+    given, is above 0 and checked against no other field."""
     if not isinstance(payload, dict):
         return None
     row = cast(dict[str, object], payload)
@@ -76,7 +85,10 @@ def speed_curve(payload: object) -> SpeedCurve | None:
     measured = _number(row.get("measured")) if "measured" in row else None
     if "measured" in row and (measured is None or not 0 < measured <= top):
         return None
-    return SpeedCurve(addr, points, measured, measurements, top)
+    estimated = _number(row.get("estimated")) if "estimated" in row else None
+    if "estimated" in row and (estimated is None or not estimated > 0):
+        return None
+    return SpeedCurve(addr, points, measured, measurements, top, estimated)
 
 
 def _points(stated: object) -> Points | None:
@@ -119,7 +131,18 @@ def said_curve(curve: SpeedCurve) -> Payload:
         said["measured"] = curve.measured
     said["measurements"] = curve.measurements
     said["top"] = curve.top
+    if curve.estimated is not None:
+        said["estimated"] = curve.estimated
     return said
+
+
+def estimated_top(points: Points) -> float | None:
+    """mm/s at fraction 1 on the line from the origin through the last of
+    `points`, or None where there are none."""
+    if not points:
+        return None
+    fraction, speed = points[-1]
+    return speed / fraction
 
 
 def speed_at(points: Points, fraction: float) -> float:
