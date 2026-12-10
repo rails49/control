@@ -1,0 +1,27 @@
+# From rails49/.github docs/research/decoder-setup-cvs.md, section 3. The
+# number after a line is the question under it.
+make: esu-lokpilot-5-micro-dcc
+name: ESU LokPilot 5 micro DCC
+recognise:
+  cv8: 151                          # 3.7
+  product:
+    index: { 31: 0, 32: 255 }       # 3.7
+    cvs: [261, 262, 263, 264]       # 3.7 low byte first
+    value: 16777391
+straight:
+  - { cv: 3, value: 0 }             # 3.4
+  - { cv: 4, value: 0 }             # 3.4
+  - { cv: 23, value: 0 }            # 3.4 added to CV 3
+  - { cv: 24, value: 0 }            # 3.4 added to CV 4
+  - { cv: 66, value: 0 }            # 3.3 forward trim, 0 is off
+  - { cv: 95, value: 0 }            # 3.3 reverse trim, 0 is off
+  - { cv: 111, value: 0 }           # 3.4 run at minimum speed after reversing
+  - { cv: 252, value: 0 }           # 3.4 start delay
+  - { cv: 254, value: 0 }           # 3.4 constant brake distance
+  - { cv: 29, bit: 4, value: 0 }    # 3.3 the curve from CV 2, 5 and 6
+  - { cv: 27, bit: 7, value: 0 }    # 3.4 constant brake distance at speed 0
+top: { cv: 5, low: 2, full: 255, scale: linear }   # 3.1 scale not stated
+mid: { cv: 6, start: 2 }            # 3.2
+never:
+  - { cv: 8 }                       # 3.6 a reset
+  - { cv: 54, value: 0 }            # 3.6 then F1 starts a run at full speed

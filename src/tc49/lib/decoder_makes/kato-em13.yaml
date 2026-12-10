@@ -1,0 +1,19 @@
+# From rails49/.github docs/research/decoder-setup-cvs.md, section 4. The
+# number after a line is the question under it. No cv7: the one read of it
+# gave 0 (4.7).
+make: kato-em13
+name: Kato EM13
+recognise:
+  cv8: 129                          # 4.7
+straight:
+  - { cv: 3, value: 0 }             # 4.4
+  - { cv: 4, value: 0 }             # 4.4
+  - { cv: 65, value: 0 }            # 4.3 kick start
+  - { cv: 66, value: 0 }            # 4.3 forward trim, 0 is off
+  - { cv: 95, value: 0 }            # 4.3 reverse trim, 0 is off
+  - { cv: 29, bit: 4, value: 0 }    # 4.3 the curve from CV 2, 5 and 6
+  - { cv: 54, bit: 0, value: 0 }    # 4.5 switching speed
+top: { cv: 5, low: 2, full: 255, scale: linear }   # 4.1 0, 1 and 255 all mean full
+mid: { cv: 6, start: 2 }            # 4.2
+never:
+  - { cv: 8 }                       # 4.6 a reset
