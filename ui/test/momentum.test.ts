@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { speeds, STEP_S, travelled, trial, type Sample } from "../src/model/momentum.js";
+import { STEP_S, travelled, trial, type Sample } from "../src/model/momentum.js";
 import { SCALE_DENOMINATORS } from "../src/model/curve.js";
 import type { Motion } from "../src/model/stock.js";
 
@@ -107,17 +107,5 @@ describe("the distance gone", () => {
     const gone = travelled(trial(LOCO).samples.map((one) => one.speed));
     expect(gone[0]).toBe(0);
     expect(gone.every((one, at) => at === 0 || one >= gone[at - 1]!)).toBe(true);
-  });
-});
-
-describe("the speeds under the same asks", () => {
-  it("of a locomotive with no full-power limit reach the maximum sooner", () => {
-    const { samples } = trial(LOCO);
-    const free = speeds(
-      { ...LOCO, full_power: Infinity },
-      samples.map((one) => one.asked),
-    );
-    expect(free.indexOf(60) * STEP_S).toBeCloseTo(2, 5);
-    expect(free.at(-1)).toBe(0);
   });
 });

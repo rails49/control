@@ -285,16 +285,17 @@ the four wait for power off
 ([#1636](https://github.com/rails49/control/issues/1636)). It opens a dialog
 *Speed graph* at the values in force: each field's own value, or what it reads
 as empty. The graph is speed in km/h on the throttle's test: the speed asked
-at 0 s, and 0 asked 2 s after the speed reaches it. It has three lines: the
-speed in blue, the speed asked in grey, and in green the speed of the same
-locomotive with no full-power limit. Above it a choice sets the horizontal
+at 0 s, and 0 asked 2 s after the speed reaches it. It has two lines: the
+speed in blue and the speed asked in grey. Full power % at 100 shows the
+same locomotive with no full-power limit
+([#1648](https://github.com/rails49/control/issues/1648)). Above it a choice sets the horizontal
 axis ([#1646](https://github.com/rails49/control/issues/1646)): *Time, s*,
 *Model, mm* or *Prototype, m*. It opens on *Time, s*. Distance is how far the
-locomotive has gone from standing, and each line is drawn against its own.
+locomotive has gone from standing.
 *Model, mm* is the prototype distance divided by the scale's ratio, 87 in H0;
 it is dead, with the reason beside it, where the model has no scale. Under the
 graph stand, in the axis's unit, how long or how far to reach the speed
-asked, the same with no limit, and to stop. The speed follows `layout`'s rule
+asked and to stop. The speed follows `layout`'s rule
 ([layout/README.md](../layout/README.md), "How soon"), from the page's copy in
 `ui/src/model/momentum.ts`. Under the graph are four sliders with their
 numbers. *Speed asked* runs from 1 to the maximum speed in force and opens

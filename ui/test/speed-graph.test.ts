@@ -36,9 +36,17 @@ function said(graph: TcSpeedGraph): string[] {
   const along = [...graph.shadowRoot!.querySelectorAll("text.along")];
   return [
     along.at(-1)!.textContent!,
-    ...[".up", ".free-up", ".stop"].map((one) => part(graph, one).textContent!),
+    ...[".up", ".stop"].map((one) => part(graph, one).textContent!),
   ];
 }
+
+describe("the speed graph's lines", () => {
+  it("are the speed and the speed asked, and no other (#1648)", async () => {
+    const graph = await drawn(87);
+    const lines = [...graph.shadowRoot!.querySelectorAll("polyline")];
+    expect(lines.map((one) => one.getAttribute("class"))).toEqual(["asked", "speed"]);
+  });
+});
 
 describe("the speed graph's axis", () => {
   it("opens on time, in s", async () => {

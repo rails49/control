@@ -1,13 +1,11 @@
 /**
  * A locomotive's speed on the throttle's test (`model/momentum.ts`), drawn
  * from its four motion numbers and the speed asked (#1636, #1646): the
- * speed, the speed asked, and the speed of the same locomotive with no
- * full-power limit. Under it, how long or how far to reach the speed asked,
- * the same with no limit, and to stop.
+ * speed and the speed asked. Under it, how long or how far to reach the
+ * speed asked, and to stop.
  *
  * Its horizontal axis is time, or the distance gone from standing in the
- * model or at full size; each line is drawn against its own distance. It
- * opens on time. The speed axis is scale km/h in all three.
+ * model or at full size. It opens on time. The speed axis is scale km/h in all three.
  *
  * It reads no bus and no store.
  */
@@ -16,7 +14,7 @@ import { lookTheme } from "@rails49/look";
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { speeds, STEP_S, travelled, trial } from "../model/momentum.js";
+import { STEP_S, travelled, trial } from "../model/momentum.js";
 import { MOTION_DEFAULTS, type Motion } from "../model/stock.js";
 import { speedGraphStyles } from "./tc-speed-graph.styles.js";
 
@@ -63,11 +61,9 @@ export class TcSpeedGraph extends LitElement {
     const run = trial(this.motion, top);
     const asks = run.samples.map((one) => one.asked);
     const speed = run.samples.map((one) => one.speed);
-    const free = speeds({ ...this.motion, full_power: Infinity }, asks);
     const zero = asks.indexOf(0);
     const stood = speed.findIndex((one, at) => at > zero && one === 0);
-    const freeUp = free.indexOf(top);
-    // Where each line is at each step, in the axis's unit.
+    // Where the locomotive is at each step, in the axis's unit.
     const along = (values: number[]): number[] => {
       if (this.axis === "time") return values.map((_, at) => at * STEP_S);
       const metres = travelled(values);
@@ -76,8 +72,7 @@ export class TcSpeedGraph extends LitElement {
         : metres.map((one) => (one / this.ratio!) * 1000);
     };
     const runAt = along(speed);
-    const freeAt = along(free);
-    const end = Math.max(runAt.at(-1)!, freeAt.at(-1)!);
+    const end = runAt.at(-1)!;
     const unit = AXES[this.axis].unit;
     const x = (at: number) => LEFT + (at / end) * (WIDTH - LEFT - RIGHT);
     const y = (value: number) =>
@@ -140,17 +135,13 @@ export class TcSpeedGraph extends LitElement {
           `,
         )}
         <text class="unit" x=${LEFT + 4} y=${TOP + 12}>km/h</text>
-        ${line(stair, "asked")} ${line(curve(free, freeAt), "free")}
+        ${line(stair, "asked")}
         ${line(curve(speed, runAt), "speed")}
       </svg>
       <dl>
         <div class="key speed">
           <dt>Speed reaches ${top} km/h in</dt>
           <dd class="up">${amount(runAt[speed.indexOf(top)]!)}</dd>
-        </div>
-        <div class="key free">
-          <dt>With no full-power limit</dt>
-          <dd class="free-up">${amount(freeAt[freeUp]!)}</dd>
         </div>
         <div>
           <dt>Stops in</dt>

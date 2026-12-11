@@ -4,17 +4,15 @@ import { css } from "lit";
  * The speed graph (`tc-speed-graph`): above it the axis choice, drawn as
  * Stock's own choices are (`.seg` in `tc-stock.styles.ts`), and the reason
  * beside a dead one. The drawing the width of its box, and under it the
- * three times or distances and a key: a short stroke in each line's colour.
+ * two times or distances and a key: a short stroke in each line's colour.
  * The colours are the Shoelace theme's that look links: the speed in the
- * primary blue, the speed asked in grey, the speed with no full-power limit
- * in green.
+ * primary blue, the speed asked in grey.
  */
 export const speedGraphStyles = css`
   :host {
     display: block;
     --speed: var(--sl-color-primary-600);
     --asked: var(--sl-color-neutral-400);
-    --free: var(--sl-color-success-500);
   }
 
   .choice {
@@ -76,11 +74,6 @@ export const speedGraphStyles = css`
     stroke-width: 3;
   }
 
-  polyline.free {
-    stroke: var(--free);
-    stroke-width: 2;
-  }
-
   polyline.asked {
     stroke: var(--asked);
     stroke-width: 1.5;
@@ -134,10 +127,6 @@ export const speedGraphStyles = css`
 
   .key.speed {
     --line: var(--speed);
-  }
-
-  .key.free {
-    --line: var(--free);
   }
 
   .key.asked {
