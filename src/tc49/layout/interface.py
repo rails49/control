@@ -73,8 +73,8 @@ the list.
 
 **Each train's speed now** is said on `state/speeds` (#1565): for each train
 this app holds a position for, the speed it last wrote, signed as a lever
-signs it, with the train's maximum speed, rates and full-power speed
-(`_publish_speeds`). The row is published at the end of each frame handled
+signs it, with the train's maximum speed, rates, full-power speed and speed
+limit (`_publish_speeds`, #1660). The row is published at the end of each frame handled
 and of each `settle` that changed it, so each step of a change of speed is
 said.
 
@@ -2329,14 +2329,23 @@ class LayoutInterface:
         gives no passing speed sets no limit. An end `state/aspects` does not
         name reads `stop`, which covers an end with no signal and the time
         before the first value (#1169). Past that sensor: the train's maximum
-        speed. Every limit is held to the train's maximum speed (`_rates`,
+        speed. A train this app holds no crossing for stands in its block
+        with no signal ahead showing `caution` or `clear`: that block's
+        stopping speed (#1660). A train held in no block: its maximum speed.
+        Every limit is held to the train's maximum speed (`_rates`,
         #1564), and a speed asked to its top speed (`_ask`)."""
         maximum = self._rates(train).maximum
         far = self._short_of(train)
-        if far is None:
+        standing = self._position.get(train, "")
+        if far is not None:
+            block, aspect = block_of(far), self._aspects.get(far, Aspect.STOP)
+        elif standing in self._layout.blocks and not any(
+            crossing.train == train for crossing in self._crossing.values()
+        ):
+            block, aspect = standing, Aspect.STOP
+        else:
             return maximum
-        block = block_of(far)
-        if self._aspects.get(far, Aspect.STOP) == Aspect.STOP:
+        if aspect == Aspect.STOP:
             limit = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
         else:
             limit = self._layout.passing_speed.get(block, maximum)
@@ -3895,8 +3904,9 @@ class LayoutInterface:
         (#1565): for each train this app holds a position for, the speed last
         written for it, in scale km/h rounded to 0.1 and positive the way the
         train faces, as a lever signs it (`_on_throttle_wanted`), 0 for a
-        train with no momentum held; and its maximum speed, rates and
-        full-power speed (`_rates`, #1576)."""
+        train with no momentum held; its maximum speed, rates and full-power
+        speed (`_rates`, #1576); and its speed limit (`_limit`), rounded to
+        0.1, whoever drives it (#1660)."""
         speeds: dict[str, dict[str, float]] = {}
         for train in self._position:
             held = self._momentum.get(train)
@@ -3911,6 +3921,7 @@ class LayoutInterface:
                 "acceleration": rates.acceleration,
                 "deceleration": rates.deceleration,
                 "full_power_speed": rates.full_power,
+                "limit": round(self._limit(train), 1),
             }
         if speeds == self._speeds_said:
             return
