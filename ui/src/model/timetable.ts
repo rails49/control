@@ -43,19 +43,21 @@
  * same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
- * timetable starts it in, and whether it is there. `startShown` is whether
- * the roster has those cells at all. `repeatRefused` is why a length is
- * refused as its repeat, and `typedRepeatRefused` why the Repeat dialog
- * sends nothing for what a person typed.
+ * timetable starts it in, and whether it is there. That block is where the
+ * train stood at the stop while the row has `stop`, and where it stood when
+ * the timetable was made otherwise. `startShown` is whether the roster has
+ * those cells at all, in `starting` and in `stopped`. `repeatRefused` is why
+ * a length is refused as its repeat, and `typedRepeatRefused` why the Repeat
+ * dialog sends nothing for what a person typed.
  */
 
 import { DAY_S, timeOf, written } from "./clock.js";
 import { reordering, type RequestRow } from "./requests.js";
 import { trackLive, type Power } from "./trace.js";
 
-/** The two phases of a loaded timetable (BUS.md). A running timetable
- *  repeats and never ends. */
-export type Phase = "starting" | "running";
+/** The three phases of a loaded timetable (BUS.md). A running timetable
+ *  repeats and never ends, and a stopped one releases no entry. */
+export type Phase = "starting" | "running" | "stopped";
 
 /** What became of an entry (BUS.md): `later`, its time has not come; `held`,
  *  due and waiting on its train; `out`, gone to the dispatcher as a request;
@@ -69,7 +71,7 @@ export type EntryState =
   | "cancelled"
   | "skipped";
 
-const PHASES: ReadonlySet<string> = new Set(["starting", "running"]);
+const PHASES: ReadonlySet<string> = new Set(["starting", "running", "stopped"]);
 
 const STATES: ReadonlySet<string> = new Set([
   "later",
@@ -125,6 +127,9 @@ export interface Timetable {
    *  plus `repeat`. */
   repeat: number;
   trains: Record<string, TrainStart>;
+  /** Where it was stopped, from a stop until it next goes on: `at`, the
+   *  clock's time in the time form, and where each train stood. */
+  stop?: { at: string; trains: Record<string, TrainStart> };
   /** In timetable order. */
   entries: Scheduled[];
 }
@@ -132,7 +137,7 @@ export interface Timetable {
 /** A `state/timetable` payload read: the loaded timetable, `null` where the
  *  row says none is loaded, and `undefined` where the row cannot be read. */
 export function timetableOf(said: Record<string, unknown>): Timetable | null | undefined {
-  const { timetable, phase, record, start, repeat, trains, entries } = said;
+  const { timetable, phase, record, start, repeat, trains, stop, entries } = said;
   if (timetable === null) return null;
   const begins = typeof start === "string" ? timeOf(start) : null;
   const length = typeof repeat === "string" ? timeOf(repeat) : null;
@@ -150,8 +155,9 @@ export function timetableOf(said: Record<string, unknown>): Timetable | null | u
     return undefined;
   }
   const starts = startsOf(trains);
+  const stopped = stop === undefined ? undefined : stopOf(stop);
   const read = (entries as unknown[]).map(scheduledOf);
-  if (starts === null || read.includes(null)) return undefined;
+  if (starts === null || stopped === null || read.includes(null)) return undefined;
   return {
     name: timetable,
     phase: phase as Phase,
@@ -159,6 +165,7 @@ export function timetableOf(said: Record<string, unknown>): Timetable | null | u
     start: begins,
     repeat: length,
     trains: starts,
+    ...(stopped === undefined ? {} : { stop: stopped }),
     entries: read as Scheduled[],
   };
 }
@@ -458,17 +465,18 @@ export interface Start {
 }
 
 /** Whether the roster shows where the loaded timetable starts its trains:
- *  only while its phase is `starting`, as a timetable that has started moves
- *  its trains out of their start blocks. */
+ *  while its phase is `starting` or `stopped`, and not while it runs. */
 export function startShown(timetable: Timetable | null): timetable is Timetable {
-  return timetable?.phase === "starting";
+  return timetable?.phase === "starting" || timetable?.phase === "stopped";
 }
 
 /**
  * Each train's start cell, by train
  * ([#1357](https://github.com/rails49/control/issues/1357),
- * [#1392](https://github.com/rails49/control/issues/1392)). A train the
- * timetable does not name has none.
+ * [#1392](https://github.com/rails49/control/issues/1392),
+ * [#1676](https://github.com/rails49/control/issues/1676)). The block is the
+ * one `stop.trains` names where the timetable has `stop`, and the one
+ * `trains` names otherwise. A train with no such block has none.
  *
  * `placed` is each train on the layout and the block it stands in, `null`
  * while it crosses a transit.
@@ -482,7 +490,7 @@ export function starts(
   const cells = new Map<string, Start>();
   if (!startShown(timetable)) return cells;
   const where = new Map(placed.map(({ train, block }) => [train, block]));
-  for (const [train, { at }] of Object.entries(timetable.trains)) {
+  for (const [train, { at }] of Object.entries((timetable.stop ?? timetable).trains)) {
     cells.set(train, { block: at, state: where.get(train) === at ? "met" : "missed" });
   }
   return cells;
@@ -554,6 +562,14 @@ function startsOf(trains: unknown): Record<string, TrainStart> | null {
     starts[train] = { at, facing };
   }
   return starts;
+}
+
+function stopOf(stop: unknown): Timetable["stop"] | null {
+  if (!mapping(stop)) return null;
+  const { at, trains } = stop;
+  const starts = startsOf(trains);
+  if (typeof at !== "string" || timeOf(at) === null || starts === null) return null;
+  return { at, trains: starts };
 }
 
 function scheduledOf(listed: unknown): Scheduled | null {

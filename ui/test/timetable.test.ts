@@ -26,6 +26,7 @@ import {
   listRows,
   moving,
   newest,
+  starts,
   timetableOf,
   type Entry,
   type Scheduled,
@@ -114,13 +115,31 @@ describe("the timetable row", () => {
     });
   });
 
+  /** Stopped at 1d07:30, with `goods` standing in `b`. */
+  it("reads a stopped timetable with where it was stopped", () => {
+    const stopped = {
+      ...SAID,
+      phase: "stopped",
+      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+    };
+    expect(timetableOf(stopped)).toMatchObject({
+      phase: "stopped",
+      trains: { goods: { at: "a", facing: "A-to-B" } },
+      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+    });
+  });
+
+  it("reads no stop where the row has none", () => {
+    expect(timetableOf(SAID)).not.toHaveProperty("stop");
+  });
+
   it("reads null where no timetable is loaded", () => {
     expect(timetableOf({ timetable: null, at: 3 })).toBeNull();
   });
 
   it.each([
     ["no name", { ...SAID, timetable: 7 }],
-    ["a phase outside the two", { ...SAID, phase: "paused" }],
+    ["a phase outside the three", { ...SAID, phase: "paused" }],
     ["the phase over, which is gone", { ...SAID, phase: "over" }],
     ["the phase loaded, which is gone", { ...SAID, phase: "loaded" }],
     ["no entries", { ...SAID, entries: undefined }],
@@ -138,8 +157,63 @@ describe("the timetable row", () => {
     ["no repeat", { ...SAID, repeat: undefined }],
     ["a repeat of 0", { ...SAID, repeat: "00:00" }],
     ["a repeat that is no length", { ...SAID, repeat: "a day" }],
+    ["a stop that is no object", { ...SAID, phase: "stopped", stop: "1d07:30" }],
+    ["a stop with no at", { ...SAID, phase: "stopped", stop: { trains: {} } }],
+    ["a stop at no time", { ...SAID, phase: "stopped", stop: { at: "soon", trains: {} } }],
+    ["a stop with no trains", { ...SAID, phase: "stopped", stop: { at: "07:30" } }],
+    [
+      "a stop with a train standing nowhere",
+      { ...SAID, phase: "stopped", stop: { at: "07:30", trains: { goods: { facing: "A-to-B" } } } },
+    ],
   ])("is not read with %s", (_, said) => {
     expect(timetableOf(said)).toBeUndefined();
+  });
+});
+
+/**
+ * Each train's start cell (#1676). The block is the one `stop.trains` names
+ * where the row has `stop`, and the one `trains` names otherwise.
+ */
+describe("the start cells", () => {
+  /** Made with `goods` in `a` and `local` in `c`. Stopped with `goods` in
+   *  `b` and `local` not yet named. */
+  const MADE = { goods: { at: "a", facing: "A-to-B" }, local: { at: "c", facing: "A-to-B" } };
+  const STOP = { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A" } } };
+
+  function timetable(phase: string, stop?: typeof STOP): Timetable {
+    return timetableOf({
+      ...SAID,
+      phase,
+      trains: MADE,
+      ...(stop === undefined ? {} : { stop }),
+    })!;
+  }
+
+  for (const phase of ["stopped", "starting"]) {
+    it(`name the block stop.trains names in ${phase} with a stop, and none for a train it does not name`, () => {
+      const cells = starts(timetable(phase, STOP), [{ train: "goods", block: "b" }]);
+      expect([...cells]).toEqual([["goods", { block: "b", state: "met" }]]);
+    });
+  }
+
+  it("name the block trains names in starting with no stop", () => {
+    const cells = starts(timetable("starting"), [{ train: "goods", block: "a" }]);
+    expect([...cells]).toEqual([
+      ["goods", { block: "a", state: "met" }],
+      ["local", { block: "c", state: "missed" }],
+    ]);
+  });
+
+  it("are none while the timetable runs", () => {
+    expect(starts(timetable("running"), [{ train: "goods", block: "a" }]).size).toBe(0);
+  });
+
+  it("are met in the start block, and missed in another, crossing a transit or off the layout", () => {
+    const stopped = timetable("stopped", STOP);
+    expect(starts(stopped, [{ train: "goods", block: "b" }]).get("goods")!.state).toBe("met");
+    expect(starts(stopped, [{ train: "goods", block: "a" }]).get("goods")!.state).toBe("missed");
+    expect(starts(stopped, [{ train: "goods", block: null }]).get("goods")!.state).toBe("missed");
+    expect(starts(stopped, []).get("goods")!.state).toBe("missed");
   });
 });
 
