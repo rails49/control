@@ -15,6 +15,12 @@ terminal block is turned by the scheduler when its move out is granted
 (#1518), the clock is set to the start time and each entry goes out at its
 time.
 
+The same recording, loaded with the trains in their start blocks, is stopped
+mid-round. The clock runs past the next entries and nothing goes out. A
+drag of a train elsewhere adds no entry. Start sends it back to where it
+stood at the stop, the clock is set back to the minute of the stop, and the
+entries left go out at their times (#1677).
+
 A timetable that repeats every ten minutes runs across midnight and on into
 its second round (#1367).
 
@@ -65,6 +71,8 @@ REQUEST_WANTED = "tc49/schedule/request_wanted"
 REVERSAL_WANTED = "tc49/schedule/reversal_wanted"
 TIMETABLE_WANTED = "tc49/schedule/timetable_wanted"
 RECORD_WANTED = "tc49/schedule/timetable_record_wanted"
+STOP_WANTED = "tc49/schedule/timetable_stop_wanted"
+START_WANTED = "tc49/schedule/timetable_start_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
 FACING = "tc49/schedule/state/facing"
 ALLOCATION = "tc49/dispatch/state/allocation"
@@ -367,6 +375,107 @@ def test_a_timetable_is_recorded_and_run_again() -> None:
         payload["id"] for payload in railroad.said("request_submitted", started)
     )
     assert railroad.completed(started) == [first, second, last]
+    assert railroad.row()["entries"] == [
+        TO_DN_E | ENDED | {"request": first, "ended": SIX + 5 * 60},
+        TO_YARD_W | ENDED | {"request": second, "ended": SIX + 7 * 60},
+        TURN | ENDED,
+        TO_DN_W | ENDED | {"request": last, "ended": SIX + 12 * 60},
+    ]
+    assert railroad.store.document("untitled") == RECORDED
+
+
+def test_a_stopped_timetable_puts_a_dragged_train_back_and_goes_on_from_its_stop() -> (
+    None
+):
+    railroad = Railroad(SIX, read_timetable(RECORDED))
+
+    # The person loads the recording, the trains standing in their start
+    # blocks, and switches power on: it runs, and the first two entries go
+    # out and end.
+    railroad.press(TIMETABLE_WANTED, {"timetable": "untitled"})
+    assert railroad.row()["positioning"] == []
+    railroad.press(POWER_WANTED, {"power": "on"})
+    assert railroad.said("clock_wanted") == [{"time": SIX}]
+    railroad.runs(lambda: len(railroad.completed()) == 2)
+    assert railroad.reads == "06:07"
+
+    # 1. Stop, with the turn-round and the last entry still `later`: the row
+    # notes the minute and where each train stands.
+    stopped = len(railroad.heard)
+    railroad.press(STOP_WANTED, {})
+    where = {
+        EXPRESS: {"at": "yard_w", "facing": "B-to-A"},
+        FREIGHT: {"at": "dn_e", "facing": "A-to-B"},
+    }
+    assert railroad.row()["phase"] == "stopped"
+    assert railroad.row()["stop"] == {"at": "06:07", "trains": where}
+    assert [entry["state"] for entry in railroad.row()["entries"]] == [
+        "ended",
+        "ended",
+        "later",
+        "later",
+    ]
+
+    # 2. The fast clock runs past the turn-round and the last entry: nothing
+    # goes out and the freight is not turned.
+    railroad.runs_to("06:11")
+    assert railroad.submitted(stopped) == []
+    assert railroad.faced(FREIGHT, stopped) == []
+    assert [entry["state"] for entry in railroad.row()["entries"]][2:] == [
+        "later",
+        "later",
+    ]
+
+    # 3. With Record on, the express is dragged out of `yard_w` to `yard_e`
+    # and arrives. No entry is added.
+    railroad.press(RECORD_WANTED, {"record": True})
+    away = railroad.drags(EXPRESS, "yard_e")
+    railroad.runs(lambda: away in railroad.completed(stopped))
+    assert railroad.stand() == {EXPRESS: "yard_e", FREIGHT: "dn_e"}
+    assert len(railroad.row()["entries"]) == len(ENTRIES)
+    assert railroad.store.document("untitled") == RECORDED
+
+    # 4. Start: one request takes the express back to `yard_w`, to the end
+    # that leaves it facing as it stood at the stop.
+    asked = len(railroad.heard)
+    railroad.press(START_WANTED, {})
+    assert railroad.submitted(asked) == [
+        (railroad.reads, EXPRESS, "yard_e.A", ["yard_w.B"]),
+    ]
+    back = railroad.said("request_submitted", asked)[0]["id"]
+    assert railroad.row()["phase"] == "starting"
+    assert railroad.row()["stop"] == {"at": "06:07", "trains": where}
+    assert railroad.row()["positioning"] == [back]
+
+    # 5. It arrives, and the timetable goes on by itself at the minute it
+    # stopped at.
+    railroad.runs(lambda: railroad.row()["phase"] == "running")
+    assert railroad.completed(asked) == [back]
+    assert railroad.stand() == {EXPRESS: "yard_w", FREIGHT: "dn_e"}
+    assert railroad.bus.last_values[FACING]["facing"][EXPRESS] == "yard_w.B-to-A"
+    assert [
+        payload["id"] for payload in railroad.said("request_submitted", stopped)
+    ] == [away, back]
+    assert railroad.said("clock_wanted", stopped) == [{"time": SIX + 7 * 60}]
+    assert railroad.reads == "06:07"
+    assert "stop" not in railroad.row()
+    assert railroad.row()["positioning"] == []
+    gone_on = len(railroad.heard)
+
+    # 6. The turn-round and the last entry go out at their times on the
+    # clock set back, each once, and end.
+    railroad.runs(lambda: len(railroad.completed(gone_on)) == 1)
+    assert railroad.submitted(gone_on) == [
+        ("06:09", FREIGHT, "dn_e.A", ["dn_w.A", "dn_w.B"]),
+    ]
+    assert railroad.faced(FREIGHT, gone_on) == [
+        ("06:08", "dn_e.B-to-A"),
+        ("06:10", "dn_w.B-to-A"),
+    ]
+    first, second = (
+        payload["id"] for payload in railroad.said("request_submitted")[:2]
+    )
+    (last,) = railroad.completed(gone_on)
     assert railroad.row()["entries"] == [
         TO_DN_E | ENDED | {"request": first, "ended": SIX + 5 * 60},
         TO_YARD_W | ENDED | {"request": second, "ended": SIX + 7 * 60},
