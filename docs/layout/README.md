@@ -685,7 +685,7 @@ publishes nothing for it.
 The arrival is `0.0` to every address this app commanded, where the crossing is
 `driving` or a throttle holds the train, and nothing otherwise, since a car nothing
 was sent for is a car nothing may be sent for. A train already stopped or
-braking for its far sensor is written nothing at the arrival. Then the grant implies nothing more,
+braking for its far sensor is written nothing at the arrival. Then the move gives no speed any more,
 and any move held for the train goes back through the rules. The entry sensor
 reading occupied stops nothing: the train runs on through its block and stands at
 its signal, with the whole block for a next grant to arrive in.
@@ -843,7 +843,7 @@ in the same call is the arrival. A crossing that is outstanding and `driving`,
 whose train no throttle holds, and that has been timed for the allowance is
 **overdue**. The train is listed on `tc49/layout/state/overdue` as
 `{train, into, reason: "no arrival for <n> s"}` and the row published, then each
-addressed car is told `0.0`, and the grant implies nothing more, as a wrong
+addressed car is told `0.0`, and the move gives no speed any more, as a wrong
 point report leaves it. The row goes out first so a reader sees why the train
 stopped. Its route and locks stay held, its arrival still ends the move, and a
 move held for it to reverse still waits for that arrival. Nothing retries.

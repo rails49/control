@@ -60,7 +60,7 @@ import { PINS, type Kind } from "../symbols.generated.js";
 import { propertiesStyles } from "./tc-properties.styles.js";
 
 /** A block's two speeds, the keys its spec holds them under. */
-type Speed = "passing_speed" | "stopping_speed";
+type SpeedKey = "passing_speed" | "stopping_speed";
 
 /** What the dialog hands back: a new name where it changed, the spec, and
  *  for a motorised symbol whether its address is reported (ADR-0097). */
@@ -164,7 +164,7 @@ export class TcProperties extends LitElement {
 
   /** Why a block's speed will not do, or `null`: an empty field has none
    *  to refuse. */
-  private speedTroubleOf(key: Speed): string | null {
+  private speedTroubleOf(key: SpeedKey): string | null {
     const kmh = this.draft[key];
     if (this.editing === null || this.draft.kind !== "block") return null;
     if (kmh === undefined) return null;
@@ -296,7 +296,7 @@ export class TcProperties extends LitElement {
   /** A block's passing or stopping speed in scale km/h. Empty is what a
    *  block that gives none has, shown as the placeholder, and is written out
    *  of the document. */
-  private speed(key: Speed, label: string, placeholder: string) {
+  private speed(key: SpeedKey, label: string, placeholder: string) {
     const trouble = this.speedTroubleOf(key);
     return html`
       <sl-input
