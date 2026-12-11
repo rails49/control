@@ -161,11 +161,11 @@ A train a throttle holds is the person's and is never stopped for this
 **The arrival is at the far sensor** (#1169). A train with no further grant runs
 on through its block and stops at its far sensor, so it stands at its signal with
 its tail off the turnout behind. A train this app drives or a throttle holds
-is braked to rest from that sensor's first `occupied` report, over the stopping
-distance of that end: the end it leaves the block by, whichever end it came in
-at. Its speed falls evenly from the one last written and ends with `0.0`, and
-an end that gives no stopping distance stops it at once (`_brake`,
-rails49/.github#90). The arrival is when the reading has stood for the confirm
+is braked to rest from that sensor's first `occupied` report, the sensor at
+the end it leaves the block by, whichever end it came in at. Its speed falls
+from the one last written at the final braking rate, `FINAL_BRAKING_KMH_S`,
+and ends with `0.0`; a train at 0 is written `0.0` at once (`_brake`,
+rails49/.github#90). Every block end brakes a train this way. The arrival is when the reading has stood for the confirm
 time, and a braking goes on past it. Where the reading does not stand, a train
 this app drives is given its speed back, from the speed it has, once the sensor
 has read `clear` for the clear hold, and until one or the other nothing gives
@@ -174,7 +174,7 @@ the person drives on.
 One whose far signal
 shows `stop` drops to the
 railroad's `caution` speed at its entry sensor's first `occupied` report since
-the move was acted on, having only a stopping distance left after the far sensor
+the move was acted on, having only its braking left after the far sensor
 (`_lower`). An action that lowers a speed does not wait for the confirm time,
 and the drop is not given back, whatever the entry sensor reads next
 (rails49/.github#88). A further `move` carries it through with no
@@ -273,13 +273,12 @@ speed at a row's first point, so every motor turns at once. A train with no
 such row steps up from 0 at its acceleration (#1563). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, the
 `caution` drop, a speed given back and a lever's speed are reached that way
-(`_ask`). **At the far sensor** the speed falls at the rate that brings the
-train to rest over that end's stopping distance: from a speed `v` over a
-distance `d` the braking lasts 2 × `d` ÷ `v`, `v` in mm/s on the track at the
-installation's scale, and its last step writes `0.0` (`_brake`). Every other
-stop this app makes of its own is written at once and ends the change under
-way, a braking included: the far sensor's where its end gives no stopping
-distance, the arrival's, the one for both sensors unknown, the overdue stop,
+(`_ask`). **At the far sensor** the speed falls at the final braking rate,
+45 km/h per second, the first step half a step, and its last step writes
+`0.0`: from 30 km/h the steps write 27.75 km/h and then 4.5 less each, and
+`0.0` 0.7 s after the report (`_brake`). Every other stop this app makes of
+its own is written at once and ends the change under way, a braking included:
+the arrival's, the one for both sensors unknown, the overdue stop,
 a release, a placement, a removal, a withdrawal, a wrong point report, a cut
 and the reverser's (`_stop`).
 **Which way** is three facts composed: whether the move leaves the end the
@@ -610,8 +609,8 @@ class _Crossing(Seen):
     car nothing was sent for is a car nothing may be sent for.
 
     `standing` is whether the train stands for its far sensor: this app braked
-    it from that sensor's first `occupied` report, at once where the end gives
-    no stopping distance, or gave it no speed with that sensor's `occupied`
+    it from that sensor's first `occupied` report, or gave it no speed with
+    that sensor's `occupied`
     count running, or stopped it as the head came in with that sensor already
     reading `occupied` (`_blocked`, #1492). It holds from the start of a
     braking, the train still
@@ -709,9 +708,9 @@ class _Momentum:
     goes to the starting speed `curves` give (`_starting`).
 
     `braking` is the far sensor the train brakes for, and None where it does
-    not brake: a braking asks 0 and ends with `0.0`. `down` is the rate that
-    brings the train to rest over that end's stopping distance during a
-    braking, in scale km/h per second (`_brake`), and None where the speed
+    not brake: a braking asks 0 and ends with `0.0`. `down` is the final
+    braking rate during a braking, in scale km/h per second (`_brake`), and
+    None where the speed
     falls at the train's deceleration (`_rates`). `zeroed` says the train's
     throttle sent `0` during the braking (`_on_throttle_wanted`): from then
     each step falls at the higher of `down` and the train's deceleration as
@@ -2132,21 +2131,17 @@ class LayoutInterface:
     def _brake(self, train: str, far: str) -> None:
         """The train braked to rest at `far`, the far sensor of the block it
         runs through: the end it leaves that block by, whichever end it came
-        in at. Its speed falls evenly from the one last written to 0 over
-        that end's stopping distance (`Layout.stopping_at`), and the braking
-        ends with `0.0` (rails49/.github#90).
+        in at. Its speed falls from the one last written to 0 at the final
+        braking rate, `FINAL_BRAKING_KMH_S`, at every block end, and the
+        braking ends with `0.0` (rails49/.github#90).
 
-        With `v` the speed last written, as a magnitude in scale km/h, and
-        `d` the stopping distance in mm, the braking lasts 2 × `d` ÷ `v`,
-        `v` taken in mm/s on the track at the installation's scale, and the
-        speed falls at `v` over that time. At 30 km/h in N, 52.08 mm/s, over
-        100 mm it lasts 3.84 s at 7.81 km/h per second. The first step is
-        written in this turn, half a step, whatever the train's speed was
-        doing; each later one comes `STEP_S` after the last (`_step`).
+        The first step is written in this turn, half a step, whatever the
+        train's speed was doing; each later one comes `STEP_S` after the last
+        (`_step`). From 30 km/h the steps write 27.75 km/h and then 4.5 less
+        each, and `0.0` 0.7 s after the report: about 17 mm of track in N.
 
-        An end that gives no stopping distance stops the train at once, and
-        so does a train at 0 (`_stop`). A train already braking for `far` is
-        left as it is."""
+        A train at 0 is written `0.0` at once (`_stop`). A train already
+        braking for `far` is left as it is."""
         held = self._momentum.get(train)
         if held is not None and held.braking == far:
             return
@@ -2301,8 +2296,8 @@ class LayoutInterface:
 
     def _lower(self, block: str) -> None:
         """The `caution` drop, checked (#1169): a train at `clear` whose far
-        signal shows `stop` has only a stopping distance left after its far
-        sensor. Checked at the entry sensor's first `occupied` report since the
+        signal shows `stop` has only its braking left after its far sensor.
+        Checked at the entry sensor's first `occupied` report since the
         move was acted on (`_entered`), when that level has stood
         (`_read_crossing`) and at each `state/aspects` (rails49/.github#88).
         Kept on the crossing, so whatever gives the speed later gives
@@ -2545,7 +2540,7 @@ class LayoutInterface:
         sensor brakes it, a switch to `manual` lets it finish, and an
         `on` after a cut gives it its grant's speed (`_resume`). The one
         exception to keeping the speed is the `caution` drop (`_lower`): the
-        far sensor leaves the train only a stopping distance. Bar a train
+        far sensor leaves the train only its braking. Bar a train
         **standing**, whose last speed written is `0.0` on every car or none
         at all, the zeros at startup and at a cut counting: it would hold its
         route and never reach its far sensor, so it is given its grant's speed
@@ -2736,9 +2731,9 @@ class LayoutInterface:
         of a frame** (rails49/.github#90). Every nonzero frame is dropped
         until the step that writes its `0.0`, one of the other sign included.
         A `0` ends the wait below, and from the braking's next step the speed
-        falls at the higher of the braking's own rate and the train's
+        falls at the higher of the final braking rate and the train's
         deceleration (`_rates`): the train stops no later than the lever's `0`
-        asks, and inside its stopping distance.
+        asks, and no later than the braking would have.
 
         **A train stopped running at its far sensor stands until its throttle
         sends `0`** (#1421). Once its braking is over, every nonzero frame
@@ -3477,12 +3472,11 @@ class LayoutInterface:
     def _stand(self, end: str) -> None:
         """An `occupied` report in order from `end` whose count runs, where it
         is the far sensor of an outstanding crossing this app drives or whose
-        train a throttle holds: the train brakes for `end` from this turn, over
-        that end's stopping distance and to `0.0` at once where it gives none
-        (`_brake`, rails49/.github#90), and stands (`_Crossing.standing`). A
-        report after a `clear` that stood finds the train standing no longer
-        and brakes it again, from the speed it then has and over the whole
-        distance. A held train whose lever asked a speed also
+        train a throttle holds: the train brakes for `end` from this turn at
+        the final braking rate (`_brake`, rails49/.github#90), and stands
+        (`_Crossing.standing`). A report after a `clear` that stood finds the
+        train standing no longer and brakes it again, from the speed it then
+        has. A held train whose lever asked a speed also
         stands until its throttle sends `0` (`_on_throttle_wanted`, #1421);
         one slowing to its lever's `0` waits for none (`_asked`). A train
         nobody drives is written nothing, and neither is one that stands

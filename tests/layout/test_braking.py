@@ -2,8 +2,7 @@
 its far sensor's first `occupied` report: the cases the system tests are too
 coarse for (`tests/system/test_far_sensor_stop.py`, rails49/.github#90).
 
-Run on the line of `test_arrival.py`, whose document gives no `stopping`, a
-train standing in `w` with its nose to `w.B`, moved at 30 km/h. No curve row
+Run on the line of `test_arrival.py`, a train standing in `w` with its nose to `w.B`, moved at 30 km/h. No curve row
 is published, so each row is the km/h over the 250 km/h assumed at full. At
 45 km/h per second a step takes 4.5 km/h off, the first step half that: from
 30 km/h a first step to 27.75 in the turn of the far sensor's report, and 7
