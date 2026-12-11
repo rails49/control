@@ -329,9 +329,10 @@ class Scheduler:
         self._listed = False
         self._written: Timetable | None = None  # the document the store has
         self._said: Payload | None = None  # the timetable row last sent
-        # Request id -> the start block it sends its train to, for each
-        # first request of a load not yet ended (#1353).
-        self._to_start: dict[str, str] = {}
+        # Request id -> the start block it sends its train to and which of
+        # the three requests it is, 1 to 3, for each not yet ended (#1353,
+        # #1675).
+        self._to_start: dict[str, tuple[str, int]] = {}
         self._state = self._restarted(bus.last_values.get(TIMETABLE))
         # Before the opening rows and not after. Over a broker a publish is
         # asynchronous where a subscribe waits for the broker to acknowledge,
@@ -745,15 +746,15 @@ class Scheduler:
                 train = self._train_of.pop(answered, None)
                 if leaf == "request_completed" and route and train is not None:
                     self._ran(train, route)
-                block = self._to_start.pop(answered, None)
+                sent = self._to_start.pop(answered, None)
                 positioning = answered in self._state.positioning
                 if (
-                    block is not None
+                    sent is not None
                     and train is not None
                     and positioning
                     and rejected_for(payload) == Reason.UNREACHABLE
                 ):
-                    self._either_way(train, block)
+                    self._either_way(train, *sent)
                 self._state = release.ended(
                     self._state,
                     answered,
@@ -1080,22 +1081,36 @@ class Scheduler:
             end = facing_ends(f"{start.at}.{start.facing}")[0]
             request = self._drag(train, (end,))
             if request is not None:
-                self._to_start[request] = start.at
+                self._to_start[request] = (start.at, 1)
                 self._state = release.positioned(self._state, request)
         self._settle()  # the row that says `starting`, ahead of a turn
         if self._state.phase == release.STARTING:
             for train in release.start_blocks(self._state):
                 self._face_as_recorded(train)
 
-    def _either_way(self, train: str, block: str) -> None:
-        """The second request that sends `train` to its start block
-        `block`, after the dispatcher rejected the first as `unreachable`:
-        to both ends of the block (#1353). It is listed in `positioning`
-        before the first one is told ended, so the timetable does not start
-        between the two. It is not in `_to_start`, so its own rejection is
-        followed by nothing."""
+    def _either_way(self, train: str, block: str, tried: int) -> None:
+        """What follows the dispatcher's `unreachable` rejection of request
+        `tried` of the three that send `train` to its start block `block`
+        (#1353, #1675).
+
+        After the first, the second: to both ends of the block. After the
+        second, the train is turned as `_turn` turns it, and the third goes
+        to both ends of the block, departing by the end the new facing
+        gives, so the train leaves with its other end leading. Where `_turn`
+        drops the turn, no third goes. After the third, the train is turned
+        back and nothing more goes.
+
+        The second and the third are listed in `positioning` before the one
+        rejected is told ended, so the timetable does not start between the
+        two. None of the turns is told to the release rule."""
+        if tried == 3:
+            self._turn(train)
+            return
+        if tried == 2 and not self._turn(train):
+            return
         request = self._drag(train, (f"{block}.A", f"{block}.B"))
         if request is not None:
+            self._to_start[request] = (block, tried + 1)
             self._state = release.positioned(self._state, request)
 
     def _start_wanted(self, payload: Payload) -> None:

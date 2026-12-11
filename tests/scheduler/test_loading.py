@@ -215,8 +215,7 @@ AGAIN = f"express_2-{NONCE}-2"
 
 
 def test_a_request_to_a_start_block_rejected_unreachable_is_asked_either_way() -> None:
-    """One more request, to both ends of the block. A second rejection is
-    followed by nothing."""
+    """One more request, to both ends of the block."""
     bus = standing(Store(evening()))
     load(bus)
     seen = collect(bus, SUBMITTED)
@@ -232,11 +231,6 @@ def test_a_request_to_a_start_block_rejected_unreachable_is_asked_either_way() -
         }
     ]
     assert row(bus)["positioning"] == [AGAIN]
-
-    reject(bus, AGAIN)
-
-    assert len(seen) == 1
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
 
 
 def test_a_request_to_a_start_block_rejected_another_way_is_not_asked_again() -> None:
@@ -261,6 +255,47 @@ def test_the_second_request_is_listed_before_the_first_one_ends() -> None:
 
     assert asked == []
     assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [AGAIN])
+
+
+THIRD = f"express_2-{NONCE}-3"
+"""The id of the third request that sends `express_2` to its start block."""
+
+
+def rejected_twice(bus: InProcessBus) -> list[tuple[str, Payload]]:
+    """`evening` loaded with the history invariants held, and the first
+    request rejected `unreachable`. Each frame from then on, then the second
+    rejected `unreachable` too."""
+    held(bus)
+    load(bus)
+    reject(bus, TO_START)
+    seen = heard(bus, "tc49/#")
+    reject(bus, AGAIN)
+    return seen
+
+
+def test_a_second_unreachable_rejection_turns_the_train_and_asks_a_third_time() -> (
+    None
+):
+    """One facing row turns `express_2`, and then the third request goes to
+    both ends of `dn_w`, departing by `up_e.B`, the end the new facing
+    gives."""
+    bus = standing(Store(evening()))
+
+    seen = rejected_twice(bus)
+
+    said = [(topic, payload) for topic, payload in seen if topic != REJECTED]
+    assert [topic for topic, _ in said] == [FACING, SUBMITTED, TIMETABLE]
+    assert (said[0][1]["facing"]["express_2"], said[0][1]["leading"]["express_2"]) == (
+        "up_e.A-to-B",
+        "rear",
+    )
+    assert said[1][1] == {
+        "id": THIRD,
+        "train": "express_2",
+        "depart": "up_e.B",
+        "dest": ["dn_w.A", "dn_w.B"],
+    }
+    assert row(bus)["positioning"] == [THIRD]
 
 
 def test_a_request_of_the_timetable_loaded_before_is_not_asked_again() -> None:
@@ -362,7 +397,7 @@ CANCELLED = "tc49/dispatch/request_cancelled"
 
 def out_of_place(ending: str) -> InProcessBus:
     """A scheduler with `evening` loaded and power on, whose requests that
-    send `express_2` to its start block ended as `ending` says: both
+    send `express_2` to its start block ended as `ending` says: all three
     rejected `unreachable`, the first cancelled, or the first rejected
     `no_fit`. `express_2` still stands in `up_e`."""
     bus = standing(Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",)))))
@@ -371,6 +406,7 @@ def out_of_place(ending: str) -> InProcessBus:
     if ending == "unreachable":
         reject(bus, TO_START)
         reject(bus, AGAIN)
+        reject(bus, THIRD)
     elif ending == "cancelled":
         say(bus, CANCELLED, {"id": TO_START})
     else:
