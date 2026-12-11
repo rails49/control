@@ -391,12 +391,12 @@ def test_the_lever_goes_back_to_0_two_seconds_after_the_train_stands() -> None:
     railroad = Railroad()
     railroad.until(railroad.lever_asked(1))
     railroad.drives(stands="west.B", leaves="west.B", entry="east.A", far="east.B")
-    stood = railroad.when(TRACTION, lambda frame: frame["speed"] == 0.0)[-1]
-
-    railroad.step(1.9)
-    assert len(railroad.levers()) == 1
+    far = railroad.when(SENSOR, lambda frame: frame["addr"] == "east.B")[0]
     railroad.until(railroad.lever_asked(2))
 
+    # The far sensor's braking from 30 km/h ends 0.7 s after its report.
+    stood = railroad.when(TRACTION, lambda frame: frame["speed"] == 0.0)[-1]
+    assert stood == pytest.approx(far + 0.7)
     assert lever_at_0(railroad) == pytest.approx(stood + 2.0)
 
 
