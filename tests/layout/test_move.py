@@ -100,7 +100,6 @@ def test_an_align_lets_through_the_move_it_names_and_no_other() -> None:
             "connection": "crossover",
             "transit": "to_dn",
             "into": "dn_e",
-            "speed": 250,
         },
     )
     bus.drain()

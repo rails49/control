@@ -4,8 +4,8 @@ Commands in, observations out, plus ownership of time (SYSTEM.md, layout
 interface; ADR-0009, ADR-0047). The commands it responds to,
 `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/power_wanted` and
 `tc49/layout/settings_wanted`, are named for it rather than for whoever sends
-them, and it never asks which component did: today the dispatcher sends one,
-the driver another and a page the rest, and nothing here would change if that moved. It names its commands
+them, and it never asks which component did: today the dispatcher sends two and
+a page the rest, and nothing here would change if that moved. It names its commands
 rather than filtering by prefix, which is the one exception rule 3 allows: a
 `tc49/layout/#` filter would hand it back its own rows. It acts on a `move` only if that train
 is standing at the transit's near end (ADR-0047): a stale redelivery
@@ -15,7 +15,7 @@ clock, no stamp, no agreement between apps.
 Everything the bus hands it is **read** and never trusted (#262, rule 4): the
 `move` it acts on and the two placements that move steel without one. A leaf
 names the component that answers for it and not the process that published
-this frame — under MQTT the driver, the dispatcher and a page are each another
+this frame — under MQTT the dispatcher and a page are each another
 container — so a payload proves nothing, and a binding that raised on one
 would be taken down by whoever published it, leaving the railroad running
 without the thing that watches it. A frame that cannot be read is **dropped**,
@@ -62,12 +62,10 @@ on, so it runs to its sensors, and while the supply is off its readings
 wait, firing at ON with the time they had left — a train a cut left between
 blocks finishes its move when the power comes back.
 
-The **speed** the command carries is ignored here for that same reason
-(#283): a delay this app chose is not a distance divided by a speed, so
-running the transit at 0.4 would take exactly as long as running it at 1.0
-and pretending otherwise would put a travel-time model in the one place
-ADR-0030 says the physical railroad decides. A binding that drives steel is
-where the field means something.
+A move takes the same fixed delay at any speed: a delay this app chose is
+not a distance divided by a speed, and pretending otherwise would put a
+travel-time model in the one place ADR-0030 says the physical railroad
+decides.
 
 One event queue, ordered by (time, sequence), advances the run clock
 (`tc49.lib.clock`), with the wait injected: batch (``run``) jumps the clock
@@ -223,8 +221,8 @@ class Simulator:
         they were.
 
         `settings`: the railroad's settings, said on
-        `tc49/layout/state/settings` as the layout interface says them, so
-        that the driver hears the speeds it prices a grant at (#1133). None
+        `tc49/layout/state/settings` as the layout interface says them
+        (#1133). None
         is the defaults, `lib.settings`'. This binding sends no point command
         and holds no throttle, so the point gap and the throttle silence are
         said and nothing here runs on them, nor on the sensor silence, the
@@ -327,8 +325,7 @@ class Simulator:
         bus.publish("tc49/layout/state/power", {"power": OFF})
         self._fast = None if fast is None else fast()
         # The railroad's settings, stated from the constructor as `layout`
-        # states them on each build: the driver prices no grant until it has
-        # heard the speeds (#1133).
+        # states them on each build (#1133).
         bus.publish(SETTINGS, said(self._settings, self._installation))
         # No sensor is unknown, stated so a client on this binding is served
         # the value it would be served on `layout` (ADR-0032, #1148).
@@ -374,9 +371,8 @@ class Simulator:
         once on `state/settings` and each handed to `keep`, the gap and the
         speeds with the railroad, the silences and the arrival allowance with
         the installation. A gesture the contract does not read is dropped
-        whole (ADR-0034). Nothing here runs on the gap, the silences or the
-        allowance; the speeds are the
-        driver's."""
+        whole (ADR-0034). Nothing here runs on the gap, the silences, the
+        allowance or the speeds."""
         wanted = wanted_settings(payload)
         if wanted is None:
             return

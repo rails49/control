@@ -74,7 +74,7 @@ RECORDING = [
     frame(
         "40.400",
         "tc49/layout/move",
-        {"train": "t1", "connection": "c", "transit": "x", "into": "b", "speed": 150},
+        {"train": "t1", "connection": "c", "transit": "x", "into": "b"},
     ),
     frame(
         "41.000",
@@ -109,7 +109,7 @@ def test_a_trip_is_told_from_the_grant_to_the_cut(
     assert trains.split("\n")[2:] == [
         "  t1: in a, locks a",
         "     -2.000  granted c.x into b, clear",
-        "     -1.600  move c.x into b, speed 150",
+        "     -1.600  move c.x into b",
         "     -1.000  sensor b.w occupied, block b",
         "",
     ]
