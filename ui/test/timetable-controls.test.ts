@@ -679,8 +679,8 @@ describe("Repeat", () => {
 });
 
 describe("Start", () => {
-  it("is drawn only while the phase is loaded", async () => {
-    const { shell, controls } = await standing(row({ phase: "loaded" }));
+  it("is drawn only while the phase is starting", async () => {
+    const { shell, controls } = await standing(row({ phase: "starting" }));
     expect(part(controls, ".start")!.textContent!.trim()).toBe("Start");
 
     await said(shell, TIMETABLE, row({ phase: "running" }));
@@ -691,7 +691,7 @@ describe("Start", () => {
   });
 
   it("publishes timetable_start_wanted with no fields", async () => {
-    const { controls } = await standing(row({ phase: "loaded" }));
+    const { controls } = await standing(row({ phase: "starting" }));
     part(controls, ".start")!.click();
     expect(written()).toEqual([
       { topic: "tc49/schedule/timetable_start_wanted", payload: {} },
@@ -737,7 +737,7 @@ describe("the Record switch", () => {
     const { shell, controls } = await standing(null);
     expect(part(controls, ".record")!.disabled).toBe(true);
 
-    await said(shell, TIMETABLE, row({ phase: "loaded" }));
+    await said(shell, TIMETABLE, row({ phase: "starting" }));
     expect(part(controls, ".record")!.disabled).toBe(false);
 
     await said(shell, TIMETABLE, row({ phase: "running" }));

@@ -55,7 +55,7 @@ import { trackLive, type Power } from "./trace.js";
 
 /** The two phases of a loaded timetable (BUS.md). A running timetable
  *  repeats and never ends. */
-export type Phase = "loaded" | "running";
+export type Phase = "starting" | "running";
 
 /** What became of an entry (BUS.md): `later`, its time has not come; `held`,
  *  due and waiting on its train; `out`, gone to the dispatcher as a request;
@@ -69,7 +69,7 @@ export type EntryState =
   | "cancelled"
   | "skipped";
 
-const PHASES: ReadonlySet<string> = new Set(["loaded", "running"]);
+const PHASES: ReadonlySet<string> = new Set(["starting", "running"]);
 
 const STATES: ReadonlySet<string> = new Set([
   "later",
@@ -458,10 +458,10 @@ export interface Start {
 }
 
 /** Whether the roster shows where the loaded timetable starts its trains:
- *  only while its phase is `loaded`, as a timetable that has started moves
+ *  only while its phase is `starting`, as a timetable that has started moves
  *  its trains out of their start blocks. */
 export function startShown(timetable: Timetable | null): timetable is Timetable {
-  return timetable?.phase === "loaded";
+  return timetable?.phase === "starting";
 }
 
 /**

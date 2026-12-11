@@ -438,8 +438,8 @@ class Unread(Logged):
 
 
 def test_with_power_off_a_repeat_changes_the_row_and_the_document() -> None:
-    """In `loaded` and in `running` (#1368)."""
-    for phase in ("loaded", "running"):
+    """In `starting` and in `running` (#1368)."""
+    for phase in ("starting", "running"):
         store, bus = evening(FREIGHT, EXPRESS, phase=phase)
 
         say(bus, REPEAT_WANTED, {"repeat": "03:00"})

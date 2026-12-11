@@ -86,20 +86,20 @@ The rules, in the words of #1345 and #1363:
   request and its ending, and a request that has gone out is left alone.
   It is taken in every phase and with Record on or off (`changed`).
 - **Repeat.** A person sets the loaded timetable's `repeat` while power
-  reads `off`, in `loaded` and `running`. It is dropped where an entry would
+  reads `off`, in `starting` and `running`. It is dropped where an entry would
   fall at or after `start` plus `repeat`. In `running`, every entry's round
   moves by the same number, r − R, where R is the clock's round under the
   old repeat and r under the new one, each the whole repeats from `start`
   to the clock and 0 with the clock before `start`. Where that would put
   an entry below round 0, every entry moves by minus the lowest round
-  instead. An entry's state, request and ending stay. In `loaded`, and in
+  instead. An entry's state, request and ending stay. In `starting`, and in
   `running` before the first clock row, the rounds stay (`repeated`).
 - **Load.** A timetable a person asks for by name is loaded only while power
   reads `off`, and once the trains on the layout were told (`loads`). Its
-  phase is `loaded` and Record is off. The requests the scheduler submits to
+  phase is `starting` and Record is off. The requests the scheduler submits to
   send trains to their start blocks are listed until each ends (`loaded`,
   `positioned`).
-- **Start.** A `loaded` timetable starts when every request to a start block
+- **Start.** A `starting` timetable starts when every request to a start block
   has ended, however it ended, and power reads `on`. It also starts when a
   person asks. A timetable with no such request starts when power reads `on`
   (`starts`).
@@ -167,9 +167,9 @@ from tc49.lib.timetable import (
 UNTITLED = "untitled"
 """The name of the timetable the scheduler makes itself."""
 
-LOADED = "loaded"
+STARTING = "starting"
 RUNNING = "running"
-PHASES = (LOADED, RUNNING)
+PHASES = (STARTING, RUNNING)
 """The phases of a loaded timetable."""
 
 LATER = "later"
@@ -233,11 +233,11 @@ class State:
     timetable: Timetable | None = None
     """The loaded timetable, or None. The fields down to `progress` mean
     nothing without one."""
-    phase: str = LOADED
-    """`loaded` or `running`."""
+    phase: str = STARTING
+    """`starting` or `running`."""
     record: bool = False
     """Whether a person's drags and turn-rounds are added as entries."""
-    starting: bool = False
+    awaited: bool = False
     """Whether the timetable was started and no clock row has read its start
     time since."""
     positioning: tuple[str, ...] = ()
@@ -285,10 +285,10 @@ def clocked(state: State, time: int, speed_up: float) -> State:
     the clock to the row's time of day on day 0, as `made` sets them.
     """
     timetable = state.timetable
-    if state.starting and timetable is not None:
+    if state.awaited and timetable is not None:
         if not timetable.start <= time <= timetable.start + 2 * speed_up:
             return state
-        return replace(state, clock=time, starting=False)
+        return replace(state, clock=time, awaited=False)
     if (
         _records(state)
         and timetable is not None
@@ -581,7 +581,7 @@ def repeated(state: State, repeat: int) -> State:
     `_round` counts it. Where that would put an entry below round 0, every
     entry moves by minus the lowest round instead. So the entries keep
     their rounds relative to each other, and a train late by a round stays
-    late by a round. An entry's state, request and ending stay. In `loaded`,
+    late by a round. An entry's state, request and ending stay. In `starting`,
     and where no clock was told, the rounds stay.
     """
     if state.timetable is None or state.power != OFF:
@@ -635,7 +635,7 @@ def loaded(state: State, timetable: Timetable) -> State:
     """The state with `timetable`, read from the store, loaded in place of
     the one loaded. The scheduler calls it where `loads` said yes.
 
-    Its phase is `loaded` and Record is off. No entry has gone out and no
+    Its phase is `starting` and Record is off. No entry has gone out and no
     request to a start block is listed. What the state was told of the
     railroad is kept, the requests in flight among them.
     """
@@ -659,7 +659,7 @@ def starts(state: State, asked: bool = False) -> bool:
     """Whether to start the timetable, which the scheduler does by asking for
     the clock to be set to `start` and calling `started`.
 
-    A `loaded` timetable starts when every request to a start block has
+    A `starting` timetable starts when every request to a start block has
     ended, however it ended, and power reads `on`. It also starts when a
     person asks, which `asked` says. A timetable with no such request starts
     when power reads `on`. In any other phase, and with no timetable loaded,
@@ -667,7 +667,7 @@ def starts(state: State, asked: bool = False) -> bool:
     """
     return (
         state.timetable is not None
-        and state.phase == LOADED
+        and state.phase == STARTING
         and (asked or (not state.positioning and state.power == ON))
     )
 
@@ -677,7 +677,7 @@ def started(state: State) -> State:
     timetable's start time: `running`, the clock at `start` on day 0, with
     clock rows ignored until one reads it (`clocked`)."""
     assert state.timetable is not None
-    return replace(state, phase=RUNNING, clock=state.timetable.start, starting=True)
+    return replace(state, phase=RUNNING, clock=state.timetable.start, awaited=True)
 
 
 def due(state: State) -> tuple[Release, ...]:
@@ -855,7 +855,7 @@ def _once(
     ruled on in order of round and then position."""
     timetable = state.timetable
     assert timetable is not None
-    clock = None if state.phase == LOADED else state.clock
+    clock = None if state.phase == STARTING else state.clock
     ruled = [
         (
             replace(one, state=LATER, request=None, round=one.round + 1)

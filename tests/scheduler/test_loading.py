@@ -108,7 +108,7 @@ def test_a_load_sends_each_train_standing_elsewhere_to_its_start_block() -> None
     ]
     assert row(bus) == {
         "timetable": "evening",
-        "phase": "loaded",
+        "phase": "starting",
         "record": False,
         "start": "06:00",
         "repeat": "1d00:00",
@@ -149,7 +149,7 @@ def test_a_train_in_its_start_block_gets_no_request_whatever_its_facing() -> Non
     load(bus)
 
     assert seen == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("loaded", [])
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
 
 
 def test_a_load_with_power_on_is_dropped() -> None:
@@ -224,7 +224,7 @@ def test_a_request_to_a_start_block_rejected_unreachable_is_asked_either_way() -
     reject(bus, AGAIN)
 
     assert len(seen) == 1
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("loaded", [])
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
 
 
 def test_a_request_to_a_start_block_rejected_another_way_is_not_asked_again() -> None:
@@ -248,7 +248,7 @@ def test_the_second_request_is_listed_before_the_first_one_ends() -> None:
     reject(bus, TO_START)
 
     assert asked == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("loaded", [AGAIN])
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [AGAIN])
 
 
 def test_a_request_of_the_timetable_loaded_before_is_not_asked_again() -> None:
@@ -273,7 +273,7 @@ def test_the_timetable_starts_when_the_last_request_to_a_start_block_ends() -> N
     asked = collect(bus, CLOCK_WANTED)
 
     assert asked == []
-    assert row(bus)["phase"] == "loaded"
+    assert row(bus)["phase"] == "starting"
 
     say(bus, COMPLETED, {"id": TO_START})
 
@@ -290,7 +290,7 @@ def test_with_power_off_the_timetable_does_not_start_until_it_reads_on() -> None
     say(bus, COMPLETED, {"id": TO_START})
 
     assert asked == []
-    assert row(bus)["phase"] == "loaded"
+    assert row(bus)["phase"] == "starting"
 
     power(bus, "on")
 
@@ -355,7 +355,7 @@ def test_a_load_replaces_the_loaded_timetable_and_leaves_its_requests_alone() ->
     assert seen == []
     assert row(bus) == {
         "timetable": "morning",
-        "phase": "loaded",
+        "phase": "starting",
         "record": False,
         "start": "09:00",
         "repeat": "1d00:00",
@@ -719,7 +719,7 @@ def test_a_restart_adopts_a_loaded_timetable_and_its_requests_to_start_blocks() 
     bus = restarted(store, rows)
     asked = collect(bus, CLOCK_WANTED)
 
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("loaded", [TO_START])
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [TO_START])
     assert row(bus)["record"] is False
 
     power(bus, "on")
@@ -739,7 +739,7 @@ def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> No
     bus = restarted(store, rows)
     asked = collect(bus, CLOCK_WANTED)
 
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("loaded", [])
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
 
     power(bus, "on")
 

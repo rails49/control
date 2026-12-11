@@ -290,7 +290,7 @@ def test_a_timetable_is_recorded_and_run_again() -> None:
     to_start = [payload["id"] for payload in railroad.said("request_submitted", loaded)]
     assert railroad.row() == {
         "timetable": "untitled",
-        "phase": "loaded",
+        "phase": "starting",
         "record": False,
         "start": "06:00",
         "repeat": "1d00:00",
@@ -399,7 +399,7 @@ the round before began."""
 def test_a_timetable_with_a_short_repeat_runs_across_midnight_and_again() -> None:
     railroad = Railroad(23 * 3600 + 50 * 60, NIGHT)
     railroad.press(TIMETABLE_WANTED, {"timetable": "night"})
-    assert railroad.row()["phase"] == "loaded"
+    assert railroad.row()["phase"] == "starting"
     assert railroad.row()["positioning"] == []
 
     railroad.press(POWER_WANTED, {"power": "on"})

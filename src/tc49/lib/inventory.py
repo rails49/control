@@ -280,7 +280,7 @@ TOPICS: dict[str, Topic] = {
     # A person starts the loaded timetable. No fields (#1353).
     "tc49/schedule/timetable_start_wanted": Topic((), browser=True),
     # The loaded timetable, written when it changes: `timetable` is its name,
-    # or `null`, and then no other field is present. `phase` is `loaded` or
+    # or `null`, and then no other field is present. `phase` is `starting` or
     # `running`, `start` is `"HH:MM"`, `repeat` is a length in the time
     # form, `trains` maps each train to `{at, facing}`, `positioning` lists
     # request ids, and `entries` is each entry's document fields with its

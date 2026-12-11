@@ -616,7 +616,7 @@ def test_a_train_placed_where_a_named_train_starts_is_added() -> None:
 
 
 def test_a_train_placed_while_a_timetable_is_loaded_is_not_added() -> None:
-    """With Record switched on, as a `loaded` timetable adds no entry for a
+    """With Record switched on, as a `starting` timetable adds no entry for a
     drag either."""
     trains = {
         "freight_1": TrainStart("yard_w", "A-to-B"),
@@ -632,7 +632,7 @@ def test_a_train_placed_while_a_timetable_is_loaded_is_not_added() -> None:
     power(bus, "off")
     say(bus, TIMETABLE_WANTED, {"timetable": "evening"})
     say(bus, RECORD_WANTED, {"record": True})
-    assert (row(bus)["phase"], row(bus)["record"]) == ("loaded", True)
+    assert (row(bus)["phase"], row(bus)["record"]) == ("starting", True)
 
     place(bus, "shunter", "up_w")
 
