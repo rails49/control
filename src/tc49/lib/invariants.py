@@ -101,7 +101,6 @@ from tc49.lib.inventory import (
     split_device,
 )
 from tc49.lib.layout import (
-    CENTERED,
     FACINGS,
     HEAD,
     LEADING_ENDS,
@@ -2377,11 +2376,8 @@ class Record:
             and not (before.reached or before.far_said)
         )
         made_up = self.roster.trains.get(train)
-        into = block_of(ends[0])
-        centered = (
-            self.layout.stop_position.get(into) == CENTERED
-            and made_up is not None
-            and made_up.length < self.layout.blocks.get(into, 0)
+        centered = self.layout.stops_centered(
+            block_of(ends[0]), None if made_up is None else made_up.length
         )
         return _Going(
             opposite_end(ends[0]), exit=ends[1] if short else None, centered=centered

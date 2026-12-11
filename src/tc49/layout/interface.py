@@ -459,7 +459,6 @@ from tc49.lib.inventory import (
     split_device,
 )
 from tc49.lib.layout import (
-    CENTERED,
     FACINGS,
     HEAD,
     STOPPING_SPEED_KMH,
@@ -1720,6 +1719,7 @@ class LayoutInterface:
             left = before.far_said
         else:
             left = self._reads_occupied(near)
+        made_up = self._roster.trains.get(commanded.train)
         crossing = _Crossing(
             origin=block_of(near),
             exit=near,
@@ -1731,7 +1731,9 @@ class LayoutInterface:
             head_first=bool(head_first),
             driving=driving,
             reported=reported,
-            centered=self._centers(commanded.train, commanded.into),
+            centered=self._layout.stops_centered(
+                commanded.into, None if made_up is None else made_up.length
+            ),
         )
         # A stale crossing into this block keeps no earlier place: the order
         # is what says which of a train's crossings is the later (`_outstanding`).
@@ -1744,19 +1746,6 @@ class LayoutInterface:
             count = self._counts.get(crossing.far)
             if count is not None and count.level == OCCUPIED:
                 self._stand(crossing.far)
-
-    def _centers(self, train: str, block: str) -> bool:
-        """Whether a move of `train` into `block` ends in a centered stop
-        (`_Crossing.centered`, #1663): the block's stop position is
-        `centered` and the roster names the train, shorter than the block. A
-        train as long as the block or longer, and one the roster does not
-        name, take the far stop."""
-        made_up = self._roster.trains.get(train)
-        return (
-            self._layout.stop_position.get(block) == CENTERED
-            and made_up is not None
-            and made_up.length < self._layout.blocks[block]
-        )
 
     def _reverses(self, train: str, near: str) -> bool:
         """Whether a move leaving through `near` flips a train this app is
