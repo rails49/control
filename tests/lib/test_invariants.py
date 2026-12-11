@@ -40,6 +40,8 @@ from tc49.lib.invariants import (
     RAILROAD,
     REQUEST_CANCELLED,
     REQUEST_COMPLETED,
+    REQUEST_REJECTED,
+    REQUEST_SUBMITTED,
     ROUTE_CHOSEN,
     SET,
     SETTINGS,
@@ -2293,7 +2295,7 @@ def stopped_at(at: str = "west_1", run: str = "B-to-A", train: str = "t1") -> Pa
 def test_a_train_is_turned_to_the_facing_it_had_at_the_stop(row: Payload) -> None:
     """With `stop` in the row a train's start block is the block and facing
     `stop.trains` gives it (#1672)."""
-    retained = FACES | {TIMETABLE: row | {"trains": {}}}
+    retained: Rows = FACES | {TIMETABLE: row | {"trains": {}}}
     found = breaches_over(
         adr_0019_facing_turns_on_a_move, MEET, retained, [TO_ITS_START]
     )
@@ -2320,6 +2322,115 @@ def test_with_a_stop_the_row_s_trains_allow_no_turn(row: Payload) -> None:
         adr_0019_facing_turns_on_a_move, MEET, retained, [TO_ITS_START]
     )
     assert found == WITH_NO_MOVE
+
+
+def positioning(*ids: str, trains: Payload | None = None) -> tuple[str, Payload]:
+    """`starting()` listing `ids` in `positioning`, with `trains` as its
+    start blocks, none by default."""
+    return (TIMETABLE, starting() | {"trains": trains or {}, "positioning": [*ids]})
+
+
+def submitted(rid: str, train: str = "t1") -> tuple[str, Payload]:
+    return (REQUEST_SUBMITTED, {"id": rid, "train": train, "to": ["west_1.A"]})
+
+
+def rejected(rid: str, reason: str = "unreachable") -> tuple[str, Payload]:
+    return (REQUEST_REJECTED, {"id": rid, "reason": reason})
+
+
+TURNED_BACK = faced("west_1.A-to-B", "head")
+"""From `TO_ITS_START`: t1 turned at rest back to how `FACES` has it."""
+
+BACK_WITH_NO_MOVE = ["t1 turned from west_1.B-to-A to west_1.A-to-B with no move"]
+
+
+def test_an_unreachable_start_request_allows_one_turn_at_rest() -> None:
+    """The scheduler turns a train whose request to its start block was
+    rejected `unreachable`, and sends it there backwards (#1672). One
+    rejection allows one turn."""
+    once: Messages = [submitted("r1"), positioning("r1"), rejected("r1"), TO_ITS_START]
+    assert breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, once) == []
+    twice: Messages = [*once, TURNED_BACK]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, twice)
+    assert found == BACK_WITH_NO_MOVE
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        [submitted("r1"), positioning("r1")],
+        [submitted("r1"), positioning("r1"), rejected("r1", "no_fit")],
+        [submitted("r1"), positioning("r1"), (REQUEST_CANCELLED, {"id": "r1"})],
+        [submitted("r1"), positioning("r2"), rejected("r1")],
+        [submitted("r1", "t2"), positioning("r1"), rejected("r1")],
+        [submitted("r1"), positioning("r1"), rejected("r1"), submitted("r2")],
+    ],
+    ids=[
+        "no rejection",
+        "a rejection for another reason",
+        "a cancel",
+        "the row does not list the request",
+        "the request is another train's",
+        "a request submitted since",
+    ],
+)
+def test_a_turn_no_unreachable_start_request_allows_is_reported(
+    heard: Messages,
+) -> None:
+    said: Messages = [*heard, TO_ITS_START]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, said)
+    assert found == WITH_NO_MOVE
+
+
+@pytest.mark.parametrize(
+    ("turn", "line"),
+    [
+        (TURNED, WITH_NO_MOVE),
+        (
+            faced("w_main.A-to-B", "rear"),
+            ["t1 turned from west_1.A-to-B to w_main.A-to-B with no move"],
+        ),
+    ],
+    ids=["the leading end did not change", "another block"],
+)
+def test_an_unreachable_start_request_allows_no_other_facing_change(
+    turn: tuple[str, Payload], line: list[str]
+) -> None:
+    said: Messages = [submitted("r1"), positioning("r1"), rejected("r1"), turn]
+    found = breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, said)
+    assert found == line
+
+
+def test_a_train_backed_into_its_start_block_is_turned_as_the_scheduler_does() -> None:
+    """Two rejections, a turn and a third request (#1670). Where the third is
+    rejected too, the scheduler turns the train back. Where it completes,
+    the turn in the start block is to the facing the row records."""
+
+    def tried(trains: Payload | None = None) -> Messages:
+        return [
+            submitted("r1"),
+            positioning("r1", trains=trains),
+            rejected("r1"),
+            positioning(trains=trains),
+            submitted("r2"),
+            positioning("r2", trains=trains),
+            rejected("r2"),
+            positioning(trains=trains),
+            TO_ITS_START,
+            submitted("r3"),
+            positioning("r3", trains=trains),
+        ]
+
+    given_up: Messages = [*tried(), rejected("r3"), positioning(), TURNED_BACK]
+    assert breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, given_up) == []
+    recorded = {"t1": {"at": "west_1", "facing": "A-to-B"}}
+    arrived: Messages = [
+        *tried(recorded),
+        (REQUEST_COMPLETED, {"id": "r3"}),
+        positioning(trains=recorded),
+        TURNED_BACK,
+    ]
+    assert breaches_over(adr_0019_facing_turns_on_a_move, MEET, FACES, arrived) == []
 
 
 def test_a_leading_end_changes_in_a_turn_at_rest() -> None:

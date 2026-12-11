@@ -1674,6 +1674,21 @@ def recorded_starts(payload: object) -> dict[str, str]:
     return starts
 
 
+def positioning_requests(payload: object) -> frozenset[str]:
+    """The ids of the requests to start blocks a
+    `tc49/schedule/state/timetable` value lists in `positioning` (#1672).
+
+    Empty where the row says no timetable is loaded or cannot be read. An id
+    that is no text is passed over.
+    """
+    if loaded_timetable(payload) is None:
+        return frozenset()
+    listed = cast(dict[str, object], payload).get("positioning")
+    if not isinstance(listed, list):
+        return frozenset()
+    return frozenset(one for one in cast(list[object], listed) if isinstance(one, str))
+
+
 @dataclass(frozen=True)
 class KeptAllocation:
     """The two maps a retained `tc49/dispatch/state/allocation` value states
