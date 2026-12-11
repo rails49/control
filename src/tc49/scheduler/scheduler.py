@@ -123,30 +123,34 @@ It **loads** a timetable and **releases** its entries on the fast clock
   allocation row was read. Its phase is `starting` and Record is off. A name
   the store has no document for, and a document that does not read, leave
   what was loaded.
-- Each train its `trains` name that stands in another block is sent to its
-  start block by one request, composed as a drag is: to `<block>.A` where
-  it is recorded facing `A-to-B` and `<block>.B` for `B-to-A`. Where the
+- A train's start block is the block and facing the row's `stop.trains`
+  gives it where the row has `stop`, and the one its `trains` give it
+  otherwise. A train `stop.trains` does not name has none while the row
+  has `stop` (#1674).
+- Each train that has a start block and stands in another block is sent
+  there by one request, composed as a drag is: to `<block>.A` where its
+  start block's facing is `A-to-B` and `<block>.B` for `B-to-A`. Where the
   dispatcher rejects that as `unreachable`, one more goes to both ends. A
   train in its start block, whatever its facing, and a train off the
   layout get none. The row's `positioning` lists these requests until each
   ends. They are not entries.
-- A train its `trains` name that stands in its start block facing the
-  other run than recorded, with no request in flight and no granted move
-  not yet taken up, is turned as Turn around turns it (#1517). This is
-  asked at the load, after the row that names the timetable, when a request
-  listed in `positioning` ends, and when the timetable starts, before any
-  entry is released. At no other time: a train a person turns after the
-  load stays turned until the start. The turn adds no entry.
+- A train that stands in its start block facing the other run than
+  recorded there, with no request in flight and no granted move not yet
+  taken up, is turned as Turn around turns it (#1517). This is asked after
+  the row that first says `starting`, when a request listed in
+  `positioning` ends, and when the timetable starts, before any entry is
+  released. At no other time: a train a person turns after the load stays
+  turned until the start. The turn adds no entry.
 - It starts when power reads `on`, the last of them has ended, and each
-  train its `trains` names that is on the layout stands in its start block,
+  train that has a start block and is on the layout stands in it,
   whichever way it faces: the block the allocation row names for it, with
   the row's `crossing` not naming it. A train off the layout is not waited
   for. So a train whose request was rejected or cancelled holds the start
   until a person drags or places it there. It also starts when a person
   asks on `tc49/schedule/timetable_start_wanted`, whatever power reads and
   wherever its trains stand. The scheduler publishes
-  `tc49/layout/clock_wanted` with the start time on day 0, and the phase
-  is `running`.
+  `tc49/layout/clock_wanted` with the start time on day 0, or with
+  `stop.at` after a stop, and the phase is `running`.
 - An entry the rule says is due is released: one with `to` as a drag of its
   train to those arrival ends, which chains after the train's latest
   request in flight as a person's drag does, and a turn-round as the
@@ -173,11 +177,22 @@ It **loads** a timetable and **releases** its entries on the fast clock
   the repeat are taken; the rounds move as in `running`, with `stop.at` in
   place of the clock. A load or a new timetable, with power `off`, replaces
   it, and its row has no `stop`. Power `on` changes nothing.
+- A person starts a `stopped` timetable on
+  `tc49/schedule/timetable_start_wanted` (#1674), taken once an allocation
+  row was read. The phase is `starting`, `stop` stays in the row, and each
+  train is sent to its start block as after a load. Until the timetable
+  goes on, what `stopped` has holds. When it goes on, the clock is asked
+  for `stop.at`, every entry keeps its round, state, request and ending,
+  and `stop` leaves the row. A train `stop.trains` did not yet name is not
+  added. A request to a start block still out leaves `positioning` and
+  stays in flight, and nothing follows its ending: no turn, and no second
+  request after an `unreachable` rejection.
 - A restart adopts the phase, `stop`, the row's `positioning` and each
-  entry's round and state. A `stopped` timetable stays stopped, and a train
-  `stop.trains` did not yet name is not added. An id the first allocation
-  row read does not list has ended. One rejected as `unreachable` after a
-  restart gets no second request.
+  entry's round and state. A `stopped` timetable stays stopped, a
+  `starting` one waits as it did, and a train `stop.trains` did not yet
+  name is not added. An id the first allocation row read does not list
+  has ended. One rejected as `unreachable` after a restart gets no second
+  request.
 """
 
 import secrets
@@ -1089,8 +1104,9 @@ class Scheduler:
         train is sent to the block it stood in at the stop
         (`_to_start_blocks`). A `starting` timetable is started, whatever
         power reads, whichever requests to start blocks are still out and
-        wherever its trains stand. Dropped in `running` and with none
-        loaded."""
+        wherever its trains stand. Dropped in `running`, with none loaded,
+        and in `stopped` before an allocation row was read
+        (`release.resumes`)."""
         if not wanted_start(payload):
             return
         if release.resumes(self._state):
