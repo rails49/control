@@ -121,18 +121,11 @@ Railroad, in this order:
   stays in it beside the reason, however often it is committed, until a
   commit is not refused or the row says a different gap
   ([#1137](https://github.com/rails49/control/issues/1137)).
-- **Automatic driving** sets the driver's speeds
-  ([#1134](https://github.com/rails49/control/issues/1134)): two fields,
-  *Maximum speed at clear* and *Speed at caution*, each in scale km/h from `1`
-  to `500` in steps of `1`
-  ([#1479](https://github.com/rails49/control/issues/1479)). Each shows
-  `speeds` from `tc49/layout/state/settings` as it is, and a commit publishes
-  `settings_wanted` with that one speed as typed, as `speeds: {clear}` or
-  `speeds: {caution}`. A train at `clear` runs at the lowest of *Maximum
-  speed at clear*, its maximum speed and its top speed, and at `caution` at
-  the lower of *Speed at caution* and its maximum speed
-  ([#1568](https://github.com/rails49/control/issues/1568)).
-  The section ends with a checkbox, *Send trains into blocks shorter than
+- **Automatic driving** holds two checkboxes and no speed
+  ([#1665](https://github.com/rails49/control/issues/1665)). How fast a
+  train runs is set per block, by its passing speed and stopping speed
+  ([Properties](#properties)). The first checkbox is *Send trains into
+  blocks shorter than
   themselves* ([#1288](https://github.com/rails49/control/issues/1288)). It
   shows `short_blocks` from `tc49/layout/state/settings`, is dead with the
   section's hint until the row says it, and when ticked or unticked publishes
