@@ -357,7 +357,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
-| `tc49/layout/clock_wanted` | event | any (browser) | set the fast clock: a time of day, a speed-up, or both; the scheduler writes it to start a timetable ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
+| `tc49/layout/clock_wanted` | event | any (browser) | set the fast clock: a time of day, a speed-up, or both; the scheduler writes it to start a timetable and when a stopped one goes on ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
 | `tc49/layout/take_wanted` | event | any (browser) | a throttle takes a train, or the train is released ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/throttle_alive` | event | any (browser) | a throttle holding a train is still there ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/taken` | state | layout | which throttle holds each train ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
@@ -378,7 +378,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/schedule/timetable_rename_wanted` | event | any (browser) | rename the loaded timetable ([#1354](https://github.com/rails49/control/issues/1354)) |
 | `tc49/schedule/timetable_repeat_wanted` | event | any (browser) | set the loaded timetable's repeat ([#1368](https://github.com/rails49/control/issues/1368)) |
 | `tc49/schedule/entry_wanted` | event | any (browser) | change or delete one entry of the loaded timetable ([#1354](https://github.com/rails49/control/issues/1354)) |
-| `tc49/schedule/timetable_start_wanted` | event | any (browser) | start the loaded timetable ([#1353](https://github.com/rails49/control/issues/1353)) |
+| `tc49/schedule/timetable_start_wanted` | event | any (browser) | start the loaded timetable, or a stopped one again ([#1353](https://github.com/rails49/control/issues/1353), [#1674](https://github.com/rails49/control/issues/1674)) |
 | `tc49/schedule/timetable_stop_wanted` | event | any (browser) | stop the running timetable ([#1673](https://github.com/rails49/control/issues/1673)) |
 | `tc49/schedule/state/timetable` | state | scheduler | the loaded timetable: its phase, Record and each entry's state ([#1345](https://github.com/rails49/control/issues/1345)) |
 | `tc49/dispatch/request_submitted` | event | any | a request, composed and released |
@@ -1089,9 +1089,11 @@ what a drop would cost:
   writes it too, with `time` and no `speed_up`, so the clock reads on day 0
   as the timetable does: at a timetable's start time on day 0 when it
   starts one, so that time is kept as the railroad's clock start
-  ([#1353](https://github.com/rails49/control/issues/1353)), and at the
+  ([#1353](https://github.com/rails49/control/issues/1353)), at the
   clock's time of day to the second on day 0 when it makes one
-  ([#1367](https://github.com/rails49/control/issues/1367))
+  ([#1367](https://github.com/rails49/control/issues/1367)), and at the
+  row's `stop.at` when a stopped timetable goes on
+  ([#1674](https://github.com/rails49/control/issues/1674))
   ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)).
 - `tc49/layout/take_wanted` — browser-writable — `train`; `throttle`: a
   non-empty string, the id the throttle's page minted when it opened, or
@@ -1459,10 +1461,18 @@ payload is read defensively, and one that fails the read is dropped.
   reads, whether or not a request to a start block is still out, and
   wherever its trains stand: the
   scheduler publishes `tc49/layout/clock_wanted` with the timetable's start
-  time on day 0 and the phase is `running`. Before that, and before any
+  time on day 0, or with `stop.at` where the row has `stop`, and the phase
+  is `running`. Before that, and before any
   entry is released, each train in its start block facing the other run
-  than recorded is turned, as at a load. Dropped in any other phase and where
-  none is loaded ([#1353](https://github.com/rails49/control/issues/1353), [#1517](https://github.com/rails49/control/issues/1517)).
+  than recorded is turned, as at a load. Where the row has `stop`, the
+  requests to start blocks still out leave `positioning` and stay in
+  flight, and nothing follows their ending. In `stopped` the phase becomes
+  `starting`, `stop` stays in the row, and each train that stands in
+  another block than its start block is sent there, as at a load
+  ([#1674](https://github.com/rails49/control/issues/1674)). Dropped in
+  `running`, where none is loaded, and in `stopped` before the scheduler
+  has read an allocation row
+  ([#1353](https://github.com/rails49/control/issues/1353), [#1517](https://github.com/rails49/control/issues/1517), [#1674](https://github.com/rails49/control/issues/1674)).
 - `tc49/schedule/timetable_stop_wanted` — browser-writable — no fields: a
   page sends `{}`. Not retained. Stops the loaded timetable while its phase
   is `running`: the phase is `stopped` and `state/timetable` has `stop`.
@@ -1477,9 +1487,12 @@ payload is read defensively, and one that fails the read is dropped.
   - `phase`: `starting`, `running` or `stopped`. A new timetable is
     `running` at once. A timetable a person loads is `starting` until it
     starts: when power
-    reads `on`, `positioning` is empty and each train its `trains` name
-    that is on the layout stands in its start block, or at
-    `timetable_start_wanted`. A train stands in the block
+    reads `on`, `positioning` is empty and each train that has a start
+    block and is on the layout stands in it, or at
+    `timetable_start_wanted`. A train's start block is the one `stop.trains`
+    gives it where the row has `stop`, and the one `trains` gives it
+    otherwise. A train `stop.trains` does not name has none while the row
+    has `stop`. A train stands in the block
     `tc49/dispatch/state/allocation` names for it, whichever way it faces.
     A train that row's `crossing` names stands in no block, and a train off
     the layout is not waited for. So a train whose request to its start
@@ -1495,6 +1508,12 @@ payload is read defensively, and one that fails the read is dropped.
     moving as in `running` with `stop.at` read in place of the clock. A load
     or a new timetable, with power `off`, replaces it. Power `on` changes
     nothing ([#1673](https://github.com/rails49/control/issues/1673)).
+    A `stopped` timetable is `starting` at `timetable_start_wanted`, and
+    what holds in `stopped` holds until it goes on. When it goes on the
+    clock is set to `stop.at`, every entry keeps its round, state, request
+    and ending, and `stop` leaves the row. A train `stop.trains` did not
+    yet name is not added
+    ([#1674](https://github.com/rails49/control/issues/1674)).
   - `record`: boolean, whether a drag or a turn-round adds an entry. Off
     after a load.
   - `start`: `"HH:MM"`, a time on day 0: the clock's time when the timetable
@@ -1507,16 +1526,22 @@ payload is read defensively, and one that fails the read is dropped.
     when the timetable was made and `A-to-B` or `B-to-A`. A train off the
     layout is left out.
   - `positioning`: the ids of the requests to start blocks not yet ended.
-    At a load the scheduler submits one for each train in `trains` that
-    stands in another block: an ordinary `request_submitted`, composed as
-    a drag is, whose `dest` is `<block>.A` where the train is recorded
-    facing `A-to-B` and `<block>.B` for `B-to-A`. Where the dispatcher
+    At a load, and at `timetable_start_wanted` in `stopped`, the scheduler
+    submits one for each train that has a start block and stands in
+    another block: an ordinary `request_submitted`, composed as
+    a drag is, whose `dest` is `<block>.A` where its start block's facing
+    is `A-to-B` and `<block>.B` for `B-to-A`. Where the dispatcher
     rejects it as `unreachable`, the scheduler submits one more to both
     ends of the block, and nothing after a second rejection. A train in
     its start block, whatever its facing, and a train off the layout get
     none. An id leaves the list when its request ends, however it ends.
     Where the train then stands in its start block facing the other run
-    than recorded, it is turned, as at a load.
+    than recorded, it is turned, as at a load. When the timetable goes on
+    after a stop, every id leaves the list. Those requests stay in flight,
+    and nothing follows their ending: no turn, and no second request after
+    an `unreachable` rejection. After a load an id stays listed when the
+    timetable goes on, and is followed as above
+    ([#1674](https://github.com/rails49/control/issues/1674)).
   - `entries`: the entries in order of `at`, each with the document's fields
     ([LAYOUT.md](store/LAYOUT.md#timetable-schema)): `at`, text in the time
     form, `train`, `to` or `turn`, and `dwell` and `description` where it has
@@ -1582,8 +1607,9 @@ payload is read defensively, and one that fails the read is dropped.
   in `positioning` that row does not list is dropped from it
   ([#1345](https://github.com/rails49/control/issues/1345), [#1352](https://github.com/rails49/control/issues/1352), [#1353](https://github.com/rails49/control/issues/1353)).
   The phase and `stop` are the row's, so a `stopped` timetable stays
-  stopped. A train `stop.trains` did not yet name is not added after a
-  restart: the row does not say which requests it waited for
+  stopped, and a `starting` one waits as it did. A train `stop.trains` did
+  not yet name is not added after a restart: the row does not say which
+  requests it waited for
   ([#1673](https://github.com/rails49/control/issues/1673)).
 
 #### `dispatch`
