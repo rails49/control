@@ -286,38 +286,41 @@ was let go.
 which timetable is loaded, and what became of each entry, on
 `tc49/schedule/state/timetable` (BUS.md). The panel model keeps that row as it
 keeps facing. The heading is "Timetable" and the timetable's name. The rows,
-top to bottom:
+top to bottom ([#1669](https://github.com/rails49/control/issues/1669)):
 
-- **Each entry**, in the row's order, which is time order. An entry that is
-  `out` while the dispatcher lists its request is that request's row as
-  above: *waiting* or *underway*, its cancel, its "waits for" line, and
-  *arrived* without sensors, with the entry's time, dwell and description.
-- **Any other entry** is its time, its train, where it goes, its dwell and
-  description, and its state. The state is the row's word:
-  `later`, `held`, `out`, `ended`, `rejected`, `cancelled` or `skipped`. A row
-  that is `ended`, `rejected`, `cancelled` or `skipped` is dimmed, its
-  stripe with it. An entry
-  reads `out` with no request row while the dispatcher's picture does not
-  list its request.
-- **Then each request no entry went out as**, a row as above with no time: a
-  drag made with Record off is one.
+- **Each request the dispatcher lists**, in the order it serves them. A
+  request an entry names as its `request` is that request's row as above:
+  *waiting* or *underway*, its cancel, its "waits for" line, and *arrived*
+  without sensors, with the entry's time, dwell and description. A request
+  no entry names has no time: a drag made with Record off is one.
+- **Then each entry still to come** that has no row above: `held`, `later`,
+  and `out` while the dispatcher's picture does not list its request. They
+  are in order of round, then of their place in the timetable, which is time
+  order. Such a row is its time, its train, where it goes, its dwell and
+  description, and its state, the row's word.
+- **Then each entry that is done** and has no row above: `ended`,
+  `rejected`, `cancelled` or `skipped`, in the timetable's order. A done row
+  is dimmed, its stripe with it.
 
-**The requests that are out keep the dispatcher's order among themselves.**
-They fill the places the out entries have in the timetable, in the order the
-dispatcher serves them. A waiting one is dragged as above. It lands in front
-of the first waiting request below where it is let go, `null` for none, and
-entries that are not out are passed over. An entry that is not out is not
-dragged: it is in time order. A row that is not dragged scrolls the list
-under a finger.
+An entry whose request the dispatcher lists has one row, the request's. In
+either arrangement of the pane the list has space under its last row, so the
+last row scrolls clear of the bar a tablet with no home button draws over the
+bottom edge of the page.
 
-**The list scrolls to the newest entry**
-([#1385](https://github.com/rails49/control/issues/1385)): the one a person
+**The requests keep the dispatcher's order.** A waiting one is dragged as
+above. It lands in front of the first waiting request below where it is let
+go, `null` for none, so a row let go anywhere below the last request goes to
+the end. Entries that are not a request's row are passed over. Such an entry
+is not dragged. A row that is not dragged scrolls the list under a finger.
+
+**The list scrolls to the newest entry's row**, wherever the order above
+puts it ([#1385](https://github.com/rails49/control/issues/1385)): the one a person
 just recorded, a drag's entry or a turn-round, or the one that went out last
 while a timetable runs, in any round. An entry has gone out when it is
 `out`, `ended`, `rejected` or `cancelled`. Each time the scheduler says a
 new row, an entry is newest where it has gone out and the row before did not
 list it, or listed it `later` or `held` or in an earlier round. Where two
-are newest, the list scrolls to the later of them in the list.
+are newest, the list scrolls to the later of them in the timetable.
 
 - When the list is first drawn, the page opened during a run or another
   timetable loaded, it scrolls to the last entry that went out in the
@@ -391,13 +394,14 @@ meanwhile. The scheduler answers nothing where it drops a change, and the
 field then stays as it was.
 
 **The open row stays open when its entry moves.** A changed time moves the
-row when the scheduler's row arrives. Entries carry no id, so the open row is
-the first one that reads as the change asked, and the list is scrolled to it.
+row when the scheduler's row arrives, and an entry that goes out or ends
+moves between the requests, the entries to come and the done entries.
+Entries carry no id, so the open row is the first one that reads as the
+change asked, and the list is scrolled to it.
 Where two entries read the same in every field the first is the open one,
 which is the one the scheduler changes. A row whose entry the state row no
 longer lists is closed. While a row is open its fields are the same elements,
-wherever the state row puts its entry and when the entry goes out, so a field
-keeps the focus.
+wherever the list puts its entry, so a field keeps the focus.
 
 **The fields are in the pane, which is above the drawing on an upright
 page.** The page does nothing of its own about the on-screen keyboard: the
