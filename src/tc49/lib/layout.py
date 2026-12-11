@@ -189,6 +189,17 @@ class Layout:
                 result.append((f"{conn}.{transit}", b if end == a else a))
         return result
 
+    def stops_centered(self, block: str, length: float | None) -> bool:
+        """Whether a move of a train `length` mm long into `block` ends in a
+        centered stop (#1663): the block's stop position is `centered` and the
+        train is shorter than the block. A train of no known length, and one
+        as long as the block or longer, stop at the far sensor."""
+        return (
+            self.stop_position.get(block) == CENTERED
+            and length is not None
+            and length < self.blocks.get(block, 0)
+        )
+
     def conflicts(self, a: str, b: str) -> bool:
         """Whether transits `a` and `b` (as 'connection.transit') exclude
         each other."""
