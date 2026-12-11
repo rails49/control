@@ -31,8 +31,8 @@ what the code does (#432):
    behind is what an app restarted under a running railroad adopts rather
    than coming up as if the railroad were new (#123).
 
-An app's `__main__` says only where it differs from this: `driver` and `dccex`
-read no documents, `layout` answers `tc49/layout/railroad_wanted` rather than
+An app's `__main__` says only where it differs from this: `dccex` reads
+no documents, `layout` answers `tc49/layout/railroad_wanted` rather than
 following the row, `simulator` and `curves` have no rows of a previous process
 to adopt, and
 `camera` is on no bus and so none of the three steps is its: it serves HTTP
@@ -42,7 +42,7 @@ moment it connects (#1418).
 
 Here rather than in an app, for the reason `lib.mqtt.address` is here: an app
 imports `lib` and itself and never another app (ADR-0013), so `lib` is the
-only place a shape eight of them share can live. Beside `loading.py` rather
+only place a shape seven of them share can live. Beside `loading.py` rather
 than inside it — what an app does when the railroad moves under it is that
 module's whole subject, and the way in is this one's.
 
@@ -199,12 +199,11 @@ def command_line(
     the store serves the documents of the railroad it comes up on, and where
     the binding keeps its copy of where the trains stand.
 
-    **All eight start here**, and the arguments say which of the three an app
+    **All seven start here**, and the arguments say which of the three an app
     takes rather than which apps write a parser of their own. Every app is
     given a broker, having nowhere to publish and nothing to read without one,
     but the camera app, which is on no bus: it serves a picture over HTTP and
     reads the store, and `broker=False` is its (ADR-0082). `store=False` is
-    the driver's, which reads no documents (SYSTEM.md, driver footprint), and
     the recorder's. `saved=True` is the dispatcher's, the scheduler's and the
     layout interface's: `--saved` is optional, and given, it is the directory
     their `MqttBus` keeps `SAVED` in (#1586). What an app adds on top of what

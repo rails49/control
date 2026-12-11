@@ -21,7 +21,6 @@ APPS = (
     "store",
     "scheduler",
     "dispatcher",
-    "driver",
     "simulator",
     "layout",
     "camera",

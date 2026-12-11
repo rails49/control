@@ -5,7 +5,7 @@ The apps are not restarted. A person publishes `tc49/layout/railroad_wanted`,
 the binding of the layout interface that is running answers it — that being
 the one app bound to a railroad, and the writer of the row — and
 `tc49/layout/state/railroad` moves. Every other app follows the **state** row
-and never the gesture, so the scheduler, the dispatcher and the driver are
+and never the gesture, so the scheduler and the dispatcher are
 driven here by moving the row directly and the two bindings by the gesture,
 each the way a running system reaches it.
 
@@ -177,8 +177,8 @@ def load(bus: MqttBus, railroad: str) -> None:
     every state row is, so an app that is restarted afterwards comes up on
     the railroad the row names.
 
-    This is how the **followers** are driven: the scheduler, the dispatcher
-    and the driver, which watch the row and never the gesture behind it. The
+    This is how the **followers** are driven: the scheduler and the
+    dispatcher, which watch the row and never the gesture behind it. The
     binding of the layout interface that is running is the row's writer and
     answers `railroad_wanted` instead, so it is driven by `pick` below
     (ADR-0060)."""
@@ -236,8 +236,7 @@ def dark(bus: MqttBus) -> None:
 
 def up_on(running: Process, railroad: str) -> None:
     """Wait until the app says it is up on `railroad`. The log line rather
-    than a row, because it is the one signal every app has — the driver owns
-    no row at all — and because it says the rebuild is finished rather than
+    than a row, because it is the one signal every app has, and because it says the rebuild is finished rather than
     started."""
     assert until(
         lambda: f"up on '{railroad}'" in running.said(), UP_S
@@ -429,8 +428,8 @@ def test_the_dispatcher_clears_the_picture_it_held_and_rebuilds(
 def test_the_layout_interface_answers_the_gesture_and_rebuilds(
     broker: Broker, store: Store, tmp_path: Path
 ) -> None:
-    """This app **answers** `tc49/layout/railroad_wanted` where the scheduler,
-    the dispatcher and the driver follow the row it writes: it is the one app
+    """This app **answers** `tc49/layout/railroad_wanted` where the scheduler
+    and the dispatcher follow the row it writes: it is the one app
     bound to a railroad, so a person's `railroad_wanted` is what moves
     `state/railroad` and nothing else is (ADR-0060).
 
@@ -586,28 +585,6 @@ def test_the_simulator_drops_the_gesture_while_its_rails_have_power(
         running.stop()
 
 
-def test_the_driver_rebuilds_and_still_owns_no_row(
-    broker: Broker, store: Store, tmp_path: Path
-) -> None:
-    """The driver holds no state and reads no documents, so it has nothing to
-    clear and nothing to read: the reload is the transit it was in the middle
-    of being dropped, that transit belonging to a railroad that is gone
-    (ADR-0054). It follows the row all the same — an app that did not would
-    go on driving the trains of a railroad nobody is running."""
-    running = started("driver", broker, store, tmp_path)
-    try:
-        writing = hand(broker)
-        load(writing, NOW)
-        up_on(running, NOW)
-
-        held = picture(broker)
-        assert set(held) == {RAILROAD}, "the driver published a row of its own"
-        assert running.running, f"the driver stopped:\n{running.said()}"
-        writing.close()
-    finally:
-        running.stop()
-
-
 def test_a_publisher_that_reads_the_store_builds_its_sensor_names_again(
     broker: Broker, root: Path, store: Store
 ) -> None:
@@ -643,7 +620,7 @@ def test_a_publisher_that_reads_the_store_builds_its_sensor_names_again(
 # --- the railroad already loaded, built again (#688) ------------------------
 
 
-@pytest.mark.parametrize("app", ["scheduler", "dispatcher", "driver", "curves"])
+@pytest.mark.parametrize("app", ["scheduler", "dispatcher", "curves"])
 def test_a_follower_rebuilds_the_railroad_built_again(
     app: str, broker: Broker, store: Store, tmp_path: Path
 ) -> None:
@@ -767,7 +744,7 @@ def test_the_railroad_built_again_is_the_one_the_store_now_holds(
     """The point of building the loaded railroad again: after a restore the
     store holds another drawing under the same name, and every app that reads
     the store reads that one rather than routing over the drawing it was
-    built from (#696). The driver reads no documents and is not here.
+    built from (#696).
 
     Each app the way a running system reaches it — a follower by the row the
     binding republishes with a new stamp, a binding by the gesture with the

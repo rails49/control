@@ -271,19 +271,6 @@ services:
        "--store", "http://store:8765",
        "--saved", "/saved"]
 
-  # No `--store`: the driver reads no documents.
-  #
-  # Its two speeds are the railroad's, heard on tc49/layout/state/settings
-  # and set from the Settings dialog, so it takes no environment.
-  driver:
-    build: *app
-    image: *image
-    profiles: [layout]
-    restart: unless-stopped
-    command:
-      ["python", "-m", "tc49.driver",
-       "--broker", "broker:1883"]
-
   # Each locomotive's speed curve, fitted again from each pass `layout`
   # times and kept in the store (rails49/.github#90). In the `layout`
   # profile, which a box with no steel runs too.
