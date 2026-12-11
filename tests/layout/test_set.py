@@ -198,10 +198,10 @@ def test_a_crossing_leaves_its_transit_listed() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     runs(bus, app, clock, 15.0)
 
-    assert speeds(traction)[-1] == ("3", 0.6)
+    assert speeds(traction)[-1] == ("3", 0.12)
     assert app.position == {"single": "dn_e"}
     settle(bus, app, clock, after=GAP)
     assert listed(said) == ["crossover.to_dn"]

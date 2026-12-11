@@ -295,11 +295,16 @@ def test_the_allocation_a_dispatcher_left_is_held_before_the_build(
 
 def with_a_railcar(root: Path) -> None:
     """The railroad's stock with one addressed car on it, a train of its own:
-    no committed roster addresses a car (ADR-0030)."""
+    no committed roster addresses a car (ADR-0030). It is a locomotive with
+    maximum speed 0.5 km/h, which the first step of a start reaches, so a
+    move it is driven on wakes the loop at no step after that
+    (rails49/.github#90, #1659)."""
     roster = root / "layouts" / f"{NAME}.roster.yaml"
-    text = roster.read_text().replace(
-        "cars:\n", "cars:\n  railcar_car: { model: bench-600, addr: '21' }\n", 1
+    car = (
+        "  railcar_car: { model: bench-600, addr: '21', kind: locomotive,"
+        " max_speed: 0.5 }\n"
     )
+    text = roster.read_text().replace("cars:\n", f"cars:\n{car}", 1)
     roster.write_text(
         text + "  railcar: { cars: [{ car: railcar_car }], colour: orange }\n"
     )
@@ -441,9 +446,8 @@ def crossing_into_up_e(
     """A train `layout` drives, running from `up_w` into `up_e`, whose far
     sensor is `up_e.B`: the railroad's stock given an addressed car before the
     app reads it, every sensor of `up_e` reading `clear`, the power on, the
-    railroad in `automatic` and the move acted on. The move is at 0.5 km/h,
-    which the first step of a start reaches, so no step of a speed wakes the
-    loop after it (rails49/.github#90). What comes back is the client that
+    railroad in `automatic` and the move acted on. The train runs at its
+    maximum speed of 0.5 km/h (`with_a_railcar`). What comes back is the client that
     said all of it, for the far sensor's report."""
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
@@ -473,7 +477,6 @@ def crossing_into_up_e(
             "connection": "crossover",
             "transit": "up_straight",
             "into": "up_e",
-            "speed": 0.5,
         },
     )
     assert drained(

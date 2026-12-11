@@ -47,15 +47,14 @@ from tests.layout.railroad import (
 
 ENTRY = "up_e.A"
 FAR = "up_e.B"
-GRANTED_KMH = 125
-"""The speed each move here states, in scale km/h."""
-GRANTED = 0.5
-CAUTION = 0.12
-"""What that speed and the default `caution`, 30 km/h, write once reached:
-each over the 250 km/h assumed at full (rails49/.github#90)."""
-TO_GRANTED_S = 12.5
-"""How long the granted speed takes to reach from rest under momentum, at 10
-km/h per second."""
+GRANTED = 0.12
+"""What a train these moves run writes once its speed is reached: no block
+of the bench gives a speed and every end reads `stop`, so its limit is 30
+km/h in each block, the stopping speed of a block that gives none, over the
+250 km/h assumed at full (#1659, rails49/.github#90)."""
+TO_GRANTED_S = 3.0
+"""How long that speed takes to reach from rest under momentum, at 10 km/h
+per second."""
 
 
 def listed(bus: InProcessBus) -> dict[str, tuple[str, bool]]:
@@ -103,7 +102,7 @@ def crossing(
     faces(bus, **{train: "up_w.A-to-B"})
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, train, "crossover", "straight", "up_e", speed=GRANTED_KMH)
+    move(bus, train, "crossover", "straight", "up_e")
     for _second in range(13):
         runs(bus, app, clock, 1.0)
         report(bus)
@@ -380,20 +379,20 @@ def test_a_move_acted_on_with_both_sensors_unknown_writes_no_speed() -> None:
     blinded(bus, app, clock)
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, "single", "crossover", "straight", "up_e", speed=GRANTED_KMH)
+    move(bus, "single", "crossover", "straight", "up_e")
     assert written == []
     assert app.position["single"] == "up_e"
 
 
 def test_with_the_far_sensor_unknown_the_entry_sensor_stops_the_train() -> None:
-    """Occupied writes no stop, only the `caution` its far signal calls for, and
-    then clear does (#1169)."""
+    """Occupied writes no stop, only the stopping speed its far signal asks,
+    and then clear does (#1169)."""
     bus, app, clock, written = crossing()
     goes_unknown(bus, app, clock, FAR)
     assert speeds(written) == [("3", GRANTED)]
     comes_back(bus, app, clock, ENTRY, "occupied")
     runs(bus, app, clock, 7.0)
-    assert speeds(written)[-1] == ("3", CAUTION)
+    assert speeds(written)[-1] == ("3", GRANTED)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert speeds(written) == [("3", 0.0)]
@@ -479,7 +478,7 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
     blinded(bus, app, clock)
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, "single", "crossover", "straight", "up_e", speed=GRANTED_KMH)
+    move(bus, "single", "crossover", "straight", "up_e")
     comes_back(bus, app, clock, ENTRY, "clear")
     runs(bus, app, clock, TO_GRANTED_S)
     assert speeds(written)[-1] == ("3", GRANTED)
@@ -487,14 +486,14 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
 
 def test_the_entry_sensor_returning_occupied_gives_its_speed_back() -> None:
     """The head is in with the far sensor still unknown, so the train carries
-    on, at `caution` for its far signal, and is stopped when the tail clears the
+    on, at the stopping speed for its far signal, and is stopped when the tail clears the
     entry sensor. No speed after that: its grant implies nothing more (#1169)."""
     bus, app, clock, written = crossing()
     blinded(bus, app, clock)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "occupied")
     runs(bus, app, clock, 3.0)
-    assert speeds(written)[-1] == ("3", CAUTION)
+    assert speeds(written)[-1] == ("3", GRANTED)
     written.clear()
     comes_back(bus, app, clock, ENTRY, "clear")
     assert speeds(written) == [("3", 0.0)]

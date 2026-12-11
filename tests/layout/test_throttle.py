@@ -89,7 +89,7 @@ def granted(bus: InProcessBus, train: str) -> None:
     """The dispatcher's grant: `train` from `up_w` across the crossover into
     `dn_e`, which is what a throttle's lever drives within."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", 150)
+    move(bus, train, "crossover", "to_dn", "dn_e")
 
 
 def underway(train: str, facing: str, driving: str | None = None) -> Rig:
@@ -635,7 +635,7 @@ def test_a_flip_against_the_grants_speed_writes_zero() -> None:
     takes(bus, "single")
     turns(bus, "single", -100)
 
-    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
 
 
 def test_a_flip_on_a_top_and_tail_set_stops_both_locomotives() -> None:
@@ -698,7 +698,7 @@ def test_a_throttle_for_a_train_no_throttle_holds_writes_nothing() -> None:
     written = commanded(bus)
     granted(bus, "single")
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
     written.clear()
 
     turns(bus, "single", 225)
@@ -709,12 +709,13 @@ def test_a_throttle_for_a_train_no_throttle_holds_writes_nothing() -> None:
 
 def test_a_throttle_for_a_train_given_back_writes_nothing() -> None:
     """The gesture is refused from the moment the throttle lets go: released
-    running in `automatic`, the train keeps the speed the person left, and
-    that is all that is on the row (ADR-0081, decision 6)."""
+    running in `automatic` below its limit of 30 km/h, the train keeps the
+    speed the person left, and that is all that is on the row (ADR-0081,
+    decision 6)."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
-    turns(bus, "single", 100)
+    turns(bus, "single", 20)
     runs(bus, app, clock, 10.0)
-    assert speeds(written)[-1:] == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.08)]
     written.clear()
 
     gives(bus, "single")
@@ -927,7 +928,7 @@ def test_a_changed_leading_end_under_a_move_this_app_drives_writes_nothing() -> 
     assert len(written) == count
 
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
     assert all(speed > 0.0 for _addr, speed in speeds(written))
 
 

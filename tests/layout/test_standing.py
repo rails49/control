@@ -8,7 +8,10 @@ Run on the line of `test_arrival.py`: a train crossing into `x` comes in at
 is 0.3 s and the clear hold 1 s.
 """
 
+from dataclasses import replace
+
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
     POWER_WANTED,
     UNKNOWN_SENSORS,
@@ -16,6 +19,7 @@ from tests.layout.railroad import (
     gives,
     heard,
     levels,
+    loco,
     reads,
     settle,
     switches,
@@ -23,7 +27,6 @@ from tests.layout.railroad import (
     turns,
 )
 from tests.layout.test_arrival import (
-    CLEAR,
     ENTRY,
     FAR,
     STARTED,
@@ -43,9 +46,17 @@ def passes(rig: Rig, seconds: float) -> None:
 
 SLOW_KMH = 5
 SLOW = 0.02
-"""What `standing` moves its train at, and what that writes once reached: its
+"""The maximum speed of `standing`'s train, in scale km/h, and what that
+writes once reached. It is the train's limit wherever it runs, and its
 braking from there ends 0.1 s after the far sensor's report, well inside the
 confirm time."""
+
+
+def slow() -> Roster:
+    """The bench's `single`, one locomotive at address `3`, with maximum speed
+    `SLOW_KMH`."""
+    engine = replace(loco("3"), max_speed=SLOW_KMH)
+    return Roster("bench", {"single": Train((Coupled(engine),), colour=Colour.ORANGE)})
 
 
 def standing() -> Rig:
@@ -54,8 +65,8 @@ def standing() -> Rig:
     stood, so the train stands for it. Its head is in first: a far sensor's
     report before that is not the train (#1492). The clock is at zero at the
     report."""
-    rig = Rig()
-    rig.crosses(speed=SLOW_KMH)
+    rig = Rig(roster=slow())
+    rig.crosses()
     rig.runs(1.0)
     rig.read(ENTRY)
     rig.takes_out()
@@ -275,7 +286,7 @@ def test_a_further_move_onward_while_it_stands_is_acted_on_at_once() -> None:
     passes(rig, 0.3)
     rig.read(FAR, "clear")
     rig.runs(6.0)
-    assert rig.wrote()[-1:] == given()
+    assert rig.wrote()[-1:] == given(SLOW)
     assert ("3", 0.0) not in rig.wrote()
 
 
@@ -292,7 +303,7 @@ def test_a_move_back_out_while_it_stands_is_acted_on_at_once() -> None:
     passes(rig, 0.3)
     rig.read(FAR, "clear")
     rig.runs(6.0)
-    assert rig.wrote()[-1:] == given(-CLEAR)
+    assert rig.wrote()[-1:] == given(-SLOW)
     assert ("3", 0.0) not in rig.wrote()
 
 
@@ -313,18 +324,18 @@ def test_a_standing_train_released_standing_is_given_no_speed() -> None:
 
 def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> None:
     """Released running, it stands for its far sensor no longer: the `clear`
-    that then stands gives it nothing, and the person's speed is kept
-    (ADR-0081)."""
+    that then stands gives it nothing, and the person's 3 km/h, below its
+    limit, is kept (ADR-0081)."""
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")
-    turns(rig.bus, "single", 100)
+    turns(rig.bus, "single", 3)
     gives(rig.bus, "single")
     assert rig.takes_out() == given(STARTED)
 
     passes(rig, 1.0)
 
-    assert rig.reaches(10.0) == given(0.4)
+    assert rig.reaches(10.0) == given(0.012)
 
 
 def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:

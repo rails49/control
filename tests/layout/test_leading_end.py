@@ -72,12 +72,12 @@ def placed(train: str, facing: str, leading: str) -> Rigged:
 def test_a_move_signs_a_forward_car_by_its_facing_and_leading_end(
     facing: str, leading: str, sign: float
 ) -> None:
-    """150 km/h of the 250 assumed at full."""
+    """30 km/h, the stopping speed of `up_w`, of the 250 assumed at full."""
     bus, app, clock, written = placed("single", facing, leading)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
-    runs(bus, app, clock, 15.0)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
+    runs(bus, app, clock, 3.0)
 
-    assert speeds(written)[-1:] == [("3", sign * 0.6)]
+    assert speeds(written)[-1:] == [("3", sign * 0.12)]
 
 
 @pytest.mark.parametrize(("facing", "leading", "sign"), COMBINATIONS)
@@ -87,24 +87,24 @@ def test_a_move_signs_a_top_and_tail_set_opposite(
     """Car 8 is coupled `forward` and car 4 `reverse`: car 4 gets the other
     sign in each combination."""
     bus, app, clock, written = placed("topped", facing, leading)
-    move(bus, "topped", "crossover", "to_dn", "dn_e", 125)
-    runs(bus, app, clock, 12.5)
+    move(bus, "topped", "crossover", "to_dn", "dn_e")
+    runs(bus, app, clock, 3.0)
 
-    assert speeds(written)[-2:] == [("8", sign * 0.5), ("4", -sign * 0.5)]
+    assert speeds(written)[-2:] == [("8", sign * 0.12), ("4", -sign * 0.12)]
 
 
 @pytest.mark.parametrize(("facing", "leading", "sign"), COMBINATIONS)
 def test_each_car_reads_one_curve_whichever_way_it_runs(
     facing: str, leading: str, sign: float
 ) -> None:
-    """At 60 km/h car 8 runs 0.5 and car 4 0.4, each way (#1534)."""
+    """At 30 km/h car 8 runs 0.25 and car 4 0.2, each way (#1534)."""
     bus, app, clock, written = placed("topped", facing, leading)
     fitted(bus, "8", line(120))
     fitted(bus, "4", line(150))
-    move(bus, "topped", "crossover", "to_dn", "dn_e", 60)
-    runs(bus, app, clock, 6.0)
+    move(bus, "topped", "crossover", "to_dn", "dn_e")
+    runs(bus, app, clock, 3.0)
 
-    assert speeds(written)[-2:] == [("8", sign * 0.5), ("4", -sign * 0.4)]
+    assert speeds(written)[-2:] == [("8", sign * 0.25), ("4", -sign * 0.2)]
 
 
 def test_a_train_with_a_facing_and_no_leading_end_has_its_move_held() -> None:
@@ -112,7 +112,7 @@ def test_a_train_with_a_facing_and_no_leading_end_has_its_move_held() -> None:
     here: its move waits for a row that states both."""
     bus, app, clock, written = placed("single", NOSE_FIRST, "head")
     leads(bus, {"single": NOSE_FIRST}, {})
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     runs(bus, app, clock, 1.0)
 
     assert speeds(written) == []
@@ -147,7 +147,7 @@ def test_every_later_step_keeps_the_sign_of_the_first(
 
 
 @pytest.mark.parametrize("facing", TURNED)
-def test_a_caution_drop_after_a_new_row_keeps_the_sign(
+def test_a_fall_to_the_stopping_speed_after_a_new_row_keeps_the_sign(
     facing: dict[str, str],
 ) -> None:
     rig = cautioned()
@@ -162,8 +162,8 @@ def test_a_caution_drop_after_a_new_row_keeps_the_sign(
 
 @pytest.mark.parametrize("facing", TURNED)
 def test_a_braking_after_a_new_row_keeps_the_sign(facing: dict[str, str]) -> None:
-    rig = Rig()
-    rig.crosses("x", 30)
+    rig = Rig(far_clear=False)
+    rig.crosses("x")
     running(rig)
     leads(rig.bus, facing, {"single": "rear"})
     reads(rig.bus, ENTRY, "occupied")

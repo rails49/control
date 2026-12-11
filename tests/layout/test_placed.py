@@ -51,10 +51,10 @@ def test_a_placed_train_made_since_the_build_is_driven_in_automatic() -> None:
     faces(bus, railcar="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
     written = commanded(bus)
-    move(bus, "railcar", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "railcar", "crossover", "to_dn", "dn_e")
     runs(bus, app, clock, 15.0)
 
-    assert speeds(written)[-1] == ("7", 0.6)
+    assert speeds(written)[-1] == ("7", 0.12)
     assert len(asked) == 1
 
 
@@ -121,7 +121,7 @@ def test_a_train_placed_mid_move_is_stopped_and_its_move_forgotten() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     written = told(bus)
 
     stand(bus, "single", "up_e")
@@ -146,7 +146,7 @@ def test_a_move_granted_in_manual_is_not_driven_after_a_placement() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     stand(bus, "single", "dn_e")
     faces(bus, single="dn_e.B-to-A")
     written = told(bus)
@@ -190,7 +190,7 @@ def test_a_move_held_for_its_align_is_dropped_by_a_placement() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 75)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     stand(bus, "single", "up_e")
     stand(bus, "single", "up_w")
     written = told(bus)

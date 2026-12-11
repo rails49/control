@@ -2,7 +2,8 @@
 coarse for (`tests/system/test_momentum.py`, rails49/.github#90).
 
 Run on the line of `test_arrival.py`, a train standing in `w` with its nose to
-`w.B` and every far end showing `clear`, so a move at 60 km/h runs at 60. No
+`w.B` and every far end showing `clear`, so a train runs at the 60 km/h
+passing speed of each block it is short of the far sensor of (#1659). No
 curve row is published unless a test says so, so each row is the km/h over
 the 250 km/h assumed at full. The tests of a start from standstill publish
 rows, and read each write back off the row's points.
@@ -134,14 +135,16 @@ def test_a_removal_stops_a_train_at_once_as_its_speed_changes() -> None:
 # -- what is asked, and when the next step comes -------------------------------
 
 
-def test_a_further_move_at_the_speed_the_train_runs_at_writes_nothing() -> None:
+def test_a_further_move_that_leaves_the_limit_as_it_was_writes_nothing() -> None:
+    """The move into `y` is acted on with the front short of `w.B`, so the
+    limit is still the 60 km/h of `w`."""
     rig = Rig()
-    rig.crosses("x", 20)
-    passes(rig, 2.0)
-    assert kmh(rig)[-1] == 20.0
+    rig.crosses()
+    passes(rig, 6.0)
+    assert kmh(rig)[-1] == 60.0
     rig.takes_out()
 
-    rig.crosses("y", 20)
+    rig.crosses("y")
     passes(rig, 1.0)
 
     assert kmh(rig) == []
@@ -177,12 +180,12 @@ def test_a_train_released_while_slowing_the_other_way_goes_through_0() -> None:
 
 def test_a_placement_in_the_turn_a_trains_speed_passes_0_stops_it() -> None:
     """A person backs the train at 3 km/h inside its move into `x`, returns
-    the lever to `0` and lets go. The train is taken up towards its grant's
-    30 km/h the other way, through `0.0`. A hand puts it down in `w` in the
+    the lever to `0` and lets go. The train is taken up towards its limit
+    the other way, through `0.0`. A hand puts it down in `w` in the
     turn of that `0.0`: its move is forgotten, and it is given no speed."""
     rig = Rig()
     takes(rig.bus, rig.train)
-    rig.crosses("x", 30)
+    rig.crosses()
     turns(rig.bus, rig.train, -3)
     passes(rig, 1.0)
     turns(rig.bus, rig.train, 0)
@@ -300,7 +303,7 @@ def test_a_start_from_standstill_goes_first_to_the_lowest_speed_measured() -> No
     rig = Rig()
     has_curve(rig.bus, "3", starts_at(20))
 
-    rig.crosses("x", 60)
+    rig.crosses()
     passes(rig, 1.0)
 
     assert on_curve(rig, starts_at(20))[:4] == [20.0, 21.0, 22.0, 23.0]
@@ -309,10 +312,11 @@ def test_a_start_from_standstill_goes_first_to_the_lowest_speed_measured() -> No
 def test_a_start_asked_below_the_lowest_speed_measured_goes_to_the_speed_asked() -> (
     None
 ):
-    rig = Rig()
+    """The train's maximum speed is 10 km/h, so that is its limit."""
+    rig = Rig(train="rated", roster=rated_roster(car("3", maximum=10)))
     has_curve(rig.bus, "3", starts_at(20))
 
-    rig.crosses("x", 10)
+    rig.crosses()
     passes(rig, 1.0)
 
     assert on_curve(rig, starts_at(20)) == [10.0]
@@ -324,7 +328,7 @@ def test_a_train_of_two_locomotives_starts_at_the_higher_lowest_speed() -> None:
     has_curve(rig.bus, "8", starts_at(15))
     has_curve(rig.bus, "4", starts_at(20))
 
-    rig.crosses("x", 60)
+    rig.crosses()
 
     assert rig.wrote() == [
         ("8", round(0.1 + 0.9 * 5 / 235, 6)),
@@ -335,7 +339,7 @@ def test_a_train_of_two_locomotives_starts_at_the_higher_lowest_speed() -> None:
 def test_a_train_with_no_curve_row_starts_with_a_half_step() -> None:
     rig = Rig()
 
-    rig.crosses("x", 60)
+    rig.crosses()
 
     assert kmh(rig) == [0.5]
 
@@ -344,7 +348,7 @@ def test_a_train_whose_row_has_no_measured_starts_with_a_half_step() -> None:
     rig = Rig()
     has_curve(rig.bus, "3", starts_at(20), measured=False)
 
-    rig.crosses("x", 60)
+    rig.crosses()
 
     assert on_curve(rig, starts_at(20)) == [0.5]
 
@@ -556,7 +560,7 @@ def test_a_lever_above_the_maximum_speed_keeps_gaining_more_slowly() -> None:
 def test_a_grants_start_gains_speed_more_slowly_above_the_full_power_speed() -> None:
     rig = Rig(train="rated", roster=rated_roster(powered()))
 
-    rig.crosses("x", 60)
+    rig.crosses()
     passes(rig, 0.8)
 
     assert on_3(rig) == near(FROM_STANDSTILL)
@@ -568,7 +572,7 @@ def test_a_speed_given_back_gains_speed_more_slowly_above_the_full_power_speed()
     """The train is stopped for both sensors going unknown, and given its
     speed back when the entry sensor reads `clear`."""
     rig = Rig(train="rated", roster=rated_roster(powered()))
-    rig.crosses("x", 60)
+    rig.crosses()
     rig.runs(6.0)
     assert on_3(rig)[-1] == 60.0
     rig.unknown(ENTRY, FAR)
@@ -640,7 +644,7 @@ def test_a_roster_read_again_gives_a_train_the_full_power_speed_it_reads() -> No
     )
 
 
-# -- under a grant a train runs no faster than its maximum speed ----------------
+# -- a train runs no faster than its maximum speed ------------------------------
 
 
 TOP_40: Points = ((0.1, mm_per_s(4, "N")), (1.0, mm_per_s(40, "N")))
@@ -649,72 +653,74 @@ TOP_40: Points = ((0.1, mm_per_s(4, "N")), (1.0, mm_per_s(40, "N")))
 
 def granted(maximum: float, far_clear: bool = True) -> Rig:
     """`layout` driving a train whose locomotive's maximum speed is
-    `maximum`, standing in `w`, with `caution` at 40 km/h."""
-    rig = Rig(
+    `maximum`, standing in `w`, whose passing speed is 60 km/h."""
+    return Rig(
         train="rated",
         far_clear=far_clear,
         roster=rated_roster(car("3", maximum=maximum, full_power=100)),
     )
-    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 40}})
-    rig.bus.drain()
-    return rig
 
 
-def test_a_grant_at_clear_runs_a_train_at_its_maximum_speed_where_lower() -> None:
+def test_a_passing_speed_above_the_maximum_speed_runs_the_train_at_its_maximum() -> (
+    None
+):
     rig = granted(50)
 
-    rig.crosses("x", 80)
-    passes(rig, 5.0)
+    rig.crosses()
+    passes(rig, 6.0)
 
     assert kmh(rig)[-1] == 50.0
 
 
-def test_a_grant_at_clear_runs_a_train_at_clear_below_its_maximum_speed() -> None:
+def test_a_passing_speed_below_the_maximum_speed_runs_the_train_at_it() -> None:
     rig = granted(120)
 
-    rig.crosses("x", 80)
-    passes(rig, 5.0)
+    rig.crosses()
+    passes(rig, 7.0)
 
-    assert kmh(rig)[-1] == 80.0
+    assert kmh(rig)[-1] == 60.0
 
 
-def test_a_grant_at_clear_runs_a_train_at_its_top_speed_below_both() -> None:
+def test_a_limit_above_the_top_speed_runs_the_train_at_its_top_speed() -> None:
     for maximum in (50, 120):
         rig = granted(maximum)
         has_curve(rig.bus, "3", TOP_40, measured=False)
 
-        rig.crosses("x", 80)
+        rig.crosses()
         passes(rig, 5.0)
 
         assert on_curve(rig, TOP_40)[-1] == 40.0
 
 
-def test_a_grant_at_caution_runs_a_train_at_its_maximum_speed_where_lower() -> None:
-    rig = granted(30)
+def test_a_stopping_speed_above_the_maximum_speed_runs_the_train_at_its_maximum() -> (
+    None
+):
+    """The far signal of `w` shows `stop`, so the limit is the 30 km/h a
+    block has where it gives no stopping speed."""
+    rig = granted(20, far_clear=False)
 
-    rig.crosses("x", 40)
+    rig.crosses()
     passes(rig, 5.0)
 
-    assert kmh(rig)[-1] == 30.0
+    assert kmh(rig)[-1] == 20.0
 
 
-def test_the_caution_drop_goes_to_the_maximum_speed_where_lower() -> None:
-    """A person drives the train at 80 km/h inside its move at `clear` and
-    lets go, so it keeps the 80, its far end at `stop`. Its head entering
-    `x` drops it to 30, not to `caution`'s 40."""
-    rig = granted(30, far_clear=False)
+def test_a_train_released_above_a_limit_held_to_its_maximum_falls_to_that() -> None:
+    """A person drives the train at 80 km/h inside its move and lets go, its
+    far end at `stop`: it falls to its maximum speed of 20, not to the 30 of
+    the block."""
+    rig = granted(20, far_clear=False)
     takes(rig.bus, rig.train)
-    rig.crosses("x", 80)
+    rig.crosses()
     turns(rig.bus, rig.train, 80)
-    rig.runs(5.0)
-    gives(rig.bus, rig.train)
+    rig.runs(8.0)
     assert kmh(rig)[-1] == 80.0
     rig.takes_out()
 
-    reads(rig.bus, ENTRY, "occupied")
+    gives(rig.bus, rig.train)
     rig.runs(5.0)
 
-    assert kmh(rig)[-1] == 30.0
+    assert kmh(rig)[-1] == 20.0
 
 
 # -- a throttle tunes its train's rates -----------------------------------------
