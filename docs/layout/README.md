@@ -436,6 +436,51 @@ A held train's throttle shortens the braking with a `0`
 (*Who drives, and a person's throttle* below). What leaves a braking as it is
 and what ends one is under *Arrival* below.
 
+**A stop at the far sensor**
+([#1662](https://github.com/rails49/control/issues/1662); GLOSSARY.md,
+**Creep speed**). A train this app drives to a stop at a far sensor slows to
+creep speed a few centimetres before the sensor, so the sensor's report delay
+adds only a few millimetres to where it rests.
+
+- **Where the train is in the block.** From the entry sensor's first
+  `occupied` report in order since the move was acted on, this app counts how
+  far the front has run past that sensor: each speed held for the train, as
+  mm/s on the track at the installation's scale, times how long it stood, on
+  the run clock, summed from 0 at that report. No sensor adds to the count and
+  nothing of it is on the bus. A train with no such report has no count and
+  does not creep: the far sensor brakes it.
+- **The far stop.** It applies to a train this app drives whose front is
+  short of the far sensor of the block its move enters while that sensor's
+  signal shows `stop`. With `C` the **creep speed**, 10 km/h, and the **creep
+  point** 30 mm on the track before the far sensor (the block's length less
+  30 mm past the entry sensor): the train runs at the stopping speed from the
+  entry report. At each step, where the distance it needs to slow from the
+  speed last written to `C` at its deceleration, (`v`² − `C`²) ÷ (2 ×
+  deceleration) with speeds in mm/s, reaches the distance left to the creep
+  point less one step's run, it is asked `C`.
+- It slows at its deceleration. Where that would miss the creep point, it
+  slows at the rate that just reaches `C` there, (`v`² − `C`²) ÷ (2 × the
+  distance left), never above the final braking rate. A train past the creep
+  point and above `C` slows at the final braking rate.
+- At `C` it runs on to the far sensor, whose first `occupied` report brakes it
+  at the final braking rate: 7.75 and 3.25 km/h, then `0.0` 0.2 s after the
+  report. In N it rests about 11 mm past the sensor's point with the report
+  0.5 s late. A report while the train is still above `C` brakes it from the
+  speed it has.
+- The creep never raises a speed: a train asked less than `C` keeps that
+  speed to the far sensor.
+- The far signal leaving `stop`, and a move onward acted on, end the far stop:
+  the train goes to the passing speed from the speed it has. A train a
+  throttle holds is written nothing.
+
+In N with a deceleration of 15 km/h per second and a stopping speed of 30, a
+train in a 1000 mm block starts to slow at about 924 mm and reaches 10 km/h by
+970 mm. Entered at 80 km/h, a 200 mm block slows it at about 32 km/h per
+second, and a 100 mm block at 45, the far sensor braking it from the speed it
+then has. Creep speed and creep point are constants in the code,
+`CREEP_SPEED_KMH` and `CREEP_DISTANCE_MM`, beside the final braking rate,
+`FINAL_BRAKING_KMH_S`; none of the three is a setting or on a topic.
+
 **Which way** is three facts composed:
 
 1. **Does this move leave the end the train faces?** The move's departure end
@@ -592,8 +637,10 @@ its signal, with the whole block for a next grant to arrive in.
 sensor's first `occupied` report starts the braking, in that turn, of the
 train of a crossing that is outstanding and is `driving` or whose train a
 throttle holds: at the final braking rate, from the sensor at the end the
-train leaves the block by (*At the far sensor* above). A train at 0 is
-written `0.0` in that turn.
+train leaves the block by (*At the far sensor* above). A train this app
+drives to a stop there has slowed to creep speed by then, so it brakes from
+10 km/h and rests about a centimetre past the sensor (*A stop at the far
+sensor* above). A train at 0 is written `0.0` in that turn.
 The train then stands for its far sensor, braking or stopped, and this app
 gives it no speed: not at `on`, a switch to `automatic`, a release or a sensor
 coming back. Each of those writes nothing to a train that brakes, and the
