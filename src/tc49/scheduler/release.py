@@ -208,7 +208,9 @@ from tc49.lib.timetable import (
     read_entry,
     read_time,
     read_timetable,
+    read_trains,
     time_text,
+    trains_document,
 )
 
 UNTITLED = "untitled"
@@ -968,10 +970,7 @@ def row(state: State) -> dict[str, Any]:
     if state.stop is not None:
         said["stop"] = {
             "at": time_text(state.stop.at),
-            "trains": {
-                train: {"at": start.at, "facing": start.facing}
-                for train, start in state.stop.trains.items()
-            },
+            "trains": trains_document(state.stop.trains),
         }
     return said
 
@@ -1056,27 +1055,18 @@ def _read(said: object, document: Timetable) -> State:
         fields["record"],
         positioning=tuple(positioning),
         progress=tuple(progress for _, progress in listed),
-        stop=_read_stop(fields["stop"], document) if "stop" in fields else None,
+        stop=_read_stop(fields["stop"]) if "stop" in fields else None,
     )
 
 
-def _read_stop(said: object, document: Timetable) -> Stop:
+def _read_stop(said: object) -> Stop:
     """The `Stop` a row's `stop` says, or a `KeyError`, `TypeError` or
     `ValueError` where it cannot be read. Its `trains` are read as a
     timetable's are."""
     if not isinstance(said, dict):
         raise TypeError("stop is no mapping")
     fields = cast(dict[str, Any], said)
-    trains = read_timetable(
-        {
-            "timetable": document.name,
-            "layout": document.layout,
-            "start": "00:00",
-            "repeat": "1d00:00",
-            "trains": fields["trains"],
-            "entries": [],
-        }
-    ).trains
+    trains = read_trains(fields["trains"], "stop")
     return Stop(read_time(fields["at"], "stop.at"), trains)
 
 

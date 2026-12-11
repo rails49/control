@@ -6,7 +6,8 @@ The store and the scheduler both read a timetable through this module, as
 they read a clock through `tc49.lib.fast_clock`. It has no bus and no file
 access: `read_timetable` takes a parsed YAML document and gives a `Timetable`
 or a refusal, and `Timetable.document` gives the document back. `read_entry`
-and `Entry.document` do the same for one entry.
+and `Entry.document` do the same for one entry, and `read_trains` and
+`trains_document` for its `trains`.
 
 ```yaml
 timetable: evening
@@ -38,6 +39,7 @@ the form and `time_text` writes it, leaving out `0d`.
 
 import re
 from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
@@ -196,12 +198,39 @@ class Timetable:
             "layout": self.layout,
             "start": time_text(self.start),
             "repeat": time_text(self.repeat),
-            "trains": {
-                train: {"at": start.at, "facing": start.facing}
-                for train, start in self.trains.items()
-            },
+            "trains": trains_document(self.trains),
             "entries": [entry.document() for entry in self.entries],
         }
+
+
+def trains_document(trains: Mapping[str, TrainStart]) -> dict[str, Any]:
+    """`trains` as a document has them: each train to its `at` and
+    `facing`. `read_trains` reads it as an equal value."""
+    return {
+        train: {"at": start.at, "facing": start.facing}
+        for train, start in trains.items()
+    }
+
+
+def read_trains(said: object, where: str) -> dict[str, TrainStart]:
+    """The trains a document's `trains` says, or `ValueError` or `TypeError`
+    naming the field that is wrong, after `where`: a mapping of each train
+    to its `at`, a block, and its `facing`, `A-to-B` or `B-to-A`, both and
+    nothing else. It may be empty."""
+    trains: dict[str, TrainStart] = {}
+    listed = cast(dict[object, Any], as_mapping(said, f"{where}: 'trains'"))
+    for name, start in listed.items():
+        train = _text(name, f"{where}: a train in 'trains'")
+        here = f"{where}: train {train!r}"
+        check_keys(start, here, {"at", "facing"})
+        facing = start["facing"]
+        if facing not in FACINGS:
+            raise ValueError(
+                f"{here}: 'facing' is {facing!r}, not"
+                f" {' or '.join(repr(one) for one in FACINGS)}"
+            )
+        trains[train] = TrainStart(_text(start["at"], f"{here}: 'at'"), facing)
+    return trains
 
 
 def read_timetable(doc: object) -> Timetable:
@@ -234,19 +263,7 @@ def read_timetable(doc: object) -> Timetable:
             )
     where = f"timetable {fields['timetable']!r}"
 
-    trains: dict[str, TrainStart] = {}
-    listed = cast(dict[object, Any], as_mapping(fields["trains"], f"{where}: 'trains'"))
-    for name, start in listed.items():
-        train = _text(name, f"{where}: a train in 'trains'")
-        here = f"{where}: train {train!r}"
-        check_keys(start, here, {"at", "facing"})
-        facing = start["facing"]
-        if facing not in FACINGS:
-            raise ValueError(
-                f"{here}: 'facing' is {facing!r}, not"
-                f" {' or '.join(repr(one) for one in FACINGS)}"
-            )
-        trains[train] = TrainStart(_text(start["at"], f"{here}: 'at'"), facing)
+    trains = read_trains(fields["trains"], where)
 
     entries = fields["entries"]
     if not isinstance(entries, list):
