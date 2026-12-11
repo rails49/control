@@ -290,8 +290,8 @@ again resumes what was granted
 ### Driving
 
 Takes the role of a locomotive engineer, one per train, performed by a person
-or automatically. A driver decides one thing — how fast, or whether to stop —
-by reading the signal it faces. It does not decide where the train goes: the
+or automatically. A driver decides one thing — whether to go or to stop — by
+reading the signal it faces. It does not decide where the train goes: the
 turnouts are already set when the signal clears, so the train follows the rails
 it is given.
 
@@ -309,8 +309,7 @@ that block is named for a person while the others run
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
 with the whole block for a next grant to arrive in. A train `layout` drives or a
-throttle holds is braked hard from the far sensor's first `occupied` report, as
-a train the app drives is, and rests about a centimetre past the sensor. The
+throttle holds is braked hard from the far sensor's first `occupied` report. The
 arrival is when that reading has stood for the confirm time. A train `layout`
 drives that was braked for a reading that did not stand gets its speed back once
 the sensor has read `clear` for the clear hold. A train a throttle holds gets
