@@ -45,20 +45,6 @@ function step(motion: Record<Motion, number>, speed: number, asked: number): num
   return Math.min(asked, speed + rate * STEP_S);
 }
 
-/** The speeds, one a step from standing, of a locomotive asked `asked[i]`
- *  at step `i`. */
-export function speeds(
-  motion: Record<Motion, number>,
-  asked: readonly number[],
-): number[] {
-  let speed = 0;
-  return asked.map((one) => {
-    const now = speed;
-    speed = step(motion, speed, one);
-    return now;
-  });
-}
-
 /**
  * The throttle's test: `top` asked at 0 s, the maximum speed unless said,
  * and 0 asked `HOLD_S` after the speed reaches it. The samples go on
