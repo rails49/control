@@ -15,7 +15,7 @@ stands for the clear hold gives the train its speed back (rails49/.github#88).
 A speed is reached under momentum, in steps (`test_momentum.py`,
 rails49/.github#90): a test here lets the steps pass (`steps`) and reads the
 speed reached. The far sensor's braking is at the final braking rate, 45 km/h
-per second, at every end of this line, whose document gives no `stopping`:
+per second, at every end of this line:
 from the grant's 30 km/h its `0.0` comes 0.7 s after the report (`braking`).
 """
 
