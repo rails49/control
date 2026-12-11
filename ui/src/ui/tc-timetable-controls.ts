@@ -33,6 +33,7 @@ import { powered, type Timetable } from "../model/timetable.js";
 import {
   timetableRecordWanted,
   timetableStartWanted,
+  timetableStopWanted,
   type Frame,
   type Power,
 } from "../model/trace.js";
@@ -87,11 +88,7 @@ export class TcTimetableControls extends LitElement {
       >
         <i></i>Record
       </button>
-      ${timetable?.phase === "starting"
-        ? html`<button class="start" @click=${() => this.wanted(timetableStartWanted())}>
-            Start
-          </button>`
-        : nothing}
+      ${timetable === null ? nothing : this.run(timetable)}
       <tc-menu
         .at=${this.menu}
         .items=${this.items}
@@ -112,6 +109,16 @@ export class TcTimetableControls extends LitElement {
             }}
           ></tc-timetable-dialog>`}
     `;
+  }
+
+  /** The button that reads Stop while `timetable` runs and Start otherwise,
+   *  and publishes the gesture it reads. */
+  private run(timetable: Timetable) {
+    const running = timetable.phase === "running";
+    const frame = running ? timetableStopWanted() : timetableStartWanted();
+    return html`<button class="run" @click=${() => this.wanted(frame)}>
+      ${running ? "Stop" : "Start"}
+    </button>`;
   }
 
   /** The menu's rows. Each row's action is the dialog it opens. */

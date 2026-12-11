@@ -678,24 +678,63 @@ describe("Repeat", () => {
   });
 });
 
-describe("Start", () => {
-  it("is drawn only while the phase is starting", async () => {
-    const { shell, controls } = await standing(row({ phase: "starting" }));
-    expect(part(controls, ".start")!.textContent!.trim()).toBe("Start");
+/** The heading's one button: Stop while the timetable runs, Start in
+ *  `starting` and `stopped` (#1676). */
+describe("Stop and Start", () => {
+  const STOPPED = { phase: "stopped", stop: { at: "07:30", trains: {} } };
 
-    await said(shell, TIMETABLE, row({ phase: "running" }));
-    expect(part(controls, ".start")).toBeNull();
+  /** The labels of the controls' buttons that read Stop or Start. */
+  function labels(controls: TcTimetableControls): string[] {
+    return [...controls.renderRoot.querySelectorAll("button")]
+      .map((button) => button.textContent!.trim())
+      .filter((label) => label === "Stop" || label === "Start");
+  }
 
-    await said(shell, TIMETABLE, { timetable: null });
-    expect(part(controls, ".start")).toBeNull();
+  it("reads Stop while running and publishes timetable_stop_wanted with no fields", async () => {
+    const { controls } = await standing(row({ phase: "running" }));
+    expect(labels(controls)).toEqual(["Stop"]);
+    part(controls, ".run")!.click();
+    expect(written()).toEqual([{ topic: "tc49/schedule/timetable_stop_wanted", payload: {} }]);
   });
 
-  it("publishes timetable_start_wanted with no fields", async () => {
-    const { controls } = await standing(row({ phase: "starting" }));
-    part(controls, ".start")!.click();
-    expect(written()).toEqual([
-      { topic: "tc49/schedule/timetable_start_wanted", payload: {} },
-    ]);
+  for (const [phase, over] of [
+    ["starting", { phase: "starting" }],
+    ["stopped", STOPPED],
+  ] as const) {
+    it(`reads Start while ${phase} and publishes timetable_start_wanted with no fields`, async () => {
+      const { controls } = await standing(row(over));
+      expect(labels(controls)).toEqual(["Start"]);
+      part(controls, ".run")!.click();
+      expect(written()).toEqual([
+        { topic: "tc49/schedule/timetable_start_wanted", payload: {} },
+      ]);
+    });
+  }
+
+  it("is not drawn with no timetable loaded", async () => {
+    const { controls } = await standing(null);
+    expect(labels(controls)).toEqual([]);
+    expect(part(controls, ".run")).toBeNull();
+  });
+
+  it("keeps Stop after a press until the row changes", async () => {
+    const { shell, controls } = await standing(row({ phase: "running" }));
+    part(controls, ".run")!.click();
+    await settled(shell);
+    expect(labels(controls)).toEqual(["Stop"]);
+
+    await said(shell, TIMETABLE, row(STOPPED));
+    expect(labels(controls)).toEqual(["Start"]);
+  });
+
+  it("keeps Start after a press until the row changes", async () => {
+    const { shell, controls } = await standing(row(STOPPED));
+    part(controls, ".run")!.click();
+    await settled(shell);
+    expect(labels(controls)).toEqual(["Start"]);
+
+    await said(shell, TIMETABLE, row({ phase: "running" }));
+    expect(labels(controls)).toEqual(["Stop"]);
   });
 });
 

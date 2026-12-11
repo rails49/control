@@ -48,7 +48,7 @@ export const timetableControlsStyles = css`
     line-height: 1;
   }
 
-  .start {
+  .run {
     border: 1px solid var(--rule);
     border-radius: 3px;
   }
