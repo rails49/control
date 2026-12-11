@@ -12,7 +12,6 @@ takes it.
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tests.layout.railroad import (
-    ASPECTS,
     DRIVING,
     DRIVING_WANTED,
     align,
@@ -43,11 +42,11 @@ def modes(said: list[tuple[str, Payload]]) -> list[str]:
 
 
 def granted(bus: InProcessBus, train: str) -> None:
-    """The move into `dn_e`, whose far end shows `clear`, so the head coming
-    in drops no speed."""
-    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
+    """The move into `dn_e`. No end shows anything but `stop`, so the train
+    runs at 30 km/h, the stopping speed of a block that gives none, in both
+    blocks, and the head coming in changes no speed (#1659)."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", 150)
+    move(bus, train, "crossover", "to_dn", "dn_e")
 
 
 def test_a_switch_is_stated_on_the_row() -> None:
@@ -160,7 +159,7 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     granted(bus, "single")
     switches(bus, MANUAL)
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
@@ -170,8 +169,8 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
 
-    braked = braking("3", 0.6)
-    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.6), *braked]
+    braked = braking("3", 0.12)
+    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.12), *braked]
 
 
 def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> None:
@@ -187,7 +186,7 @@ def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> No
 
     switches(bus, AUTOMATIC)
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-2:] == [("8", 0.6), ("4", -0.6)]
+    assert speeds(written)[-2:] == [("8", 0.12), ("4", -0.12)]
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")

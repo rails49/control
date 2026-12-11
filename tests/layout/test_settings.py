@@ -514,7 +514,7 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
         faces(bus, topped="up_w.A-to-B")
         align(bus, "crossover", "to_dn")
         written = commanded(bus)
-        move(bus, "topped", "crossover", "to_dn", "dn_e", 150)
+        move(bus, "topped", "crossover", "to_dn", "dn_e")
         runs(bus, app, clock, 15.0)
         reached = speeds(written)[-2:]
         reads(bus, "dn_e.A", "occupied")
@@ -526,8 +526,8 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
 
     in_n = driven("N")
     assert in_n == [
-        ("8", 0.6),
-        ("4", -0.6),
+        ("8", 0.12),
+        ("4", -0.12),
         ("8", 0.12),
         ("4", -0.12),
         ("8", 0.0),

@@ -17,6 +17,7 @@ from tc49.lib.bus import Payload
 from tc49.lib.inventory import MANUAL
 from tests.layout.railroad import elapse, heard, reads, stand, takes, turns
 from tests.layout.test_arrival import (
+    CAUTION,
     CLEAR,
     ENTRY,
     FAR,
@@ -80,12 +81,16 @@ def test_the_pass_is_timed_from_the_entry_report_after_x_far_read() -> None:
 
 
 def test_after_x_far_has_reported_the_entry_report_counts() -> None:
+    """Past `x.B` the train gains speed toward its maximum. The entry report
+    counts, so it is brought to the 30 km/h of `y`, whose far end shows
+    `stop`."""
     rig = through_x()
     reads(rig.bus, FAR, "occupied")
 
     reads(rig.bus, "y.A", "occupied")
+    rig.runs(6.0)
 
-    assert rig.wrote() == given(LOWERING)
+    assert rig.takes_out()[-1:] == given(CAUTION)
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
@@ -122,7 +127,8 @@ def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
 
     reads(rig.bus, "y.A", "occupied")
 
-    assert rig.wrote() == given(LOWERING)
+    rig.runs(6.0)
+    assert rig.takes_out()[-1:] == given(CAUTION)
 
 
 def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
@@ -138,7 +144,8 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
 
     reads(rig.bus, "y.A", "occupied")
 
-    assert rig.wrote() == given(LOWERING)
+    rig.runs(6.0)
+    assert rig.takes_out()[-1:] == given(CAUTION)
 
 
 # -- Y's far sensor before the head is in Y -----------------------------------

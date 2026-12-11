@@ -28,7 +28,6 @@ from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
 from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
-    ASPECTS,
     DEVICE_TRACK,
     NEVER_SILENT_S,
     POWER_WANTED,
@@ -76,6 +75,9 @@ def held_by(said: list[tuple[str, Payload]]) -> list[dict[str, str]]:
 FIRST_STEP = 0.002
 """What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
 at full."""
+RAISED = 0.082
+"""What a train released at 20 km/h is written at the entry sensor of `dn_e`,
+which asks it the 30 km/h limit there: its first step up, 20.5 km/h."""
 
 
 def live(
@@ -92,11 +94,12 @@ def live(
 
 
 def granted(bus: InProcessBus, train: str) -> None:
-    """The move into `dn_e`, whose far end shows `clear`, so the head coming
-    in drops no speed."""
-    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
+    """The move into `dn_e`. No end shows anything but `stop`, so the train's
+    limit is 30 km/h, the stopping speed of a block that gives none, in both
+    blocks, and the head coming in changes no speed (#1659). A train released
+    running keeps a person's speed below that."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", 150)
+    move(bus, train, "crossover", "to_dn", "dn_e")
 
 
 def test_a_take_publishes_the_map_with_the_train_and_its_throttle() -> None:
@@ -166,9 +169,9 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 100)
+    turns(bus, "single", 20)
     runs(bus, app, clock, 10.0)
-    assert speeds(written)[-1:] == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.08)]
     written.clear()
     said = heard(bus, TAKEN)
     takes(bus, "lit")
@@ -180,7 +183,7 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
     reads(bus, "dn_e.B", "occupied")
     brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == braking("3", 0.4)
+    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
 
 
 def test_a_second_take_of_a_train_another_throttle_holds_keeps_the_first() -> None:
@@ -245,7 +248,7 @@ def test_taking_a_running_train_writes_nothing() -> None:
     written = commanded(bus)
     granted(bus, "single")
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
     written.clear()
 
     takes(bus, "single")
@@ -263,7 +266,7 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
     written = commanded(bus)
     granted(bus, "single")
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
     takes(bus, "single")
     turns(bus, "single", 75)
     runs(bus, app, clock, 5.0)
@@ -309,7 +312,7 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     settle(bus, app, clock, after=0.05)
     assert speeds(written) == [("3", FIRST_STEP)]
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
 
 
 def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once() -> (
@@ -382,13 +385,13 @@ def test_a_train_released_standing_mid_move_gets_its_grants_speed() -> None:
     assert speeds(written) == [("8", FIRST_STEP), ("4", -FIRST_STEP)]
 
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-2:] == [("8", 0.6), ("4", -0.6)]
+    assert speeds(written)[-2:] == [("8", 0.12), ("4", -0.12)]
 
 
 def released_running(
     silent: bool = False,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
-    """In `automatic`, `single` taken, granted, driven at 100 km/h mid-move and
+    """In `automatic`, `single` taken, granted, driven at 20 km/h mid-move and
     released — by `take_wanted` with `null`, or by its throttle going silent —
     and every traction write from the release on. The throttle says it is
     there once a second while the train gathers speed."""
@@ -399,11 +402,11 @@ def released_running(
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 100)
+    turns(bus, "single", 20)
     for _second in range(10):
         runs(bus, app, clock, 1.0)
         alive(bus)
-    assert speeds(written)[-1:] == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.08)]
     written.clear()
     said = heard(bus, TAKEN)
     if silent:
@@ -416,8 +419,8 @@ def released_running(
 
 def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
     """A train a person was running slowly does not lurch to the driver's
-    speed: nothing is written, and the arrival stops it (ADR-0081, decision
-    6)."""
+    speed: nothing is written until the entry sensor asks it its limit, and
+    the arrival stops it (ADR-0081, decision 6)."""
     bus, app, clock, written = released_running()
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []
@@ -426,7 +429,7 @@ def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
     reads(bus, "dn_e.B", "occupied")
     brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == braking("3", 0.4)
+    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
 
 
 def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
@@ -438,7 +441,7 @@ def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
     reads(bus, "dn_e.B", "occupied")
     brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == braking("3", 0.4)
+    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
 
 
 def test_a_cut_after_a_release_resumes_at_the_grants_speed() -> None:
@@ -453,7 +456,7 @@ def test_a_cut_after_a_release_resumes_at_the_grants_speed() -> None:
 
     assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1:] == [("3", 0.6)]
+    assert speeds(written)[-1:] == [("3", 0.12)]
 
 
 def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
@@ -465,7 +468,7 @@ def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
     reads(bus, "dn_e.B", "occupied")
     brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == braking("3", 0.4)
+    assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
 
 
 def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
@@ -478,9 +481,9 @@ def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 100)
+    turns(bus, "single", 20)
     runs(bus, app, clock, 10.0)
-    assert speeds(written)[-1:] == [("3", 0.4)]
+    assert speeds(written)[-1:] == [("3", 0.08)]
     written.clear()
     drains(bus)
     gives(bus, "single")
@@ -504,8 +507,8 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
     reads(bus, "dn_e.B", "occupied")
     brakes(bus, app, clock, 3.5)
 
-    braked = braking("3", 0.6)
-    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.6), *braked]
+    braked = braking("3", 0.12)
+    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.12), *braked]
 
 
 def test_a_release_in_automatic_with_no_move_outstanding_writes_zero() -> None:

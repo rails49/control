@@ -402,7 +402,7 @@ def layout_run() -> Recorded:
     )
     bus.drain()
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     # 150 km/h takes 15 s to reach under momentum (#1472).
     for _second in range(16):
         report(bus)

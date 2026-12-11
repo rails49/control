@@ -5,9 +5,20 @@ due, which is when the loop that owns the app has to call `settle()` next
 The confirm time is 0.3 s and the clear hold 1 s unless a test sets them.
 """
 
+from dataclasses import replace
+
 import pytest
 
-from tests.layout.railroad import SETTINGS_WANTED, elapse, reads, runs, settle, wired
+from tc49.lib.roster import Colour, Coupled, Roster, Train
+from tests.layout.railroad import (
+    SETTINGS_WANTED,
+    elapse,
+    loco,
+    reads,
+    runs,
+    settle,
+    wired,
+)
 from tests.layout.test_arrival import ENTRY, FAR, Rig, given
 
 FIRST_STEP = 0.002
@@ -16,6 +27,12 @@ at full."""
 
 END = "up_w.A"
 OTHER = "up_w.B"
+
+
+def slow() -> Roster:
+    """`slow`, one locomotive at address `3` with maximum speed 5 km/h."""
+    engine = replace(loco("3"), max_speed=5)
+    return Roster("bench", {"slow": Train((Coupled(engine),), colour=Colour.ORANGE)})
 
 
 def test_with_no_count_running_nothing_is_due() -> None:
@@ -79,12 +96,13 @@ def test_an_unknown_report_is_due_when_the_confirm_time_ends() -> None:
 
 def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
     """The far sensor's first `occupied` report braked the train to rest:
-    from 5 km/h the braking ends 0.1 s after it. Its `clear` is the level
-    already held, and still counts: the train is given its speed back once it
-    has stood (rails49/control#1459), and the next step of that speed is due a
+    its maximum speed is 5 km/h, the limit it runs at, and from 5 km/h the
+    braking ends 0.1 s after the report. Its `clear` is the level already
+    held, and still counts: the train is given its speed back once it has
+    stood (rails49/control#1459), and the next step of that speed is due a
     tenth of a second later."""
-    rig = Rig()
-    rig.crosses(speed=5)
+    rig = Rig(train="slow", roster=slow())
+    rig.crosses()
     rig.runs(1.0)
     rig.read(ENTRY)
     rig.clock.now = 0.0
@@ -132,11 +150,12 @@ def test_a_count_due_sooner_than_the_next_step_is_what_is_due() -> None:
 
 
 def test_a_speed_that_has_been_reached_leaves_nothing_due() -> None:
-    rig = Rig()
-    rig.crosses(speed=2)
+    """The 30 km/h of a far signal at `stop`, reached 3 s after the start."""
+    rig = Rig(far_clear=False)
+    rig.crosses()
     assert rig.app.due() == 0.1
 
-    runs(rig.bus, rig.app, rig.clock, 0.2)
+    runs(rig.bus, rig.app, rig.clock, 3.0)
 
-    assert rig.wrote() == [("3", 0.002), ("3", 0.006), ("3", 0.008)]
+    assert rig.wrote()[-1:] == [("3", 0.12)]
     assert rig.app.due() is None

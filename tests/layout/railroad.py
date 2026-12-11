@@ -592,21 +592,14 @@ def move(
     connection: str,
     transit: str,
     into: str,
-    speed: float | None = 250.0,
 ) -> None:
-    """The command the driver sends: a train across a transit into a block,
-    and how fast — a magnitude, the sign being the interface's to compose. A
-    `speed` of None is the frame that states none, which the reader allows and
-    this app has nothing to send for."""
-    payload: Payload = {
-        "train": train,
-        "connection": connection,
-        "transit": transit,
-        "into": into,
-    }
-    if speed is not None:
-        payload["speed"] = speed
-    bus.publish(MOVE, payload)
+    """The command the driver sends: a train across a transit into a block.
+    How fast is the interface's to work out, from the block the train's
+    front is in and its far signal (#1659)."""
+    bus.publish(
+        MOVE,
+        {"train": train, "connection": connection, "transit": transit, "into": into},
+    )
     bus.drain()
 
 

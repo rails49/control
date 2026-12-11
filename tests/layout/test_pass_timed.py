@@ -4,11 +4,15 @@ from the entry sensor to the far sensor (rails49/.github#90).
 
 Run on the bench railroad. `single`, one locomotive at address `3`, stands in
 `up_w` with its nose to `up_w.B` and is moved over `crossover.to_dn` into
-`dn_e`, in at `dn_e.A`, at the railroad's `caution` of 30 km/h, so no caution
-drop applies. No curve row is published, so 30 km/h is written as 0.12, its
-part of the 250 km/h assumed at full. `dn_e` is 1000 mm long, and the far
-sensor's report starts the braking to rest, its first step 27.75 km/h.
+`dn_e`, in at `dn_e.A`. No block of the bench gives a speed and every end
+reads `stop`, so the train runs at 30 km/h in both blocks, the stopping speed
+of a block that gives none, and the entry report changes no speed (#1659). No
+curve row is published, so 30 km/h is written as 0.12, its part of the 250
+km/h assumed at full. `dn_e` is 1000 mm long, and the far sensor's report
+starts the braking to rest, its first step 27.75 km/h.
 """
+
+from dataclasses import replace
 
 import pytest
 
@@ -16,8 +20,8 @@ from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import AUTOMATIC, MANUAL
+from tc49.lib.roster import Colour, Coupled, Roster, Train
 from tests.layout.railroad import (
-    ASPECTS,
     DEVICE_TRACK,
     POWER_WANTED,
     WANTED_TRACTION,
@@ -26,6 +30,7 @@ from tests.layout.railroad import (
     energised,
     faces,
     heard,
+    loco,
     move,
     reads,
     runs,
@@ -34,11 +39,11 @@ from tests.layout.railroad import (
     turns,
     unhurried,
 )
-from tests.layout.test_arrival import Rig
+from tests.layout.test_arrival import CLEAR, Rig
 
 PASS_TIMED = "tc49/layout/pass_timed"
-CAUTION = 30.0
-"""The railroad's `caution`, in scale km/h."""
+STOPPING = 30.0
+"""The stopping speed of a block that gives none, in scale km/h."""
 STARTED_S = 4.0
 """Longer than a start to 30 km/h takes under momentum, 3 s."""
 Wired = tuple[InProcessBus, LayoutInterface, Clock]
@@ -54,11 +59,11 @@ def placed(train: str = "single", driving: str = AUTOMATIC) -> Wired:
     return wired
 
 
-def crosses(wired: Wired, train: str = "single", speed: float = CAUTION) -> None:
+def crosses(wired: Wired, train: str = "single") -> None:
     """The move into `dn_e`, acted on."""
     bus = wired[0]
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e", speed)
+    move(bus, train, "crossover", "to_dn", "dn_e")
 
 
 def running(train: str = "single", driving: str = AUTOMATIC) -> Wired:
@@ -69,7 +74,7 @@ def running(train: str = "single", driving: str = AUTOMATIC) -> Wired:
         takes(wired[0], train)
     crosses(wired, train)
     if driving == MANUAL:
-        turns(wired[0], train, CAUTION)
+        turns(wired[0], train, STOPPING)
     steady(wired)
     return wired
 
@@ -175,57 +180,66 @@ def test_an_entry_report_while_the_starts_speed_changes_publishes_nothing() -> N
     assert seen == []
 
 
-def test_the_caution_drop_at_the_entry_report_publishes_nothing() -> None:
-    """Moved at the railroad's `clear`, 60 km/h, toward `dn_e.B`, which
-    `state/aspects` does not name and so reads `stop`: the entry report drops
-    the train to `caution`, and the far report comes once it runs at that."""
-    wired = placed()
-    bus = wired[0]
-    seen = heard(bus, PASS_TIMED)
-    written = heard(bus, f"{WANTED_TRACTION}/3")
-    crosses(wired, speed=60.0)
-    runs(*wired, 7.0)
-    assert said(written)[-1]["speed"] == 0.24
+def on_the_line(far_clear: bool, roster: Roster | None = None) -> Rig:
+    """`single` on the line of `test_arrival.py`, its move into `x` acted on
+    and the train running steady at the 60 km/h `w` gives, or at its maximum
+    speed where that is lower. `x.B` shows `clear` where `far_clear` says
+    so, and `stop` otherwise."""
+    rig = Rig(far_clear=far_clear, roster=roster)
+    rig.shows({"w.B": "clear", "x.B": "clear" if far_clear else "stop"})
+    rig.crosses()
+    rig.runs(7.0)
+    return rig
 
-    reads(bus, "dn_e.A", "occupied")
-    steady(wired)
-    assert said(written)[-1]["speed"] == 0.12
-    reads(bus, "dn_e.B", "occupied")
+
+def test_a_change_of_speed_at_the_entry_report_publishes_nothing() -> None:
+    """`x.B` shows `stop`, so the entry report takes the train from the 60
+    km/h of `w` down to the 30 of `x`, and the far report comes once it runs
+    at that."""
+    rig = on_the_line(far_clear=False)
+    seen = heard(rig.bus, PASS_TIMED)
+    assert rig.takes_out()[-1:] == [("3", 0.24)]
+
+    reads(rig.bus, "x.A", "occupied")
+    rig.runs(STARTED_S)
+    assert rig.takes_out()[-1:] == [("3", 0.12)]
+    reads(rig.bus, "x.B", "occupied")
 
     assert seen == []
 
 
-def test_a_drop_of_one_step_at_the_entry_report_publishes_nothing() -> None:
-    """Moved at 30.5 km/h, so the drop to `caution` is one step, written in
-    the turn of the entry report: the speed does not change after that
-    report, and the drop still counts as a change within the pass."""
-    wired = placed()
-    bus = wired[0]
-    seen = heard(bus, PASS_TIMED)
-    written = heard(bus, f"{WANTED_TRACTION}/3")
-    crosses(wired, speed=30.5)
-    steady(wired)
-    assert said(written)[-1]["speed"] == 0.122
+def test_a_change_of_one_step_at_the_entry_report_publishes_nothing() -> None:
+    """The train's maximum speed is 30.5 km/h, so it runs at that in `w` and
+    the change to the 30 of `x` is one step, written in the turn of the entry
+    report: the speed does not change after that report, and the change
+    still counts as a change within the pass."""
+    engine = replace(loco("3"), max_speed=30.5)
+    roster = Roster(
+        "bench", {"single": Train((Coupled(engine),), colour=Colour.ORANGE)}
+    )
+    rig = on_the_line(far_clear=False, roster=roster)
+    seen = heard(rig.bus, PASS_TIMED)
+    assert rig.takes_out()[-1:] == [("3", 0.122)]
 
-    passes(wired)
+    reads(rig.bus, "x.A", "occupied")
+    assert rig.takes_out() == [("3", 0.12)]
+    elapse(rig.clock, 2.5)
+    reads(rig.bus, "x.B", "occupied")
 
-    assert [row["speed"] for row in said(written)[-2:]] == [0.12, 0.111]
+    assert rig.takes_out()[:1] == [("3", 0.111)]
     assert seen == []
 
 
-def test_a_pass_at_clear_toward_a_far_end_at_clear_is_published() -> None:
-    """The same move with `dn_e.B` showing `clear`: no drop, and one pass at
-    60 km/h, written as 0.24."""
-    wired = placed()
-    bus, _app, clock = wired
-    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
-    seen = heard(bus, PASS_TIMED)
-    crosses(wired, speed=60.0)
-    runs(*wired, 7.0)
+def test_a_pass_at_one_limit_through_two_blocks_is_published() -> None:
+    """`x.B` shows `clear`, so `x` gives the 60 km/h `w` gives: the entry
+    report changes no speed, and one pass at 60 km/h, written as 0.24, is
+    said."""
+    rig = on_the_line(far_clear=True)
+    seen = heard(rig.bus, PASS_TIMED)
 
-    reads(bus, "dn_e.A", "occupied")
-    elapse(clock, 1.0)
-    reads(bus, "dn_e.B", "occupied")
+    reads(rig.bus, "x.A", "occupied")
+    elapse(rig.clock, 1.0)
+    reads(rig.bus, "x.B", "occupied")
 
     assert [(told["seconds"], told["fraction"]) for told in said(seen)] == [
         (pytest.approx(1.0), 0.24)
@@ -348,7 +362,7 @@ def test_a_lever_changed_between_the_two_reports_publishes_nothing() -> None:
 
     turns(bus, "single", 20.0)
     steady(wired)
-    turns(bus, "single", CAUTION)
+    turns(bus, "single", STOPPING)
     steady(wired)
     assert said(written)[-1]["speed"] == 0.12
     reads(bus, "dn_e.B", "occupied")
@@ -375,7 +389,7 @@ def test_a_train_entering_by_b_is_timed_to_the_blocks_a_end() -> None:
     stand(bus, "single", "dn_e")
     faces(bus, single="dn_e.B-to-A")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "up_w", CAUTION)
+    move(bus, "single", "crossover", "to_dn", "up_w")
     steady(wired)
     seen = heard(bus, PASS_TIMED)
 
@@ -418,44 +432,46 @@ def test_a_propelled_pass_states_the_fraction_negative() -> None:
 
 
 def test_a_pass_carried_through_by_a_further_move_is_published() -> None:
-    """The move into `y` is acted on between the two reports of `x`, at the
-    speed the train runs at, so nothing is written and the pass through `x`
-    counts."""
+    """The move into `y` is acted on between the two reports of `x`, with the
+    front short of `x.B`, so the limit is the 60 km/h of `x` as before,
+    nothing is written and the pass through `x` counts. Past `x.B` the train
+    gains speed from there."""
     rig = Rig()
     seen = heard(rig.bus, PASS_TIMED)
-    rig.crosses("x", CAUTION)
-    rig.runs(STARTED_S)
+    rig.crosses("x")
+    rig.runs(7.0)
     rig.takes_out()
 
     reads(rig.bus, "x.A", "occupied")
     faces(rig.bus, **{rig.train: "x.A-to-B"})
-    rig.crosses("y", CAUTION)
+    rig.crosses("y")
     assert rig.app.position == {rig.train: "y"}
     elapse(rig.clock, 2.5)
+    assert rig.wrote() == []
     reads(rig.bus, "x.B", "occupied")
 
-    assert rig.wrote() == []
     assert [(told["block"], told["entry"], told["seconds"]) for told in said(seen)] == [
         ("x", "x.A", pytest.approx(2.5))
     ]
+    rig.runs(1.0)
+    assert all(speed > CLEAR for _addr, speed in rig.takes_out())
 
 
 def test_a_far_sensor_a_train_runs_on_past_reports_again_and_says_no_more() -> None:
-    """Carried through into `y`, the train is not stopped at `x.B`, so its
-    speed is the same at that sensor's next report a second later, and at
-    the one after a `clear`."""
+    """Carried through into `y`, the train is not stopped at `x.B`: its
+    next report a second later, and the one after a `clear`, say no more."""
     rig = Rig()
     seen = heard(rig.bus, PASS_TIMED)
-    rig.crosses("x", CAUTION)
-    rig.runs(STARTED_S)
+    rig.crosses("x")
+    rig.runs(7.0)
     reads(rig.bus, "x.A", "occupied")
     faces(rig.bus, **{rig.train: "x.A-to-B"})
-    rig.crosses("y", CAUTION)
+    rig.crosses("y")
     elapse(rig.clock, 2.5)
     reads(rig.bus, "x.B", "occupied")
     assert len(seen) == 1
 
-    elapse(rig.clock, 1.0)
+    rig.runs(1.0)
     reads(rig.bus, "x.B", "occupied")
     reads(rig.bus, "x.B", "clear")
     reads(rig.bus, "x.B", "occupied")
@@ -470,14 +486,14 @@ def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
     the two."""
     rig = Rig(MANUAL)
     takes(rig.bus, rig.train)
-    rig.crosses("x", CAUTION)
-    turns(rig.bus, rig.train, CAUTION)
+    rig.crosses("x")
+    turns(rig.bus, rig.train, STOPPING)
     rig.runs(STARTED_S)
     reads(rig.bus, "x.A", "occupied")
     seen = heard(rig.bus, PASS_TIMED)
     reads(rig.bus, "x.B", "occupied")
     faces(rig.bus, **{rig.train: "x.A-to-B"})
-    rig.crosses("y", CAUTION)
+    rig.crosses("y")
     assert rig.app.position == {rig.train: "y"}
     rig.takes_out()
 

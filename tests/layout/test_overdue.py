@@ -49,13 +49,14 @@ BLOCKS = ("w", "x", "y", "z")
 ENTRY = "x.A"
 FAR = "x.B"
 GRANTED_KMH = BENCH_UP_KMH_S * STEP_S / 2
-"""The speed each move here states, in scale km/h: the first step of a start
-under momentum, half a step, so it is reached in the turn it is asked. The
-clock here runs a whole second a step, and a higher speed would be a step
-nearer each second (`test_momentum.py` reads those steps)."""
+"""The passing speed every block here gives, in scale km/h, and every far
+signal shows `clear`: the first step of a start under momentum, half a step,
+so it is reached in the turn it is asked. The clock here runs a whole second
+a step, and a higher speed would be a step nearer each second
+(`test_momentum.py` reads those steps)."""
 CAUTION_KMH = GRANTED_KMH / 2
-"""The `caution` a test of the drop sets, in scale km/h: below the speed
-granted and within the first step down from it."""
+"""The stopping speed every block here gives, in scale km/h: below the
+passing speed and within the first step down from it."""
 GRANTED = 0.002
 CAUTION = 0.001
 """What those two speeds write: each over the 250 km/h assumed at full
@@ -71,7 +72,14 @@ def line() -> Layout:
     return Layout.from_document(
         {
             "layout": "line",
-            "blocks": {block: {"length": 1000} for block in BLOCKS},
+            "blocks": {
+                block: {
+                    "length": 1000,
+                    "passing_speed": GRANTED_KMH,
+                    "stopping_speed": CAUTION_KMH,
+                }
+                for block in BLOCKS
+            },
             "connections": {
                 "wx": {
                     "transits": {"t": ["w.B", "x.A"]},
@@ -122,6 +130,7 @@ class Rig:
         self.train = train
         stand(self.bus, train, "w")
         faces(self.bus, **{train: "w.A-to-B"})
+        self.shows({f"{block}.B": "clear" for block in BLOCKS})
         self.written = commanded(self.bus)
         self.rows = heard(self.bus, OVERDUE)
         self.bus.drain()
@@ -147,9 +156,12 @@ class Rig:
         self.levels[end] = level
         reads(self.bus, end, level, "a test" if level == "unknown" else None)
 
-    def crosses(
-        self, into: str = "x", speed: float = GRANTED_KMH, reported: bool = False
-    ) -> None:
+    def shows(self, aspects: dict[str, str]) -> None:
+        """The dispatcher's whole picture of the signals."""
+        self.bus.publish(ASPECTS, {"aspects": aspects})
+        self.bus.drain()
+
+    def crosses(self, into: str = "x", reported: bool = False) -> None:
         """The move into `into` from the block before it, its `align` first,
         point 12 reported where `reported` says and lying as asked."""
         connection = f"{BLOCKS[BLOCKS.index(into) - 1]}{into}"
@@ -164,7 +176,7 @@ class Rig:
         self.bus.drain()
         if reported:
             lies(self.bus, "12", "closed")
-        move(self.bus, self.train, connection, "t", into, speed)
+        move(self.bus, self.train, connection, "t", into)
 
     def onward(self) -> None:
         """The train granted on from `x` into `y`."""
@@ -289,10 +301,11 @@ def test_the_far_sensor_standing_at_the_deadline_is_the_arrival() -> None:
     assert rig.rows == []
 
 
-def test_the_caution_drop_does_not_restart_the_clock() -> None:
+def test_the_limit_asked_at_the_entry_sensor_does_not_restart_the_clock() -> None:
+    """The far end of `x` reads `stop`, so its entry sensor's report asks the
+    stopping speed."""
     rig = Rig()
-    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": CAUTION_KMH}})
-    rig.bus.drain()
+    rig.shows({"w.B": "clear"})
     rig.crosses()
     rig.to(10.0)
     rig.read(ENTRY)

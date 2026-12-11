@@ -79,7 +79,7 @@ def test_a_train_with_a_move_in_flight_is_stopped_and_its_move_forgotten() -> No
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     written = told(bus)
 
     removed(bus, "single")
@@ -137,7 +137,7 @@ def test_another_trains_move_is_left_alone() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 250)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     written = told(bus)
 
     removed(bus, "freight_1")

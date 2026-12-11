@@ -126,7 +126,7 @@ def test_a_move_is_not_held_for_points_still_queued_or_inside_their_gap() -> Non
     bus, app, _clock, written = ready()
     three(bus)
     traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
 
     assert when(written) == [("12", "thrown", 0.0)]
     assert speeds(traction) == [("3", STARTED)]
@@ -205,7 +205,7 @@ def test_a_move_is_not_held_for_a_reported_point_inside_its_gap() -> None:
     align(bus, "crossover", "to_dn", reported=("12",))
     lies(bus, "12", "thrown")
     traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
 
     assert speeds(traction) == [("3", STARTED)]
     assert app.position == {"single": "dn_e"}
@@ -217,7 +217,7 @@ def test_a_move_is_not_held_for_a_reported_point_not_yet_reporting() -> None:
     settle(bus, app, clock, after=GAP)
     settle(bus, app, clock, after=GAP)
     traction = commanded(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
 
     assert speeds(traction) == [("3", STARTED)]
     assert app.position == {"single": "dn_e"}

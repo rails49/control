@@ -29,7 +29,6 @@ from tc49.scheduler import Scheduler
 from tests.harness import load
 from tests.invariants import checked
 from tests.layout.railroad import (
-    ASPECTS,
     DEVICE_LINK,
     DEVICE_TRACK,
     DRIVING,
@@ -138,7 +137,7 @@ def hand_driven(bus: InProcessBus) -> None:
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     turns(bus, "single", 125)
     bus.drain()
 
@@ -617,13 +616,13 @@ def test_a_drain_leaves_the_rows_where_they_stand() -> None:
 
 def crossing(bus: InProcessBus) -> None:
     """`single` under way on a grant the driver drives, in `automatic`, into
-    `dn_e`, whose far end shows `clear`, so the head coming in drops no
-    speed."""
-    bus.publish(ASPECTS, {"aspects": {"dn_e.B": "clear"}})
+    `dn_e`. No end shows anything but `stop`, so the train runs at 30 km/h,
+    the stopping speed of a block that gives none, in both blocks, and the
+    head coming in changes no speed (#1659)."""
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
 
 
 def test_on_after_off_restores_a_crossing_trains_speed() -> None:
@@ -638,14 +637,14 @@ def test_on_after_off_restores_a_crossing_trains_speed() -> None:
     commands(bus, "off")()
     bus.publish(DEVICE_TRACK, {"power": "off"})
     bus.drain()
-    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
+    assert speeds(written)[-2:] == [("3", 0.12), ("3", 0.0)]
 
     commands(bus, "on")()
 
     # The first step of its start is written on the press.
     assert speeds(written)[-2:] == [("3", 0.0), ("3", 0.002)]
     runs(bus, app, clock, 15.0)
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
 
 
 def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
@@ -663,8 +662,8 @@ def test_on_restores_nothing_for_a_train_that_has_arrived() -> None:
     commands(bus, "on")()
     runs(bus, app, clock, 1.0)
 
-    braked = braking("3", 0.6)
-    assert speeds(written)[-len(braked) - 2 :] == [("3", 0.6), *braked, ("3", 0.0)]
+    braked = braking("3", 0.12)
+    assert speeds(written)[-len(braked) - 2 :] == [("3", 0.12), *braked, ("3", 0.0)]
 
 
 def test_on_leaves_a_train_a_throttle_holds_to_the_person() -> None:
@@ -705,7 +704,7 @@ def granted(bus: InProcessBus) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
 
 
 def drained(bus: InProcessBus) -> None:
@@ -733,7 +732,7 @@ def test_a_move_granted_while_draining_runs_to_its_sensor() -> None:
     runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
     assert powers(track) == ["on"]
     moves(bus, False)
     assert powers(track) == ["on", "off"]
@@ -756,7 +755,7 @@ def test_a_move_granted_after_a_drain_is_kept_until_on() -> None:
     runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
 
 
 def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
@@ -769,7 +768,7 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     written = commanded(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e", 150)
+    move(bus, "single", "crossover", "to_dn", "dn_e")
     align(bus, "crossover", "to_dn")
     assert app.position == {"single": "up_w"}
 
@@ -778,7 +777,7 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
 
 
 def test_a_kept_move_for_a_train_taken_off_is_dropped_at_on() -> None:
@@ -815,7 +814,7 @@ def test_a_move_granted_after_an_emergency_stop_is_kept_until_on() -> None:
     runs(bus, app, clock, 15.0)
 
     assert app.position == {"single": "dn_e"}
-    assert speeds(written)[-1] == ("3", 0.6)
+    assert speeds(written)[-1] == ("3", 0.12)
 
 
 def test_a_kept_move_in_manual_is_a_crossing_with_no_speed_at_on() -> None:
