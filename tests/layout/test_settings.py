@@ -502,8 +502,11 @@ def test_a_scale_not_one_of_the_eight_changes_nothing(value: object) -> None:
 
 
 def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
-    """Nothing runs on the scale yet: a layout in G drives a move as one in N
-    does (rails49/.github#90)."""
+    """A speed is written as the same fraction in every scale: a layout in G
+    drives a move as one in N does (rails49/.github#90). How far the train
+    has run into its block is on the track at the scale, so the run in
+    `dn_e` is read a second after its entry report, short of where a train
+    in G starts to slow to creep speed (#1662)."""
 
     def driven(scale: str) -> list[tuple[str, float]]:
         """The speeds the train reached, each after its steps, and its stop
@@ -518,7 +521,7 @@ def test_a_move_writes_the_same_traction_whatever_the_scale() -> None:
         runs(bus, app, clock, 15.0)
         reached = speeds(written)[-2:]
         reads(bus, "dn_e.A", "occupied")
-        runs(bus, app, clock, 8.0)
+        runs(bus, app, clock, 1.0)
         reached += speeds(written)[-2:]
         reads(bus, "dn_e.B", "occupied")
         brakes(bus, app, clock)
