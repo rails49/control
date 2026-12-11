@@ -39,6 +39,7 @@ from tc49.scheduler.release import (
     ended,
     listed,
     loads,
+    located,
     made,
     new,
     placed,
@@ -93,14 +94,15 @@ def running(*entries: Entry, start: str = "06:00", repeat: str = "1d00:00") -> S
 
 def loaded(*entries: Entry, positioning: tuple[str, ...] = ()) -> State:
     """A timetable of `entries` just loaded, with power off and its trains on
-    the layout, and a request to a start block out under each id in
-    `positioning`."""
+    the layout, where the trains stand told, and a request to a start block
+    out under each id in `positioning`."""
     return State(
         running(*entries).timetable,
         STARTING,
         positioning=positioning,
         placed=frozenset(entry.train for entry in entries),
         in_flight=dict.fromkeys(positioning, "freight"),
+        standing={},
     )
 
 
@@ -616,7 +618,7 @@ def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> No
     assert before.timetable is not None
     state = restarted(row(before), before.timetable)
     assert state is not None
-    state = powered(state, "on")
+    state = standing_in(powered(state, "on"), {})
 
     assert state.positioning == ("f-8", "f-9")
     assert not starts(state)
@@ -625,6 +627,108 @@ def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> No
 
     assert state.positioning == ("f-9",)
     assert starts(listed(state, {}))
+
+
+STARTS = {
+    "freight": TrainStart("yard_w", "A-to-B"),
+    "express": TrainStart("platform", "B-to-A"),
+}
+
+IN_PLACE = {"freight": "yard_w", "express": "platform"}
+
+
+def standing_in(
+    state: State, standing: dict[str, str], crossing: frozenset[str] = frozenset()
+) -> State:
+    """`state` told that each train stands in the block `standing` names,
+    and that the trains `crossing` names cross a transit."""
+    return located(state, {}, standing, crossing)
+
+
+def waiting() -> State:
+    """A timetable that starts `freight` in `yard_w` and `express` in
+    `platform`, just loaded, with power on and no request to a start block
+    out."""
+    state = loaded()
+    assert state.timetable is not None
+    return powered(
+        replace(state, timetable=replace(state.timetable, trains=STARTS)), "on"
+    )
+
+
+def test_a_starting_timetable_waits_for_a_train_in_another_block() -> None:
+    elsewhere = {"freight": "dn_e", "express": "platform"}
+
+    assert not starts(standing_in(waiting(), elsewhere))
+    assert starts(standing_in(waiting(), IN_PLACE))
+
+
+def test_a_starting_timetable_waits_for_a_train_crossing_a_transit() -> None:
+    """A train crossing out of its start block stands in no block."""
+    assert not starts(standing_in(waiting(), IN_PLACE, frozenset({"freight"})))
+
+
+def test_off_the_layout_unnamed_or_facing_the_other_way_does_not_hold_the_start() -> (
+    None
+):
+    """`express` is off the layout, `goods` is not named and crosses a
+    transit, and `freight` faces the other way than recorded."""
+    state = located(
+        waiting(),
+        {"freight": TrainStart("yard_w", "B-to-A")},
+        {"freight": "yard_w", "goods": "dn_e"},
+        frozenset({"goods"}),
+    )
+
+    assert starts(state)
+
+
+def test_a_train_the_scheduler_holds_no_facing_for_stands_where_it_stands() -> None:
+    """Where a train stands is the allocation's, told whatever facing the
+    scheduler holds."""
+    state = located(waiting(), {}, {"freight": "dn_e"}, frozenset())
+
+    assert not starts(state)
+
+
+def test_a_person_asking_starts_with_a_train_out_of_place_and_power_off() -> None:
+    state = standing_in(
+        powered(waiting(), "off"), {"freight": "dn_e"}, frozenset({"freight"})
+    )
+
+    assert not starts(state)
+    assert starts(state, asked=True)
+
+
+def test_after_a_restart_a_starting_timetable_waits_for_its_trains() -> None:
+    before = waiting()
+    assert before.timetable is not None
+    state = restarted(row(before), before.timetable)
+    assert state is not None
+    state = powered(state, "on")
+
+    assert state.phase == STARTING
+    assert not starts(standing_in(state, {"freight": "dn_e"}))
+    assert starts(standing_in(state, IN_PLACE))
+
+
+def test_a_restart_the_rule_was_not_told_where_trains_stand_does_not_start() -> None:
+    """Until it is told, no train is in place. A person asking starts it."""
+    before = waiting()
+    assert before.timetable is not None
+    state = restarted(row(before), before.timetable)
+    assert state is not None
+    state = powered(state, "on")
+
+    assert not starts(state)
+    assert starts(state, asked=True)
+
+
+def test_a_restart_from_a_row_that_reads_loaded_has_no_timetable() -> None:
+    before = waiting()
+    assert before.timetable is not None
+
+    assert restarted(row(before) | {"phase": "loaded"}, before.timetable) is None
 
 
 def test_after_a_start_the_run_begins_at_the_row_that_reads_the_start_time() -> None:

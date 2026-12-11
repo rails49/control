@@ -122,6 +122,7 @@ describe("the timetable row", () => {
     ["no name", { ...SAID, timetable: 7 }],
     ["a phase outside the two", { ...SAID, phase: "paused" }],
     ["the phase over, which is gone", { ...SAID, phase: "over" }],
+    ["the phase loaded, which is gone", { ...SAID, phase: "loaded" }],
     ["no entries", { ...SAID, entries: undefined }],
     ["an entry in no known state", { ...SAID, entries: [{ ...SAID.entries[2], state: "lost" }] }],
     ["an entry with no round", { ...SAID, entries: [{ ...SAID.entries[2], round: undefined }] }],

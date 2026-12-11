@@ -1040,9 +1040,15 @@ It **loads** a timetable and **releases** its entries on the fast clock
   turns after the load stays turned until the start. The turn adds no
   entry, whatever Record reads. Its entries then depart by the recorded
   end ([#1517](https://github.com/rails49/control/issues/1517)).
-- **Start.** The timetable starts when the last of them has ended, however
-  it ended, and power reads `on`, or when a person asks on
-  `tc49/schedule/timetable_start_wanted`. The scheduler publishes
+- **Start.** The timetable starts by itself when power reads `on`, the last
+  of them has ended, however it ended, and each train the timetable names
+  that is on the layout stands in its start block, whichever way it faces.
+  A train stands in the block the allocation row names for it, and a train
+  the row's `crossing` names stands in no block. A train off the layout is
+  not waited for. So a train whose request was rejected or cancelled holds
+  the start until a person drags or places it there. The timetable also
+  starts when a person asks on `tc49/schedule/timetable_start_wanted`,
+  whatever power reads and wherever its trains stand. The scheduler publishes
   `tc49/layout/clock_wanted` with the start time on day 0, and the phase is
   `running`. The binding keeps that time as the railroad's clock start.
   After a start, a row said before the clock took the start time can still

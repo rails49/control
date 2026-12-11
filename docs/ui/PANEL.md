@@ -178,7 +178,9 @@ drawn only while the timetable's phase is `starting`: once it runs, its trains
 leave their start blocks. With no timetable loaded there is no Start column.
 The scheduler sends a train to its start block where it can (BUS.md), so a red
 cell that stays is one a person acts on: place the train or give it a
-request. The page corrects nothing. The cell is worked out by `starts` in
+request. A red cell for a train on the layout also holds up the start: the
+timetable starts by itself only once no such cell is left and power is on.
+The page corrects nothing. The cell is worked out by `starts` in
 `ui/src/model/timetable.ts`.
 
 **The list under the roster is headed "Timetable"**, in the same pane:

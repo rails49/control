@@ -16,7 +16,7 @@ the timetable loaded next.
 | a `tc49/layout/state/clock` row | `clocked(state, time, speed_up)` |
 | `tc49/layout/state/power` | `powered(state, reads)` |
 | the trains on the layout | `placed(state, trains)` |
-| where each train on the layout stands | `located(state, trains)` |
+| where each train on the layout stands, and which cross a transit | `located(state, trains, standing, crossing)` |
 | `request_submitted`, whoever wrote it | `announced(state, request, train)` |
 | `request_completed`, `_rejected`, `_cancelled` | `ended(state, request, how)` |
 | it submitted the request for an entry `due` listed | `released(state, index, request)` |
@@ -99,10 +99,13 @@ The rules, in the words of #1345 and #1363:
   phase is `starting` and Record is off. The requests the scheduler submits to
   send trains to their start blocks are listed until each ends (`loaded`,
   `positioned`).
-- **Start.** A `starting` timetable starts when every request to a start block
-  has ended, however it ended, and power reads `on`. It also starts when a
-  person asks. A timetable with no such request starts when power reads `on`
-  (`starts`).
+- **Start.** A `starting` timetable starts by itself when power reads `on`,
+  no request to a start block is listed, and every train its `trains` names
+  that is on the layout stands in its start block, whichever way it faces.
+  A train stands in the block the allocation names for it, and a train
+  crossing a transit stands in no block. A train off the layout is not
+  waited for. It also starts when a person asks, whatever power reads and
+  wherever its trains stand (`starts`).
 - **Time.** The clock row's time is the clock's: seconds since midnight of
   day 0, with no upper limit (`clocked`). An entry's `at` is on the same
   scale. Starting a timetable sets the clock to `start` on day 0, and
@@ -256,6 +259,13 @@ class State:
     released or skipped until then."""
     in_flight: Mapping[str, str] = field(default_factory=dict[str, str])
     """Request id to its train, for each request announced and not ended."""
+    standing: Mapping[str, str] | None = None
+    """Train to the block the allocation names for it, as the scheduler last
+    told it (`located`). None until it was told, and no train is in place
+    until then."""
+    crossing: frozenset[str] = frozenset()
+    """The trains crossing a transit out of the block they stand in, as the
+    scheduler last told them (`located`)."""
 
     def __post_init__(self) -> None:
         if self.timetable is None:
@@ -415,6 +425,8 @@ def made(
         power=state.power,
         placed=state.placed,
         in_flight=state.in_flight,
+        standing=state.standing,
+        crossing=state.crossing,
     )
 
 
@@ -458,13 +470,22 @@ def turned_round(state: State, train: str) -> State:
     return _added(state, Entry(_recorded_at(state), train), done)
 
 
-def located(state: State, trains: Mapping[str, TrainStart]) -> State:
+def located(
+    state: State,
+    trains: Mapping[str, TrainStart],
+    standing: Mapping[str, str],
+    crossing: frozenset[str],
+) -> State:
     """The state after the scheduler told where each train on the layout
-    stands: `trains`, each one's block and facing.
+    stands: `trains`, each one's block and facing where the scheduler holds
+    a facing for it, `standing`, each train to the block the allocation
+    names for it, and `crossing`, the trains crossing a transit out of
+    their block. `standing` and `crossing` are kept, for `starts`.
 
     Where `dragged` adds an entry, each train the timetable's `trains` does
     not name is added to it as it stands. A train already named keeps its
     line, and a train off the layout is not taken out."""
+    state = replace(state, standing=dict(standing), crossing=crossing)
     if not _records(state):
         return state
     timetable = state.timetable
@@ -645,6 +666,8 @@ def loaded(state: State, timetable: Timetable) -> State:
         power=state.power,
         placed=state.placed,
         in_flight=state.in_flight,
+        standing=state.standing,
+        crossing=state.crossing,
     )
 
 
@@ -659,16 +682,33 @@ def starts(state: State, asked: bool = False) -> bool:
     """Whether to start the timetable, which the scheduler does by asking for
     the clock to be set to `start` and calling `started`.
 
-    A `starting` timetable starts when every request to a start block has
-    ended, however it ended, and power reads `on`. It also starts when a
-    person asks, which `asked` says. A timetable with no such request starts
-    when power reads `on`. In any other phase, and with no timetable loaded,
-    the answer is no.
+    A `starting` timetable starts when power reads `on`, no request to a
+    start block is listed and every train is in place (`_in_place`). It also
+    starts when a person asks, which `asked` says, whatever power reads and
+    wherever its trains stand. In any other phase, and with no timetable
+    loaded, the answer is no.
     """
     return (
         state.timetable is not None
         and state.phase == STARTING
-        and (asked or (not state.positioning and state.power == ON))
+        and (
+            asked or (not state.positioning and state.power == ON and _in_place(state))
+        )
+    )
+
+
+def _in_place(state: State) -> bool:
+    """Whether every train the timetable's `trains` names that is on the
+    layout stands in its start block, whichever way it faces. A train
+    stands in the block the allocation names for it, and a train crossing a
+    transit stands in no block. A train off the layout is not waited for.
+    Until the scheduler told where the trains stand, no train is in place."""
+    timetable, standing = state.timetable, state.standing
+    assert timetable is not None
+    return standing is not None and all(
+        standing[train] == start.at and train not in state.crossing
+        for train, start in timetable.trains.items()
+        if train in standing
     )
 
 
