@@ -236,6 +236,12 @@ export function timetableStartWanted(): Frame {
   return { topic: TIMETABLE_START_WANTED, payload: {} };
 }
 
+/** A `timetable_stop_wanted` frame: stop the running timetable. It has no
+ *  fields (#1676). */
+export function timetableStopWanted(): Frame {
+  return { topic: TIMETABLE_STOP_WANTED, payload: {} };
+}
+
 /** A `placement_wanted` frame: where a train actually is, said by the person
  *  who can see it. `null` is off the layout — one gesture in two directions,
  *  because putting a locomotive on the track and lifting it off are the same

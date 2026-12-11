@@ -42,6 +42,8 @@ import {
   throttleAlive,
   THROTTLE_WANTED,
   throttleWanted,
+  TIMETABLE_STOP_WANTED,
+  timetableStopWanted,
   trackLive,
 } from "../src/model/trace.js";
 
@@ -218,6 +220,17 @@ describe("entryWanted", () => {
   /** A frame without `now` is dropped, and is not a delete (BUS.md). */
   it("writes an explicit null to delete it", () => {
     expect(entryWanted(was, null).payload).toEqual({ was, now: null });
+  });
+});
+
+/** Stopping the running timetable (#1676): the gesture has no fields. */
+describe("timetableStopWanted", () => {
+  it("names the topic and an empty payload", () => {
+    expect(timetableStopWanted()).toEqual({
+      topic: "tc49/schedule/timetable_stop_wanted",
+      payload: {},
+    });
+    expect(TIMETABLE_STOP_WANTED).toBe("tc49/schedule/timetable_stop_wanted");
   });
 });
 
