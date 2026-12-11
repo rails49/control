@@ -14,6 +14,8 @@ from tc49.lib.fast_clock import DAY_S
 from tc49.lib.timetable import Timetable, read_timetable
 from tc49.scheduler import Scheduler
 from tests.scheduler.test_recording import (
+    RECORD_WANTED,
+    STOP_WANTED,
     SUBMITTED,
     TIMETABLE,
     Store,
@@ -544,3 +546,23 @@ def test_a_repeat_gesture_that_cannot_be_read_changes_nothing() -> None:
     held = store.document("evening")
     assert held is not None
     assert held["repeat"] == "1d00:00"
+
+
+def test_while_stopped_an_entry_changes_and_record_and_a_rename_are_taken() -> None:
+    """An entry is changed and another deleted, Record is switched off and
+    the timetable renamed, and it stays stopped (#1673)."""
+    store = Store()
+    bus, freight, express = recorded(store)
+    say(bus, STOP_WANTED, {})
+    moved = fields(freight) | {"at": "06:03"}
+
+    change(bus, fields(freight), moved)
+    change(bus, fields(express), None)
+    say(bus, RECORD_WANTED, {"record": False})
+    rename(bus, "evening")
+
+    assert row(bus)["phase"] == "stopped"
+    assert (row(bus)["timetable"], row(bus)["record"]) == ("evening", False)
+    assert [fields(one) for one in entries(bus)] == [moved]
+    assert written(store, "evening") == [moved]
+    assert store.document("untitled") is None

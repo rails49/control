@@ -24,7 +24,9 @@ from tests.scheduler.test_edits import change
 from tests.scheduler.test_recording import (
     ALLOCATION,
     CLOCK,
+    POWER,
     RECORD_WANTED,
+    STOP_WANTED,
     SUBMITTED,
     TIMETABLE,
     TIMETABLE_WANTED,
@@ -1190,3 +1192,173 @@ def test_with_record_on_the_schedulers_turn_adds_no_entry() -> None:
     held = store.document("evening")
     assert held is not None
     assert held["entries"] == []
+
+
+# -- a person stops a running timetable (#1673) --------------------------------
+
+
+def stop(bus: InProcessBus) -> None:
+    """A person's stop."""
+    say(bus, STOP_WANTED, {})
+
+
+LATE = Entry(at("06:05"), "freight_1", ("dn_e",))
+
+
+def test_an_entry_due_after_a_stop_is_not_released_with_power_off_and_on() -> None:
+    bus = running(Store(evening(LATE, trains=IN_PLACE)))
+    seen = collect(bus, SUBMITTED)
+    clock(bus, "06:02", 30)
+
+    stop(bus)
+
+    assert row(bus)["phase"] == "stopped"
+    assert row(bus)["stop"]["at"] == "06:02"
+
+    clock(bus, "06:05")
+    power(bus, "off")
+    clock(bus, "06:06")
+    power(bus, "on")
+    clock(bus, "06:10")
+
+    assert seen == []
+    assert (row(bus)["phase"], states(bus)) == ("stopped", ["later"])
+
+
+@pytest.mark.parametrize("late", [None, CLOCK, POWER, ALLOCATION])
+def test_after_a_restart_a_stopped_timetable_releases_nothing(late: str | None) -> None:
+    """The phase and `stop` are the retained row's, whichever of the clock,
+    power and allocation rows the restart reads last."""
+    store = Store(evening(LATE, trains=IN_PLACE))
+    before = running(store)
+    clock(before, "06:02")
+    stop(before)
+    rows = dict(before.last_values)
+    said = dict(rows[TIMETABLE])
+    del said["at"]
+
+    bus = restarted(store, {topic: one for topic, one in rows.items() if topic != late})
+    seen = collect(bus, SUBMITTED)
+    if late is not None:
+        say(bus, late, rows[late])
+    clock(bus, "06:05")
+    power(bus, "off")
+    power(bus, "on")
+    clock(bus, "06:10")
+
+    assert seen == []
+    assert row(bus) == said
+
+
+def test_a_stop_with_a_train_under_way_cancels_nothing_and_notes_where_it_ends() -> (
+    None
+):
+    """`express_2` runs without sensors from `up_e` into `up_w`. At
+    `request_completed` the stop notes it in `up_w`, ahead of an allocation
+    row, and its entry has ended at the stop."""
+    entry = Entry(at("06:02"), "express_2", ("up_w",))
+    bus = running(Store(evening(entry, trains=IN_PLACE)))
+    clock(bus, "06:02")
+    request = entries(bus)[0]["request"]
+    say(
+        bus,
+        "tc49/dispatch/route_chosen",
+        {"id": request, "route": ["up_e", "crossover.up_straight", "up_w"]},
+    )
+    clock(bus, "06:03", 30)
+    seen = heard(bus, "tc49/dispatch/#")
+
+    stop(bus)
+
+    assert seen == []
+    assert row(bus)["stop"] == {
+        "at": "06:03",
+        "trains": {"freight_1": {"at": "yard_w", "facing": "A-to-B"}},
+    }
+
+    clock(bus, "06:20")
+    say(bus, COMPLETED, {"id": request})
+
+    assert row(bus)["stop"]["trains"]["express_2"] == {"at": "up_w", "facing": "B-to-A"}
+    assert (entries(bus)[0]["state"], entries(bus)[0]["ended"]) == (
+        "ended",
+        at("06:03"),
+    )
+
+
+MORNING = Timetable("morning", "crossover-yard", at("09:00"), DAY_S, IN_PLACE, ())
+
+
+@pytest.mark.parametrize(("new", "phase"), [(False, "starting"), (True, "running")])
+def test_a_load_or_a_new_timetable_over_a_stopped_one_has_no_stop(
+    new: bool, phase: str
+) -> None:
+    bus = running(Store(evening(trains=IN_PLACE), MORNING))
+    stop(bus)
+    power(bus, "off")
+
+    say(
+        bus,
+        TIMETABLE_WANTED,
+        {"timetable": "morning", "new": True} if new else {"timetable": "morning"},
+    )
+
+    assert (row(bus)["timetable"], row(bus)["phase"]) == ("morning", phase)
+    assert "stop" not in row(bus)
+
+
+def test_a_stop_is_dropped_unless_a_timetable_is_running() -> None:
+    """With none loaded, in `starting`, and in `stopped`, where `stop.at`
+    stays the first stop's."""
+    bus = standing(Store(evening(trains=IN_PLACE)))
+    stop(bus)
+
+    assert row(bus) == {"timetable": None}
+
+    load(bus)
+    stop(bus)
+
+    assert row(bus)["phase"] == "starting"
+    assert "stop" not in row(bus)
+
+    power(bus, "on")
+    clock(bus, "06:00")
+    clock(bus, "06:02")
+    stop(bus)
+    clock(bus, "06:07")
+    stop(bus)
+
+    assert (row(bus)["phase"], row(bus)["stop"]["at"]) == ("stopped", "06:02")
+
+
+def test_after_a_restart_a_stop_is_dropped_until_the_first_clock_row() -> None:
+    store = Store(evening(trains=IN_PLACE))
+    before = running(store)
+    clock(before, "06:02")
+    rows = {topic: one for topic, one in before.last_values.items() if topic != CLOCK}
+    bus = restarted(store, rows)
+
+    stop(bus)
+
+    assert row(bus)["phase"] == "running"
+
+    clock(bus, "06:03")
+    stop(bus)
+
+    assert (row(bus)["phase"], row(bus)["stop"]["at"]) == ("stopped", "06:03")
+
+
+def test_a_stop_leaves_every_entry_as_it_was() -> None:
+    """The 06:05 entry is held on the 06:02 one, which is out (#1673)."""
+    first = Entry(at("06:02"), "freight_1", ("dn_e",))
+    second = Entry(at("06:05"), "freight_1", ("dn_w",))
+    bus = running(Store(evening(first, second, trains=IN_PLACE)))
+    clock(bus, "06:02")
+    clock(bus, "06:06", 30)
+    before = entries(bus)
+    assert [one["state"] for one in before] == ["out", "held"]
+
+    stop(bus)
+    clock(bus, "06:30")
+
+    assert entries(bus) == before
