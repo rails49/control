@@ -759,7 +759,7 @@ def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> 
 
 def test_a_further_occupied_report_brakes_again_from_the_speed_it_has() -> None:
     """After a `clear` that stood, the train is on its way back up to its
-    grant's speed when the far sensor reports again. It brakes from the speed
+    speed limit when the far sensor reports again. It brakes from the speed
     it has then, at the same rate."""
     railroad = running_into_b()
     reads(railroad.bus, "b.B", "occupied")

@@ -90,7 +90,7 @@ ARRIVAL_ALLOWANCE_S = 60.0
 """How long a move `layout` drives may run without arriving before it stops
 the train, in seconds, where the installation keeps none
 (`installation.yaml`, #1188). One for each move, not each block: it covers the
-transit and a whole block at `caution` to the far sensor, and leans long since
+transit and a whole block at its stopping speed to the far sensor, and leans long since
 a false stop costs a person's attention and nothing retries it (#1157)."""
 
 ARRIVAL_ALLOWANCE_MIN_S = 5.0

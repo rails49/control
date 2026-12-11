@@ -374,7 +374,6 @@ def test_a_typed_pair_completes_a_move_the_way_a_detectors_would() -> None:
             "connection": crossing.connection,
             "transit": crossing.transit,
             "into": crossing.into,
-            "speed": 250,
         },
     )
     bus.drain()

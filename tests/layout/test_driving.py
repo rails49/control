@@ -173,9 +173,9 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     assert speeds(written)[-len(braked) - 1 :] == [("3", 0.12), *braked]
 
 
-def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> None:
-    """The train standing at its signal in `manual` carries on: it is given the
-    speed its grant implies, and stopped on arrival."""
+def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_its_limit() -> None:
+    """The train standing at its signal in `manual` carries on: it is given
+    its speed limit, and stopped on arrival."""
     bus, app, clock = unhurried(MANUAL)
     energised(bus)
     stand(bus, "topped", "up_w")

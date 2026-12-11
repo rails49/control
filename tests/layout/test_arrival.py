@@ -1469,7 +1469,7 @@ def test_a_release_in_automatic_running_keeps_the_persons_speed() -> None:
     assert rig.wrote().count(("3", 0.0)) == 1
 
 
-def test_a_release_in_automatic_standing_is_given_its_grants_speed() -> None:
+def test_a_release_in_automatic_standing_is_given_its_limit() -> None:
     rig = between_sensors()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)

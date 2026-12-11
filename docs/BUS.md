@@ -1208,7 +1208,7 @@ what a drop would cost:
     `layout` drives may run without arriving before it stops the train. One
     for each move, not each block. The installation's, kept beside the two
     silences in `installation.yaml`, or 60 where it keeps none: it covers the
-    transit and a whole block at `caution` to the far sensor, and leans long
+    transit and a whole block at its stopping speed to the far sensor, and leans long
     since nothing retries a false stop
     ([#1157](https://github.com/rails49/control/issues/1157),
     [#1188](https://github.com/rails49/control/issues/1188)). `layout` stops

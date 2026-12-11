@@ -226,8 +226,8 @@ line under it starting under Train, a line per sentence, waiting and underway
 alike, for as long as the request carries
 `refused` in the picture
 ([#1114](https://github.com/rails49/control/issues/1114)). A refusal means
-the train stands: the move two blocks ahead is never refused, the train runs
-at `caution` instead. Each distinct holder in `obstacles` is named once, and
+the train stands: the move two blocks ahead is never refused, the train is
+granted at `caution` instead. Each distinct holder in `obstacles` is named once, and
 holders of one kind share a sentence, joined with "or", since any one of them
 moving may free a route. A holder with a request in the list: "waits for IC 2
 to pass", which ends by itself. A holder with none: "waits for IC 2 to leave

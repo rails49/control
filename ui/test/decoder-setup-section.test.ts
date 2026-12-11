@@ -73,7 +73,6 @@ const SETTINGS = "tc49/layout/state/settings";
 const IN_N = {
   at: 1,
   point_gap: 0.5,
-  speeds: { clear: 60, caution: 30 },
   throttle_silence: 5,
   sensor_silence: 3,
   arrival_allowance: 60,

@@ -117,8 +117,8 @@ from the press until the drain ends, no hardware being able to report one
 
 **`on` resumes.** A train left between blocks by a cut has a move outstanding
 and nothing turning its wheels, the cut having zeroed them, so the press that
-brings the power back gives each one this app drives the speed its grant
-implies and it finishes its move (ADR-0078, decision 6).
+brings the power back gives each one this app drives its speed limit and it
+finishes its move (ADR-0078, decision 6).
 
 **On startup the railroad is off, and at rest.** The app comes up having
 written `wanted/track: off` and `state/power: off`, so nothing moves and no
@@ -1635,8 +1635,7 @@ class LayoutInterface:
         all of this, and a second `move` for the same transit replaces the
         one held. There is no timer. It is checked last, after the hold for
         the `align`, so a command waiting for its `align` is judged on the
-        facing it has when it acts, like every other rule here. A move that
-        states no speed is dropped instead: no facing will supply the number.
+        facing it has when it acts, like every other rule here.
 
         A move this app is not to drive runs the whole of this and writes
         nothing: one for a train a throttle holds, whose speed is the
@@ -4100,9 +4099,9 @@ class LayoutInterface:
         The first such report of a train with one locomotive is where its
         pass is timed from: the crossing keeps the reading of the run clock
         and how many times the speed written to that locomotive had changed
-        (`entry_at`, `entry_changes`). They are kept before the drop is
-        checked, so a drop this report causes is a change within the pass
-        (`_timed`, rails49/.github#90).
+        (`entry_at`, `entry_changes`). They are kept before the speed limit
+        is asked, so a change of speed this report causes is a change within
+        the pass (`_timed`, rails49/.github#90).
 
         The first such report starts the count of how far the front has run
         into the block (`_Crossing.ran`), and is the first point at which a

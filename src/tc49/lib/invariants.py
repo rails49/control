@@ -1285,7 +1285,7 @@ class Record:
     step is not a speed given: the train stays at its far sensor, and the 0
     its car is owed there stays owed until it is written. A `move` heard for
     a train ends what its cars are owed at a far sensor: `layout` gives the
-    train that move's speed from the speed it has, or holds a move back out
+    train its speed limit from the speed it has, or holds a move back out
     until the 0.
     """
 
@@ -2200,7 +2200,8 @@ class Record:
     def starts(self, addr: str) -> list[tuple[str, Command]]:
         """The moves a nonzero speed on `addr` starts: each `move` heard and
         not yet driven, of a train no throttle holds whose cars carry `addr`,
-        bar one held for reversing, a `caution` drop not being its start
+        bar one held for reversing, a change of speed at an entry sensor not
+        being its start
         (#1169). None where the car is not at rest: a nonzero speed has been
         written on it since its last 0, and a step of a train already running
         starts no move."""

@@ -14,7 +14,7 @@ from tests.layout.railroad import runs, speeds
 from tests.system.test_far_sensor_stop import TRAIN, Railroad
 
 STEP_S = 3.0
-"""Long enough for the grant's speed to be reached under momentum."""
+"""Long enough for the speed limit to be reached under momentum."""
 
 
 def enters(railroad: Railroad, behind: str, ahead: str) -> None:

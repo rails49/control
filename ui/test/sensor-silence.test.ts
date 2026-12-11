@@ -28,7 +28,6 @@ function row(sensorSilence: number): Record<string, unknown> {
   return {
     at: 1,
     point_gap: 0.5,
-    speeds: { clear: 60, caution: 30 },
     throttle_silence: 5,
     sensor_silence: sensorSilence,
     arrival_allowance: 60,

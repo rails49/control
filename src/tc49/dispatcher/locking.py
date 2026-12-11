@@ -244,8 +244,8 @@ class Incremental:
     grant, never part of the deadlock check.
 
     The second increment is asked for and not required (ADR-0029): a train
-    that gets it holds two blocks beyond where it stands and runs at
-    `clear`, one that does not runs at `caution`. Refusing the move
+    that gets it holds two blocks beyond where it stands and is granted at
+    `clear`, one that does not at `caution`. Refusing the move
     because the second increment was unavailable would make `caution`
     unreachable, which is the aspect it exists to express."""
 

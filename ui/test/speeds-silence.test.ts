@@ -51,7 +51,6 @@ async function heard(): Promise<{ shell: TcApp; dialog: TcSettings }> {
   await said(shell, STATE_SETTINGS, {
     at: 1,
     point_gap: 0.5,
-    speeds: { clear: 60, caution: 30 },
     throttle_silence: 5,
     short_blocks: false,
     without_sensors: false,
@@ -176,7 +175,6 @@ describe("the Automatic driving section's short_blocks checkbox (#1288)", () => 
     await said(shell, STATE_SETTINGS, {
       at: 1,
       point_gap: 0.5,
-      speeds: { clear: 60, caution: 30 },
       throttle_silence: 5,
     });
     const dialog = await settingsOpened(shell);
@@ -212,7 +210,6 @@ describe("the Automatic driving section's without_sensors checkbox (#1322)", () 
     await said(shell, STATE_SETTINGS, {
       at: 1,
       point_gap: 0.5,
-      speeds: { clear: 60, caution: 30 },
       throttle_silence: 5,
       short_blocks: false,
     });

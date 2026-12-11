@@ -542,7 +542,8 @@ it on a throttle and, on a granted move, run it through a few blocks at a
 slow, a medium and a near-full lever, each held steady through a whole block.
 The Top speed numbers then read up to the fastest of them. This
 is a choice: a locomotive not driven so measures itself in `automatic`,
-coming up to `caution` and `clear` over its first passes.
+coming up to the speed limits of the blocks it runs through over its first
+passes.
 
 ## The train editor
 

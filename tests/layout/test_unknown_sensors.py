@@ -487,7 +487,7 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
 def test_the_entry_sensor_returning_occupied_gives_its_speed_back() -> None:
     """The head is in with the far sensor still unknown, so the train carries
     on, at the stopping speed for its far signal, and is stopped when the tail clears the
-    entry sensor. No speed after that: its grant implies nothing more (#1169)."""
+    entry sensor. No speed after that: its move gives none any more (#1169)."""
     bus, app, clock, written = crossing()
     blinded(bus, app, clock)
     written.clear()

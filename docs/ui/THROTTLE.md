@@ -213,11 +213,12 @@ train at its far sensor, the train stands until its throttle sends `0`; until
 then every nonzero frame writes `0.0` (#1421). A frame reversing a
 running train writes `0.0` until the throttle sends `0` or `layout` stops the
 train itself (ADR-0084, ADR-0088). A train no
-throttle holds stands at its signal in `manual` and is driven on its grant in
-`automatic`. So a release writes `0.0` in `manual`; in `automatic` mid-move it
-writes nothing and the train keeps the person's speed until the move ends, or
-the grant's speed where the train stands (ADR-0081, ADR-0083); in `automatic`
-with no move outstanding, `0.0`.
+throttle holds stands at its signal in `manual` and is driven at its speed
+limit in `automatic`. So a release writes `0.0` in `manual`; in `automatic`
+mid-move the train keeps the person's speed where that is at or below its
+speed limit and is brought down to the limit where it is above, or is given
+the limit where it stands (ADR-0081, ADR-0083); in `automatic` with no move
+outstanding, `0.0`.
 
 **Taking a train** — its card pressed — publishes one `take_wanted` naming the
 train and the id of the panel it was pressed in. The gesture names who should hold the train rather than asking
@@ -246,7 +247,8 @@ held train is dropped stays, which is why the release goes first.
 
 The release writes **one frame and no speed of its own**. `layout` decides what
 a release is worth on the rails — `0.0` in `manual`; in `automatic` mid-move,
-the speed the person left, or the grant's where the train stands (SYSTEM.md,
+the speed the person left held to the speed limit, or the limit where the
+train stands (SYSTEM.md,
 *Who drives*); a zero from here would be a second party deciding how fast the
 railroad drives it.
 
