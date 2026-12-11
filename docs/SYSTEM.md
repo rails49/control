@@ -979,8 +979,8 @@ A person changes the loaded timetable with three gestures
   the old one. Where that would put an entry below round 0, the lowest
   entry goes to round 0 and the others move as far. So each entry keeps its
   place relative to the clock's round, and a train a round late stays a
-  round late. An entry's state, request and ending stay. In `starting` the
-  rounds stay.
+  round late. An entry's state, request and ending stay. In `starting`
+  after a load the rounds stay.
 
 The scheduler writes the document to the store at each change to it, on a
 thread of its own and in order, so a write to a store that does not answer
@@ -1030,7 +1030,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   to both ends of the block. Where it rejects that as `unreachable` too,
   the scheduler turns the train, as Turn around turns it, and submits a
   third to both ends of the block: the train leaves with its other end
-  leading, and nothing is lifted. The facing row of the turn goes out
+  leading. The facing row of the turn goes out
   before the third `request_submitted`. Where the turn is dropped, because
   the train has a request in flight or a granted move not yet taken up,
   no third is submitted. Where the third is rejected as `unreachable`, the
@@ -1108,25 +1108,27 @@ It **loads** a timetable and **releases** its entries on the fast clock
 - A person's own drag during a run is composed at once, whatever dwell an
   entry stated. With Record off, as a load leaves it, it adds no entry.
 - The timetable stays loaded until another is loaded or made.
-- **Stop** ([#1673](https://github.com/rails49/control/issues/1673)). A person stops a `running` timetable on
+- **Stop** ([#1673](https://github.com/rails49/control/issues/1673)). A
+  person stops a `running` timetable on
   `tc49/schedule/timetable_stop_wanted`. It is dropped in any other phase,
   with none loaded, and after a restart until the first clock row and the
-  first allocation row ([#1670](https://github.com/rails49/control/issues/1670)). The
-  phase is `stopped`, and the row's `stop.at` is the clock's time rounded
-  down to the minute. `stop.trains` names each train the timetable names
-  that is on the layout and has no request in flight, in the block the
-  allocation row names and the facing the scheduler holds. A train with
-  requests in flight, whoever submitted them, is named when the last of
-  them ends, however it ended, in the block and facing it then has. A
-  request submitted after the stop does not hold it back. At
-  `request_completed` the facing names the block the request ended in,
-  also on a railroad run without sensors, where the allocation row names
-  that block only later. A train off the layout is left out. Nothing is
-  cancelled and nothing is written to the store: an entry that is `out`
-  follows its request. A request to a start block still out after a load
-  leaves `positioning` and stays in flight, and nothing follows its
-  ending: no turn, and no further request after an `unreachable`
-  rejection ([#1670](https://github.com/rails49/control/issues/1670)).
+  first allocation row
+  ([#1670](https://github.com/rails49/control/issues/1670)). The phase is
+  `stopped`, and the row's `stop.at` is the clock's time rounded down to
+  the minute. `stop.trains` names each train the timetable names that is
+  on the layout and has no request in flight, in the block the allocation
+  row names and the facing the scheduler holds. A train with requests in
+  flight, whoever submitted them, is named when the last of them ends,
+  however it ended, in the block and facing it then has. A request
+  submitted after the stop does not hold it back. At `request_completed`
+  the facing names the block the request ended in, also on a railroad run
+  without sensors, where the allocation row names that block only later.
+  A train off the layout is left out. Nothing is cancelled and nothing is
+  written to the store: an entry that is `out` follows its request. A
+  request to a start block still out after a load leaves `positioning` and
+  stays in flight, and nothing follows its ending: no turn, and no further
+  request after an `unreachable` rejection
+  ([#1670](https://github.com/rails49/control/issues/1670)).
 - **While stopped** no entry is released and no turn-round entry is
   applied. A clock row changes nothing of the timetable: no entry becomes
   due and none moves to the next round. An entry that ends by arrival has
@@ -1138,29 +1140,29 @@ It **loads** a timetable and **releases** its entries on the fast clock
   with `stop.at` read in place of the clock. A load or a new timetable,
   with power `off`, replaces it, and the row then has no `stop`. Power `on`
   changes nothing: the timetable stays `stopped`.
-- **Start after a stop** ([#1674](https://github.com/rails49/control/issues/1674)). A person starts a `stopped` timetable on
-  `tc49/schedule/timetable_start_wanted`, taken once an allocation row was
-  read. The phase is `starting`, `stop` stays in the row, and each train is
-  sent to its start block, the block it stood in at the stop, as after a
-  load. What holds while stopped holds until the timetable goes on, as
-  **Start** above has it. When it goes on, the clock is set to `stop.at`,
-  every entry keeps its round, state, request and ending, and `stop` leaves
-  the row. So an entry five minutes away at the stop is five minutes away,
-  and a train that arrived in the break stands its dwell from where the
-  timetable goes on. A train `stop.trains` did not yet name is not added.
-  A request to a start block still out leaves `positioning` and stays in
-  flight, and nothing follows its ending: no turn, and no further request
-  after an `unreachable` rejection. After a load such a request stays
-  listed and is followed as above.
+- **Start after a stop**
+  ([#1674](https://github.com/rails49/control/issues/1674)). A person
+  starts a `stopped` timetable on `tc49/schedule/timetable_start_wanted`,
+  taken once an allocation row was read. The phase is `starting`, `stop`
+  stays in the row, and each train is sent to its start block, the block
+  it stood in at the stop, as after a load. What holds while stopped holds
+  until the timetable goes on, as **Start** above has it. When it goes on,
+  the clock is set to `stop.at`, every entry keeps its round, state,
+  request and ending, and `stop` leaves the row. So an entry five minutes
+  away at the stop is five minutes away, and a train that arrived in the
+  break stands its dwell from where the timetable goes on. A train
+  `stop.trains` did not yet name is not added. A request to a start block
+  still out leaves `positioning` and stays in flight, and nothing follows
+  its ending: no turn, and no further request after an `unreachable`
+  rejection. After a load such a request stays listed and is followed as
+  above.
 - **A restart** adopts the phase, `stop`, the row's `positioning` and each
   entry's round and state. An id the first allocation row does not list
   has ended. A `running` timetable takes the clock's time from the first
   clock row and goes on. A `stopped` one stays stopped, a `starting` one
-  waits as it did, and a train
-  `stop.trains` did not yet name is not added: the row does not say which
-  requests it waited for. A request to a
-  start block rejected as `unreachable` after a restart gets no turn and
-  no further request: the row does not say which of the three it was.
+  waits as it did, and a train `stop.trains` did not yet name is not
+  added. A request to a start block rejected as `unreachable` after a
+  restart gets no turn and no further request.
 
 The rule and its state are `src/tc49/scheduler/release.py`, which has no
 bus. `scheduler.py` tells it what the bus said. A scheduler given no store

@@ -104,7 +104,7 @@ this module tells the rule what the bus said and does what it answers, in
   or after `start` plus `repeat`. In `running`, every entry's round moves
   by the clock's round under the new repeat less its round under the old
   one, and where that would put an entry below round 0, by minus the
-  lowest round. In `starting` the rounds stay (#1368, #1373).
+  lowest round. In `starting` after a load the rounds stay (#1368, #1373).
 - The document is written through the store client at each change to it. A
   change of an entry's state alone is no change to it.
 - The loaded timetable is on `tc49/schedule/state/timetable`, published when
@@ -167,17 +167,17 @@ It **loads** a timetable and **releases** its entries on the fast clock
 - A person stops a `running` timetable on
   `tc49/schedule/timetable_stop_wanted` (#1673). Dropped in any other phase,
   with none loaded, and after a restart until the first clock row and the
-  first allocation row (#1670). The phase is `stopped` and the row's `stop.at` is the clock's time rounded
-  down to the minute. `stop.trains` names each train the timetable's
-  `trains` name that is on the layout and has no request in flight, in the
-  block the allocation row names and the facing held. A train with
-  requests in flight, whoever submitted them, is named when the last of
-  them ends, however it ended, in the block and facing held then: at
-  `request_completed` the facing names the block the request ended in,
-  also where the allocation names it only later (`_ran`). Nothing is
-  cancelled, and nothing is written to the store. A request to a start
-  block still out after a load leaves `positioning` and stays in flight,
-  and nothing follows its ending (#1670).
+  first allocation row (#1670). The phase is `stopped` and the row's
+  `stop.at` is the clock's time rounded down to the minute. `stop.trains`
+  names each train the timetable's `trains` name that is on the layout and
+  has no request in flight, in the block the allocation row names and the
+  facing held. A train with requests in flight, whoever submitted them, is
+  named when the last of them ends, however it ended, in the block and
+  facing held then: at `request_completed` the facing names the block the
+  request ended in, also where the allocation names it only later
+  (`_ran`). Nothing is cancelled, and nothing is written to the store. A
+  request to a start block still out after a load leaves `positioning` and
+  stays in flight, and nothing follows its ending (#1670).
 - While `stopped` no entry is released, a clock row changes nothing of the
   timetable, and an entry that ends by arrival has `stop.at` as its
   `ended`. A drag is a request with no entry and a turn-round adds none,

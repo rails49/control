@@ -99,25 +99,34 @@ The rules, in the words of #1345 and #1363:
   an entry below round 0, every entry moves by minus the lowest round
   instead. An entry's state, request and ending stay. In `stopped` the
   rounds move the same way, with `stop.at` read in place of the clock. In
-  `starting`, and in `running` before the first clock row, the rounds stay
-  (`repeated`).
+  `starting` after a load, and in `running` before the first clock row,
+  the rounds stay (`repeated`).
 - **Load.** A timetable a person asks for by name is loaded only while power
   reads `off`, and once the trains on the layout were told (`loads`). Its
   phase is `starting` and Record is off. The requests the scheduler submits to
   send trains to their start blocks are listed until each ends (`loaded`,
   `positioned`).
 - **Stop.** A person stops a `running` timetable, after a clock row was
-  told and once the trains on the layout were told (`stops`). The phase is `stopped`. `stop.at` is the clock's time
-  rounded down to the minute. `stop.trains` takes each train the
-  timetable's `trains` names that is on the layout and has no request in
-  flight, where it stands. A train with a request in flight, whoever
-  submitted it, is added when the last request it had in flight at the
-  stop ends, however it ended, where it then stands. A request announced
-  after the stop does not hold it back. A train off the layout is left
-  out. Nothing is cancelled: an entry that is `out` follows its request
-  (`stopped`, `ended`). A request to a start block still out after a load
-  is no longer listed in `positioning`, and the scheduler follows its
-  ending with nothing. So `positioning` is empty in `stopped`.
+  told and once the trains on the layout were told (`stops`). The phase is
+  `stopped`. `stop.at` is the clock's time rounded down to the minute.
+  `stop.trains` takes each train the timetable's `trains` names that is on
+  the layout and has no request in flight, where it stands. A train with a
+  request in flight, whoever submitted it, is added when the last request
+  it had in flight at the stop ends, however it ended, where it then
+  stands. A request announced after the stop does not hold it back. A
+  train off the layout is left out. Nothing is cancelled: an entry that is
+  `out` follows its request (`stopped`, `ended`). A request to a start
+  block still out after a load is no longer listed in `positioning`, and
+  the scheduler follows its ending with nothing. So `positioning` is empty
+  in `stopped`.
+- **Stopped.** A `stopped` timetable releases no entry. While the state has
+  a `stop`, an entry's state and round are ruled with `stop.at` read in
+  place of the clock, so a stop changes no entry's state and a clock row
+  changes nothing. An entry due at `stop.at` that only the stop keeps back
+  is `held`, also where the request it waited on ends while stopped. An
+  entry that ends by arrival has `stop.at` as its `ended`. A drag and a
+  turn-round add no entry. Power `on` changes nothing. A load or a new
+  timetable replaces it, and the state then has no `stop`.
 - **Start block.** A train's start block is the block and facing
   `stop.trains` gives it where the state has a `stop`, and the one the
   timetable's `trains` gives it otherwise. A train `stop.trains` does not
@@ -126,30 +135,22 @@ The rules, in the words of #1345 and #1363:
   trains on the layout were told. The phase is `starting` and `stop` stays
   (`resumes`, `resumed`). What Stopped says holds until the timetable goes
   on.
-- **Stopped.** A `stopped` timetable releases no entry. While the state has
-  a `stop`, an entry's state and round are ruled with `stop.at` read in
-  place of the clock, so a stop changes no entry's state and a clock row
-  changes nothing. An entry due at `stop.at` that only the stop keeps back
-  is `held`, also where the request it waited on ends while stopped. An
-  entry that ends by arrival has `stop.at` as its `ended`. A drag and a turn-round add no
-  entry. Power `on` changes nothing. A load or a new timetable replaces it,
-  and the state then has no `stop`.
 - **Start.** A `starting` timetable starts by itself when power reads `on`,
   no request to a start block is listed, and every train that has a start
-  block and is on the layout stands in it, whichever way it faces.
-  A train stands in the block the allocation names for it, and a train
-  crossing a transit stands in no block. A train off the layout is not
-  waited for. It also starts when a person asks, whatever power reads and
-  wherever its trains stand (`starts`).
+  block and is on the layout stands in it, whichever way it faces. A train
+  stands in the block the allocation names for it, and a train crossing a
+  transit stands in no block. A train off the layout is not waited for. It
+  also starts when a person asks, whatever power reads and wherever its
+  trains stand (`starts`).
+- **Going on.** A timetable that starts after a stop keeps every entry's
+  round, state, request and ending, and the state then has no `stop`. A
+  train `stop.trains` did not yet name is not added. A request to a start
+  block still out is no longer listed in `positioning` (`started`).
 - **Time.** The clock row's time is the clock's: seconds since midnight of
   day 0, with no upper limit (`clocked`). An entry's `at` is on the same
   scale. Starting a timetable sets the clock to `start` on day 0, or to
   `stop.at` where the state has a `stop`, and making one sets it to its
   time of day on day 0.
-- **Going on.** A timetable that starts after a stop keeps every entry's
-  round, state, request and ending, and the state then has no `stop`. A
-  train `stop.trains` did not yet name is not added. A request to a start
-  block still out is no longer listed in `positioning` (`started`).
 - **Start handshake.** After the scheduler sets the clock at a start,
   clock rows are ignored until one reads from that time to two beats past
   it (`clocked`).
@@ -698,7 +699,8 @@ def repeated(state: State, repeat: int) -> State:
     their rounds relative to each other, and a train late by a round stays
     late by a round. An entry's state, request and ending stay. In
     `stopped` the rounds move the same way, with `stop.at` read in place of
-    the clock. In `starting`, and where no clock was told, the rounds stay.
+    the clock. In `starting` after a load, and where no clock was told, the
+    rounds stay.
     """
     if state.timetable is None or state.power != OFF:
         return state
@@ -805,10 +807,10 @@ def start_blocks(state: State) -> Mapping[str, TrainStart]:
 
 def _in_place(state: State) -> bool:
     """Whether every train that has a start block (`start_blocks`) and is on
-    the layout stands in it, whichever way it faces. A train
-    stands in the block the allocation names for it, and a train crossing a
-    transit stands in no block. A train off the layout is not waited for.
-    Until the scheduler told where the trains stand, no train is in place."""
+    the layout stands in it, whichever way it faces. A train stands in the
+    block the allocation names for it, and a train crossing a transit
+    stands in no block. A train off the layout is not waited for. Until the
+    scheduler told where the trains stand, no train is in place."""
     standing = state.standing
     return standing is not None and all(
         standing[train] == start.at and train not in state.crossing
