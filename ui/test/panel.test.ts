@@ -1294,6 +1294,21 @@ describe("the timetable", () => {
     model.reset();
     expect(model.timetable).toBeNull();
   });
+
+  /** The roster's Start column (#1676). */
+  it("has the Start column drawn while starting or stopped, and not while running or with none loaded", () => {
+    const model = panel();
+    expect(model.startColumn).toBe(false);
+    const drawn = (phase: string): boolean => {
+      feed(model, { ...timetable("later"), phase });
+      return model.startColumn;
+    };
+    expect(drawn("starting")).toBe(true);
+    expect(drawn("running")).toBe(false);
+    expect(drawn("stopped")).toBe(true);
+    feed(model, { event: "timetable", timetable: null });
+    expect(model.startColumn).toBe(false);
+  });
 });
 
 /**
