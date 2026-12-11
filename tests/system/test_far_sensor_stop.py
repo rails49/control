@@ -1,7 +1,7 @@
 """A train with no further grant stops at its block's far sensor, with every app
 that has a say in it on one bus (#1169).
 
-`layout`, the scheduler, the dispatcher and the driver on a line of four blocks,
+`layout`, the scheduler and the dispatcher on a line of four blocks,
 in `automatic`, with `tc49.lib.invariants` held throughout. The sensors are told
 what the steel would make them read. What this measures is the case that was
 stranded when the first sensor stopped the train: with its tail still on the
@@ -30,7 +30,6 @@ import pytest
 
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
@@ -114,7 +113,6 @@ class Railroad:
         )
         Scheduler(self.bus, layout, {TRAIN: "a.A-to-B"}, nonce=NONCE)
         Dispatcher(self.bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
-        Driver(self.bus)
         checked(self.bus, layout, roster)
         switches(self.bus, AUTOMATIC)
         self.bus.publish(POWER_WANTED, {"power": "on"})

@@ -4,7 +4,7 @@
 the simulator's trains carry no addresses, so nothing generated drives
 `layout`, which writes the traction, point and signal rows and whose bugs stop
 a train on the steel (#1041). This is the same kind of state machine over
-`LayoutInterface`, the scheduler, the dispatcher and the driver on one bus,
+`LayoutInterface`, the scheduler and the dispatcher on one bus,
 with the bench railroad and roster of `tests/layout/railroad.py` (#1053). The
 test plays the hardware: no translator runs, and the device rows are the ones
 it publishes — a detector's reading, a point's position, the supply and a
@@ -25,7 +25,6 @@ from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition,
 
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import THROTTLE_SILENCE_S
 from tc49.lib.bus import InProcessBus, Payload
@@ -118,7 +117,6 @@ def assembled(point_gap: float = 0.0) -> tuple[InProcessBus, LayoutInterface, Cl
     )
     Scheduler(bus, layout, {}, nonce=NONCE)
     Dispatcher(bus, layout, roster, {}, Incremental(layout, DEFAULT_K))
-    Driver(bus)
     bus.drain()
     checked(bus, layout, roster, Incremental)
     # Every sensor heard, or each block is out of use and nothing is granted

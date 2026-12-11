@@ -1,7 +1,7 @@
 """A timetable recorded and run again, with every app that has a say in it on
 one bus (#1345, #1355).
 
-The scheduler, the dispatcher, the driver and the simulator as the layout
+The scheduler, the dispatcher and the simulator as the layout
 binding on crossover-yard, with `tc49.lib.invariants` held throughout. The
 scheduler's store client holds its documents in memory. The simulator has a
 fast clock that runs one minute for each second of its run clock, and a train
@@ -30,7 +30,6 @@ from typing import Any
 
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.clock_row import FastClockRow
@@ -131,7 +130,6 @@ class Railroad:
         )
         Scheduler(self.bus, layout, facing(STANDS), nonce=NONCE, store=self.store)
         Dispatcher(self.bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
-        Driver(self.bus)
         checked(self.bus, layout, roster)
         self.bus.drain()
 

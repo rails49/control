@@ -21,7 +21,6 @@ from collections.abc import Callable
 
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
@@ -317,7 +316,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     block it entered with its route and its locks, and nothing stands to be
     stranded, so the supply goes off (#844, ADR-0078 decision 4).
 
-    The dispatcher, scheduler and driver are the real ones on this app's bus,
+    The dispatcher and scheduler are the real ones on this app's bus,
     because what is under test is the meeting of the two: when the
     dispatcher's `state/moving` says a train standing on its route is not
     moving, and that this app ends the drain on it."""
@@ -328,7 +327,6 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
     app = LayoutInterface(bus, layout, roster, clock, position=stood)
     Scheduler(bus, layout, facing(scenario.trains), nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
-    Driver(bus)
     checked(bus, layout, roster)
     track = live(bus)
     # Every sensor heard, or each block is out of use and nothing is granted.
@@ -615,7 +613,7 @@ def test_a_drain_leaves_the_rows_where_they_stand() -> None:
 
 
 def crossing(bus: InProcessBus) -> None:
-    """`single` under way on a grant the driver drives, in `automatic`, into
+    """`single` under way on a grant `layout` drives, in `automatic`, into
     `dn_e`. No end shows anything but `stop`, so the train runs at 30 km/h,
     the stopping speed of a block that gives none, in both blocks, and the
     head coming in changes no speed (#1659)."""

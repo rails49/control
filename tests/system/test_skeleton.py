@@ -6,7 +6,6 @@ from collections.abc import Mapping
 
 from tc49.bench.runner import NONCE, placement, powered
 from tc49.dispatcher import Dispatcher, FullRoute
-from tc49.driver import Driver
 from tc49.lib.bus import InProcessBus
 from tc49.lib.clock import Clock
 from tc49.lib.layout import Layout, block_of, departure_end, transit_ends
@@ -89,7 +88,6 @@ def test_short_blocks_admits_and_grants_into_a_shorter_block() -> None:
     dispatcher = Dispatcher(
         bus, layout, stock(leviathan=2000), stood, FullRoute(layout, 2)
     )
-    Driver(bus)
     simulator.run()
     trace = out.getvalue()
     [admitted] = events(trace, "request_admitted", rid="leviathan-1")
