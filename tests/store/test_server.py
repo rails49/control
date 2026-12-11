@@ -116,6 +116,46 @@ def test_a_stopping_distance_out_of_range_is_refused(
     assert "stopping at 'B'" in body["error"]
 
 
+def test_block_speeds_and_stop_position_put_on_a_block_are_served_in_its_layout(
+    store: AssetStore, backup: Backup
+) -> None:
+    doc = store.drawing("facing-pair")
+    doc["symbols"]["west"].update(
+        passing_speed=60, stopping_speed=20, stop_position="centered"
+    )
+    status, _ = handle(store, backup, "PUT", "/drawings/facing-pair", doc)
+    assert status == 200
+
+    status, body = handle(store, backup, "GET", "/layouts/facing-pair", None)
+    assert status == 200
+    assert body["blocks"]["west"] == {
+        "length": 1000,
+        "passing_speed": 60,
+        "stopping_speed": 20,
+        "stop_position": "centered",
+    }
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("passing_speed", 0), ("stopping_speed", 501), ("stop_position", "middle")],
+)
+def test_a_bad_block_speed_or_stop_position_is_answered_as_a_bad_length(
+    store: AssetStore, backup: Backup, key: str, value: Any
+) -> None:
+    bad_length = store.drawing("facing-pair")
+    bad_length["symbols"]["west"]["length"] = 0
+    length_status, _ = handle(
+        store, backup, "PUT", "/drawings/facing-pair", bad_length
+    )
+
+    doc = store.drawing("facing-pair")
+    doc["symbols"]["west"][key] = value
+    status, body = handle(store, backup, "PUT", "/drawings/facing-pair", doc)
+    assert status == length_status == 400
+    assert f"symbol 'west': {key} must be" in body["error"]
+
+
 def test_a_roster_is_served_as_the_document_it_is(
     store: AssetStore, backup: Backup
 ) -> None:
