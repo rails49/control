@@ -92,7 +92,7 @@ layout: crossover-yard
 units: mm
 
 blocks:
-  up_w: { length: 3200, signals: { B: "41" }, stopping: { B: 40 } }   # only the signalled ends, and the ends that brake
+  up_w: { length: 3200, signals: { B: "41" }, stopping: { B: 40 }, passing_speed: 80, stop_position: centered }   # only the signalled ends, the ends that brake, and the fields the drawing gives
 
 connections:
   crossover:
@@ -180,6 +180,19 @@ connections:
   form, holding only the ends above 0. `layout` brakes a train to rest over it
   on the far sensor's first `occupied` report, and stops the train at once
   where it is 0 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+- **A block may carry its passing speed, stopping speed and stop position**,
+  under `passing_speed`, `stopping_speed` and `stop_position` on the block
+  (GLOSSARY.md, **Passing speed**, **Stopping speed**, **Stop position**).
+  They are the drawing's, written as it gives them
+  ([DRAWING.md](DRAWING.md#block-speeds-and-stop-position)). There is one set
+  per block, holding for both directions. A speed is scale km/h above 0 and at
+  most 500; `stop_position` is `far` or `centered`. Anything else is refused
+  at load, naming the block and the field, and a field the block does not give
+  is absent. `Layout` reads them as `passing_speed`, `stopping_speed` and
+  `stop_position`, each keyed by block name and holding only the blocks that
+  give one, a speed as a float. A caller asks `passing_speed.get(block)`
+  (none: no limit), `stopping_speed.get(block, STOPPING_SPEED_KMH)` (30) and
+  `stop_position.get(block, FAR)`. Nothing reads them yet.
 - **`points` names transits, and only some of them.** Every key under it is a
   transit of the same connection, checked at load. A transit whose way crosses
   no point is absent rather than empty, as is the whole `points` key where a
