@@ -75,7 +75,7 @@ export TC49_UID TC49_GID
 # never blocks one (rails49/.github#71 decision 5).
 # Two profiles, because two things are being asked for. `layout` is the
 # software of a running railroad — the store, the built ui, and the scheduler,
-# dispatcher and driver (ADR-0059, decision 5), the same on every box. `steel`
+# dispatcher (ADR-0059, decision 5), the same on every box. `steel`
 # adds the layout interface bound to the hardware, which only a box wired to a
 # command station runs; a box with nothing attached asks for `sim` in its
 # place and never for both (#604). This deploy is the wired box's.

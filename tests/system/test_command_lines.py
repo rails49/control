@@ -1,4 +1,4 @@
-"""The eight apps whose command line `lib` builds — the seven that come up on
+"""The seven apps whose command line `lib` builds — the six that come up on
 a broker, and the camera app, which takes none — take their shared flags from
 one place, and `lib` says how many they are (#430, #456, #528, #587, #851).
 
@@ -41,7 +41,6 @@ SRC = Path(tc49.__file__).parent
 ON_THE_BROKER = (
     "scheduler",
     "dispatcher",
-    "driver",
     "simulator",
     "layout",
     "camera",
@@ -49,7 +48,7 @@ ON_THE_BROKER = (
     "curves",
 )
 """The apps whose command line `lib` builds, each a `python -m tc49.<app>`
-whose `__main__` parses that line: the seven a compose service starts with a
+whose `__main__` parses that line: the six a compose service starts with a
 broker to run on, and the camera app, which takes no broker (ADR-0082)."""
 
 SHARED = ("--broker", "--store", "--saved")

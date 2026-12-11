@@ -114,8 +114,7 @@ class App:
     """One app that comes up on a broker: how it is started, and what it
     leaves retained on the way up.
 
-    The flags are the app's own — the driver reads no documents and so takes
-    no store. No app is told a railroad: the store records which is loaded
+    The flags are the app's own. No app is told a railroad: the store records which is loaded
     and the binding of the layout interface starts on it (ADR-0072, decision
     5), so a test names one on the bus with `naming`. A table rather than
     six of everything, because what is asserted is one rule and the
@@ -184,7 +183,6 @@ APPS = (
             "tc49/dispatch/state/broken",
         ),
     ),
-    App("driver", rows=()),
     App("curves", store=True, rows=("tc49/curves/state/makes",)),
     App(
         "layout",
@@ -222,13 +220,13 @@ APPS = (
 )
 """The apps that come up on a broker, and the rows each opens with.
 
-Five of ADR-0059's six, and `curves` (rails49/.github#90). The sixth was the
-translator, which took a station and no railroad — hardware needs no layout
-(decision 5) — and is [`rails49/dccex`](https://github.com/rails49/dccex) now
-(#587).
+Four of ADR-0059's six, and `curves` (rails49/.github#90). One of the other
+two was the translator, which took a station and no railroad — hardware needs
+no layout (decision 5) — and is
+[`rails49/dccex`](https://github.com/rails49/dccex) now (#587). The other was
+the driver, deleted with #1664.
 
-`driver` opens with none: it holds no state and reads no documents, so
-silence is its cold start. `curves` opens with the makes row only here:
+`curves` opens with the makes row only here:
 crossover-yard's roster gives no car an address, so it has no locomotive to
 publish a curve row for. `layout` writes no desired speed here although it
 zeroes one per address it finds: on an empty broker there is nothing to zero,

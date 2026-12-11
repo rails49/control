@@ -65,9 +65,8 @@ nothing is shortened to suit the suite."""
 
 
 READING = tuple(app for app in APPS if app.store)
-"""The apps that read documents, which are the four that exited on a store
-with no such railroad. The driver reads none, holding no state, so it had
-nothing to fail on (#564)."""
+"""The apps that read documents, which are the ones that exited on a store
+with no such railroad (#564)."""
 
 
 def drawn(root: Path) -> None:
@@ -91,9 +90,8 @@ def name(app: App, running: Process, broker: Broker) -> None:
 
     An app that reads documents is named once it says it stands: the
     gesture a binding answers is an event, and one sent before the app is
-    listening is gone. The driver never stands and is handed the row
-    whenever it subscribes. Either way the app says when it is up on the
-    railroad, which is the one signal every app has."""
+    listening is gone. The app then says when it is up on the railroad,
+    which is the one signal every app has."""
     if app.store:
         assert until(
             lambda: "standing" in running.said(), UP_S
@@ -153,8 +151,7 @@ def test_an_app_comes_up_alone_and_leaves_its_rows_retained(
     running: Process = app.process(broker, store, tmp_path)
     running.start()
     try:
-        # Nothing is up but the broker, and for the driver, which reads no
-        # documents, not even that is missing: either way the app stays.
+        # Nothing is up but the broker, and the app stays.
         assert not until(
             lambda: not running.running, ALONE_S
         ), f"'{app.name}' exited rather than waiting:\n{running.said()}"

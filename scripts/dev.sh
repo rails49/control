@@ -20,8 +20,8 @@
 #   uv run python -m tc49.simulator --broker 127.0.0.1:1883 \
 #     --store http://127.0.0.1:8765
 #
-# and the scheduler and the dispatcher take the same two flags, the driver
-# the broker alone. Which railroad is not a flag: the simulator comes up on
+# and the scheduler and the dispatcher take the same two flags.
+# Which railroad is not a flag: the simulator comes up on
 # the one the store records as loaded and stands where it records none, and
 # the railroad is loaded from the page — the settings dialog behind the
 # band's gear names one, `reversing-loops` say, while
