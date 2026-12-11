@@ -1,14 +1,18 @@
 """`tc49/layout/state/speeds`: each train's speed now, its maximum speed,
-the rates in force and its full-power speed, one entry for each train
-`layout` holds a position for (#1565, #1576).
+the rates in force, its full-power speed and its speed limit, one entry for
+each train `layout` holds a position for (#1565, #1576, #1660).
 
 Run on the line of `test_arrival.py`, a throttle holding the train `rated`
 standing in `w` with its nose to `w.B`, its locomotive's rates and maximum
-speed as each test gives them (`test_momentum.py`).
+speed as each test gives them (`test_momentum.py`). The speed limit is read
+on the line of `test_block_speeds.py`, where `express` has maximum speed 80.
 """
+
+import pytest
 
 from tc49.lib.bus import Payload
 from tc49.lib.inventory import MANUAL
+from tests.layout import test_block_speeds as block_speeds
 from tests.layout.railroad import (
     BENCH_DOWN_KMH_S,
     BENCH_MAX_KMH,
@@ -20,6 +24,7 @@ from tests.layout.railroad import (
     leads,
     removed,
     stand,
+    takes,
     turns,
     wired,
 )
@@ -43,6 +48,7 @@ def test_a_standing_train_has_speed_0_its_maximum_speed_rates_and_full_power() -
             "acceleration": 20,
             "deceleration": 40,
             "full_power_speed": 20,
+            "limit": 30,
         }
     }
 
@@ -91,6 +97,7 @@ def test_a_train_of_two_locomotives_has_the_lower_of_each() -> None:
         "acceleration": 20,
         "deceleration": 40,
         "full_power_speed": 30,
+        "limit": 30,
     }
 
 
@@ -138,6 +145,7 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
         "acceleration": BENCH_UP_KMH_S,
         "deceleration": BENCH_DOWN_KMH_S,
         "full_power_speed": BENCH_MAX_KMH,
+        "limit": 30,
     }
 
     stand(rig.bus, "topped", "y")
@@ -148,3 +156,94 @@ def test_a_train_placed_has_an_entry_and_a_train_removed_has_none() -> None:
 
     removed(rig.bus, "topped")
     assert now(rig) == {}
+
+
+# -- the speed limit -----------------------------------------------------------
+
+
+def limit(rig: block_speeds.Rig) -> float:
+    """`express`'s `limit` as retained now."""
+    row: Payload = rig.bus.last_values[SPEEDS]["speeds"]  # type: ignore[assignment]
+    return row[block_speeds.TRAIN]["limit"]  # type: ignore[index, return-value]
+
+
+def test_a_train_standing_with_no_move_has_the_blocks_stopping_speed() -> None:
+    """On the line of `test_block_speeds.py`, `express` standing in `a` with
+    maximum speed 80. A block that gives no stopping speed has 30."""
+    assert limit(block_speeds.Rig()) == 30.0
+    assert limit(block_speeds.Rig(a={"stopping_speed": 25})) == 25.0
+
+
+def on_a_move(held: bool, **fields: dict[str, float]) -> block_speeds.Rig:
+    """`express` on its move from `a` into `b`, its front short of `a.B`,
+    a throttle holding it where `held` says so."""
+    rig = block_speeds.Rig(**fields)
+    if held:
+        takes(rig.bus, block_speeds.TRAIN)
+    rig.moves("b")
+    return rig
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_on_a_move_it_is_the_passing_speed_and_the_stopping_speed_at_stop(
+    held: bool,
+) -> None:
+    rig = on_a_move(held, a={"passing_speed": 40})
+    rig.shows(a="clear")
+    assert limit(rig) == 40.0
+
+    rig.shows()
+    assert limit(rig) == 30.0
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_block_that_gives_no_passing_speed_has_the_maximum_speed(
+    held: bool,
+) -> None:
+    rig = on_a_move(held)
+    rig.shows(a="caution")
+
+    assert limit(rig) == 80.0
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_passing_speed_above_the_maximum_speed_is_held_to_it(held: bool) -> None:
+    rig = on_a_move(held, a={"passing_speed": 120})
+    rig.shows(a="clear")
+
+    assert limit(rig) == 80.0
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_past_the_far_sensor_it_is_the_maximum_speed_until_the_entry_sensor(
+    held: bool,
+) -> None:
+    """`b` gives no stopping speed, and `b.B` shows `stop`."""
+    rig = on_a_move(held, a={"passing_speed": 40})
+    rig.shows(a="clear")
+
+    rig.reads("a.B")
+    assert limit(rig) == 80.0
+
+    rig.reads("b.A")
+    assert limit(rig) == 30.0
+
+
+def test_a_passing_speed_is_said_rounded_to_a_tenth() -> None:
+    rig = on_a_move(False, a={"passing_speed": 33.33})
+    rig.shows(a="clear")
+
+    assert limit(rig) == 33.3
+
+
+def test_a_change_of_the_limit_alone_publishes_a_row() -> None:
+    """The throttle holds `express` standing, so its speed stays 0. The first
+    row heard is the one retained."""
+    rig = on_a_move(True, a={"passing_speed": 40})
+    seen = heard(rig.bus, SPEEDS)
+
+    rig.shows(a="clear")
+
+    before, after = (row["speeds"][block_speeds.TRAIN] for _topic, row in seen)
+    assert (before["limit"], after["limit"]) == (30.0, 40.0)
+    assert {**before, "limit": 40.0} == after
