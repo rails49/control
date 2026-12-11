@@ -107,7 +107,7 @@ The rules, in the words of #1345 and #1363:
   send trains to their start blocks are listed until each ends (`loaded`,
   `positioned`).
 - **Stop.** A person stops a `running` timetable, after a clock row was
-  told (`stops`). The phase is `stopped`. `stop.at` is the clock's time
+  told and once the trains on the layout were told (`stops`). The phase is `stopped`. `stop.at` is the clock's time
   rounded down to the minute. `stop.trains` takes each train the
   timetable's `trains` names that is on the layout and has no request in
   flight, where it stands. A train with a request in flight, whoever
@@ -819,13 +819,15 @@ def _in_place(state: State) -> bool:
 
 def stops(state: State) -> bool:
     """Whether a person's stop is taken, which the scheduler does with
-    `stopped`: the timetable is `running` and a clock row was told. In any
-    other phase, with no timetable loaded, and after a restart until the
-    first clock row, the answer is no."""
+    `stopped`: the timetable is `running`, a clock row was told and the
+    trains on the layout were told. In any other phase, with no timetable
+    loaded, and after a restart until the first clock row and the first
+    allocation row, the answer is no."""
     return (
         state.timetable is not None
         and state.phase == RUNNING
         and state.clock is not None
+        and state.placed is not None
     )
 
 

@@ -1501,6 +1501,46 @@ def test_after_a_restart_a_stop_is_dropped_until_the_first_clock_row() -> None:
     assert (row(bus)["phase"], row(bus)["stop"]["at"]) == ("stopped", "06:03")
 
 
+def test_after_a_restart_a_stop_is_dropped_until_the_first_allocation_row() -> None:
+    """With a clock row read. Taken after it, `stop.trains` names the trains
+    where they stand, and a Start sends a train moved in the break back
+    (#1670)."""
+    store = Store(evening(trains=IN_PLACE))
+    before = running(store)
+    clock(before, "06:02")
+    rows = {
+        topic: one
+        for topic, one in before.last_values.items()
+        if topic not in (CLOCK, ALLOCATION)
+    }
+    bus = restarted(store, rows)
+    clock(bus, "06:03")
+
+    stop(bus)
+
+    assert row(bus)["phase"] == "running"
+
+    allocation(bus)
+    stop(bus)
+
+    assert (row(bus)["phase"], row(bus)["stop"]["trains"]) == (
+        "stopped",
+        {
+            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
+            "express_2": {"at": "up_e", "facing": "B-to-A"},
+        },
+    )
+    drag(bus, "express_2", "up_w")
+    run(bus, f"express_2-{NONCE}-1", UP)
+    seen = collect(bus, SUBMITTED)
+
+    say(bus, START_WANTED, {})
+
+    assert [(one["train"], one["dest"]) for one in payloads(seen)] == [
+        ("express_2", ["up_e.B"])
+    ]
+
+
 def test_a_stop_leaves_every_entry_as_it_was() -> None:
     """The 06:05 entry is held on the 06:02 one, which is out (#1673)."""
     first = Entry(at("06:02"), "freight_1", ("dn_e",))

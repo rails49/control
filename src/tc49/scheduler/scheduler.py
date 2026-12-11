@@ -165,8 +165,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
   in each round. It stays loaded until another is loaded or made.
 - A person stops a `running` timetable on
   `tc49/schedule/timetable_stop_wanted` (#1673). Dropped in any other phase,
-  with none loaded, and after a restart until the first clock row. The
-  phase is `stopped` and the row's `stop.at` is the clock's time rounded
+  with none loaded, and after a restart until the first clock row and the
+  first allocation row (#1670). The phase is `stopped` and the row's `stop.at` is the clock's time rounded
   down to the minute. `stop.trains` names each train the timetable's
   `trains` name that is on the layout and has no request in flight, in the
   block the allocation row names and the facing held. A train with
@@ -1142,7 +1142,8 @@ class Scheduler:
         """A `timetable_stop_wanted` gesture: a `running` timetable is
         stopped, with where each train on the layout stands
         (`release.stopped`). Dropped in any other phase, with none loaded,
-        and after a restart until the first clock row (`release.stops`)."""
+        and after a restart until the first clock row and the first
+        allocation row (`release.stops`)."""
         if wanted_stop(payload) and release.stops(self._state):
             self._state = release.stopped(self._state, self._stands())
 
