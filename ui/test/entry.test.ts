@@ -613,12 +613,12 @@ function loaded(...entries: Scheduled[]): Timetable {
 
 /** The list those requests and this timetable make:
  *
- *      0  06:01  local    ended
- *      1  06:02  express  e1, underway
- *      2  06:02  goods    g1, waiting
+ *      0  06:02  express  e1, underway
+ *      1  06:02  goods    g1, waiting
+ *      2         local    l1, waiting, no entry
  *      3  06:10  goods    turn, held
  *      4  06:30  local    later
- *      5         local    l1, waiting, no entry
+ *      5  06:01  local    ended
  */
 const ENTRIES: Scheduled[] = [
   { entry: { at: "06:01", train: "local", to: ["d.A"] }, state: "ended", round: 0, request: "l0" },
@@ -674,20 +674,20 @@ describe("tc-requests with a row tapped", () => {
 
   it("opens the row with the entry's values", async () => {
     const element = await list();
-    await tap(element, 2);
-    expect(open(element)).toEqual([2]);
-    const part = parts(element)[2]!;
+    await tap(element, 1);
+    expect(open(element)).toEqual([1]);
+    const part = parts(element)[1]!;
     await part.updateComplete;
     expect(part.entry).toEqual(GOODS);
     expect(shown(part)).toEqual(["06:02", "2", "meets the express"]);
   });
 
   it.each([
-    [0, "ended"],
-    [1, "out and underway"],
-    [2, "out and waiting"],
+    [0, "out and underway"],
+    [1, "out and waiting"],
     [3, "held"],
     [4, "later"],
+    [5, "ended"],
   ])("opens row %i, whose entry is %s", async (at) => {
     const element = await list();
     await tap(element, at);
@@ -699,21 +699,21 @@ describe("tc-requests with a row tapped", () => {
     await tap(element, 4);
     await tap(element, 4);
     expect(open(element)).toEqual([]);
+    await tap(element, 0);
     await tap(element, 1);
-    await tap(element, 2);
-    expect(open(element)).toEqual([2]);
+    expect(open(element)).toEqual([1]);
   });
 
   it("does not open a request no entry went out as", async () => {
     const element = await list();
-    await tap(element, 5);
+    await tap(element, 2);
     expect(open(element)).toEqual([]);
   });
 
   /** The cancel is for the request of this run, and leaves the entry. */
   it.each([
-    [1, "e1"],
-    [2, "g1"],
+    [0, "e1"],
+    [1, "g1"],
   ])("cancels the request of row %i and asks nothing of its entry", async (at, id) => {
     const element = await list();
     const cancelled: string[] = [];
@@ -730,15 +730,15 @@ describe("tc-requests with a row tapped", () => {
 
   it("keeps the cancel on an open row", async () => {
     const element = await list();
-    await tap(element, 1);
+    await tap(element, 0);
     const cancelled: string[] = [];
     element.addEventListener("request-cancelled", (event) =>
       cancelled.push((event as CustomEvent<{ id: string }>).detail.id),
     );
-    rows(element)[1]!.querySelector<HTMLButtonElement>(".cancel")!.click();
+    rows(element)[0]!.querySelector<HTMLButtonElement>(".cancel")!.click();
     await element.updateComplete;
     expect(cancelled).toEqual(["e1"]);
-    expect(open(element)).toEqual([1]);
+    expect(open(element)).toEqual([0]);
   });
 
   /** A row picked up captures the pointer, and a browser may send it the
@@ -746,7 +746,7 @@ describe("tc-requests with a row tapped", () => {
    *  empty at the origin, so a release 40px down is off the row. */
   it("does not open a waiting row that is dragged", async () => {
     const element = await list();
-    const row = rows(element)[2]!;
+    const row = rows(element)[1]!;
     row.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
     row.dispatchEvent(new PointerEvent("pointerup", { clientY: 40, bubbles: true }));
     row.dispatchEvent(new MouseEvent("click", { clientY: 40, bubbles: true }));
@@ -759,20 +759,20 @@ describe("tc-requests with a row tapped", () => {
    *  finger WebKit sends the click to an element beside it that hears one. */
   it("opens a row at one click, and a waiting row at no release without one", async () => {
     const element = await list();
-    const row = rows(element)[2]!;
+    const row = rows(element)[1]!;
     row.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
     row.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     await element.updateComplete;
     expect(open(element)).toEqual([]);
     row.click();
     await element.updateComplete;
-    expect(open(element)).toEqual([2]);
+    expect(open(element)).toEqual([1]);
   });
 
   it("does not pick a waiting row up by a press in its open part", async () => {
     const element = await list();
-    await tap(element, 2);
-    parts(element)[2]!.dispatchEvent(
+    await tap(element, 1);
+    parts(element)[1]!.dispatchEvent(
       new PointerEvent("pointerdown", { button: 0, bubbles: true, composed: true }),
     );
     await element.updateComplete;
@@ -781,7 +781,7 @@ describe("tc-requests with a row tapped", () => {
 
   it("does not close the row at a press in its open part", async () => {
     const element = await list();
-    for (const at of [2, 4]) {
+    for (const at of [1, 4]) {
       await tap(element, at);
       parts(element)[at]!.click();
       await element.updateComplete;
@@ -848,13 +848,14 @@ describe("tc-requests with a row tapped", () => {
     expect(seen).toEqual([{ was: LATER, now: { ...LATER, description: "meets the exp" } }]);
   });
 
-  /** A recorded drag adds an entry, and the open row is one place down. */
+  /** An entry added before it in the timetable puts the open row one place
+   *  down. */
   it("keeps the open row's fields and the words in them when an entry is added above it", async () => {
     const element = await list();
     const { part, input } = await described(element, 4, "meets the exp");
     element.timetable = loaded(
       ENTRIES[0]!,
-      { entry: { at: "06:01", train: "express", to: ["c.A"] }, state: "ended", round: 0, request: "e0" },
+      { entry: { at: "06:01", train: "express", to: ["c.A"] }, state: "later", round: 0 },
       ...ENTRIES.slice(1),
     );
     await element.updateComplete;
@@ -877,9 +878,9 @@ describe("tc-requests with a row tapped", () => {
     });
     await element.updateComplete;
     await part.updateComplete;
-    expect(rows(element)[4]!.dataset.id).toBe("l1");
-    expect(open(element)).toEqual([4]);
-    expect(parts(element)[4]).toBe(part);
+    expect(rows(element)[2]!.dataset.id).toBe("l1");
+    expect(open(element)).toEqual([2]);
+    expect(parts(element)[2]).toBe(part);
     expect(input.value).toBe("meets the exp");
     expect(focused(part, input)).toBe(true);
   });
@@ -908,8 +909,8 @@ describe("tc-requests with a row tapped", () => {
     );
     await element.updateComplete;
     await part.updateComplete;
-    expect(open(element)).toEqual([0]);
-    expect(parts(element)[0]).toBe(part);
+    expect(open(element)).toEqual([3]);
+    expect(parts(element)[3]).toBe(part);
     expect(input.value).toBe("06:00");
     expect(focused(part, input)).toBe(true);
   });
@@ -927,8 +928,8 @@ describe("tc-requests with a row tapped", () => {
     const moved = { ...LATER, at: "06:00" };
     element.timetable = loaded({ entry: moved, state: "held", round: 0 }, ...ENTRIES.slice(0, 4));
     await element.updateComplete;
-    expect(open(element)).toEqual([0]);
-    const part = parts(element)[0]!;
+    expect(open(element)).toEqual([3]);
+    const part = parts(element)[3]!;
     await part.updateComplete;
     expect(shown(part)).toEqual(["06:00", "0", ""]);
 
@@ -997,9 +998,9 @@ describe("tc-requests with a row tapped", () => {
         ...ENTRIES.slice(0, 4),
       );
       await element.updateComplete;
-      // The open row is the same element, now the first.
+      // The open row is the same element, now one place up.
       expect(asked).toHaveLength(2);
-      expect(asked[1]).toBe(rows(element)[0]);
+      expect(asked[1]).toBe(rows(element)[3]);
     });
 
     it("is not scrolled while the open row stays where it is", async () => {
@@ -1066,11 +1067,11 @@ describe("the run view's open row", () => {
    *  it: the scheduler drops a gesture that carries `state`, `request` or
    *  `ended`. */
   it.each([
-    [2, "at", "06:10", GOODS, { ...GOODS, at: "06:10" }],
-    [2, "dwell", "5", GOODS, { ...GOODS, dwell: 5 }],
-    [2, "description", "meets the local", GOODS, { ...GOODS, description: "meets the local" }],
-    [0, "at", "06:03", ENDED, { ...ENDED, at: "06:03" }],
-    [0, "dwell", "1", ENDED, { ...ENDED, dwell: 1 }],
+    [1, "at", "06:10", GOODS, { ...GOODS, at: "06:10" }],
+    [1, "dwell", "5", GOODS, { ...GOODS, dwell: 5 }],
+    [1, "description", "meets the local", GOODS, { ...GOODS, description: "meets the local" }],
+    [5, "at", "06:03", ENDED, { ...ENDED, at: "06:03" }],
+    [5, "dwell", "1", ENDED, { ...ENDED, dwell: 1 }],
     [3, "description", "runs round", TURN, { ...TURN, description: "runs round" }],
   ] as const)(
     "writes one entry_wanted for row %i with `%s` changed to %j",
@@ -1088,13 +1089,13 @@ describe("the run view's open row", () => {
     ["dwell", "1.5"],
   ] as const)("writes nothing for `%s` typed as %j", async (name, words) => {
     const { element } = await serving();
-    await typed(await part(element, 2), name, words);
+    await typed(await part(element, 1), name, words);
     expect(written()).toEqual([]);
   });
 
   it("writes entry_wanted for a time after midnight within the repeat", async () => {
     const { element } = await serving();
-    await typed(await part(element, 2), "at", "1d01:00");
+    await typed(await part(element, 1), "at", "1d01:00");
     expect(written()).toEqual([
       { topic: ENTRY_WANTED, payload: { was: GOODS, now: { ...GOODS, at: "1d01:00" } } },
     ]);
@@ -1105,7 +1106,7 @@ describe("the run view's open row", () => {
     ["1d06:00", "after the last minute, 1d05:59"],
   ])("writes nothing for %s, outside the repeat, and the row says %j", async (words, why) => {
     const { element } = await serving();
-    const opened = await part(element, 2);
+    const opened = await part(element, 1);
     await typed(opened, "at", words);
     expect(written()).toEqual([]);
     expect(refusal(opened)).toBe(why);
@@ -1133,7 +1134,7 @@ describe("the run view's open row", () => {
   /** The railroad the session is joined to has the blocks `a` and `b`. */
   it("writes entry_wanted for arrival ends of the railroad's blocks", async () => {
     const { element } = await serving();
-    await typed(await part(element, 2), "to", "a, b.B");
+    await typed(await part(element, 1), "to", "a, b.B");
     expect(written()).toEqual([
       { topic: ENTRY_WANTED, payload: { was: GOODS, now: { ...GOODS, to: ["a", "b.B"] } } },
     ]);
@@ -1141,7 +1142,7 @@ describe("the run view's open row", () => {
 
   it("writes nothing for a block the railroad does not have, and the row names it", async () => {
     const { element } = await serving();
-    const opened = await part(element, 2);
+    const opened = await part(element, 1);
     await typed(opened, "to", "a, c.A");
     expect(written()).toEqual([]);
     expect(refusal(opened)).toBe("the railroad has no block c");
@@ -1149,15 +1150,15 @@ describe("the run view's open row", () => {
 
   it("writes one entry_wanted with now null for Delete", async () => {
     const { element } = await serving();
-    const opened = await part(element, 2);
+    const opened = await part(element, 1);
     opened.renderRoot.querySelector<HTMLButtonElement>("button.delete")!.click();
     expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was: GOODS, now: null } }]);
   });
 
   it("writes cancel_wanted and no entry_wanted for the cancel of an out entry's row", async () => {
     const { element } = await serving();
-    await part(element, 2);
-    rows(element)[2]!.querySelector<HTMLButtonElement>(".cancel")!.click();
+    await part(element, 1);
+    rows(element)[1]!.querySelector<HTMLButtonElement>(".cancel")!.click();
     expect(written()).toEqual([
       { topic: "tc49/dispatch/cancel_wanted", payload: { id: "g1" } },
     ]);
@@ -1172,6 +1173,6 @@ describe("the run view's open row", () => {
       ...RUNNING,
       entries: [{ ...later, at: "06:00", state: "held" }, ended, express, goods, turn],
     });
-    expect(open(element)).toEqual([0]);
+    expect(open(element)).toEqual([3]);
   });
 });
