@@ -961,9 +961,9 @@ what a drop would cost:
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1564](https://github.com/rails49/control/issues/1564)). On
   the first `occupied` report from the far sensor of a granted move
-  `layout` brakes the train to `0.0` over the stopping distance of that end,
-  the end the train leaves the block by, and at once where the end gives
-  none. While the train brakes, each nonzero frame writes nothing, one of the
+  `layout` brakes the train to `0.0` at the final braking rate, 45 km/h per
+  second, from the speed last written; the far sensor is the one at the end
+  the train leaves the block by. While the train brakes, each nonzero frame writes nothing, one of the
   other sign included. A
   train that was running at that report then stands until the throttle sends
   `0`: until then
@@ -1968,11 +1968,11 @@ car's own, read off the speed curve for its address
 ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 `wanted/traction` is also written every 0.1 s while a train's speed changes:
 a speed `layout` gives a train is reached under momentum, at the train's
-acceleration up and its deceleration down. At the far sensor of its move a train brakes: its speed falls
-evenly to `0.0` over the stopping distance of that end, the end it leaves the
-block by, whichever end it came in at, for 2 × that distance ÷ its speed on
-the track. Where the end gives no stopping distance the `0.0` is written at
-once, and so is every other stop `layout` makes of its own.
+acceleration up and its deceleration down. At the far sensor of its move, the
+one at the end it leaves the block by, whichever end it came in at, a train
+with no further move brakes: its speed falls to `0.0` at the final braking
+rate, 45 km/h per second, from 30 km/h in 0.7 s. A train at 0 is written
+`0.0` at once, and so is every other stop `layout` makes of its own.
 `wanted/function` is written on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)), off for each
 momentary function on when it lets go of a train
@@ -2148,8 +2148,7 @@ with both sensors listed
 ([#1151](https://github.com/rails49/control/issues/1151)). A train `layout`
 drives or a throttle holds, with a move outstanding towards a far sensor, is
 braked from that sensor's first `occupied`
-report, to rest over the stopping distance of that sensor's end or at once
-where it gives none, and `unknown` after it changes neither the braking nor
+report, to rest at the final braking rate, and `unknown` after it changes neither the braking nor
 the time the `occupied` has to stand
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
 [rails49/.github#90](https://github.com/rails49/.github/issues/90)).
