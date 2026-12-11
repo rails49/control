@@ -577,7 +577,7 @@ class Scheduler:
         Each train the timetable's `trains` name that stands in another
         block is sent to its start block, and then turned where it faces the
         other run than recorded there (`_to_start_blocks`). That takes up to
-        three requests, the third with the train turned (`_either_way`).
+        three requests, the third with the train turned (`_after_unreachable`).
 
         The requests in flight are left alone, those the timetable loaded
         before sent to start blocks among them.
@@ -763,7 +763,7 @@ class Scheduler:
                     and positioning
                     and rejected_for(payload) == Reason.UNREACHABLE
                 ):
-                    self._either_way(train, *sent)
+                    self._after_unreachable(train, *sent)
                 self._state = release.ended(
                     self._state,
                     answered,
@@ -1097,7 +1097,7 @@ class Scheduler:
             for train in release.start_blocks(self._state):
                 self._face_as_recorded(train)
 
-    def _either_way(self, train: str, block: str, tried: int) -> None:
+    def _after_unreachable(self, train: str, block: str, tried: int) -> None:
         """What follows the dispatcher's `unreachable` rejection of request
         `tried` of the three that send `train` to its start block `block`
         (#1353, #1675).
