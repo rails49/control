@@ -772,7 +772,7 @@ def test_after_a_start_a_row_up_to_two_beats_past_the_start_time_begins_the_run(
     state = clocked(state, at("06:00") + past, speed_up)
 
     assert state.clock == at("06:00") + past if taken else at("06:00")
-    assert state.awaited is not taken
+    assert state.clock_awaited is not taken
 
 
 def every_state() -> State:
@@ -2008,11 +2008,11 @@ def test_going_on_after_a_stop_sets_the_clock_to_the_stop_and_keeps_the_entries(
     assert row(state)["entries"] == before
     for time in (at("06:40"), at("06:04"), at("06:05") + 3):
         moved = clocked(state, time, 1)
-        assert (moved.clock, moved.awaited) == (at("06:05"), True)
+        assert (moved.clock, moved.clock_awaited) == (at("06:05"), True)
 
     state = clocked(state, at("06:05") + 2, 1)
 
-    assert (state.clock, state.awaited) == (at("06:05") + 2, False)
+    assert (state.clock, state.clock_awaited) == (at("06:05") + 2, False)
     assert row(state)["entries"] == before
 
 

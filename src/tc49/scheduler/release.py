@@ -302,7 +302,7 @@ class State:
     """`starting`, `running` or `stopped`."""
     record: bool = False
     """Whether a person's drags and turn-rounds are added as entries."""
-    awaited: bool = False
+    clock_awaited: bool = False
     """Whether the timetable was started and no clock row has read the time
     the clock was set to since."""
     positioning: tuple[str, ...] = ()
@@ -360,10 +360,10 @@ def clocked(state: State, time: int, speed_up: float) -> State:
     the clock to the row's time of day on day 0, as `made` sets them.
     """
     timetable = state.timetable
-    if state.awaited and timetable is not None and state.clock is not None:
+    if state.clock_awaited and timetable is not None and state.clock is not None:
         if not state.clock <= time <= state.clock + 2 * speed_up:
             return state
-        return replace(state, clock=time, awaited=False)
+        return replace(state, clock=time, clock_awaited=False)
     if (
         _records(state)
         and timetable is not None
@@ -895,12 +895,12 @@ def started(state: State) -> State:
     timetable = state.timetable
     assert timetable is not None
     if state.stop is None:
-        return replace(state, phase=RUNNING, clock=timetable.start, awaited=True)
+        return replace(state, phase=RUNNING, clock=timetable.start, clock_awaited=True)
     return replace(
         state,
         phase=RUNNING,
         clock=state.stop.at,
-        awaited=True,
+        clock_awaited=True,
         stop=None,
         positioning=(),
     )
