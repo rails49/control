@@ -35,11 +35,11 @@ export function lengthTrouble(mm: number): string | null {
     : "a length is a positive whole number of millimetres";
 }
 
-/** Why a stopping distance will not do, or `null` for one that will: the store
- *  takes a whole number of millimetres from 0 to 1000 and nothing else
- *  (`tc49.lib.layout.check_stopping`). */
-export function stoppingTrouble(mm: number): string | null {
-  return Number.isInteger(mm) && mm >= 0 && mm <= 1000
+/** Why a block's passing or stopping speed will not do, or `null` for one that
+ *  will: the store takes a number of scale km/h above 0 and at most 500
+ *  (`tc49.lib.layout.check_block_speed`). */
+export function speedTrouble(kmh: number): string | null {
+  return kmh > 0 && kmh <= 500
     ? null
-    : "a stopping distance is a whole number of millimetres from 0 to 1000";
+    : "a speed is a number of km/h above 0 and at most 500";
 }

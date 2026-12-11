@@ -15,6 +15,7 @@ import type { Properties, TcProperties } from "../src/ui/tc-properties.js";
 import type { SymbolSpec } from "../src/model/drawing.js";
 import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import type SlCheckbox from "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
+import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
 
 /** The dialog, opened on one symbol. The drawing holds that symbol's name
  *  and, where the caller says so, the names of its neighbours too. */
@@ -218,8 +219,8 @@ describe("a block", () => {
       "Signal at B",
       "Sensor at A",
       "Sensor at B",
-      "Stopping distance at A",
-      "Stopping distance at B",
+      "Passing speed",
+      "Stopping speed",
     ]);
   });
 
@@ -397,90 +398,119 @@ describe("a block", () => {
     await typed(dialog, "Sensor at A", "");
     expect((await applied(dialog)).spec.sensors).toEqual({ B: "jmri/LS4" });
   });
+});
 
-  const STOP = "a stopping distance is a whole number of millimetres from 0 to 1000";
+/** A block's passing speed, stopping speed and stop position, one set for both
+ *  directions (DRAWING.md). An empty speed and the far sensor are what a block
+ *  that gives none has, and are left out of the spec. */
+describe("a block's speeds and stop position", () => {
+  const SPEED = "a speed is a number of km/h above 0 and at most 500";
 
-  it("shows no stopping distance, with placeholder 0, where none is written", async () => {
+  function position(dialog: TcProperties): SlSelect {
+    return dialog.renderRoot.querySelector<SlSelect>("sl-select")!;
+  }
+
+  async function chosen(dialog: TcProperties, value: string): Promise<void> {
+    position(dialog).value = value;
+    position(dialog).dispatchEvent(new CustomEvent("sl-change"));
+    await dialog.updateComplete;
+  }
+
+  it("shows a block that gives none as no limit, 30 and the far sensor", async () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
-    for (const end of ["A", "B"]) {
-      expect(field(dialog, `Stopping distance at ${end}`).value).toBe("");
-      expect(field(dialog, `Stopping distance at ${end}`).placeholder).toBe("0");
-    }
+    expect(field(dialog, "Passing speed").value).toBe("");
+    expect(field(dialog, "Passing speed").placeholder).toBe("no limit");
+    expect(field(dialog, "Stopping speed").value).toBe("");
+    expect(field(dialog, "Stopping speed").placeholder).toBe("30");
+    expect(position(dialog).label).toBe("Stop position");
+    expect(position(dialog).value).toBe("far");
+    const options = [...position(dialog).querySelectorAll("sl-option")].map((one) => [
+      one.getAttribute("value"),
+      one.textContent!.trim(),
+    ]);
+    expect(options).toEqual([
+      ["far", "At the far sensor"],
+      ["centered", "Centered"],
+    ]);
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
   });
 
-  it("keeps the stopping distance it already carries", async () => {
-    const dialog = await opened("b1", {
-      kind: "block",
-      length: 1000,
-      stopping: { B: 40 },
-    });
-    expect(field(dialog, "Stopping distance at B").value).toBe("40");
-    expect(field(dialog, "Stopping distance at A").value).toBe("");
-  });
-
-  it("takes a typed stopping distance back as a number", async () => {
+  it("writes typed speeds as numbers and Centered as centered", async () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
-    await typed(dialog, "Stopping distance at B", "40");
+    await typed(dialog, "Passing speed", "40");
+    await typed(dialog, "Stopping speed", "25");
+    await chosen(dialog, "centered");
     expect((await applied(dialog)).spec).toEqual({
       kind: "block",
       length: 1000,
-      stopping: { B: 40 },
+      passing_speed: 40,
+      stopping_speed: 25,
+      stop_position: "centered",
     });
   });
 
-  it("round-trips the stopping distances it was opened on", async () => {
+  it("shows the three it was opened on and writes them back", async () => {
     const spec: SymbolSpec = {
       kind: "block",
       length: 1000,
       at: [2, 4],
-      sensors: { A: "jmri/LS3" },
-      stopping: { A: 25, B: 40 },
+      passing_speed: 80,
+      stopping_speed: 25,
+      stop_position: "centered",
     };
     const dialog = await opened("b1", spec);
+    expect(field(dialog, "Passing speed").value).toBe("80");
+    expect(field(dialog, "Stopping speed").value).toBe("25");
+    expect(position(dialog).value).toBe("centered");
     expect((await applied(dialog)).spec).toEqual(spec);
   });
 
-  it("writes no stopping at all where the only end was cleared or is 0", async () => {
-    for (const value of ["", "0"]) {
-      const dialog = await opened("b1", {
-        kind: "block",
-        length: 1000,
-        stopping: { A: 25 },
-      });
-      await typed(dialog, "Stopping distance at A", value);
-      expect((await applied(dialog)).spec).not.toHaveProperty("stopping");
-    }
-  });
-
-  it("keeps the other end's stopping distance when one is cleared", async () => {
+  it("removes a cleared speed and the far sensor from the spec", async () => {
     const dialog = await opened("b1", {
       kind: "block",
       length: 1000,
-      stopping: { A: 25, B: 40 },
+      passing_speed: 80,
+      stopping_speed: 25,
+      stop_position: "centered",
     });
-    await typed(dialog, "Stopping distance at A", "");
-    expect((await applied(dialog)).spec.stopping).toEqual({ B: 40 });
+    await typed(dialog, "Passing speed", "");
+    await typed(dialog, "Stopping speed", "");
+    await chosen(dialog, "far");
+    expect((await applied(dialog)).spec).toEqual({ kind: "block", length: 1000 });
   });
 
-  it("refuses a stopping distance the store would, beside its field", async () => {
-    for (const value of ["1001", "-1", "12.5"]) {
-      const dialog = await opened("b1", { kind: "block", length: 1000 });
-      await typed(dialog, "Stopping distance at A", value);
-      expect(applying(dialog)).toEqual([]);
-      expect(field(dialog, "Stopping distance at A").helpText).toBe(STOP);
-      expect(refused(dialog, "Stopping distance at A")).toBe(true);
-      expect(refused(dialog, "Length")).toBe(false);
+  it("refuses a speed the store would, beside its field", async () => {
+    for (const label of ["Passing speed", "Stopping speed"]) {
+      for (const value of ["0", "-1", "501"]) {
+        const dialog = await opened("b1", { kind: "block", length: 1000 });
+        await typed(dialog, label, value);
+        expect(applying(dialog)).toEqual([]);
+        expect(field(dialog, label).helpText).toBe(SPEED);
+        expect(refused(dialog, label)).toBe(true);
+        expect(refused(dialog, "Length")).toBe(false);
+      }
     }
   });
 
-  it("says a bad length and a bad stopping distance together", async () => {
+  it("says a bad length and a bad speed together", async () => {
     const dialog = await opened("b1", { kind: "block", length: 1000 });
     await typed(dialog, "Length", "0");
-    await typed(dialog, "Stopping distance at A", "1001");
+    await typed(dialog, "Stopping speed", "501");
     expect(applying(dialog)).toEqual([]);
     expect(refused(dialog, "Length")).toBe(true);
-    expect(refused(dialog, "Stopping distance at A")).toBe(true);
-    expect(field(dialog, "Stopping distance at A").helpText).toBe(STOP);
+    expect(refused(dialog, "Stopping speed")).toBe(true);
+    expect(field(dialog, "Stopping speed").helpText).toBe(SPEED);
+  });
+
+  /** The stopping distance went with the speeds (#1652): a block still
+   *  carrying one is shown no field for it. */
+  it("shows no stopping distance, even on a block that carries one", async () => {
+    const dialog = await opened("b1", {
+      kind: "block",
+      length: 1000,
+      stopping: { B: 40 },
+    } as SymbolSpec);
+    expect(fields(dialog).some((label) => label.includes("Stopping distance"))).toBe(false);
   });
 });
 
