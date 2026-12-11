@@ -479,6 +479,42 @@ then has. Creep speed and creep point are constants in the code,
 `CREEP_SPEED_KMH` and `CREEP_DISTANCE_MM`, beside the final braking rate,
 `FINAL_BRAKING_KMH_S`; none of the three is a setting or on a topic.
 
+**A centered stop**
+([#1663](https://github.com/rails49/control/issues/1663); GLOSSARY.md,
+**Stop position**). In a block whose stop position is `centered`, a train
+shorter than the block comes to rest with its middle near the block's middle.
+It applies to a train this app drives whose front is in such a block short of
+its far sensor while that sensor's signal shows `stop`, where the roster
+names the train and its length is below the block's. A train as long as the
+block or longer, a train the roster does not name, and a block whose stop
+position is `far` take the far stop.
+
+- **The target** is the front at (block length + train length) ÷ 2 past the
+  entry sensor, by the count above.
+- From the entry report the train runs at the stopping speed. At each step,
+  where the distance it needs to stop from the speed last written at its
+  deceleration, `v`² ÷ (2 × deceleration) with speeds in mm/s, reaches the
+  distance left to the target less one step's run, it is asked 0.
+- It slows at its deceleration. Where that would pass the target, it slows at
+  the rate that just stops it there, `v`² ÷ (2 × the distance left), never
+  above the final braking rate. The rate is set once, where it is asked 0.
+- It ends with `0.0`. A move back out by the end it came in at waits for that
+  `0.0`, as it waits for a braking's.
+- The far signal leaving `stop`, and a move onward acted on, before the train
+  stands: it goes to the passing speed from the speed it has.
+- The far sensor's first `occupied` report in order, before the train stands,
+  brakes it at the final braking rate from the speed it has. Before the whole
+  train is in, that is the arrival, as in a `far` block.
+- A train a throttle holds is written nothing: the person stops it.
+
+In N with a deceleration of 15 km/h per second and a stopping speed of 30, a
+200 mm train in a 1000 mm block has its target at 600 mm, needs 52 mm to stop,
+is asked 0 at about 548 mm and rests near 600 mm. A 100 mm train entering a
+300 mm block at 80 km/h has its target at 200 mm and would need 370 mm at its
+deceleration, so it slows from the entry report at about 28 km/h per second
+and rests near 200 mm. The arrival of such a move is the whole train in
+(*Arrival* below).
+
 **Which way** is three facts composed:
 
 1. **Does this move leave the end the train faces?** The move's departure end
@@ -596,6 +632,31 @@ first of:
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
 | The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
+| The entry sensor settles clear with `head_in`, in a move into a `centered` block by a train shorter than it | the arrival; nothing is written, and the crossing stays |
+
+**A move into a `centered` block by a shorter train arrives with the whole
+train in** ([#1663](https://github.com/rails49/control/issues/1663)). Where
+the block's stop position is `centered` and the roster names the train,
+shorter than the block, the move is over when the entry sensor has read
+`occupied` and then `clear`, each having stood: `Facts.whole_in`, the reading
+the dispatcher ends the request at. For every other move the arrival stays at
+the far sensor.
+
+- From this arrival the arrival allowance no longer times the move, and the
+  train leaves `state/overdue`.
+- Nothing is written to the train at this arrival, whoever drives it. A train
+  this app drives brakes on to its target (*A centered stop* above).
+- A move held for the arrival is put back through the rules once the train's
+  `0.0` is written. A move back out by the end the train came in at, received
+  while the train still runs to its target, waits for that `0.0` too.
+- The far sensor still stops the train. Where it reaches that sensor with no
+  further move after this arrival, as a held train driven on does, it is
+  braked at the final braking rate from that sensor's first report.
+- The train stands with its front short of the far sensor, and the crossing
+  stays until that sensor settles `occupied`. On the train's next move out
+  by that end, this app reads that sensor's report as this train, and the
+  next block's entry sensor counts only after it. The train starts at the
+  block's passing speed and goes to its maximum speed at that sensor's report.
 
 **A move's sensors count in the order the train reaches them**, as the
 dispatcher counts them ([GOALS.md](../GOALS.md#dispatching),

@@ -851,9 +851,11 @@ what a drop would cost:
   [docs/layout](layout/README.md#the-traction-write)).
   `layout` holds a `move` that goes back out by the end its train came in at, a
   train it is driving, until that train's arrival, and where the train then
-  still brakes until the `0.0` that ends the braking, and then acts on it
+  still brakes, or after a centered arrival still runs to its stop, until
+  the `0.0` that ends the braking, and then acts on it
   ([#1169](https://github.com/rails49/control/issues/1169),
-  [rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+  [rails49/.github#90](https://github.com/rails49/.github/issues/90),
+  [#1663](https://github.com/rails49/control/issues/1663)).
 - `tc49/layout/withdraw_wanted` — `train`; `transit`: qualified,
   `<connection>.<transit>`, the transit the train's outstanding move crosses;
   `into`: the block that move enters, as `move` names it. A transit names the
@@ -958,7 +960,10 @@ what a drop would cost:
   the first `occupied` report from the far sensor of a granted move
   `layout` brakes the train to `0.0` at the final braking rate, 45 km/h per
   second, from the speed last written; the far sensor is the one at the end
-  the train leaves the block by. While the train brakes, each nonzero frame writes nothing, one of the
+  the train leaves the block by. That holds too after a move into a
+  `centered` block by a shorter train has ended with the whole train in,
+  where the person drives the train on to that sensor
+  ([#1663](https://github.com/rails49/control/issues/1663)). While the train brakes, each nonzero frame writes nothing, one of the
   other sign included. A
   train that was running at that report then stands until the throttle sends
   `0`: until then
@@ -2146,7 +2151,14 @@ braked from that sensor's first `occupied`
 report, to rest at the final braking rate, and `unknown` after it changes neither the braking nor
 the time the `occupied` has to stand
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
-[rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)). The
+arrival is at that sensor, bar a move into a block whose stop position is
+`centered` by a train the roster names and that is shorter than the block:
+that move ends when the entry sensor has settled `occupied` and then
+`clear`, the reading the dispatcher ends its request at, and `layout` stops
+the train with its middle near the block's middle, short of the far sensor
+([#1663](https://github.com/rails49/control/issues/1663),
+[layout/README.md](layout/README.md#arrival)).
 
 **`link` is where a broken link becomes observable.** A participant that knows
 it cannot reach its hardware says so as observed state like any other, so a UI
