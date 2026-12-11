@@ -38,6 +38,7 @@ from tests.layout.railroad import (
     covered,
     energised,
     faces,
+    heard,
     move,
     reads,
     runs,
@@ -47,6 +48,7 @@ from tests.layout.railroad import (
     takes,
     turns,
 )
+from tests.layout.test_arrival import MOVE_WITHDRAWN, WITHDRAW_WANTED
 
 BLOCKS = ("a", "b", "c")
 TRAIN = "express"
@@ -308,6 +310,31 @@ def test_a_move_back_out_published_before_it_brakes_waits_for_the_0() -> None:
         rig.runs(0.1)
 
     assert rig.kmh()[-2:] == [0.0, 0.5]
+    assert 500.0 <= rig.stopped_at() <= 700.0
+
+
+def test_a_move_back_asked_back_is_answered_at_the_0_and_stops_nothing_sooner() -> None:
+    """The move back out is held from before the arrival, and the dispatcher
+    asks for it back. The arrival with the whole train in answers nothing and
+    writes nothing: the train stops at its target, and the `0.0` that ends
+    that braking answers the ask."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.backs()
+    answered = heard(rig.bus, MOVE_WITHDRAWN)
+    back = {"train": TRAIN, "transit": "ab.t", "into": "a"}
+    rig.bus.publish(WITHDRAW_WANTED, back)
+    rig.bus.drain()
+
+    rig.whole_in()
+    assert answered == []
+    assert rig.speed > 0.0
+
+    rig.runs(30.0)
+    assert [payload for _topic, payload in answered] == [back]
+    kmh = rig.kmh()
+    assert set(kmh[kmh.index(0.0) :]) == {0.0}
     assert 500.0 <= rig.stopped_at() <= 700.0
 
 

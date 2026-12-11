@@ -158,7 +158,8 @@ with that one listed the entry sensor reading occupied then clear does (#1169).
 A train a throttle holds is the person's and is never stopped for this
 (ADR-0081).
 
-**The arrival is at the far sensor** (#1169). A train with no further grant runs
+**The arrival is at the far sensor** (#1169), bar a centered stop (below). A
+train with no further grant runs
 on through its block and stops at its far sensor, so it stands at its signal with
 its tail off the turnout behind. A train this app drives or a throttle holds
 is braked to rest from that sensor's first `occupied` report, the sensor at
@@ -177,6 +178,22 @@ arrival, so it does not flip with its tail on the turnout, and for the `0.0`
 that ends a braking (`_reverses`). One received while the train stands for its
 far sensor, its braking over, is acted on at once. So is one onward while the
 train brakes, which is given its speed limit from the speed it has.
+
+**A move into a `centered` block by a shorter train arrives with the whole
+train in** (#1663). Where `Layout.stop_position` gives the block `centered`
+and the roster names the train, shorter than the block, the move is over when
+the entry sensor has read `occupied` and then `clear`, each having stood
+(`Facts.whole_in`, `_arrived_centered`). Nothing is written then, whoever
+drives the train: one this app drives brakes on to its target (*A centered
+stop*, below). The arrival allowance no longer times the move, the train
+leaves `state/overdue`, and the moves held for the arrival are put back
+through the rules once its `0.0` is written. The far sensor still stops the
+train: where it reaches that sensor with no further move, as a held train
+driven on does, it is braked from the sensor's first report. A train as long
+as the block or longer, and one the roster does not name, arrive at the far
+sensor. The train stands with its front short of the far sensor, so its next
+move out by that end reads that sensor's report as this train (`_short_of`,
+`_short_of_exit`).
 
 **A move's sensors count in the order the train reaches them** (#1492). A
 train carried out of X into Y reaches X's far sensor, then Y's entry sensor,
@@ -312,6 +329,20 @@ above: in N it rests about 11 mm past the sensor's point with the report
 0.5 s late. A train asked `C` or less is not raised to it, and one with no
 entry report has no count and no creep. The far signal leaving `stop` and a
 move onward end a far stop, and a train a throttle holds is written nothing.
+**A centered stop** puts a train shorter than a `centered` block at rest with
+its middle near the block's middle (#1663, GLOSSARY.md, **Stop position**).
+Its target is the front (block length + train length) ÷ 2 past the entry
+sensor, by the same count (`stop.target`, `_centered`). It runs at the
+stopping speed until the distance it needs to stop from the speed last
+written at its deceleration reaches the distance left to the target, less
+one step's run, and is then asked 0 (`_centering`). It slows at its
+deceleration, or at the rate that just stops it at the target where that is
+higher, never above `FINAL_BRAKING_KMH_S`; the rate is set once, there
+(`_center`). It ends with `0.0`, and a move back out by the end it came in at
+waits for that `0.0` as for a braking's. The far signal leaving `stop` and a
+move onward acted on, before the train stands, send it to the passing speed
+from the speed it has; the far sensor's first `occupied` report brakes it as
+above, and a train a throttle holds is written nothing.
 Every other stop this app makes of
 its own is written at once and ends the change under way, a braking included:
 the arrival's, the one for both sensors unknown, the overdue stop,
@@ -618,7 +649,9 @@ class _Crossing(Seen):
     driving mid-transit: released standing in `automatic`, the railroad
     switched to `automatic` under it, or `on` after a cut. It goes false
     where the grant implies nothing more: at the arrival, at a wrong point
-    report, at the overdue stop and with a further move (`_passed`).
+    report, at the overdue stop and with a further move (`_passed`). The
+    arrival of a centered stop leaves it, the train braking on to its target
+    (`centered`).
     `head_first` is which way the move runs the train, set once when the
     move is acted on (`_traction`). How fast is the train's speed limit where
     its front is, worked out each time a speed is asked (`_limit`).
@@ -1218,7 +1251,8 @@ class LayoutInterface:
         for that far sensor its speed back (`_stood_clear`); where the level
         held was `clear` already it did not change, and no row is published.
         The moves held for a braking that a stop at once ended since the last
-        call are put back through the rules (`_stop`, `_put_back`).
+        call are put back through the rules (`_stop`, `_put_back`); a
+        braking for the target of a centered stop counts (`_center`, #1663).
 
         What waits here, and where this app acts on the clock (ADR-0009). It
         is called by whoever owns the loop — this app's
@@ -3983,7 +4017,8 @@ class LayoutInterface:
         that crossing, did not read `occupied` as the head came in
         (`far_said`), and is not unknown. A train placed in its block, and
         one whose far sensor has read, is not known to be short: its crossing
-        is gone."""
+        is gone. One that stopped in a centered stop is: its crossing stays
+        past its arrival (`_arrived_centered`, #1663)."""
         before = self._crossing.get(crossing.origin)
         ends = transit_ends(self._layout, block, crossing.transit)
         return (
@@ -4233,7 +4268,10 @@ class LayoutInterface:
         bus sees why it stopped when the `0.0` arrives, and then the grant
         implies nothing more, as a wrong point report leaves it (ADR-0097).
         `outstanding` and `driving` stay: the arrival still ends the move, and
-        a move held for reversing still waits for it. Nothing retries.
+        a move held for reversing still waits for it. Nothing retries. A move
+        that arrived with the whole train in a `centered` block is not
+        outstanding, so it is not timed while its train brakes or stands
+        (`_arrived_centered`, #1663).
         """
         allowance = self._installation.arrival_allowance
         now = self._clock.now
@@ -4417,7 +4455,8 @@ class LayoutInterface:
                 self._to_limit(crossing.train)
         elif facts.whole_in and crossing.outstanding and crossing.centered:
             self._arrived_centered(block, crossing)
-            self._put_back(crossing.train)
+            if crossing.train not in self._momentum:
+                self._put_back(crossing.train)
             return
         elif facts.whole_in and crossing.outstanding and crossing.far in self._unknown:
             self._arrival(block, crossing)
@@ -4470,7 +4509,9 @@ class LayoutInterface:
         this app drives brakes on to its target (`_centered`), and its far
         sensor still stops it (`_stand`). The crossing stays, so the next
         move out by the far sensor reads that sensor's report as this train
-        (`_short_of_exit`). What a held move does next is `_put_back`'s."""
+        (`_short_of_exit`). What a held move does next is `_put_back`'s: here
+        where the train stands, and at the `0.0` that ends its braking for
+        its target where it still runs (`_take_step`)."""
         self._crossing[block] = replace(crossing, outstanding=False)
         self._overdue.pop(crossing.train, None)
 
