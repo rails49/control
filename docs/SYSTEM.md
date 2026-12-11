@@ -3,7 +3,7 @@
 The app is organized as completely independent components. Although an
 implementation detail, a (Docker) container is a good mental model for a
 component. The current ones are the asset store, the scheduler, the
-dispatcher, the driver, the layout interface and the UI; the hardware
+dispatcher, the layout interface and the UI; the hardware
 translators under the layout interface already join them
 ([ADR-0043](adr/0043-the-layout-interface-is-a-core-app-and-hardware-hangs-under-it-by-address.md)),
 and others will. This page and [BUS.md](BUS.md) define the contracts they
@@ -44,7 +44,6 @@ flowchart TB
     store["asset store — CRUD contract<br>drawing + roster documents — read-only, snapshot"]
     scheduler["scheduler"]
     dispatcher["dispatcher"]
-    driver["driver"]
     curves["curves"]
     layout["layout interface"]
     bus["bus: tc49/#"]
@@ -57,7 +56,6 @@ flowchart TB
 
     scheduler <--> bus
     dispatcher <--> bus
-    driver <--> bus
     curves <--> bus
     layout <--> bus
     ui <--> bus
@@ -68,15 +66,14 @@ flowchart TB
   run, in the file's order.
 - **Dispatcher** — admits requests, chooses routes, and grants moves without
   deadlock ([DISPATCH.md](dispatcher/DISPATCH.md),
-  [SAFETY.md](dispatcher/SAFETY.md)).
-- **Driver** — turns each granted move into the command that moves the train.
-  In the end state it reads the aspect it is handed and decides how fast
-  ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+  [SAFETY.md](dispatcher/SAFETY.md)). Right after each grant it sends the
+  command that moves the train.
 - **Curves** — keeps each locomotive's timed passes in the store and
   publishes its speed curve, which `layout` turns a speed into a fraction
   with, and runs decoder setup.
 - **Layout interface** — the seam to whatever runs the track. Sensor
-  readings come out; turnout and throttle commands go in. A simulator
+  readings come out; turnout and throttle commands go in. It works out
+  how fast each train it drives runs. A simulator
   implements it, and so does the physical binding.
 - **Asset store** — serves the drawing a layout derives from and the
   railroad's roster. It is not on the bus, because it answers queries and the
@@ -98,12 +95,12 @@ One turn of the machine (ADR-0047):
 1. The scheduler submits a request — the scenario's requests at the start of a
    run, a person's gesture whenever it lands.
 2. The dispatcher admits it and sweeps: it chooses routes, locks them, and
-   publishes granted moves. It sends `align` for each transit as it locks it,
-   so the points are thrown before the move over it is granted.
-3. The driver turns each grant it sees into a `move`.
-4. The layout interface executes it and reports what its sensors read: the head
+   publishes granted moves, each followed by a `move`. It sends `align` for
+   each transit as it locks it, so the points are thrown before the move
+   over it is granted.
+3. The layout interface executes the `move` and reports what its sensors read: the head
    into the next block, then the tail off the last one.
-5. The later of the two readings releases the origin block and the transit,
+4. The later of the two readings releases the origin block and the transit,
    ends the move, and the sweep it triggers grants whatever that freed.
 
 The trace tap watches all of it.
@@ -479,7 +476,7 @@ LAN is still the trust boundary and a browser is not on it
   scenarios. The verbs are `get`, `put` (create or replace a whole document),
   `delete` and `list` (all railroads, or the scenarios of one). There is no
   partial update.
-- **Components only read** — the scheduler, dispatcher, driver and layout
+- **Components only read** — the scheduler, dispatcher and layout
   interface call `get` and `list` and nothing else. Writing belongs to
   authoring tools. A timetable is the scheduler's exception: it writes the
   loaded one's document at each change to it ([#1352](https://github.com/rails49/control/issues/1352)). What is true during a run is on the bus and what happened
@@ -662,9 +659,9 @@ in [BUS.md](BUS.md#device-vocabulary).
     built on a railroad. Each translator that drives trains, and any device on
     the bus that cuts track power, cuts it when that event stops. Beyond that
     cut a person stops the railroad when the software cannot (ADR-0074).
-    The simulator publishes it in `layout`'s place, and the scheduler,
-    dispatcher and driver each say the same on a topic of their own. While
-    the loaded railroad is built, the band names any of the four apps the
+    The simulator publishes it in `layout`'s place, and the scheduler
+    and dispatcher each say the same on a topic of their own. While
+    the loaded railroad is built, the band names any of the three apps the
     page has not heard for 3 s. That is the one place an app being down is
     handled; every other rule may assume each app is running
     ([#1113](https://github.com/rails49/control/issues/1113)).
@@ -721,8 +718,7 @@ Three other things sit beside them and are none of them:
 - An app that is up with no railroad **stands**. That is a state, not
   something that happened: nothing was lost, and the app is built on the first
   railroad named that the store can give
-  ([layout/README.md](layout/README.md#the-command-line)). The driver never
-  stands, because it reads no documents.
+  ([layout/README.md](layout/README.md#the-command-line)).
 - An **emergency stop** or a **power off** leaves the apps up throughout, so
   nothing is lost and nothing is recovered ([Track power](#track-power)).
   Power off is not recovery: the apps' picture is only as stale as the steel
@@ -1179,7 +1175,11 @@ transit of the same route that the train still holds gets its `align` when
 the train releases the last such transit
 ([#1430](https://github.com/rails49/control/issues/1430)). A move granted
 again after `layout` took it back gets an `align` of its own
-([BUS.md](BUS.md#layout), `tc49/layout/align`).
+([BUS.md](BUS.md#layout), `tc49/layout/align`). Right after each
+`move_granted` at `caution` or `clear` it publishes `tc49/layout/move`,
+the grant's train and block with its transit split into `connection` and
+`transit`, and no speed; a grant at `stop` gets none
+([#1664](https://github.com/rails49/control/issues/1664)).
 
 **It routes only while power reads `on`**
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
@@ -1423,66 +1423,19 @@ finish, only that train and those needing its blocks wait
 
 The aspect of every signalled block end goes on the `state/aspects` state
 topic, republished whenever any of them changes. Signal heads, the panel and a
-person driving by eye all read it, not only the automated driver, and a
+person driving by eye all read it, not only `layout`, and a
 subscriber that connects late needs the whole picture rather than the next
 change
 ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)). An
 end nothing ever leaves carries no signal and does not appear.
 
 Each granted move is published as its own `move_granted` event, separate from
-the `lock_granted` record: the move is what the driver acts on, and the record
+the `lock_granted` record: the grant is what the `move` follows, and the record
 of locks feeds the utilization metric. A `FullRoute` launch locks a whole
 route in one grant while granting one move. At startup the dispatcher
 publishes a `lock_granted` for the standing lock of every train its lock table
 came up seeded with, because the trace has to carry the initial occupancy or
 the utilization metric cannot see idle trains.
-
-### Driver
-
-*Reads* nothing. *Subscribes* `tc49/dispatch/move_granted` and
-`tc49/layout/state/settings`. *Publishes* `move`.
-
-The driver is a **translator that holds nothing but the speeds and knows
-nothing of the layout**: for each granted move it immediately publishes `move`, which is the
-grant restated as a command. Setting the route belongs to the dispatcher, which
-publishes `align`
-([ADR-0022](adr/0022-a-symbol-carries-its-hardware-address.md)), so a grant is
-all the driver needs in order to act.
-
-The grant carries the aspect, and turning it into the speed the command
-states is the whole of the driver's judgement
-([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
-The two speeds, `clear` and `caution`, are the railroad's: `layout` says them
-on `state/settings` as a railroad is loaded, 60 and 30 km/h where it keeps
-none, and a person sets them from the Settings dialog
-([#1133](https://github.com/rails49/control/issues/1133)). The driver prices
-each grant at the last pair it heard, so a changed speed applies from the next
-grant and a train already moving keeps the speed it was given; a row whose
-`speeds` does not read is ignored. Until a pair is heard there is none, and a
-grant is dropped. `stop` is never priced — a grant showing it is no permission
-to move — so a grant whose aspect the driver cannot price is dropped like any
-other it cannot act on, there being no speed to fall back on that anyone
-authorised. What the driver publishes is a magnitude and never a direction,
-which is what keeps it a pure function of the aspect: the grant payload and
-the two speeds are between them every field `move` needs, so the driver reads
-no assets.
-
-The grant is **read** and never trusted, exactly as a gesture is (rule 4): the
-leaf names the dispatcher because the dispatcher emits it, and a name is not a
-sender. A frame that cannot be read is **dropped** — the driver commands and
-answers nothing, so there is nowhere to address a refusal to even where the
-frame carries an id
-([ADR-0034](adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)),
-and it is on the trace by virtue of having been published. Splitting the
-qualified transit into the connection and the bare name the command states is
-part of that read and the whole of what the driver does with a grant: a
-transit missing either half names nothing to command with. Whether the halves
-name anything on this railroad is the layout interface's question, which is
-the one that holds the layout.
-
-A **human driver** takes its place by reading the same grants as a display
-and publishing nothing, sensors remaining the sole truth, and a component
-that drives realistically later grows behind the same topic.
 
 ### Curves
 
@@ -1688,7 +1641,7 @@ any of this: the dispatcher sends it only once the transit is listed
 ([#1432](https://github.com/rails49/control/issues/1432)). Signals are not spaced. Time is the injected clock's, as the confirm time's and the clear hold's are.
 
 `layout` says the railroad's settings on `state/settings` as each railroad is
-loaded: the point gap, the driver's speeds, `short_blocks` and
+loaded: the point gap, the speeds, `short_blocks` and
 `without_sensors`, the railroad's, and the
 throttle silence, the sensor silence and the arrival allowance, the
 installation's and the same whatever railroad is loaded
@@ -1701,8 +1654,8 @@ where any is out of range
 power and with no rebuild and said at once. The gap is used for the next
 point written and the throttle silence from the next check of who has gone
 silent, as is the sensor silence for who has gone unheard
-([#1151](https://github.com/rails49/control/issues/1151)); the speeds are the
-driver's, and `layout` keeps and says them and reads neither.
+([#1151](https://github.com/rails49/control/issues/1151)); `layout` keeps and says
+the speeds and reads neither.
 `short_blocks` is whether a route may end in or pass through a block shorter
 than the train: `layout` keeps and says it and runs on nothing, a placement
 keeping its length check whatever it says, and the dispatcher routes on it
@@ -1744,8 +1697,8 @@ train no longer on the layout.
 Every payload the binding is handed is **read** and never trusted (rule 4):
 the `move` it acts on, and the two placements it hears about below. A leaf
 names the component that answers for it and not the process that published
-this frame — the driver publishes `move` today, and under MQTT it is another
-container — so a binding that raised on one would be taken down by whoever
+this frame — the dispatcher publishes `move` today, and under MQTT it is
+another container — so a binding that raised on one would be taken down by whoever
 published it, leaving the railroad running with nothing watching it. A frame
 that cannot be read is **dropped**: the interface reports observations and
 answers nothing, so a refusal would have nowhere to go
@@ -1808,10 +1761,10 @@ with no move outstanding, or over dead rails, it is written `0.0`. Switching to 
 driving finishes its move and then stands; switching to `automatic`, each
 train with a move outstanding and no throttle is given its speed limit.
 
-Two things this does **not** change. The **driver** still turns every
-`move_granted` into a `move`, so the points still throw and the transit is
-still armed; it never reads the mode and stays a pure function of the aspect.
-The **dispatcher** routes the same in both modes: every train holds its block
+Two things this does **not** change. The **dispatcher** still follows every
+`move_granted` at `caution` or `clear` with a `move`, so the points still
+throw and the transit is still armed; it never reads the mode.
+It routes the same in both modes: every train holds its block
 and may be granted, and every train moves only on a route the dispatcher
 allocated. An operator running a signal at stop is rogue operation the system
 does not model.
@@ -1980,9 +1933,11 @@ reads the layout and subscribes to `tc49/dispatch/#`, spent early on holding
 facing rather than on a generator
 ([ADR-0036](adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md)), and
 the layout interface works out every speed of a train it drives from the
-block's fields and the far signal's aspect, and reads no speed on `move`,
+block's fields and the far signal's aspect, and `move` carries no speed,
 since the braking curve and the detector geometry live there
-([#1659](https://github.com/rails49/control/issues/1659)).
+([#1659](https://github.com/rails49/control/issues/1659),
+[#1664](https://github.com/rails49/control/issues/1664)). No app turns
+a grant into a speed.
 
 | Growth | Why | Where |
 | --- | --- | --- |

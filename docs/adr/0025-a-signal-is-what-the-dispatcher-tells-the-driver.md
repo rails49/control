@@ -1,5 +1,7 @@
 # A signal is what the dispatcher tells the driver
 
+*Superseded in part by [#1652](https://github.com/rails49/control/issues/1652): no app turns a grant into a speed. `layout` reads the far signal's aspect off `state/aspects` and the block's speeds.*
+
 **Qualified by
 [ADR-0037](0037-the-run-is-held-or-running-and-held-blocks-commitment.md).**
 While the run is `held` every signalled end shows `stop`, whatever the locks
@@ -94,7 +96,7 @@ and a physical railroad.
 
 That keeps the driver a pure function of the aspect it is handed —
 stateless, layout-blind and hardware-blind — which is the footprint
-[SYSTEM.md](../SYSTEM.md#driver) already claims for it and the reason a human
+[SYSTEM.md](../SYSTEM.md) already claims for it and the reason a human
 driver drops in behind the same boundary.
 
 ## What each aspect is worth

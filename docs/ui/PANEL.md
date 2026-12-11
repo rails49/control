@@ -1193,8 +1193,8 @@ the connection opened once.
 **Behind the broker, each app is named when it goes quiet.** Every app says
 once a second that it is up (BUS.md, `alive_confirmed`), and every gesture sent
 to one that is down is lost, the broker keeping no event. While the loaded
-railroad is built the page expects all four, `layout` (or the simulator in its
-place), the scheduler, the dispatcher and the driver, and names in the same slot
+railroad is built the page expects all three, `layout` (or the simulator in
+its place), the scheduler and the dispatcher, and names in the same slot
 each one it has not heard for 3 s, one never heard since the page connected
 included: *the scheduler is not answering*. The words stay until the app is
 heard again. The broker missing is said instead of them, every app behind it

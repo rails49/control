@@ -42,7 +42,7 @@ expiry or the transit bound changed.
 
 The watchdog is **not the driver's**. The driver is a stateless, layout-blind
 translator that turns a grant into a `move` and holds nothing
-([SYSTEM.md](../SYSTEM.md#driver)); it has no channel to the command station
+([SYSTEM.md](../SYSTEM.md)); it has no channel to the command station
 and nothing to stop. The control loop that executes a `move` — throttle up,
 watch the detector, stop — is private to the layout interface, where the
 braking curve and detector geometry already live

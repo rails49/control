@@ -38,8 +38,9 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
   it the same way.
 - **Signalled** — how far the dispatcher has locked ahead of a train is what
   the signal it faces shows. The aspect is published on the grant and on a
-  last-value topic carrying every signalled end, and it is the driver's only
-  input once the driver acts on it. A signal is at `stop` unless a block
+  last-value topic carrying every signalled end, and `layout` reads the far
+  signal's aspect there, with the block's speeds, for how fast a train runs
+  ([#1659](https://github.com/rails49/control/issues/1659)). A signal is at `stop` unless a block
   beyond it is locked, which follows from the locks rather than being a rule
   of its own
   ([ADR-0025](../adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).

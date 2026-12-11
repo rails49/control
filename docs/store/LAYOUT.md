@@ -30,7 +30,7 @@ layouts/<layout>.drawing.yaml                   # the railroad, drawn
 layouts/<layout>.roster.yaml                    # the cars it owns, and its trains
 layouts/<layout>.script.py                      # the script its translator loads
 layouts/<layout>.clock.yaml                     # the start time and speed-up its fast clock is loaded at
-layouts/<layout>.settings.yaml                  # its settings: the point gap, the driver's speeds, short_blocks and without_sensors
+layouts/<layout>.settings.yaml                  # its settings: the point gap, its speeds, short_blocks and without_sensors
 timetables/<layout>/<timetable>.timetable.yaml  # e.g. crossover-yard/evening
 scenarios/<layout>/<scenario>.scenario.yaml     # e.g. reversing-loops/meet
 ```
@@ -476,7 +476,7 @@ trains:
   `navy`, `magenta`, `gold` and `maroon`, and that order is the order a new
   train is given one in. A train naming none is refused as `<where>: names no
   colour`, and one naming another as `<where>: colour must be one of …, got
-  …`. Nothing in the dispatcher, scheduler, driver or layout reads it.
+  …`. Nothing in the dispatcher, scheduler or layout reads it.
 - **`priority` is optional and absent means lowest.** Lowest number highest
   among the numbers that are present, and no default number is written into a
   document.
@@ -528,7 +528,7 @@ the drawing, roster and script.
 
 ## Settings schema
 
-A railroad's settings, its point gap, the driver's speeds, `short_blocks` and
+A railroad's settings, its point gap, its speeds, `short_blocks` and
 `without_sensors`
 ([#1126](https://github.com/rails49/control/issues/1126),
 [#1132](https://github.com/rails49/control/issues/1132),
