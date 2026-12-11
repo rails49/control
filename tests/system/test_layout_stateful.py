@@ -334,6 +334,26 @@ def test_on_releasing_a_train_run_in_while_its_move_waits_for_a_point() -> None:
     settle(bus, app, clock)
 
 
+def test_on_releasing_a_held_train_whose_point_bounced_before_it_left() -> None:
+    """A throttle holds `single` as point 12 reports `closed`, which lets its
+    move through. 12 then reports `thrown`, which stops the train before it
+    left (ADR-0097, decision 7), and `closed` again. The throttle lets go and
+    `layout` writes 0. The invariants marked a train halted only once its
+    move had started, and read that 0 as a train stopped mid-move (#1644).
+    Found by the state machine below.
+    """
+    bus, _app, _clock = assembled()
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+    for position in ("closed", "thrown", "closed"):
+        press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+
 def test_a_run_without_sensors_ended_by_arrived() -> None:
     """The setting on, `single` dragged from up_w to dn_e and said to have
     arrived, and the setting off: the rules below in that order (#1324)."""
