@@ -291,7 +291,28 @@ change of limit, a speed given back and a lever's speed are reached that way
 (`_ask`). **At the far sensor** the speed falls at the final braking rate,
 45 km/h per second, the first step half a step, and its last step writes
 `0.0`: from 30 km/h the steps write 27.75 km/h and then 4.5 less each, and
-`0.0` 0.7 s after the report (`_brake`). Every other stop this app makes of
+`0.0` 0.7 s after the report (`_brake`).
+**A stop at the far sensor** creeps the last centimetres (#1662). From the
+entry sensor's first `occupied` report in order since the move was acted on,
+this app counts how far the front of a train has run past that sensor: each
+speed held for it, in mm/s on the track at the installation's scale, times
+how long it stood, on the run clock, starting at 0 (`_Crossing.ran`). No
+sensor adds to it. A train this app drives whose front is short of the far
+sensor of the block its move enters, that sensor's signal showing `stop`, is
+in a far stop (`_far_stop`). With `C` the creep speed, `CREEP_SPEED_KMH`
+(10), and the creep point `CREEP_DISTANCE_MM` (30 mm) before the far sensor,
+it runs at the stopping speed until the distance it needs to slow from the
+speed last written to `C` at its deceleration reaches the distance left to
+the creep point, less one step's run, and is then asked `C`
+(`stop.slowing`, `_creeping`). It slows at its deceleration, or at the rate
+that just reaches `C` at the creep point where that is higher
+(`stop.meeting`), never above `FINAL_BRAKING_KMH_S`, and at that rate past
+the creep point. It runs at `C` to the far sensor, whose report brakes it as
+above: in N it rests about 11 mm past the sensor's point with the report
+0.5 s late. A train asked `C` or less is not raised to it, and one with no
+entry report has no count and no creep. The far signal leaving `stop` and a
+move onward end a far stop, and a train a throttle holds is written nothing.
+Every other stop this app makes of
 its own is written at once and ends the change under way, a braking included:
 the arrival's, the one for both sensors unknown, the overdue stop,
 a release, a placement, a removal, a withdrawal, a wrong point report, a cut
@@ -376,6 +397,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from tc49.layout.set_transits import SetTransits
+from tc49.layout.stop import meeting, slowing
 from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Handler, Payload
@@ -540,6 +562,15 @@ FINAL_BRAKING_KMH_S = 45.0
 train with no further move falls from its far sensor's first `occupied`
 report (`_brake`)."""
 
+CREEP_SPEED_KMH = 10.0
+"""Creep speed, in scale km/h: what a train stopping at its far sensor runs
+at from the creep point to that sensor (GLOSSARY.md, **Creep speed**,
+`_creeping`, #1662)."""
+
+CREEP_DISTANCE_MM = 30.0
+"""How far before the far sensor the creep point is, in mm on the track
+(`_creeping`, #1662)."""
+
 NO_REPORT_SINCE_START = "no report since start"
 NO_REASON_GIVEN = "no reason given"
 CV_UNREADABLE = "the request could not be read"
@@ -661,6 +692,15 @@ class _Crossing(Seen):
     reading `on`. It stops at `off`, at both sensors unknown, and at the
     overdue stop; a `_give` that writes nothing leaves the crossing untimed,
     bar one to a train standing for its far sensor, which leaves it as it is.
+
+    `ran` is how far the train's front has run past the entry sensor, in mm
+    on the track, and None until that sensor's first `occupied` report in
+    order since the move was acted on, where it starts at 0 (`_entered`,
+    #1662). It is the speed held for the train (`_Momentum.speed`, its
+    magnitude) times how long it stood, summed on the run clock, and is
+    brought up to date at each change of that speed (`_count`): `ran_kmh`
+    is the speed held since `ran_at`, the run-clock reading it was last
+    brought up to date at. No sensor adds to it.
     """
 
     origin: str
@@ -682,6 +722,9 @@ class _Crossing(Seen):
     entry_changes: int = 0
     far_said: bool = False
     far_since_entry: bool = False
+    ran: float | None = None
+    ran_kmh: float = 0.0
+    ran_at: float = 0.0
 
     @property
     def entry(self) -> str:
@@ -735,12 +778,15 @@ class _Momentum:
 
     `braking` is the far sensor the train brakes for, and None where it does
     not brake: a braking asks 0 and ends with `0.0`. `down` is the final
-    braking rate during a braking, in scale km/h per second (`_brake`), and
-    None where the speed
-    falls at the train's deceleration (`_rates`). `zeroed` says the train's
-    throttle sent `0` during the braking (`_on_throttle_wanted`): from then
-    each step falls at the higher of `down` and the train's deceleration as
-    it stands at that step. A speed asked sets all three back (`_ask`).
+    braking rate during a braking, in scale km/h per second (`_brake`), the
+    rate that slows a train to creep speed by the creep point (`_creeping`),
+    and None where the speed
+    falls at the train's deceleration (`_rates`). `at` is moved on to the
+    turn that looks at a train running steady in a far stop (`_creep`).
+    `zeroed` says the train's throttle sent `0` during the braking
+    (`_on_throttle_wanted`): from then each step falls at the higher of
+    `down` and the train's deceleration as it stands at that step. A speed
+    asked sets all three back, `down` to the rate it is asked with (`_ask`).
 
     `curves` is the speed curve row held for each of the train's addresses
     when the change of speed began, an address with no row left out: every
@@ -1241,7 +1287,9 @@ class LayoutInterface:
         of `unknown` waiting out the confirm time. Both durations are the
         installation's as they stand at this call. A step is due `STEP_S`
         after the last one was due, of each train whose speed is changing
-        (`_Momentum.at`, rails49/.github#90). After a call that came late
+        (`_Momentum.at`, rails49/.github#90), and a look `STEP_S` after the
+        last of each train running steady in a far stop above creep speed
+        (`_creep`, #1662). After a call that came late
         this is a reading already past, so the loop calls again at once and
         the steps catch up, one a call.
 
@@ -1258,8 +1306,8 @@ class LayoutInterface:
         ]
         ends += [
             held.at + STEP_S
-            for held in self._momentum.values()
-            if held.speed != held.asked
+            for train, held in self._momentum.items()
+            if held.speed != held.asked or self._watched(train)
         ]
         return min(ends, default=None)
 
@@ -2035,11 +2083,13 @@ class LayoutInterface:
         if heading != 0.0:
             self._heading[train] = heading
 
-    def _ask(self, train: str, speed: float) -> None:
+    def _ask(self, train: str, speed: float, down: float | None = None) -> None:
         """The speed the train is to reach, in scale km/h and head first
         positive, its magnitude held to the train's top speed (`_top`), so a
         change ends at the speed the train runs at. It is reached under
-        momentum, in steps (`_take_step`, rails49/.github#90).
+        momentum, in steps (`_take_step`, rails49/.github#90). `down` is the
+        rate it slows at, in scale km/h per second, where that is not its
+        deceleration (`_Momentum.down`, `_creep`).
 
         Where it is the speed last written, nothing is written. Otherwise a
         train that was at the speed asked of it, or stood with no entry, is
@@ -2072,7 +2122,7 @@ class LayoutInterface:
             }
         top = self._top(train, curves)
         asked = max(-top, min(top, speed))
-        held = replace(held, braking=None, down=None, zeroed=False)
+        held = replace(held, braking=None, down=down, zeroed=False)
         if asked == held.speed:
             if asked == 0.0:
                 self._momentum.pop(train, None)
@@ -2129,6 +2179,7 @@ class LayoutInterface:
             self._heading.pop(train, None)
         else:
             self._momentum[train] = replace(held, speed=speed, at=at)
+        self._count(train)
         self._headed(train, speed)
         if speed == 0.0:
             for addr, _orientation in self._addressed(train):
@@ -2147,10 +2198,21 @@ class LayoutInterface:
         came: a call that comes late leaves the next step due sooner, so a
         change of speed and a braking last as long as their rates say
         (`due`). Called from `settle`, after the overdue stop, so a train
-        stopped there takes no step."""
+        stopped there takes no step. Before each, a train in a far stop is
+        looked at for creep speed (`_creep`, #1662), and so is one running
+        steady in a far stop whose last look is `STEP_S` old."""
         now = self._clock.now
-        for train, held in list(self._momentum.items()):
-            if held.speed != held.asked and held.at + STEP_S <= now:
+        for train in list(self._momentum):
+            held = self._momentum.get(train)
+            if held is None or held.at + STEP_S > now:
+                continue
+            self._creep(train)
+            held = self._momentum.get(train)
+            if (
+                held is not None
+                and held.speed != held.asked
+                and held.at + STEP_S <= now
+            ):
                 self._take_step(train, held.at + STEP_S)
 
     def _brake(self, train: str, far: str) -> None:
@@ -2192,6 +2254,7 @@ class LayoutInterface:
         if self._braking(train):
             self._to_put_back.append(train)
         self._momentum.pop(train, None)
+        self._count(train)
         self._heading.pop(train, None)
         for addr, _orientation in self._addressed(train):
             self._traction_write(addr, 0.0)
@@ -2362,7 +2425,9 @@ class LayoutInterface:
         brakes for its far sensor, is written nothing: a move starts it, and
         `_give` asks its limit then. Nor is a train a person left running
         back the other way, which is not heading for that sensor, and no
-        sign changes here (ADR-0084)."""
+        sign changes here (ADR-0084). A train in a far stop that has reached
+        the point where it slows to creep speed is asked that instead
+        (`_creeping`, #1662)."""
         flight = self._outstanding(train)
         held = self._momentum.get(train)
         if flight is None or held is None or train in self._taken:
@@ -2372,8 +2437,136 @@ class LayoutInterface:
             return
         if held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
             return
-        limit = self._limit(train)
-        self._ask(train, limit if crossing.head_first else -limit)
+        limit, down = self._creeping(train, self._limit(train))
+        self._ask(train, limit if crossing.head_first else -limit, down)
+
+    def _held_kmh(self, train: str) -> float:
+        """The magnitude of the speed held for the train, in scale km/h: the
+        one last written under momentum, and 0 with no entry."""
+        held = self._momentum.get(train)
+        return abs(held.speed) if held is not None else 0.0
+
+    def _count(self, train: str) -> None:
+        """Each count of how far the train's front has run into its block
+        brought up to now (`_Crossing.ran`, #1662): the speed held since the
+        last time, in mm/s on the track at the installation's scale, times
+        the seconds since, added, and the speed held from here noted. Called
+        after each change of the speed held."""
+        now = self._clock.now
+        kmh_now = self._held_kmh(train)
+        scale = self._installation.scale
+        for block, crossing in list(self._crossing.items()):
+            if crossing.train != train or crossing.ran is None:
+                continue
+            ran = crossing.ran + mm_per_s(crossing.ran_kmh, scale) * (
+                now - crossing.ran_at
+            )
+            self._crossing[block] = replace(
+                crossing, ran=ran, ran_kmh=kmh_now, ran_at=now
+            )
+
+    def _far_stop(self, train: str) -> float | None:
+        """How far the train's front has left to run to the creep point, in
+        mm on the track, where it is in a far stop, and None where it is not
+        (#1662). The creep point is `CREEP_DISTANCE_MM` before the far
+        sensor: the block's length less that past the entry sensor.
+
+        A far stop is a train this app drives and gives a speed, that no
+        throttle holds, with a count (`_Crossing.ran`), its front short of
+        the far sensor of the block its move outstanding enters
+        (`_short_of`), that sensor's signal showing `stop`, and its momentum
+        asking a speed other than 0 the way the move takes it, not braking.
+        So the far signal leaving `stop` and a move onward acted on end it."""
+        flight = self._outstanding(train)
+        held = self._momentum.get(train)
+        if flight is None or held is None or train in self._taken:
+            return None
+        block, crossing = flight
+        if (
+            not crossing.driving
+            or not crossing.implied
+            or crossing.standing
+            or crossing.ran is None
+            or held.braking is not None
+            or held.asked == 0.0
+            or (held.asked > 0.0) != crossing.head_first
+            or self._short_of(train) != crossing.far
+            or self._aspects.get(crossing.far, Aspect.STOP) != Aspect.STOP
+        ):
+            return None
+        ran = crossing.ran + mm_per_s(crossing.ran_kmh, self._installation.scale) * (
+            self._clock.now - crossing.ran_at
+        )
+        return self._layout.blocks[block] - CREEP_DISTANCE_MM - ran
+
+    def _watched(self, train: str) -> bool:
+        """Whether the train is in a far stop asked a speed above creep
+        speed, so `_creep` looks at it each step whether its speed changes
+        or not."""
+        held = self._momentum.get(train)
+        return (
+            held is not None
+            and abs(held.asked) > CREEP_SPEED_KMH
+            and self._far_stop(train) is not None
+        )
+
+    def _creeping(self, train: str, speed: float) -> tuple[float, float | None]:
+        """What the train is asked in place of `speed`, a magnitude in scale
+        km/h, and the rate it slows at, in scale km/h per second, None for
+        its deceleration (#1662). `speed` and None, bar a train in a far
+        stop (`_far_stop`) that has reached the point where it slows to
+        creep speed, `C`, `CREEP_SPEED_KMH`.
+
+        That point is where the distance the train needs to slow from the
+        speed last written to `C` at its deceleration (`stop.slowing`)
+        reaches the distance left to the creep point, less the run of one
+        step at the speed last written: the train is looked at once a step,
+        and the next look would come too late. There the train is asked the
+        lower of `speed` and `C`, so the creep never raises a speed asked.
+        Above `C` it slows at its deceleration, or at the rate that just
+        reaches `C` at the creep point where that is higher (`stop.meeting`),
+        never above `FINAL_BRAKING_KMH_S`, and at that rate past the creep
+        point."""
+        left = self._far_stop(train)
+        if left is None:
+            return speed, None
+        held = self._momentum[train]
+        scale = self._installation.scale
+        running = mm_per_s(abs(held.speed), scale)
+        creep = mm_per_s(CREEP_SPEED_KMH, scale)
+        rates = self._rates(train)
+        needs = slowing(running, creep, mm_per_s(rates.deceleration, scale))
+        if needs < left - running * STEP_S:
+            return speed, None
+        down = None
+        if running > creep:
+            down = FINAL_BRAKING_KMH_S
+            if left > 0.0:
+                meets = kmh(meeting(running, creep, left), scale)
+                down = min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
+        return min(speed, CREEP_SPEED_KMH), down
+
+    def _creep(self, train: str) -> None:
+        """A train in a far stop looked at once a step (`_step`): asked
+        creep speed where it has reached the point to slow to it
+        (`_creeping`, #1662). The rate it slows at is set once, where it is
+        asked creep speed or, asked less already, where it reaches that
+        point; past the creep point a train above creep speed slows at the
+        final braking rate. A train running steady short of that point is
+        looked at again a step later (`_Momentum.at`)."""
+        left = self._far_stop(train)
+        if left is None:
+            return
+        held = self._momentum[train]
+        asked = abs(held.asked)
+        speed, down = self._creeping(train, asked)
+        if speed != asked:
+            self._ask(train, speed if held.asked > 0.0 else -speed, down)
+        elif down is not None and (held.down is None or left <= 0.0):
+            self._momentum[train] = replace(held, down=down)
+        held = self._momentum[train]
+        if held.speed == held.asked:
+            self._momentum[train] = replace(held, at=self._clock.now)
 
     def _traction_rest(self) -> None:
         """Zero over every retained `wanted/traction` row the bus holds: the
@@ -2402,7 +2595,10 @@ class LayoutInterface:
         # Every train stopped, so no speed is changing and none is held to
         # the way it last ran (ADR-0088).
         self._to_put_back += [train for train in self._momentum if self._braking(train)]
+        stopped = list(self._momentum)
         self._momentum.clear()
+        for train in stopped:
+            self._count(train)
         self._heading.clear()
 
     # -- who drives, and a person's throttle ---------------------------------
@@ -2829,6 +3025,7 @@ class LayoutInterface:
         if train in self._wait_for_zero:
             if speed != 0.0:
                 self._momentum.pop(train, None)
+                self._count(train)
                 for addr, _orientation in addressed:
                     self._traction_write(addr, 0.0)
                 return
@@ -2839,6 +3036,7 @@ class LayoutInterface:
                 self._heading.pop(train, None)
         elif heading is not None and (speed > 0.0) != (heading > 0.0):
             self._momentum.pop(train, None)
+            self._count(train)
             for addr, _orientation in addressed:
                 self._traction_write(addr, 0.0)
             return
@@ -3683,6 +3881,11 @@ class LayoutInterface:
         checked, so a drop this report causes is a change within the pass
         (`_timed`, rails49/.github#90).
 
+        The first such report starts the count of how far the front has run
+        into the block (`_Crossing.ran`), and is the first point at which a
+        train stopping at the far sensor may slow to creep speed
+        (`_creeping`, #1662).
+
         The first such report is where the head came in, so a far sensor's
         report before it is not counted against a take-back
         (`far_since_entry`, #1495). A far sensor that reads `occupied` then
@@ -3707,6 +3910,9 @@ class LayoutInterface:
                 crossing,
                 far_since_entry=under,
                 far_said=crossing.far_said or under,
+                ran=0.0,
+                ran_kmh=self._held_kmh(crossing.train),
+                ran_at=self._clock.now,
             )
         self._crossing[block] = replace(crossing, entry_said=True)
         self._blocked(block)

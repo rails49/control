@@ -662,6 +662,19 @@ def runs(bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float) 
         settle(bus, app, clock, after=STEP_S)
 
 
+def covered(
+    written: list[tuple[float, float]], until: float, scale: str = "N"
+) -> float:
+    """How far the traction writes `written` carry a train by `until`, in
+    mm on the track at `scale`: each write is the run-clock reading and the
+    speed in scale km/h, in the order written, and each speed holds from its
+    write to the next, or to `until` (#1662)."""
+    run = 0.0
+    for (at, kmh), (then, _next) in zip(written, [*written[1:], (until, 0.0)]):
+        run += mm_per_s(abs(kmh), scale) * (min(then, until) - min(at, until))
+    return run
+
+
 BRAKING_S = 1.4
 """What a far sensor's braking takes from 60 km/h, the fastest a train in
 these suites runs at: a first step of 2.25 km/h in the turn of the report,
