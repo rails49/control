@@ -163,6 +163,14 @@ entry the dispatcher rejects does not stop the ones after it. A person's
 own drag still goes to the dispatcher at once. Loading leaves recording
 off ([#1353](https://github.com/rails49/control/issues/1353)).
 
+A person stops a running timetable and starts it again. Stopped, it
+releases no entry and keeps its place and its time. Before it goes on,
+after a load and after a stop alike, each train is driven to its start
+block: after a stop the block it stood in when the timetable was stopped.
+It goes on when they are in place and power is on, or when the person says
+so, from the entry and the time it was stopped at
+([#1674](https://github.com/rails49/control/issues/1674)).
+
 To invent traffic that can succeed, the scheduler has to know which trains are
 idle and where they stand, so it reads the layout and follows the dispatcher's
 events. It judges nothing: whether a request is possible is the dispatcher's

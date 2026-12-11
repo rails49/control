@@ -633,7 +633,9 @@ _Avoid_: time format
 A railroad's named document of where its trains start and a list of entries in
 time order. The scheduler releases each entry at its time on the fast clock,
 and a person's drags are added to it while it records. It repeats every
-`repeat` and never ends ([GOALS.md](docs/GOALS.md#scheduling)).
+`repeat` and never ends. A person stops it and starts it again: stopped, it
+releases no entry and keeps its place and its time
+([GOALS.md](docs/GOALS.md#scheduling)).
 _Avoid_: schedule, time schedule, scenario (the test harness's document, which
 has no times)
 
@@ -663,9 +665,10 @@ before its next entry is released. It defaults to 0
 _Avoid_: stop (the aspect), wait, layover
 
 **Start block**:
-The block a timetable says a train stands in at the start. Loading the
-timetable sends each train that stands in another block there by a request
-([SYSTEM.md](docs/SYSTEM.md#scheduler)).
+The block a train stands in when a timetable starts: after a load the block the
+timetable names, after a stop the block the train stood in when the timetable
+was stopped. Starting sends each train that stands in another block there by a
+request ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
 _Avoid_: home, origin, start position
 
 ### Bus
