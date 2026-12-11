@@ -375,7 +375,6 @@ class StopTest:
             speed_kmh=self._plan.speed_kmh,
             stop_mm=max(occupied) if occupied else None,
             measured_kmh=under.measured_kmh,
-            stopping_mm=self._plan.layout.stopping_at.get(far, 0),
             frame=row.frame,
         )
         under.phase = _Phase.ARRIVING

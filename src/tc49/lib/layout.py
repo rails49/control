@@ -9,10 +9,9 @@ Terminal blocks are derived, never declared. A connection also carries the
 ``points`` each of its transits needs thrown (ADR-0031), and a block end the
 address of the **signal** standing there where one does (``signal_at``,
 ADR-0022): between them the whole of the hardware the layout knows about. A
-block end also carries how far a train may run past its sensor
-(``stopping_at``), where that is above 0. A block carries its passing speed,
-stopping speed and stop position (``passing_speed``, ``stopping_speed``,
-``stop_position``), where it gives one; one set holds for both directions.
+block carries its passing speed, stopping speed and stop position
+(``passing_speed``, ``stopping_speed``, ``stop_position``), where it gives
+one; one set holds for both directions.
 Routing stays outside — Layout is a data structure, not a policy.
 
 The ``check_*`` helpers are shared with the scenario validation in
@@ -68,9 +67,6 @@ class Layout:
     # carry one. Written in the same '<block>.<A|B>' form as every other end
     # here, so a caller holding an end asks with what it already has.
     signal_at: dict[str, str] = field(default_factory=dict[str, str])
-    # Block end, in the same '<block>.<A|B>' form, -> its stopping distance in
-    # mm, for the ends above 0 only. A caller asks `stopping_at.get(end, 0)`.
-    stopping_at: dict[str, int] = field(default_factory=dict[str, int])
     # Block name -> its passing speed, stopping speed (scale km/h) and stop
     # position, for the blocks that give one; one set holds for both
     # directions. A caller asks `passing_speed.get(block)` (None: no limit),
@@ -90,7 +86,6 @@ class Layout:
 
         blocks: dict[str, int] = {}
         signal_at: dict[str, str] = {}
-        stopping_at: dict[str, int] = {}
         passing_speed: dict[str, float] = {}
         stopping_speed: dict[str, float] = {}
         stop_position: dict[str, str] = {}
@@ -102,16 +97,11 @@ class Layout:
                 spec,
                 f"block '{block}'",
                 {"length"},
-                {"signals", "stopping"} | BLOCK_SPEED_KEYS,
+                {"signals"} | BLOCK_SPEED_KEYS,
             )
             where = f"layout '{name}': block '{block}'"
             blocks[block] = check_length(spec["length"], where)
             signal_at.update(check_signals(spec.get("signals"), block, where))
-            stopping_at.update(
-                (f"{block}.{end}", mm)
-                for end, mm in check_stopping(spec.get("stopping"), where).items()
-                if mm > 0
-            )
             if "passing_speed" in spec:
                 passing_speed[block] = check_block_speed(
                     spec["passing_speed"], "passing_speed", where
@@ -183,7 +173,6 @@ class Layout:
             terminals,
             end_owner,
             signal_at,
-            stopping_at,
             passing_speed,
             stopping_speed,
             stop_position,
@@ -261,9 +250,6 @@ def check_length(length: Any, where: str) -> int:
     if not isinstance(length, int) or length <= 0:
         raise ValueError(f"{where}: length must be a positive integer, got {length!r}")
     return length
-
-
-STOPPING_MAX_MM = 1000
 
 
 def check_concurrent(
@@ -359,35 +345,6 @@ def check_signals(spec: Any, block: str, where: str) -> dict[str, str]:
             )
         signals[f"{block}.{end}"] = str(addr)
     return signals
-
-
-def check_stopping(spec: Any, where: str) -> dict[str, int]:
-    """Validate a block's `stopping` declaration and return it keyed by end.
-
-    How far in mm a train may run past the sensor at an end before it reaches
-    anything (GLOSSARY.md, **Stopping distance**): a whole number from 0 to
-    `STOPPING_MAX_MM`, an end that gives none having 0. A key that is no end
-    of a block is refused, as it is for `signals`. The drawing and the layout
-    both read the key through here.
-    """
-    stopping: dict[str, int] = {}
-    for end, mm in as_mapping(spec or {}, f"{where}: stopping").items():
-        if end not in ("A", "B"):
-            raise ValueError(
-                f"{where}: stopping names '{end}', which is no end of a block"
-                f" — a block has the ends ['A', 'B']"
-            )
-        if (
-            not isinstance(mm, int)
-            or isinstance(mm, bool)
-            or not 0 <= mm <= STOPPING_MAX_MM
-        ):
-            raise ValueError(
-                f"{where}: stopping at '{end}' must be a whole number of mm"
-                f" from 0 to {STOPPING_MAX_MM}, got {mm!r}"
-            )
-        stopping[str(end)] = mm
-    return stopping
 
 
 STOPPING_SPEED_KMH = 30.0

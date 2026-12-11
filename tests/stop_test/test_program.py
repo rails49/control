@@ -66,18 +66,13 @@ FAR_ROW = Row(
 )
 
 
-def line(
-    blocks: tuple[str, ...], stopping: dict[str, dict[str, int]] | None = None
-) -> Layout:
+def line(blocks: tuple[str, ...]) -> Layout:
     """`blocks` in a line, each 1000 mm, each `B` joined to the next one's
-    `A`, with the stopping distances `stopping` gives, block to end to mm."""
+    `A`."""
     return Layout.from_document(
         {
             "layout": "line",
-            "blocks": {
-                block: {"length": 1000, "stopping": (stopping or {}).get(block, {})}
-                for block in blocks
-            },
+            "blocks": {block: {"length": 1000} for block in blocks},
             "connections": {
                 f"{one}{two}": {"transits": {"t": [f"{one}.B", f"{two}.A"]}}
                 for one, two in pairwise(blocks)
@@ -125,12 +120,11 @@ class Railroad:
         blocks: tuple[str, ...] = ("west", "east"),
         between: tuple[str, str] = ("west", "east"),
         runs: int = 2,
-        stopping: dict[str, dict[str, int]] | None = None,
         cars: tuple[Car, ...] = (loco("3"),),
         start: bool = True,
         facing: str = "A-to-B",
     ) -> None:
-        self.layout = line(blocks, stopping)
+        self.layout = line(blocks)
         roster = Roster(
             "line",
             {TRAIN: Train(tuple(Coupled(car) for car in cars), colour=Colour.ORANGE)},
@@ -398,28 +392,6 @@ def test_the_lever_goes_back_to_0_two_seconds_after_the_train_stands() -> None:
     stood = railroad.when(TRACTION, lambda frame: frame["speed"] == 0.0)[-1]
     assert stood == pytest.approx(far + 0.7)
     assert lever_at_0(railroad) == pytest.approx(stood + 2.0)
-
-
-def test_with_a_stopping_distance_the_lever_waits_for_the_end_of_the_braking() -> None:
-    railroad = Railroad(stopping={"east": {"B": 40}})
-    railroad.until(railroad.lever_asked(1))
-    railroad.drives(stands="west.B", leaves="west.B", entry="east.A", far="east.B")
-    far = railroad.when(SENSOR, lambda frame: frame["addr"] == "east.B")[0]
-    railroad.until(railroad.lever_asked(2))
-
-    braking = [
-        payload["speed"]
-        for at, topic, payload in railroad.order
-        if topic == TRACTION and at >= far
-    ]
-    assert 0 < braking[0] < 0.12
-    assert braking[-1] == 0.0
-    stood = railroad.when(TRACTION, lambda frame: frame["speed"] == 0.0)[-1]
-    assert stood > far + 0.5
-    assert lever_at_0(railroad) == pytest.approx(stood + 2.0)
-
-    railroad.until(lambda: railroad.test.runs != [])
-    assert railroad.test.runs[0].stopping_mm == 40
 
 
 def test_a_far_sensor_reported_while_the_speed_changes_measures_nothing() -> None:

@@ -22,7 +22,6 @@ def run(
         speed_kmh=speed_kmh,
         stop_mm=stop_mm,
         measured_kmh=measured_kmh,
-        stopping_mm=40,
         frame=f"frame-{number}.jpg",
     )
 
@@ -53,9 +52,9 @@ def plan() -> Plan:
 def test_the_csv_has_a_header_and_a_line_per_run() -> None:
     runs = [run(1, 42, 29.04), run(2, None, None, end="west.A")]
     assert csv_text(runs).splitlines() == [
-        "run,block,end,direction,speed_kmh,stop_mm,measured_kmh,stopping_mm,frame",
-        "1,east,east.B,forward,30,42,29.0,40,frame-1.jpg",
-        "2,west,west.A,forward,30,none,,40,frame-2.jpg",
+        "run,block,end,direction,speed_kmh,stop_mm,measured_kmh,frame",
+        "1,east,east.B,forward,30,42,29.0,frame-1.jpg",
+        "2,west,west.A,forward,30,none,,frame-2.jpg",
     ]
 
 
@@ -89,7 +88,6 @@ def test_the_summary_gives_each_end_and_speed_its_figures() -> None:
         [
             "End",
             "km/h asked",
-            "Stopping (mm)",
             "Runs",
             "None",
             "Mean (mm)",
@@ -98,12 +96,12 @@ def test_the_summary_gives_each_end_and_speed_its_figures() -> None:
             "Longest (mm)",
             "Measured km/h",
         ],
-        ["east.B", "30", "40", "6", "1", "30.0", "12.0", "48.0", "50.0", "29.7"],
-        ["west.A", "30", "40", "1", "0", "7.0", "7.0", "7.0", "7.0", "—"],
-        ["east.B", "60", "40", "2", "0", "70.0", "61.0", "79.0", "80.0", "—"],
+        ["east.B", "30", "6", "1", "30.0", "12.0", "48.0", "50.0", "29.7"],
+        ["west.A", "30", "1", "0", "7.0", "7.0", "7.0", "7.0", "—"],
+        ["east.B", "60", "2", "0", "70.0", "61.0", "79.0", "80.0", "—"],
     ]
 
 
 def test_an_end_with_no_stop_read_has_no_figures() -> None:
     rows = table(summary([run(1, None)], plan()))
-    assert rows[1] == ["east.B", "30", "40", "1", "1", "—", "—", "—", "—", "—"]
+    assert rows[1] == ["east.B", "30", "1", "1", "—", "—", "—", "—", "—"]

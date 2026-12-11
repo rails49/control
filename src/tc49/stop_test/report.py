@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from tc49.stop_test.plan import Plan
 
-HEADER = "run,block,end,direction,speed_kmh,stop_mm,measured_kmh,stopping_mm,frame"
+HEADER = "run,block,end,direction,speed_kmh,stop_mm,measured_kmh,frame"
 NONE = "—"
 
 
@@ -17,10 +17,9 @@ class Run:
     `forward` where the locomotive's decoder was told a positive speed and
     `reverse` where it was told a negative one, at `speed_kmh` asked.
     `stop_mm` is how far past the far sensor the train stands, None where no
-    point of the row read occupied; `measured_kmh` is
-    the speed of the pass into the block, None where none was timed.
-    `stopping_mm` is the far end's stopping distance, and `frame` the name of
-    the frame occupancy-service scored the row on."""
+    point of the row read occupied; `measured_kmh` is the speed of the pass
+    into the block, None where none was timed; `frame` is the name of the
+    frame occupancy-service scored the row on."""
 
     run: int
     block: str
@@ -29,7 +28,6 @@ class Run:
     speed_kmh: float
     stop_mm: float | None
     measured_kmh: float | None
-    stopping_mm: int
     frame: str
 
 
@@ -42,7 +40,7 @@ def csv_text(runs: list[Run]) -> str:
         measured = "" if one.measured_kmh is None else f"{one.measured_kmh:.1f}"
         lines.append(
             f"{one.run},{one.block},{one.end},{one.direction},{one.speed_kmh:g},"
-            f"{stop},{measured},{one.stopping_mm},{one.frame}"
+            f"{stop},{measured},{one.frame}"
         )
     return "\n".join(lines) + "\n"
 
@@ -63,10 +61,10 @@ def summary(runs: list[Run], plan: Plan) -> str:
         f"- Date: {datetime.now(UTC):%Y-%m-%d} (UTC)",
         "",
         (
-            "| End | km/h asked | Stopping (mm) | Runs | None | Mean (mm)"
+            "| End | km/h asked | Runs | None | Mean (mm)"
             " | 5th (mm) | 95th (mm) | Longest (mm) | Measured km/h |"
         ),
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for (end, speed), group in groups.items():
         lines.append("| " + " | ".join(_row(end, speed, group)) + " |")
@@ -92,7 +90,6 @@ def _row(end: str, speed: float, group: list[Run]) -> list[str]:
     return [
         end,
         f"{speed:g}",
-        f"{group[0].stopping_mm}",
         f"{len(group)}",
         f"{len(group) - len(stops)}",
         *figures,
