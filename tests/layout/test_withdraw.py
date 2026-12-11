@@ -33,11 +33,11 @@ from tests.layout.railroad import (
     wired,
 )
 from tests.layout.test_arrival import (
-    CAUTION,
     CLEAR,
     ENTRY,
     FAR,
     LOWERING,
+    STOPPING,
     Rig,
     braked,
     crossing,
@@ -433,7 +433,7 @@ def test_a_move_taken_back_slows_to_the_stopping_speed_at_a_stop() -> None:
     rig.shows({"x.B": "stop"})
 
     assert rig.wrote() == given(LOWERING)
-    assert rig.reaches(5.0) == given(CAUTION)
+    assert rig.reaches(5.0) == given(STOPPING)
 
 
 def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> None:
