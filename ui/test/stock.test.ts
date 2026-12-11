@@ -11,8 +11,8 @@
  * `/rosters/<railroad>/trains` is what the panel and the throttle read.
  *
  * Then the speed graph of a locomotive's model and car, through the screen
- * (#1636): where *Speed graph* shows, what the dialog opens at, and what
- * *Apply* and *Cancel* leave in the four fields.
+ * (#1636, #1646): where *Speed graph* shows, what the dialog opens at, and
+ * what *Apply* and *Cancel* leave in the four fields.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,9 +186,11 @@ describe("the speed graph", () => {
     return FIELDS.map((field) => (part(shell, `.motion input.${field}`) as HTMLInputElement).value);
   }
 
+  const SLIDERS = ["asked", "acceleration", "deceleration", "full-power"];
+
   /** The four sliders of the dialog, by their values. */
   function sliders(shell: TcApp): string[] {
-    return FIELDS.map(
+    return SLIDERS.map(
       (field) => (part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement).value,
     );
   }
@@ -233,6 +235,39 @@ describe("the speed graph", () => {
     expect(sliders(shell)).toEqual(["140", "20", "45", "33"]);
   });
 
+  it("asks the maximum speed in force at most", async () => {
+    const shell = await opened();
+    await chosen(shell, "cars", "Re 460 001");
+    await pressed(shell, "button.speed-graph");
+    const asked = part(shell, "look-dialog.speed-graph input.asked") as HTMLInputElement;
+    expect(asked.max).toBe("140");
+    expect(part(shell, "look-dialog.speed-graph input.max-speed")).toBeNull();
+  });
+
+  it("writes no maximum speed on Apply after the speed asked moves", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "asked", "80");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "", "", ""]);
+
+    await chosen(shell, "cars", "Re 460 001");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "asked", "80");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["", "20", "", ""]);
+  });
+
+  it("writes Up alone on Apply with a changed Up", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "acceleration", "50");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "50", "", ""]);
+  });
+
   it("redraws the graph as a slider moves", async () => {
     const shell = await opened();
     await chosen(shell, "models", "Re 460");
@@ -250,8 +285,7 @@ describe("the speed graph", () => {
     expect(fields(shell)).toEqual(["", "20", "", ""]);
     await pressed(shell, "button.speed-graph");
     await slid(shell, "acceleration", "30");
-    await slid(shell, "max-speed", "100");
-    await slid(shell, "max-speed", "140");
+    await slid(shell, "asked", "100");
     await pressed(shell, "look-dialog.speed-graph .apply");
     expect(fields(shell)).toEqual(["", "", "", ""]);
     expect(part(shell, "look-dialog.speed-graph")).toBeNull();

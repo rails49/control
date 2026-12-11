@@ -15,7 +15,7 @@ import type { Motion } from "./stock.js";
 /** The time between two steps, in seconds. */
 export const STEP_S = 0.1;
 
-/** How long the throttle's test holds the maximum speed once the speed
+/** How long the throttle's test holds the speed asked once the speed
  *  reaches it, in seconds. */
 const HOLD_S = 2;
 
@@ -28,7 +28,7 @@ export interface Sample {
 }
 
 /** The throttle's test run on one locomotive: its samples, the time the
- *  speed takes to reach the maximum speed, and the time from asking 0 to
+ *  speed takes to reach the speed asked, and the time from asking 0 to
  *  standing. */
 export interface Trial {
   samples: Sample[];
@@ -60,11 +60,12 @@ export function speeds(
 }
 
 /**
- * The throttle's test: the maximum speed asked at 0 s, and 0 asked `HOLD_S`
- * after the speed reaches it. The samples go on `HOLD_S` past the stop.
+ * The throttle's test: `top` asked at 0 s, the maximum speed unless said,
+ * and 0 asked `HOLD_S` after the speed reaches it. The samples go on
+ * `HOLD_S` past the stop. The full-power speed stays a share of the maximum
+ * speed, whatever is asked.
  */
-export function trial(motion: Record<Motion, number>): Trial {
-  const top = motion.max_speed;
+export function trial(motion: Record<Motion, number>, top = motion.max_speed): Trial {
   const samples: Sample[] = [];
   let speed = 0;
   let up: number | null = null;
@@ -81,4 +82,15 @@ export function trial(motion: Record<Motion, number>): Trial {
     speed = step(motion, speed, asked);
   }
   return { samples, up: up! * STEP_S, stop: (stood! - zero!) * STEP_S };
+}
+
+/** How far a locomotive running at `values`, one a step, has gone from
+ *  standing at each step, in prototype metres: the speed summed over the
+ *  steps before it, each step at the mean of its two ends. */
+export function travelled(values: readonly number[]): number[] {
+  let metres = 0;
+  return values.map((speed, at) => {
+    if (at > 0) metres += ((values[at - 1]! + speed) / 2 / 3.6) * STEP_S;
+    return metres;
+  });
 }
