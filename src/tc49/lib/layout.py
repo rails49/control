@@ -10,7 +10,9 @@ Terminal blocks are derived, never declared. A connection also carries the
 address of the **signal** standing there where one does (``signal_at``,
 ADR-0022): between them the whole of the hardware the layout knows about. A
 block end also carries how far a train may run past its sensor
-(``stopping_at``), where that is above 0.
+(``stopping_at``), where that is above 0. A block carries its passing speed,
+stopping speed and stop position (``passing_speed``, ``stopping_speed``,
+``stop_position``), where it gives one; one set holds for both directions.
 Routing stays outside — Layout is a data structure, not a policy.
 
 The ``check_*`` helpers are shared with the scenario validation in
@@ -69,6 +71,14 @@ class Layout:
     # Block end, in the same '<block>.<A|B>' form, -> its stopping distance in
     # mm, for the ends above 0 only. A caller asks `stopping_at.get(end, 0)`.
     stopping_at: dict[str, int] = field(default_factory=dict[str, int])
+    # Block name -> its passing speed, stopping speed (scale km/h) and stop
+    # position, for the blocks that give one; one set holds for both
+    # directions. A caller asks `passing_speed.get(block)` (None: no limit),
+    # `stopping_speed.get(block, STOPPING_SPEED_KMH)` and
+    # `stop_position.get(block, FAR)`.
+    passing_speed: dict[str, float] = field(default_factory=dict[str, float])
+    stopping_speed: dict[str, float] = field(default_factory=dict[str, float])
+    stop_position: dict[str, str] = field(default_factory=dict[str, str])
 
     @classmethod
     def from_document(cls, doc: Any) -> "Layout":
@@ -81,11 +91,19 @@ class Layout:
         blocks: dict[str, int] = {}
         signal_at: dict[str, str] = {}
         stopping_at: dict[str, int] = {}
+        passing_speed: dict[str, float] = {}
+        stopping_speed: dict[str, float] = {}
+        stop_position: dict[str, str] = {}
         for block, spec in as_mapping(
             doc["blocks"], f"layout '{name}': blocks"
         ).items():
             check_name(block, f"layout '{name}': block")
-            check_keys(spec, f"block '{block}'", {"length"}, {"signals", "stopping"})
+            check_keys(
+                spec,
+                f"block '{block}'",
+                {"length"},
+                {"signals", "stopping"} | BLOCK_SPEED_KEYS,
+            )
             where = f"layout '{name}': block '{block}'"
             blocks[block] = check_length(spec["length"], where)
             signal_at.update(check_signals(spec.get("signals"), block, where))
@@ -94,6 +112,18 @@ class Layout:
                 for end, mm in check_stopping(spec.get("stopping"), where).items()
                 if mm > 0
             )
+            if "passing_speed" in spec:
+                passing_speed[block] = check_block_speed(
+                    spec["passing_speed"], "passing_speed", where
+                )
+            if "stopping_speed" in spec:
+                stopping_speed[block] = check_block_speed(
+                    spec["stopping_speed"], "stopping_speed", where
+                )
+            if "stop_position" in spec:
+                stop_position[block] = check_stop_position(
+                    spec["stop_position"], where
+                )
 
         connections: dict[str, Connection] = {}
         end_owner: dict[str, str] = {}  # block end -> owning connection
@@ -149,7 +179,16 @@ class Layout:
             if (f"{block}.A" in end_owner) != (f"{block}.B" in end_owner)
         )
         return cls(
-            name, blocks, connections, terminals, end_owner, signal_at, stopping_at
+            name,
+            blocks,
+            connections,
+            terminals,
+            end_owner,
+            signal_at,
+            stopping_at,
+            passing_speed,
+            stopping_speed,
+            stop_position,
         )
 
     def transits_at(self, end: str) -> list[tuple[str, str]]:
@@ -351,6 +390,39 @@ def check_stopping(spec: Any, where: str) -> dict[str, int]:
             )
         stopping[str(end)] = mm
     return stopping
+
+
+STOPPING_SPEED_KMH = 30.0
+BLOCK_SPEED_MAX_KMH = 500.0
+FAR = "far"
+CENTERED = "centered"
+BLOCK_SPEED_KEYS = {"passing_speed", "stopping_speed", "stop_position"}
+
+
+def check_block_speed(value: Any, key: str, where: str) -> float:
+    """Validate a block's `passing_speed` or `stopping_speed`: a number of
+    scale km/h above 0 and at most `BLOCK_SPEED_MAX_KMH`, read as a float.
+    The drawing and the layout both read the keys through here."""
+    if (
+        not isinstance(value, int | float)
+        or isinstance(value, bool)
+        or not 0 < value <= BLOCK_SPEED_MAX_KMH
+    ):
+        raise ValueError(
+            f"{where}: {key} must be a number of scale km/h above 0 and at"
+            f" most {BLOCK_SPEED_MAX_KMH:g}, got {value!r}"
+        )
+    return float(value)
+
+
+def check_stop_position(value: Any, where: str) -> str:
+    """Validate a block's `stop_position`: `far` or `centered`. The drawing
+    and the layout both read the key through here."""
+    if value not in (FAR, CENTERED):
+        raise ValueError(
+            f"{where}: stop_position must be '{FAR}' or '{CENTERED}', got {value!r}"
+        )
+    return value
 
 
 def check_end(end: Any, blocks: dict[str, int], where: str) -> str:
