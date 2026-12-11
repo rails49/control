@@ -250,10 +250,10 @@ FIRST_STEP = 0.002
 """What the first step of a start writes, in the turn the speed is given: 0.5
 km/h."""
 TO_GRANTED_S = 3.0
-"""How long the grant's speed takes to reach from rest, at 10 km/h per
+"""How long the speed limit takes to reach from rest, at 10 km/h per
 second."""
 BRAKED = braking("3", GRANTED)
-"""What the braking from the grant's speed writes: a first step in the turn
+"""What the braking from the speed limit writes: a first step in the turn
 of the report and 7 more a tenth of a second apart, the last `0.0`."""
 
 
@@ -279,7 +279,7 @@ def only_braked(railroad: Railroad) -> bool:
 
 
 def running_into_b() -> Railroad:
-    """The train granted into `b` and running at its grant's speed, its head
+    """The train granted into `b` and running at its speed limit, its head
     in the block and its tail still on the entry sensor, so only the far
     sensor ends its move. The steps up to that speed are taken out of
     `written`, which reads the speed reached and what follows."""

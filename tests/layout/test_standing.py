@@ -340,7 +340,7 @@ def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> 
 
 def test_one_a_person_drove_on_and_stopped_still_stands_on_release() -> None:
     """The person's speed did not end its standing for the far sensor, which
-    has said `clear` since: released at `0` it is given its grant's speed when
+    has said `clear` since: released at `0` it is given its speed limit when
     that `clear` has stood for the clear hold. The lever's `0` is reached a
     tenth of a second after it is sent."""
     rig = standing()

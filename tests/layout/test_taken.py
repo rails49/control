@@ -11,7 +11,7 @@ writes nothing: it keeps whatever speed it had, and a person's first movement
 of the lever changes it. **Releasing** it writes what the driving mode makes
 of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing,
 the train keeping the speed the person left until its move ends (ADR-0081),
-unless it stands, when it is given its grant's speed (ADR-0083); in
+unless it stands, when it is given its speed limit (ADR-0083); in
 `automatic` with no move outstanding, `0.0`. A throttle not heard for 5 s is
 released the same way.
 
@@ -285,7 +285,7 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
 ):
     """Braked to rest from its far sensor's first `occupied` report while a
     throttle held it, it is this app's from the release and stands on: it is
-    given its grant's speed when the sensor has read `clear` for the clear
+    given its speed limit when the sensor has read `clear` for the clear
     hold (rails49/.github#88). At the person's 10 km/h the braking ends 0.2 s
     after the report, before the reading has stood."""
     bus, app, clock = live()

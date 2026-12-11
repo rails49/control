@@ -846,14 +846,13 @@ what a drop would cost:
   ([ADR-0068](adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
   grant's qualified transit split; `into`: the block entered; `speed`: a
-  magnitude in scale km/h to run this move at, unsigned — which way the train
-  goes along the track is the layout interface's, which holds the geometry
-  and the way round each locomotive stands
-  ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
-  `layout` turns it into each addressed car's fraction through that
-  locomotive's speed curve, and runs a train asked for more than its top
-  speed at its top speed
-  ([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
+  magnitude in scale km/h, unsigned, which `layout` does not read. A move with
+  a `speed` and one without are acted on alike: `layout` runs the train at its
+  speed limit where its front is, from the block's fields and the far
+  signal's aspect, and works out which way it goes along the track from the
+  geometry and the way round each locomotive stands
+  ([#1659](https://github.com/rails49/control/issues/1659),
+  [docs/layout](layout/README.md#the-traction-write)).
   `layout` holds a `move` that goes back out by the end its train came in at, a
   train it is driving, until that train's arrival, and where the train then
   still brakes until the `0.0` that ends the braking, and then acts on it
@@ -1025,10 +1024,10 @@ what a drop would cost:
   railroad's driving mode. `layout` publishes `manual` when it starts. An
   unreadable payload reads as `manual`. In `manual`, a granted move of a train
   no throttle holds writes no traction: it stands at its signal until a
-  throttle takes it. In `automatic`, `layout` writes the grant's speed for it.
-  Switching to `manual`, a train `layout` is driving finishes its outstanding
-  move and then stands; switching to `automatic`, each train with a move
-  outstanding and no throttle is given its grant's speed.
+  throttle takes it. In `automatic`, `layout` writes the train's speed limit
+  for it. Switching to `manual`, a train `layout` is driving finishes its
+  outstanding move and then stands; switching to `automatic`, each train with
+  a move outstanding and no throttle is given its speed limit.
 - `tc49/layout/state/clock` — `time`: integer, fast-clock seconds since
   midnight of day 0, 0 or more, with no upper limit; `speed_up`: number greater than 0, fast seconds
   per real second. `layout` publishes it once a real second, by the monotonic
@@ -1088,9 +1087,10 @@ what a drop would cost:
   panel makes. A missing `throttle` is not a release: the frame is dropped.
   Released in `manual`, the train's traction is written `0.0`. In
   `automatic` with a move outstanding and `state/power` reading `on` or
-  `draining`, nothing is written and the train keeps its speed until the move
-  ends, or, where the last speed written for it is `0.0` or none, it is given
-  its grant's speed; a train braking for its far sensor brakes on; otherwise
+  `draining`, a running train keeps its speed where that is at or below its
+  speed limit and nothing is written, and is brought down to the limit where
+  it is above; where the last speed written for it is `0.0` or none, it is
+  given its speed limit; a train braking for its far sensor brakes on; otherwise
   `0.0`
   ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
   [ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
@@ -1960,7 +1960,7 @@ with them, and where it cannot, is in that translator's own repository.
 **What `layout` asks of the hardware.** `wanted/point` is written on each
 `align`, `wanted/signal` on each aspect the dispatcher shows, `wanted/track` on
 each press of the power (#287), `wanted/traction` on each `move` it acts on,
-on the `caution` drop (#1169) and again from the far sensor's first `occupied`
+on each change of its speed limit (#1659) and again from the far sensor's first `occupied`
 report, where it brakes the train, its sign composed from the train's facing,
 its leading end and the way round each car is coupled
 ([#296](https://github.com/rails49/control/issues/296)) and its fraction each

@@ -4,7 +4,7 @@
 The railroad is `manual` or `automatic`, and comes up `manual`. The dispatcher
 routes the same in both, so a granted move throws its points, passes the
 near-end check and is recorded either way. What the mode decides is who drives
-a train no throttle holds: this app in `automatic`, on the grant's speed, and
+a train no throttle holds: this app in `automatic`, on the speed limit, and
 nobody in `manual`, where the train stands at its signal until a throttle
 takes it.
 """
