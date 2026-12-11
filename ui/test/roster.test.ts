@@ -397,7 +397,7 @@ describe("the Start column", () => {
   });
 
   /** A train leaves its start block when the timetable runs. */
-  it("is not given once the timetable has started", () => {
+  it("is not given while the timetable runs", () => {
     expect(starts({ ...EVENING, phase: "running" }, PLACED).size).toBe(0);
   });
 
