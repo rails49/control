@@ -266,6 +266,12 @@ describe("the speed graph", () => {
     await slid(shell, "acceleration", "50");
     await pressed(shell, "look-dialog.speed-graph .apply");
     expect(fields(shell)).toEqual(["140", "50", "", ""]);
+
+    await chosen(shell, "cars", "Re 460 001");
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "acceleration", "40");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["", "40", "", ""]);
   });
 
   it("redraws the graph as a slider moves", async () => {

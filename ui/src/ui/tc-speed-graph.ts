@@ -12,6 +12,7 @@
  * It reads no bus and no store.
  */
 
+import { lookTheme } from "@rails49/look";
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -44,7 +45,7 @@ const AXES: Record<Axis, { name: string; unit: string }> = {
 
 @customElement("tc-speed-graph")
 export class TcSpeedGraph extends LitElement {
-  static override styles = speedGraphStyles;
+  static override styles = [lookTheme, speedGraphStyles];
 
   /** The four numbers the graph is drawn from. */
   @property({ attribute: false }) motion: Record<Motion, number> = MOTION_DEFAULTS;
@@ -95,11 +96,11 @@ export class TcSpeedGraph extends LitElement {
     ]);
     const curve = (values: number[], at: number[]) =>
       values.map((one, step): [number, number] => [at[step]!, one]);
-    const said = (amount: number) =>
-      `${amount.toFixed(unit === "mm" ? 0 : 1)} ${unit}`;
+    const amount = (value: number) =>
+      `${value.toFixed(unit === "mm" ? 0 : 1)} ${unit}`;
     return html`
       <div class="choice">
-        <div class="seg axis" role="group" aria-label="Horizontal axis">
+        <div class="seg" role="group" aria-label="Horizontal axis">
         ${(Object.keys(AXES) as Axis[]).map(
           (axis) => html`
             <button
@@ -145,15 +146,15 @@ export class TcSpeedGraph extends LitElement {
       <dl>
         <div class="key speed">
           <dt>Speed reaches ${top} km/h in</dt>
-          <dd class="up">${said(runAt[speed.indexOf(top)]!)}</dd>
+          <dd class="up">${amount(runAt[speed.indexOf(top)]!)}</dd>
         </div>
         <div class="key free">
           <dt>With no full-power limit</dt>
-          <dd class="free-up">${said(freeAt[freeUp]!)}</dd>
+          <dd class="free-up">${amount(freeAt[freeUp]!)}</dd>
         </div>
         <div>
           <dt>Stops in</dt>
-          <dd class="stop">${said(runAt[stood]! - runAt[zero]!)}</dd>
+          <dd class="stop">${amount(runAt[stood]! - runAt[zero]!)}</dd>
         </div>
         <div class="key asked">
           <dt>Speed asked</dt>

@@ -1,10 +1,10 @@
 import { css } from "lit";
 
 /**
- * The speed graph (`tc-speed-graph`): above it the axis choice, buttons in a
- * grey band with the one pressed raised, as Stock's own choices are, and the
- * reason beside a dead one. The drawing the width of its box, and
- * under it the three times or distances and a key: a short stroke in each line's colour.
+ * The speed graph (`tc-speed-graph`): above it the axis choice, drawn as
+ * Stock's own choices are (`.seg` in `tc-stock.styles.ts`), and the reason
+ * beside a dead one. The drawing the width of its box, and under it the
+ * three times or distances and a key: a short stroke in each line's colour.
  * The colours are the Shoelace theme's that look links: the speed in the
  * primary blue, the speed asked in grey, the speed with no full-power limit
  * in green.
@@ -29,7 +29,7 @@ export const speedGraphStyles = css`
     display: flex;
     padding: 3px;
     border-radius: 11px;
-    background: var(--sl-color-neutral-200);
+    background: var(--rule);
   }
 
   .seg button {
@@ -38,7 +38,7 @@ export const speedGraphStyles = css`
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: var(--sl-color-neutral-600);
+    color: var(--hint);
     font: inherit;
     font-size: 12.5px;
     font-weight: 650;
@@ -46,8 +46,8 @@ export const speedGraphStyles = css`
   }
 
   .seg button[aria-pressed="true"] {
-    background: var(--sl-color-neutral-0);
-    color: var(--sl-color-neutral-900);
+    background: var(--body);
+    color: var(--ink);
   }
 
   .seg button:disabled {
@@ -56,7 +56,7 @@ export const speedGraphStyles = css`
   }
 
   .why {
-    color: var(--sl-color-neutral-600);
+    color: var(--hint);
     font-size: 12.5px;
   }
 
