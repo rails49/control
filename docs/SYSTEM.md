@@ -1086,10 +1086,38 @@ It **loads** a timetable and **releases** its entries on the fast clock
 - A person's own drag during a run is composed at once, whatever dwell an
   entry stated. With Record off, as a load leaves it, it adds no entry.
 - The timetable stays loaded until another is loaded or made.
-- **A restart** adopts the phase, the row's `positioning` and each entry's
-  round and state. An id the first allocation row does not list has ended.
-  A `running` timetable takes the clock's time from the first clock row and
-  goes on. A request to a
+- **Stop** ([#1673](https://github.com/rails49/control/issues/1673)). A person stops a `running` timetable on
+  `tc49/schedule/timetable_stop_wanted`. It is dropped in any other phase,
+  with none loaded, and after a restart until the first clock row. The
+  phase is `stopped`, and the row's `stop.at` is the clock's time rounded
+  down to the minute. `stop.trains` names each train the timetable names
+  that is on the layout and has no request in flight, in the block the
+  allocation row names and the facing the scheduler holds. A train with
+  requests in flight, whoever submitted them, is named when the last of
+  them ends, however it ended, in the block and facing it then has. A
+  request submitted after the stop does not hold it back. At
+  `request_completed` the facing names the block the request ended in,
+  also on a railroad run without sensors, where the allocation row names
+  that block only later. A train off the layout is left out. Nothing is
+  cancelled and nothing is written to the store: an entry that is `out`
+  follows its request.
+- **While stopped** no entry is released and no turn-round entry is
+  applied. A clock row changes nothing of the timetable: no entry becomes
+  due and none moves to the next round. An entry that ends by arrival has
+  `stop.at` as its ending, so its train's dwell runs from where the
+  timetable goes on. A drag is a request with no entry and a turn-round
+  adds none, whatever Record reads, and no train is added to `trains`.
+  Record, an entry change and a rename are taken as in `running`. The
+  repeat is taken with power `off`, and the rounds move as in `running`
+  with `stop.at` read in place of the clock. A load or a new timetable,
+  with power `off`, replaces it, and the row then has no `stop`. Power `on`
+  changes nothing: the timetable stays `stopped`.
+- **A restart** adopts the phase, `stop`, the row's `positioning` and each
+  entry's round and state. An id the first allocation row does not list
+  has ended. A `running` timetable takes the clock's time from the first
+  clock row and goes on. A `stopped` one stays stopped, and a train
+  `stop.trains` did not yet name is not added: the row does not say which
+  requests it waited for. A request to a
   start block rejected as `unreachable` after a restart gets no second
   one.
 
