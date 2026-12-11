@@ -910,8 +910,8 @@ describe("the slider", () => {
 
 const SPEEDS = "tc49/layout/state/speeds";
 
-/** `layout`'s row for `goods`, with a maximum speed of 80 km/h (#1565,
- *  #1576). */
+/** `layout`'s row for `goods`, with a maximum speed of 80 km/h and a speed
+ *  limit of 40 km/h (#1565, #1576, #1660). */
 const RUNNING = {
   speeds: {
     goods: {
@@ -920,6 +920,7 @@ const RUNNING = {
       acceleration: 30,
       deceleration: 45,
       full_power_speed: 20,
+      limit: 40,
     },
   },
 };

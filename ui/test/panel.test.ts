@@ -3249,6 +3249,38 @@ describe("the trains a throttle holds", () => {
   });
 });
 
+/** `tc49/layout/state/speeds` (#1565): each train's row, read whole. */
+describe("the trains' speed rows", () => {
+  const ROW = {
+    speed: 20,
+    maximum: 80,
+    acceleration: 30,
+    deceleration: 45,
+    full_power_speed: 20,
+  };
+
+  it("reads an entry with a finite limit with it", () => {
+    const model = panel();
+    feed(model, { event: "speeds", speeds: { goods: { ...ROW, limit: 40 } } });
+    expect(model.speeds()).toEqual(new Map([["goods", { ...ROW, limit: 40 }]]));
+  });
+
+  it("reads an entry with no limit, or one that is not a finite number, as no row", () => {
+    const model = panel();
+    feed(model, {
+      event: "speeds",
+      speeds: {
+        none: ROW,
+        text: { ...ROW, limit: "40" },
+        nothing: { ...ROW, limit: null },
+        infinite: { ...ROW, limit: Infinity },
+        goods: { ...ROW, limit: 60 },
+      },
+    });
+    expect([...model.speeds().keys()]).toEqual(["goods"]);
+  });
+});
+
 describe("the speed curve rows", () => {
   /** `tc49/curves/state/curve/<addr>` (#1534): `measured` is the highest
    *  speed measured in mm/s, absent where the decoder has no measurement. */
