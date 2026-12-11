@@ -23,6 +23,9 @@ from tests.system.test_far_sensor_stop import BLOCKS, TRAIN, Railroad
 DISPUTED = "tc49/dispatch/state/disputed"
 ASPECTS = "tc49/dispatch/state/aspects"
 ALLOCATION = "tc49/dispatch/state/allocation"
+BRAKED_S = 0.7
+"""How long after its far sensor's first report a train at 30 km/h with no
+further move is written `0.0`: the braking at the final braking rate."""
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
@@ -165,8 +168,8 @@ def test_1490_an_obstruction_on_the_entry_sensor_ahead_stops_the_train_short() -
     # Nothing is written at the take-back. The train stops at `b.B`, and
     # then at `c.B`.
     at_b, at_c = replay.stops()
-    assert 30.10 <= at_b < 30.10 + STEP_S
-    assert 100.0 <= at_c < 100.0 + STEP_S
+    assert 30.10 + BRAKED_S <= at_b < 30.10 + BRAKED_S + STEP_S
+    assert 100.0 + BRAKED_S <= at_c < 100.0 + BRAKED_S + STEP_S
 
     # Granted again once `c.A` has read `clear` for the clear hold.
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c"]
@@ -214,7 +217,7 @@ def test_1490_a_short_disturbance_costs_the_train_no_stop() -> None:
     assert again < 30.10
 
     [at_c] = replay.stops()
-    assert 43.0 <= at_c < 43.0 + STEP_S
+    assert 43.0 + BRAKED_S <= at_c < 43.0 + BRAKED_S + STEP_S
     [(completed, _)] = replay.heard(REQUEST_COMPLETED)
     assert completed >= 35.0
     assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
@@ -246,7 +249,7 @@ def test_two_readings_ahead_in_one_turn_ask_the_move_back_once() -> None:
     assert [p["into"] for _t, p in replay.heard(MOVE_WITHDRAWN)] == ["c"]
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c"]
     [at_c] = replay.stops()
-    assert 43.0 <= at_c < 43.0 + STEP_S
+    assert 43.0 + BRAKED_S <= at_c < 43.0 + BRAKED_S + STEP_S
     assert replay.row(ALLOCATION)["trains"] == {TRAIN: "c"}
 
 
@@ -369,7 +372,7 @@ def test_a_hand_over_the_layout_leaves_the_run_as_it_was() -> None:
     assert alone.into(MOVE_GRANTED) == ["b", "c", "d"]
     assert replay.into(MOVE_GRANTED) == ["b", "c", "c", "d"]
     [at_d] = replay.stops()
-    assert 44.0 <= at_d < 44.0 + STEP_S
+    assert 44.0 + BRAKED_S <= at_d < 44.0 + BRAKED_S + STEP_S
     assert len(replay.heard(REQUEST_COMPLETED)) == 1
     assert replay.row(ALLOCATION) == alone.row(ALLOCATION)
     assert replay.row(DISPUTED) == alone.row(DISPUTED)

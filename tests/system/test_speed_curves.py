@@ -26,7 +26,6 @@ from tests.layout.railroad import (
     speeds,
 )
 from tests.system.test_far_sensor_stop import (
-    B_100,
     GRANTED,
     TO_GRANTED_S,
     TRAIN,
@@ -86,10 +85,11 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     """`curves` is on the bus with a store that keeps what it is handed. The
     train runs through `b`, 1000 mm, in 40 s at fraction 0.12: 25 mm/s, so
     its curve runs from there to the assumed 434.03 mm/s at full, 250 km/h in
-    N (#1534). The far sensor's report publishes the pass and starts the braking over 100
-    mm, and the row comes in that turn. The braking goes on along the curve
-    it started on, and the next start runs on the new one."""
-    railroad = Railroad(B_100)
+    N (#1534). The far sensor's report publishes the pass and starts the
+    braking at the final braking rate, and the row comes in that turn. The
+    braking goes on along the curve it started on, and the next start runs on
+    the new one."""
+    railroad = Railroad()
     roster = Roster("line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)})
     store = Store()
     Curves(railroad.bus, roster, {}, store, lambda _line: None)
