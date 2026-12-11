@@ -117,8 +117,8 @@ layout at every panel width, 360–440 px
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
 - **Left, at the top**: the clock in the first row, the blocks in the second,
   and the signal beside both. Under them **the functions**.
-- **Right**: the speed asked, *assumed* under it while the top speed is a
-  guess, the reverser's way under that, the slider filling the height left,
+- **Right**: the speed asked, `max <n>` under it, *assumed* under that while
+  the top speed is a guess, then the reverser's way, the slider filling the height left,
   and one 64 px button under the slider, where a right thumb holding a phone
   is.
 
@@ -150,11 +150,17 @@ The housing is near-black and its rim follows the theme; the lamps keep their
 colours in either.
 
 **The speed** asked in whole scale km/h, 36 px, with no sign. It is the one
-speed the panel shows. Under it *assumed* in small type while none of the
+speed the panel shows. Directly under it `max <n>` in small type: the train's
+speed limit (GLOSSARY.md, **Speed limit**), the `limit` of its row on
+`tc49/layout/state/speeds` rounded to a whole km/h. While the slider stands
+above the limit the speed asked is drawn in amber, the colour the UI gives a
+disputed block and an overdue train. A train with no row there has no `max`
+and its speed is never amber. Under that *assumed* in small type while none of the
 train's addresses has a curve row that gives `measured`: the top speed the
 slider runs to (below) is then a guess (GLOSSARY.md, **Top speed**). Under
 that ▶ *Forward* or ◀ *Reverse*, the way the reverser is set
-([#1635](https://github.com/rails49/control/issues/1635)).
+([#1635](https://github.com/rails49/control/issues/1635),
+[#1661](https://github.com/rails49/control/issues/1661)).
 
 **The theme** is the page's: every colour comes from the palette and follows
 the system's light or dark setting. The clock and the signal are pictures of
@@ -251,7 +257,11 @@ a person at a platform can back a train up a few centimetres without asking
 for a move. It runs from 0 at the bottom to the train's top speed at the top
 in steps of 1 km/h, with
 21 tick marks every 5 % of its travel that get longer toward the top, those at or below the
-value in the accent colour. **Dragging the blue handle moves the value by the
+value in the accent colour. A line across the track marks the speed limit,
+at the top where the limit is at or above the top speed, and no line where
+the train has no row on `state/speeds`. **Nothing enforces the limit**: the
+slider still runs to the top speed, and a speed above the limit is sent on
+`tc49/layout/throttle_wanted` as any other (#1661). **Dragging the blue handle moves the value by the
 distance the finger travels** over the track's usable height, so a touch on
 the handle moves nothing. **A press anywhere else on the grey puts the handle
 under the finger** and publishes that value, and a drag from there follows
