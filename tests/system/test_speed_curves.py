@@ -17,12 +17,16 @@ from tc49.lib.roster import REVERSE, Colour, Coupled, Roster, Train
 from tc49.lib.speed_curve import CURVE, speed_curve
 from tests.curves.test_curves import Store
 from tests.layout.railroad import (
+    alive,
     fitted,
+    gives,
     heard,
     line,
     loco,
     reads,
     speeds,
+    takes,
+    turns,
 )
 from tests.system.test_far_sensor_stop import (
     GRANTED,
@@ -86,7 +90,12 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     N (#1534). The far sensor's report publishes the pass and starts the
     braking at the final braking rate, and the row comes in that turn. The
     braking goes on along the curve it started on, and the next start runs on
-    the new one."""
+    the new one.
+
+    A throttle holds the train through `b` at the 30 km/h it was given, so it
+    runs there at one speed: a train this app drives would slow to creep
+    speed short of the far sensor, and a pass is timed only at one steady
+    speed (#1662). The throttle lets go once the train stands."""
     railroad = Railroad()
     roster = Roster("line", {TRAIN: Train((Coupled(loco("3")),), colour=Colour.ORANGE)})
     store = Store()
@@ -94,8 +103,12 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
     rows = heard(railroad.bus, f"{CURVE}/3")
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
+    takes(railroad.bus, TRAIN)
+    turns(railroad.bus, TRAIN, 30.0)
     reads(railroad.bus, "b.A", "occupied")
-    steps(railroad, 40.0)
+    for _second in range(40):
+        alive(railroad.bus)
+        steps(railroad, 1.0)
     reads(railroad.bus, "a.B", "clear")
     railroad.bus.drain()
     del railroad.written[:-1]
@@ -110,10 +123,13 @@ def test_a_curve_row_that_comes_as_a_train_brakes_holds_from_its_next_start() ->
         (0.12, 25.0),
         (1.0, pytest.approx(434.03, abs=0.01)),
     )
-    steps(railroad, 5.0)
+    alive(railroad.bus)
+    steps(railroad, 3.0)
     braked = [speed for _addr, speed in speeds(railroad.written)]
     assert braked[-1] == 0.0
     assert all(after < before for before, after in pairwise(braked))
+    turns(railroad.bus, TRAIN, 0.0)
+    gives(railroad.bus, TRAIN)
 
     # The next start is on the new curve: its first step goes to the pass,
     # the row's first point, at fraction 0.12 (#1563), and 30 km/h, 52.08

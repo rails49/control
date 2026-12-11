@@ -26,6 +26,9 @@ ALLOCATION = "tc49/dispatch/state/allocation"
 BRAKED_S = 0.7
 """How long after its far sensor's first report a train at 30 km/h with no
 further move is written `0.0`: the braking at the final braking rate."""
+CREPT_S = 0.2
+"""The same for a train that has slowed to creep speed, 10 km/h, before its
+far sensor (#1662)."""
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 MOVE_WITHDRAWN = "tc49/layout/move_withdrawn"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
@@ -165,10 +168,11 @@ def test_1490_an_obstruction_on_the_entry_sensor_ahead_stops_the_train_short() -
     assert 4.86 <= asked < 30.10
     assert [p["into"] for _t, p in replay.heard(MOVE_WITHDRAWN)] == ["c"]
 
-    # Nothing is written at the take-back. The train stops at `b.B`, and
-    # then at `c.B`.
+    # Nothing is written at the take-back. The train stops at `b.B`, which
+    # it reaches at creep speed, 30 s at 30 km/h being past the point in a
+    # 1000 mm block where it slows to it, and then at `c.B`.
     at_b, at_c = replay.stops()
-    assert 30.10 + BRAKED_S <= at_b < 30.10 + BRAKED_S + STEP_S
+    assert 30.10 + CREPT_S <= at_b < 30.10 + CREPT_S + STEP_S
     assert 100.0 + BRAKED_S <= at_c < 100.0 + BRAKED_S + STEP_S
 
     # Granted again once `c.A` has read `clear` for the clear hold.

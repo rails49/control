@@ -364,8 +364,10 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
 
 def at_60() -> Railroad:
     """The railroad with a train whose maximum speed is 60 km/h and a `b`
-    whose stopping speed is 60, so it runs at 60 wherever its front is."""
-    return Railroad(fields={"b": {"stopping_speed": 60}}, maximum=60)
+    whose stopping speed is 60, so it runs at 60 wherever its front is. `b`
+    is 3000 mm long, so a train given its speed back there runs on at 60,
+    short of the point where it slows to creep speed (#1662)."""
+    return Railroad(fields={"b": {"stopping_speed": 60, "length": 3000}}, maximum=60)
 
 
 def test_a_clear_that_stands_during_the_braking_gives_the_speed_back() -> None:
