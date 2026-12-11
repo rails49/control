@@ -273,9 +273,7 @@ def rejected_twice(bus: InProcessBus) -> list[tuple[str, Payload]]:
     return seen
 
 
-def test_a_second_unreachable_rejection_turns_the_train_and_asks_a_third_time() -> (
-    None
-):
+def test_a_second_unreachable_rejection_turns_the_train_and_asks_a_third_time() -> None:
     """One facing row turns `express_2`, and then the third request goes to
     both ends of `dn_w`, departing by `up_e.B`, the end the new facing
     gives."""
@@ -296,6 +294,120 @@ def test_a_second_unreachable_rejection_turns_the_train_and_asks_a_third_time() 
         "dest": ["dn_w.A", "dn_w.B"],
     }
     assert row(bus)["positioning"] == [THIRD]
+
+
+def test_the_third_request_is_listed_before_the_second_one_ends() -> None:
+    """With power on the timetable would start between the two."""
+    bus = standing(Store(evening()))
+    load(bus)
+    power(bus, "on")
+    reject(bus, TO_START)
+    asked = collect(bus, CLOCK_WANTED)
+
+    reject(bus, AGAIN)
+
+    assert asked == []
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [THIRD])
+
+
+def test_a_train_the_third_request_backs_into_its_start_block_is_turned_again() -> None:
+    """`express_2` is recorded in `up_w` facing `B-to-A`, and is pushed in
+    from `up_e`, so it arrives facing `A-to-B`. It is turned to `B-to-A`
+    and leads with its head, and the timetable goes on."""
+    bus = standing(Store(evening(trains={"express_2": TrainStart("up_w", "B-to-A")})))
+    rejected_twice(bus)
+    power(bus, "on")
+    asked = collect(bus, CLOCK_WANTED)
+    say(
+        bus,
+        "tc49/dispatch/move_granted",
+        {
+            "id": THIRD,
+            "train": "express_2",
+            "transit": "crossover.up_straight",
+            "into": "up_w",
+            "aspect": "clear",
+        },
+    )
+    allocation(bus, ARRIVED)
+
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+    assert asked == []
+
+    say(bus, COMPLETED, {"id": THIRD})
+
+    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_third_unreachable_rejection_turns_the_train_back_and_asks_no_more() -> None:
+    """With power on the timetable waits."""
+    bus = standing(Store(evening()))
+    rejected_twice(bus)
+    power(bus, "on")
+    seen = heard(bus, "tc49/#")
+
+    reject(bus, THIRD)
+
+    said = [topic for topic, _ in seen if topic in (FACING, SUBMITTED, CLOCK_WANTED)]
+    assert said == [FACING]
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "no_fit"])
+def test_a_third_request_cancelled_or_rejected_another_way_is_followed_by_nothing(
+    ending: str,
+) -> None:
+    """`express_2` keeps the facing and leading end the turn gave it."""
+    bus = standing(Store(evening()))
+    rejected_twice(bus)
+    seen = heard(bus, "tc49/#")
+
+    if ending == "cancelled":
+        say(bus, CANCELLED, {"id": THIRD})
+    else:
+        reject(bus, THIRD, ending)
+
+    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
+    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
+    assert row(bus)["positioning"] == []
+
+
+@pytest.mark.parametrize("ending", ["cancelled", "no_fit"])
+def test_a_second_request_cancelled_or_rejected_another_way_is_followed_by_nothing(
+    ending: str,
+) -> None:
+    bus = standing(Store(evening()))
+    load(bus)
+    reject(bus, TO_START)
+    seen = heard(bus, "tc49/#")
+
+    if ending == "cancelled":
+        say(bus, CANCELLED, {"id": AGAIN})
+    else:
+        reject(bus, AGAIN, ending)
+
+    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+    assert row(bus)["positioning"] == []
+
+
+def test_a_train_with_another_request_in_flight_is_not_turned_or_asked_again() -> None:
+    """A person's drag of `express_2` chains after the second request, and
+    is still in flight when that is rejected."""
+    bus = standing(Store(evening()))
+    load(bus)
+    reject(bus, TO_START)
+    drag(bus, "express_2", "dn_e")
+    seen = heard(bus, "tc49/#")
+
+    reject(bus, AGAIN)
+
+    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+    assert row(bus)["positioning"] == []
 
 
 def test_a_request_of_the_timetable_loaded_before_is_not_asked_again() -> None:
@@ -1842,6 +1954,67 @@ def test_a_train_under_way_at_the_stop_is_not_added_when_it_goes_on() -> None:
     assert "stop" not in row(bus)
 
 
+BACK_AGAIN = f"express_2-{NONCE}-4"
+"""The id of the second request that sends `express_2` back to `up_e`."""
+
+BACK_THIRD = f"express_2-{NONCE}-5"
+"""The id of the third request that sends `express_2` back to `up_e`."""
+
+
+def back_rejected_twice(bus: InProcessBus) -> list[tuple[str, Payload]]:
+    """`stopped_in_up_e` with `express_2` moved into `up_w`, the history
+    invariants held, Start, and the request back rejected `unreachable`.
+    Each frame from then on, then the second rejected `unreachable` too."""
+    moved(bus)
+    held(bus)
+    say(bus, START_WANTED, {})
+    reject(bus, BACK)
+    seen = heard(bus, "tc49/#")
+    reject(bus, BACK_AGAIN)
+    return seen
+
+
+def test_after_a_start_the_three_requests_send_a_train_back_to_its_block() -> None:
+    """The third goes to both ends of `up_e`, which `stop.trains` names,
+    after one facing row that turns `express_2`. Its rejection turns the
+    train back."""
+    bus = stopped_in_up_e()
+
+    seen = back_rejected_twice(bus)
+
+    said = [(topic, payload) for topic, payload in seen if topic != REJECTED]
+    assert [topic for topic, _ in said] == [FACING, SUBMITTED, TIMETABLE]
+    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
+    assert said[1][1] == {
+        "id": BACK_THIRD,
+        "train": "express_2",
+        "depart": "up_w.B",
+        "dest": ["up_e.A", "up_e.B"],
+    }
+    assert row(bus)["positioning"] == [BACK_THIRD]
+
+    reject(bus, BACK_THIRD)
+
+    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
+
+
+def test_with_record_on_the_turns_after_a_start_add_no_entry() -> None:
+    """The turn before the third request and the turn back after it leave
+    the entries and the document the store holds as they were."""
+    store = Store(evening())
+    bus = stopped_in_up_e(store, record=True)
+    document = store.document("evening")
+    listed = entries(bus)
+
+    back_rejected_twice(bus)
+    reject(bus, BACK_THIRD)
+
+    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
+    assert entries(bus) == listed
+    assert store.document("evening") == document
+
+
 def test_after_a_restart_a_request_back_rejected_unreachable_is_not_asked_again() -> (
     None
 ):
@@ -1872,3 +2045,36 @@ def test_after_a_restart_a_start_before_the_allocation_is_dropped() -> None:
 
     assert row(bus)["phase"] == "running"
     assert seen == []
+
+
+@pytest.mark.parametrize(
+    "late",
+    [(), (ALLOCATION,), (POWER, ALLOCATION), (ALLOCATION, POWER), (FACING,)],
+)
+def test_after_a_restart_a_second_request_rejected_unreachable_is_followed_by_nothing(
+    late: tuple[str, ...],
+) -> None:
+    """The second request is listed in `positioning` and in the first
+    allocation row read. The rows `late` arrive after the restart, in that
+    order, and the facing row not at all where it is late."""
+    store = Store(evening())
+    before = standing(store)
+    load(before)
+    reject(before, TO_START)
+    allocation(before, None, ((AGAIN, "express_2"),))
+    power(before, "on")
+    rows = dict(before.last_values)
+    assert rows[TIMETABLE]["positioning"] == [AGAIN]
+    bus = restarted(
+        store, {topic: one for topic, one in rows.items() if topic not in late}
+    )
+    for topic in late:
+        if topic != FACING:
+            say(bus, topic, rows[topic])
+    assert row(bus)["positioning"] == [AGAIN]
+    seen = heard(bus, "tc49/#")
+
+    reject(bus, AGAIN)
+
+    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
