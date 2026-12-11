@@ -322,6 +322,13 @@ and neither of the railroad's `speeds`, which it still keeps and says on
   sensor is written nothing until a move onward is acted on. A train a
   throttle holds is written nothing by any of this. What a release does is in
   *Who drives* below.
+- **Where it is said.** Each train's limit is said as `limit` in its entry on
+  `tc49/layout/state/speeds`, rounded to 0.1, whoever drives it: a train a
+  throttle holds has it said and is not held to it. A train standing in a
+  block with no move out of it has the block's stopping speed, as no signal
+  ahead shows `caution` or `clear`; a train this app holds no block for has
+  its maximum speed. A change of the limit alone publishes a new row
+  ([#1660](https://github.com/rails49/control/issues/1660)).
 
 **How fast** is the speed limit, a magnitude in scale km/h
 ([#283](https://github.com/rails49/control/issues/283),

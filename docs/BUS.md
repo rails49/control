@@ -355,7 +355,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
 | `tc49/layout/throttle_wanted` | event | any (browser) | how fast a person is driving a train |
 | `tc49/layout/momentum_wanted` | event | any (browser) | the throttle holding a train tunes its acceleration, deceleration and full-power speed until it is released ([#1566](https://github.com/rails49/control/issues/1566), [#1577](https://github.com/rails49/control/issues/1577)) |
-| `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed, the rates in force and its full-power speed ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576)) |
+| `tc49/layout/state/speeds` | state | layout | each train's speed now, its maximum speed, the rates in force, its full-power speed and its speed limit ([#1565](https://github.com/rails49/control/issues/1565), [#1576](https://github.com/rails49/control/issues/1576), [#1660](https://github.com/rails49/control/issues/1660)) |
 | `tc49/layout/driving_wanted` | event | any (browser) | switch the railroad's driving mode ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/driving` | state | layout | manual or automatic: who drives the trains ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)) |
 | `tc49/layout/state/clock` | state | layout, simulator | the fast clock: the railroad's time of day and its speed-up ([ADR-0090](adr/0090-layout-publishes-the-fast-clock-and-the-railroad-keeps-its-start-and-speed-up.md)) |
@@ -994,7 +994,7 @@ what a drop would cost:
   deceleration ([#1566](https://github.com/rails49/control/issues/1566),
   [#1577](https://github.com/rails49/control/issues/1577)).
 - `tc49/layout/state/speeds` — `speeds`: map of train to `{speed, maximum,
-  acceleration, deceleration, full_power_speed}`, one entry for each train
+  acceleration, deceleration, full_power_speed, limit}`, one entry for each train
   `layout` holds a position for and no other, `{}` where it holds none.
   `speed` is the speed `layout` last wrote for the train, in scale km/h
   rounded to 0.1, signed as `throttle_wanted` signs it: positive the way the
@@ -1009,12 +1009,25 @@ what a drop would cost:
   be above `maximum`
   ([#1576](https://github.com/rails49/control/issues/1576),
   [#1577](https://github.com/rails49/control/issues/1577)).
+  `limit` is the train's speed limit (GLOSSARY.md, **Speed limit**), in
+  scale km/h rounded to 0.1: the limit `layout` drives a train to, by where
+  its front is ([layout/README.md](layout/README.md#the-traction-write),
+  *The speed limit*). In a
+  block, short of its far sensor, the block's passing speed where that
+  block's far signal shows `caution` or `clear`, and its stopping speed where
+  it shows `stop`. Past the far sensor, until the next block's entry sensor
+  reports, the train's maximum speed. A train standing in a block with no
+  move out of it has the block's stopping speed. Every value is held to
+  `maximum`; a block that gives no passing speed gives `maximum`, and so does
+  a train `layout` holds no block for. It is said for every train, whoever
+  drives it; a train a throttle holds is not held to it
+  ([#1660](https://github.com/rails49/control/issues/1660)).
   Published from the constructor, so a client that joins is served a value
   ([ADR-0032](adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
   and whenever a value in it changes: each step of a change of speed, a stop,
-  a placement, a removal, a roster read again. Only `layout` publishes it; the
-  simulator does not. No consumer is obliged to read it
-  ([#1565](https://github.com/rails49/control/issues/1565)).
+  a change of `limit` alone, a placement, a removal, a roster read again.
+  Only `layout` publishes it; the simulator does not. No consumer is obliged
+  to read it ([#1565](https://github.com/rails49/control/issues/1565)).
 - `tc49/layout/driving_wanted` — browser-writable — `driving`: enum `manual`
   or `automatic`, the same closed set `state/driving` below carries; any
   other value is dropped. Accepted at any power
