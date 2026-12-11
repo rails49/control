@@ -88,6 +88,7 @@ from tc49.lib.payload import (
     wanted_repeat,
     wanted_settings,
     wanted_start,
+    wanted_stop,
     wanted_take,
     wanted_throttle,
     wanted_timetable,
@@ -1807,6 +1808,13 @@ def test_a_repeat_gesture_gives_a_length_greater_than_0_or_is_dropped(
 def test_a_start_gesture_is_any_mapping(payload: object, start: bool) -> None:
     """It has no fields (#1353)."""
     assert wanted_start(payload) is start
+
+
+@pytest.mark.parametrize("payload", [{}, {"at": 3}, None, "stop", [], 0])
+def test_a_stop_gesture_is_read_as_a_start_gesture_is(payload: object) -> None:
+    """It has no fields: `{}` is the gesture, and what `wanted_start` drops
+    it drops (#1673)."""
+    assert wanted_stop(payload) is wanted_start(payload)
 
 
 @pytest.mark.parametrize(
