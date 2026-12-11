@@ -289,7 +289,6 @@ describe("a pick that has landed", () => {
 const ROW = {
   at: 1,
   point_gap: 0.5,
-  speeds: { clear: 60, caution: 7 },
   throttle_silence: 5,
   sensor_silence: 3,
   arrival_allowance: 60,
@@ -532,8 +531,7 @@ describe("what state/settings says", () => {
   });
 
   it("reads a row with speeds and one without alike, taking none of them (#1665)", () => {
-    const { speeds: _, ...without } = ROW;
-    expect(settingsOf(without)).toEqual(HEARD);
+    expect(settingsOf(ROW)).toEqual(HEARD);
     for (const speeds of [null, { clear: 0.6 }, { clear: 60, caution: 500.1 }]) {
       expect(settingsOf({ ...ROW, speeds })).toEqual(HEARD);
     }

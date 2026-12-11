@@ -622,9 +622,9 @@ def test_a_release_in_manual_lets_the_next_take_drive_the_other_way() -> None:
     assert speeds(written)[-1:] == [("3", 0.4)]
 
 
-def test_a_flip_against_the_grants_speed_writes_zero() -> None:
-    """The last speed written for the train is the grant's as much as the
-    lever's: a train taken running nose-first and pulled back stops first."""
+def test_a_flip_against_the_speed_layout_gave_writes_zero() -> None:
+    """The last speed written for the train is the one `layout` gave as much
+    as the lever's: a train taken running nose-first and pulled back stops first."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")

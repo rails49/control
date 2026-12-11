@@ -153,8 +153,8 @@ def test_a_further_move_that_leaves_the_limit_as_it_was_writes_nothing() -> None
 def test_a_train_released_while_slowing_the_other_way_goes_through_0() -> None:
     """A person backs the train at 30 km/h inside its move into `x`, returns
     the lever to `0` and lets go half a second later, the train still slowing.
-    It is taken up as a standing train is: given its grant's 60 km/h from the
-    speed it has, down to `0.0` and then up the grant's way."""
+    It is taken up as a standing train is: given its limit, 60 km/h, from the
+    speed it has, down to `0.0` and then up the way its move runs."""
     rig = Rig()
     takes(rig.bus, rig.train)
     rig.crosses()
@@ -385,7 +385,7 @@ def test_a_start_after_a_change_of_direction_through_0_goes_to_the_lowest_speed(
 ):
     """A person backs the train at 30 km/h inside its move into `x`, returns
     the lever to `0` and lets go while it still slows. It is taken up towards
-    its grant's 60 km/h the other way: down to `0.0`, then the lowest speed
+    its limit, 60 km/h, the other way: down to `0.0`, then the lowest speed
     measured."""
     rig = Rig()
     has_curve(rig.bus, "3", starts_at(20))

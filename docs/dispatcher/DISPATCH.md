@@ -71,7 +71,7 @@ to `stop` ([#1425](https://github.com/rails49/control/issues/1425)).
 Every end along the route of a train refused its next move shows `stop`, since
 that train is not sent on, and its signals return in the sweep that grants it
 ([#1160](https://github.com/rails49/control/issues/1160)). A grant reads the same
-depth, so a train with a disputed block two ahead runs at `caution`.
+depth, so a train with a disputed block two ahead is granted at `caution`.
 
 A move is granted only over a transit on `state/set`. A train whose next
 transit is locked and not yet set waits for it with no `grant_refused`, and
@@ -671,7 +671,7 @@ locks. A resource that is both shows as locked
    and two is what buys full speed, and it never asks for a third
    ([ADR-0026](../adr/0026-two-blocks-ahead-is-full-speed.md)). The second
    increment is **asked for, not required**: obstructed or unsafe, the move
-   happens anyway and the train runs at `caution` instead of `clear`
+   happens anyway and is granted at `caution` instead of `clear`
    ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)).
    Refusing the move on its account would leave `caution` with nothing to
    describe. A lookahead lock is an ordinary grant made early, so

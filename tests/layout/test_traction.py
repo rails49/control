@@ -1,7 +1,7 @@
 """The traction write: which locomotive, how fast, which way (#296).
 
 The last thing between the device vocabulary and a wheel turning. A `move`
-states no speed this app reads: the magnitude is the speed limit where the
+states no speed: the magnitude is the speed limit where the
 train's front is (#1659), and the sign is composed here out of two facts
 neither of which is on the command: whether the move leaves the end the train
 faces — `tc49/schedule/state/facing`, the scheduler's, there being nowhere
@@ -37,7 +37,6 @@ from tests.invariants import checked
 from tests.layout.railroad import (
     ASPECTS,
     FACING,
-    MOVE,
     NEVER_SILENT_S,
     POWER_WANTED,
     SENSOR,
@@ -391,27 +390,6 @@ def test_a_second_move_for_the_transit_replaces_the_one_held() -> None:
     assert speeds(written)[-1:] == [("3", 0.12)]
     assert len(written) == 31
     assert app.position == {"single": "dn_e"}
-
-
-def test_the_sign_is_this_apps_and_never_the_commands() -> None:
-    """`speed` on a `move` is not read (#1659): a frame that signs one does
-    not get to reverse a locomotive by it."""
-    bus, app, clock = ready("single", "up_w.A-to-B")
-    written = commanded(bus)
-    bus.publish(
-        MOVE,
-        {
-            "train": "single",
-            "connection": "crossover",
-            "transit": "to_dn",
-            "into": "dn_e",
-            "speed": -100,
-        },
-    )
-    bus.drain()
-    runs(bus, app, clock, 3.0)
-
-    assert speeds(written)[-1:] == [("3", 0.12)]
 
 
 def test_an_unreadable_facing_leaves_the_facing_already_held_alone() -> None:

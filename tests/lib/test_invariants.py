@@ -1735,7 +1735,6 @@ STRAIGHT: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "straight",
         "into": "up_e",
-        "speed": 75,
     },
 )
 """A further `move` for `single`, over `crossover.straight`, with no `align`
@@ -1757,7 +1756,7 @@ OVER_A_START: list[Breaches] = [
 def test_a_start_from_rest_in_steps_breaches_no_rule_over_a_start(
     breaches: Breaches,
 ) -> None:
-    """Under momentum `layout` brings a train up to its move's speed in steps.
+    """Under momentum `layout` brings a train up to its speed limit in steps.
     The first leaves rest and is the start; the others start nothing."""
     stepped: Messages = [
         TO_DN,
@@ -1838,7 +1837,7 @@ def test_a_lower_speed_with_no_far_report_is_no_braking() -> None:
 
 def test_a_move_heard_ends_what_the_far_sensor_was_owed() -> None:
     """A further `move` is heard for a train braking at its far sensor.
-    `layout` gives the train that move's speed from the speed it has, and the
+    `layout` gives the train its speed limit from the speed it has, and the
     sensor is owed no `0`."""
     on: Messages = [
         *STARTED,
@@ -1960,7 +1959,6 @@ BACK_OUT: Messages = [
             "connection": "crossover",
             "transit": "to_dn",
             "into": "up_w",
-            "speed": 75,
         },
     ),
 ]
@@ -2679,7 +2677,6 @@ def _carried_into_loop_up() -> Record:
                 "connection": "west_throat",
                 "transit": "from_1",
                 "into": "w_main",
-                "speed": 75,
             },
         ),
         wrote("3", 0.3),
@@ -2694,7 +2691,6 @@ def _carried_into_loop_up() -> Record:
                 "connection": "west_switch",
                 "transit": "to_up",
                 "into": "loop_up",
-                "speed": 75,
             },
         ),
         wrote("3", 0.3),
@@ -2790,14 +2786,16 @@ BACK: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "to_dn",
         "into": "up_w",
-        "speed": 75,
     },
 )
 """`single` asked back out by the end it came into dn_e at."""
 
 
-def test_a_move_held_for_reversing_is_not_started_by_a_caution_drop() -> None:
-    """A speed written with it held is the drop, on the move under way: only
+def test_a_move_held_for_reversing_is_not_started_by_a_change_at_the_entry_sensor() -> (
+    None
+):
+    """A speed written with it held is a change to the speed limit at the
+    entry sensor, on the move under way: only
     the arrival lets the held move start, from the train's `0` there
     (#1169)."""
     record = _heard(*STARTED, sensor("dn_e.A"), BACK)
@@ -2819,7 +2817,6 @@ def test_a_move_out_through_the_far_end_is_not_held() -> None:
             "connection": "crossover",
             "transit": "straight",
             "into": "up_e",
-            "speed": 75,
         },
     )
     at_rest = _heard(*STARTED, wrote("3", 0.0), onward)
@@ -3256,7 +3253,6 @@ def single_moved(transit: str, into: str) -> list[tuple[str, Payload]]:
                 "connection": connection,
                 "transit": name,
                 "into": into,
-                "speed": 75,
             },
         ),
     ]

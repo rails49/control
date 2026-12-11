@@ -74,7 +74,7 @@
  * and this chooses which one that is (ADR-0072, decision 1).
  *
  * **It decides nothing.** Why Load a railroad or Shutdown is
- * refused, and what a point gap, a speed or a silence sends, is `model/settings.ts`, and what is loaded is the row's; the app hands in
+ * refused, and what a point gap or a silence sends, is `model/settings.ts`, and what is loaded is the row's; the app hands in
  * the row and the power. Whether a name will do is `nameTrouble`'s, as it is for the editor, and
  * a write is refused by the store in its own words (`said`): the dialog shows
  * whichever refused and asks for nothing, so nothing is loaded that was not

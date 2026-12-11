@@ -25,7 +25,7 @@ from tests.system.test_far_sensor_stop import (
 
 PASS_TIMED = "tc49/layout/pass_timed"
 STARTED_S = TO_GRANTED_S + 1.0
-"""Longer than the start to the grant's speed takes."""
+"""Longer than the start to the speed limit takes."""
 
 
 def asked() -> tuple[Railroad, list[tuple[str, Payload]]]:

@@ -588,7 +588,7 @@ in [BUS.md](BUS.md#device-vocabulary).
    all, counts as a train moving. `on` during a drain ends it (ADR-0078,
    [ADR-0062](adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md)).
 9. On `on`, in `automatic`, `layout` writes each train with a move outstanding
-   and no throttle the speed its grant implies, so a train a cut left between
+   and no throttle its speed limit, so a train a cut left between
    blocks finishes its move. In `manual` it writes nothing: the trains that
    carry on are the ones a throttle holds, whose speed the person sets
    (ADR-0078 decision 6,
@@ -1587,9 +1587,9 @@ address-and-position pairs, so an adapter throws what it is told and holds no
 table of its own. Those pairs come from the layout, derived from the addresses
 in the drawing
 ([ADR-0031](adr/0031-the-layout-carries-the-points-a-transit-needs.md)),
-rather than being kept by an adapter. A `move` may carry a `speed` as well,
-which the interface does not read: it works out the magnitude itself (the
-speed limit above) and gives it a sign. Which way a train runs
+rather than being kept by an adapter. A `move` carries no speed: the
+interface works out the magnitude itself (the speed limit above) and gives it
+a sign. Which way a train runs
 along the track is the transit's near end composed with the train's facing,
 its leading end and the way round each locomotive stands, and all are facts
 this side of the boundary. The facing and the leading end are the scheduler's
@@ -1735,8 +1735,8 @@ take of a held train is dropped, and a throttle not heard for 5 s by default,
 set per installation in `installation.yaml`
 ([DEPLOY.md](DEPLOY.md#a-silent-throttle)), has its trains released.
 
-Within a granted move, a train no throttle holds is driven on its grant's
-speed in `automatic`, and it stands at its signal in `manual`. A train a
+Within a granted move, a train no throttle holds is driven at its speed limit
+in `automatic`, and it stands at its signal in `manual`. A train a
 throttle holds is that throttle's to drive in either mode and at any time,
 granted move or not
 ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):

@@ -732,7 +732,6 @@ describe("the layout's settings", () => {
   const ROW = {
     at: 1,
     point_gap: 0.5,
-    speeds: { clear: 60, caution: 30 },
     throttle_silence: 5,
     sensor_silence: 3,
     arrival_allowance: 60,
@@ -789,8 +788,7 @@ describe("the layout's settings", () => {
     stood.broker.says(STATE_SETTINGS, { ...ROW, speeds: { clear: 80, caution: 40 } });
     expect(stood.session.status).toBe(heard);
 
-    const { speeds: _, ...without } = ROW;
-    stood.broker.says(STATE_SETTINGS, without);
+    stood.broker.says(STATE_SETTINGS, ROW);
     expect(stood.session.status).toBe(heard);
     expect(stood.session.status.settings).toEqual(READ);
   });

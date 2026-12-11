@@ -173,8 +173,8 @@ def test_a_repeated_wrong_report_does_not_stop_the_train_again() -> None:
     assert speeds(written)[-1] == ("3", 0.3)
 
 
-def test_a_train_stopped_by_a_wrong_report_is_not_given_its_grant_again() -> None:
-    """Stopped as at an arrival, the grant implies nothing more: the `on`
+def test_a_train_stopped_by_a_wrong_report_is_not_given_a_speed_again() -> None:
+    """Stopped as at an arrival, its move gives no speed any more: the `on`
     after a cut does not drive the train on over the point."""
     bus, _app, _clock = ready()
     lies(bus, "12", "thrown")

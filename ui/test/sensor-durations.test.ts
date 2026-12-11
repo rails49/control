@@ -26,7 +26,6 @@ const SETTINGS_WANTED = "tc49/layout/settings_wanted";
 const ROW: Record<string, unknown> = {
   at: 1,
   point_gap: 0.5,
-  speeds: { clear: 60, caution: 30 },
   throttle_silence: 5,
   sensor_silence: 3,
   arrival_allowance: 60,

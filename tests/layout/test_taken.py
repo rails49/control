@@ -368,10 +368,10 @@ def test_releasing_a_train_no_throttle_holds_changes_nothing() -> None:
     assert speeds(written) == []
 
 
-def test_a_train_released_standing_mid_move_gets_its_grants_speed() -> None:
+def test_a_train_released_standing_mid_move_gets_its_limit() -> None:
     """Taken before its grant and never moved by the lever, the train stands
     with its route held. A release hands the move back to `layout`, which
-    gives it the speed the grant implies (ADR-0083)."""
+    gives it its speed limit (ADR-0083)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "topped", "up_w")
@@ -444,9 +444,9 @@ def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
     assert speeds(written) == [("3", RAISED), *braking("3", RAISED)]
 
 
-def test_a_cut_after_a_release_resumes_at_the_grants_speed() -> None:
+def test_a_cut_after_a_release_resumes_at_the_limit() -> None:
     """The cut zeroed the wheels and the speed the person left is gone with
-    it, so the `on` gives the train what its grant implies, as it gives any
+    it, so the `on` gives the train its speed limit, as it gives any
     train this app drives (ADR-0078, decision 6)."""
     bus, app, clock, written = released_running()
     bus.publish(POWER_WANTED, {"power": "off"})

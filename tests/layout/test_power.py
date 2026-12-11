@@ -14,7 +14,7 @@ cuts it as `off` does; the rule is `lib.power`'s, held to both bindings in
 `tests/system/test_layout_bindings.py`. A cut leaves the railroad **at
 rest**: the traction rows go to zero ahead of it, so the supply coming back
 does not come back over a standing speed (#435). And `on` gives each train a
-cut left between blocks the speed its grant implies, so it finishes its move.
+cut left between blocks its speed limit, so it finishes its move.
 """
 
 from collections.abc import Callable
@@ -624,7 +624,7 @@ def crossing(bus: InProcessBus) -> None:
 
 def test_on_after_off_restores_a_crossing_trains_speed() -> None:
     """A train a cut left between blocks finishes its move (ADR-0078,
-    decision 6): the press gives it the speed its grant implies, on the
+    decision 6): the press gives it its speed limit, on the
     press and not when the hardware reports the supply back."""
     bus, app, clock = unhurried()
     live(bus)
