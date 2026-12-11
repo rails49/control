@@ -1,0 +1,426 @@
+"""A train `layout` drives, shorter than a `centered` block, comes to rest
+with its middle near the block's middle, and its move ends when the whole
+train is in (#1663, GLOSSARY.md, **Stop position**).
+
+Run in N on a line of three blocks, `a`, `b` and `c`, each entered at `.A`
+and left at `.B`, `b` `centered`. `express` is one locomotive as long as a
+test says, with maximum speed 80 km/h, acceleration 10 and deceleration 15
+km/h per second, on the assumed curve, 250 km/h at full. It runs into `b`
+at 80, its front past `a.B`, and `b.B` shows `stop` unless a test says
+otherwise.
+
+In N 1 km/h is 1.7361 mm/s. A 200 mm train in a 1000 mm block stops with
+its front (1000 + 200) ÷ 2 = 600 mm past `b.A`. From the stopping speed, 30
+km/h, 52.083 mm/s, it needs 52.083² ÷ (2 × 26.042) = 52.1 mm at its
+deceleration, so it is asked 0 at about 548 mm, up to a step's run early,
+and rests near 600 mm. A 100 mm train in a 300 mm block stops 200 mm past
+`b.A`: from 80 km/h, 138.889 mm/s, it would need 370 mm at its
+deceleration, so it slows from the entry report at 138.889² ÷ 400 = 48.23
+mm/s², 27.8 km/h per second, and rests near 200 mm.
+"""
+
+from itertools import pairwise
+
+import pytest
+
+from tc49.layout import LayoutInterface
+from tc49.lib.bus import InProcessBus, Payload
+from tc49.lib.clock import Clock
+from tc49.lib.inventory import AUTOMATIC
+from tc49.lib.layout import Layout
+from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
+from tests.layout.railroad import (
+    ASPECTS,
+    NEVER_SILENT_S,
+    OVERDUE,
+    WANTED_TRACTION,
+    align,
+    covered,
+    energised,
+    faces,
+    move,
+    reads,
+    runs,
+    settle,
+    stand,
+    switches,
+    takes,
+    turns,
+)
+
+BLOCKS = ("a", "b", "c")
+TRAIN = "express"
+
+
+def line(length: int, fields: dict[str, float | str]) -> Layout:
+    """The line, `b` `length` mm long and `centered` with the block fields
+    `fields`, the others 1000 mm."""
+    return Layout.from_document(
+        {
+            "layout": "line",
+            "blocks": {
+                "a": {"length": 1000},
+                "b": {"length": length, "stop_position": "centered", **fields},
+                "c": {"length": 1000},
+            },
+            "connections": {
+                "ab": {"transits": {"t": ["a.B", "b.A"]}},
+                "bc": {"transits": {"t": ["b.B", "c.A"]}},
+            },
+        }
+    )
+
+
+def roster(train: int) -> Roster:
+    """`express`, one locomotive `train` mm long."""
+    engine = Car(
+        "express-80",
+        "locomotive",
+        train,
+        addr="3",
+        acceleration=10,
+        deceleration=15,
+        max_speed=80,
+        full_power=50,
+    )
+    return Roster("line", {TRAIN: Train((Coupled(engine),), colour=Colour.ORANGE)})
+
+
+class Rig:
+    """The app on the line in `automatic`, live, every sensor reading
+    `clear`, with `express` standing in `a`, its nose to `a.B`.
+
+    `written` is each traction write from the entry report of `b` on, as the
+    run-clock reading and the speed in scale km/h, the first being the speed
+    the train had at that report (`enters`)."""
+
+    def __init__(
+        self,
+        length: int = 1000,
+        train: int = 200,
+        allowance: float = 600.0,
+        **fields: float | str,
+    ) -> None:
+        self.clock = Clock()
+        self.bus = InProcessBus(self.clock)
+        self.app = LayoutInterface(
+            self.bus,
+            line(length, fields),
+            roster(train),
+            self.clock,
+            throttle_silence_s=NEVER_SILENT_S,
+            point_gap=0.0,
+            sensor_silence_s=NEVER_SILENT_S,
+            arrival_allowance_s=allowance,
+        )
+        self.bus.drain()
+        for block in BLOCKS:
+            reads(self.bus, f"{block}.A", "clear")
+            reads(self.bus, f"{block}.B", "clear")
+        settle(self.bus, self.app, self.clock)
+        self.clock.now = 0.0
+        switches(self.bus, AUTOMATIC)
+        energised(self.bus)
+        stand(self.bus, TRAIN, "a")
+        faces(self.bus, **{TRAIN: "a.A-to-B"})
+        self.speed = 0.0
+        self.written: list[tuple[float, float]] = []
+        self.bus.subscribe(WANTED_TRACTION + "/#", self._wrote)
+        self.bus.drain()
+
+    def _wrote(self, _topic: str, payload: Payload) -> None:
+        self.speed = round(float(payload["speed"]) * 250, 6)
+        self.written.append((self.clock.now, self.speed))
+
+    def shows(self, **aspects: str) -> None:
+        """The aspect at the `.B` end of each block named, `stop` at every
+        end not named."""
+        self.bus.publish(
+            ASPECTS,
+            {"aspects": {f"{block}.B": aspect for block, aspect in aspects.items()}},
+        )
+        self.bus.drain()
+
+    def moves(self, into: str) -> None:
+        origin = BLOCKS[BLOCKS.index(into) - 1]
+        faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
+        align(self.bus, f"{origin}{into}", "t")
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into)
+
+    def backs(self) -> None:
+        """The move out of `b` by `b.A`, the end it came in at, into `a`."""
+        faces(self.bus, **{TRAIN: "b.B-to-A"})
+        align(self.bus, "ab", "t")
+        move(self.bus, TRAIN, "ab", "t", "a")
+
+    def at_maximum(self) -> None:
+        """`express` moved into `b` and running at 80 km/h, its front past
+        `a.B`."""
+        reads(self.bus, "a.B", "occupied")
+        self.moves("b")
+        self.runs(12.0)
+        assert self.speed == 80.0
+
+    def enters(self) -> None:
+        """`b.A`'s first `occupied` report: `written` starts here."""
+        self.written = [(self.clock.now, self.speed)]
+        reads(self.bus, "b.A", "occupied")
+
+    def whole_in(self) -> None:
+        """`b.A` reading `clear` after its `occupied` has stood, and that
+        `clear` standing too: the whole train is in."""
+        self.runs(0.5)
+        reads(self.bus, "b.A", "clear")
+        self.runs(1.0)
+
+    def runs(self, seconds: float) -> None:
+        runs(self.bus, self.app, self.clock, seconds)
+
+    def kmh(self) -> list[float]:
+        """The speeds written since `enters`, the one at the report left out."""
+        return [speed for _at, speed in self.written[1:]]
+
+    def stopped_at(self) -> float:
+        """How far past `b.A` the train was at the `0.0`, in mm."""
+        at = next(at for at, speed in self.written[1:] if speed == 0.0)
+        return covered(self.written, at)
+
+    def overdue(self) -> list[Payload]:
+        return list(self.bus.last_values[OVERDUE]["trains"])
+
+
+def steps(kmh: list[float]) -> list[float]:
+    """How much each write took off the one before, in km/h."""
+    return [round(before - after, 6) for before, after in pairwise(kmh)]
+
+
+def stopping(**rig: float | str) -> Rig:
+    """`express`, 200 mm, in a 1000 mm `b` whose stopping speed is 30, run
+    until it stands."""
+    built = Rig(stopping_speed=30, **rig)
+    built.at_maximum()
+    built.enters()
+    built.runs(30.0)
+    return built
+
+
+# -- a 200 mm train in a 1000 mm block -----------------------------------------
+
+
+def test_it_rests_with_its_front_between_500_and_700_mm_past_the_entry_sensor() -> None:
+    rig = stopping()
+
+    assert rig.kmh()[-1] == 0.0
+    assert 500.0 <= rig.stopped_at() <= 700.0
+
+
+def test_it_stops_from_the_stopping_speed_at_its_deceleration() -> None:
+    """15 km/h per second: 0.75 km/h in the first step, which is half, then
+    1.5 km/h a step, the last taking what is left above 0."""
+    rig = stopping()
+    kmh = rig.kmh()
+    stop = steps(kmh[kmh.index(30.0) :])
+
+    assert stop[0] == 0.75
+    assert stop[1:-1] == pytest.approx([1.5] * len(stop[1:-1]))
+    assert 0.0 < stop[-1] <= 1.5
+
+
+# -- a 100 mm train in a 300 mm block ------------------------------------------
+
+
+def short() -> Rig:
+    """`express`, 100 mm, into a 300 mm `b` at 80 km/h, run until it
+    stands."""
+    rig = Rig(300, 100)
+    rig.at_maximum()
+    rig.enters()
+    rig.runs(10.0)
+    return rig
+
+
+def test_from_80_in_a_300_mm_block_it_stops_at_about_28_km_h_per_second() -> None:
+    """27.8 km/h per second from the entry report: 1.389 km/h in its turn,
+    which is half a step, then 2.778 km/h a step, the last taking what is
+    left above 0."""
+    rig = short()
+    kmh = rig.kmh()
+
+    assert kmh[0] == pytest.approx(80.0 - 1.389, abs=0.001)
+    assert steps(kmh)[:-1] == pytest.approx([2.778] * (len(kmh) - 2), abs=0.001)
+    assert kmh[-1] == 0.0
+
+
+def test_from_80_in_a_300_mm_block_it_rests_between_170_and_230_mm_in() -> None:
+    assert 170.0 <= short().stopped_at() <= 230.0
+
+
+# -- the arrival ---------------------------------------------------------------
+
+
+def test_with_the_whole_train_in_it_is_not_overdue_as_it_brakes_or_stands() -> None:
+    """The allowance, 20 s from the move, passes 20.5 s in, while the train
+    brakes: it started to stop about 8 s after the entry report, 12 s in."""
+    rig = Rig(stopping_speed=30, allowance=20.0)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    rig.runs(20.5 - rig.clock.now)
+    assert 0.0 < rig.speed < 30.0
+    assert rig.overdue() == []
+
+    rig.runs(20.0)
+
+    assert rig.speed == 0.0
+    assert rig.overdue() == []
+
+
+def test_a_move_back_out_published_as_it_brakes_waits_for_the_0() -> None:
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    while rig.speed == 0.0 or rig.speed >= 30.0:
+        rig.runs(0.1)
+    rig.backs()
+    assert rig.app.position[TRAIN] == "b"
+    assert rig.speed > 0.0
+
+    while rig.app.position[TRAIN] == "b":
+        rig.runs(0.1)
+    assert rig.kmh()[-2:] == [0.0, 0.5]
+    assert 0.0 not in rig.kmh()[:-2]
+
+
+def test_a_move_back_out_published_before_it_brakes_waits_for_the_0() -> None:
+    """The whole train is in and the move over, the train still running at
+    the stopping speed towards its target."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    rig.runs(4.0)
+    assert rig.speed == 30.0
+    rig.backs()
+    assert rig.app.position[TRAIN] == "b"
+
+    while rig.app.position[TRAIN] == "b":
+        rig.runs(0.1)
+
+    assert rig.kmh()[-2:] == [0.0, 0.5]
+    assert 500.0 <= rig.stopped_at() <= 700.0
+
+
+def test_the_far_sensor_reporting_while_it_runs_brakes_it_and_ends_the_move() -> None:
+    """At 30 km/h, before the whole train is in: 27.75 in the turn of the
+    report, then 4.5 less a step. The move ends when that `occupied` has
+    stood, so a move back out is acted on then."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.runs(5.0)
+    assert rig.speed == 30.0
+    rig.written.clear()
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.7)
+    assert [speed for _at, speed in rig.written] == pytest.approx(
+        [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
+    )
+
+    rig.backs()
+    assert rig.app.position[TRAIN] == "a"
+
+
+def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_the_passing_speed() -> (
+    None
+):
+    """From the speed it has, at its acceleration, 10 km/h per second: its
+    speed is changing, so 1 km/h at each step when it is due."""
+    rig = Rig(passing_speed=60, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    while rig.speed == 0.0 or rig.speed >= 29.0:
+        rig.runs(0.1)
+    before = rig.speed
+    rig.written.clear()
+
+    rig.shows(b="clear")
+    rig.runs(0.2)
+    assert [speed for _at, speed in rig.written] == pytest.approx(
+        [before + 1.0, before + 2.0]
+    )
+
+    rig.runs(10.0)
+    assert rig.speed == 60.0
+
+
+def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> None:
+    """The front stands short of `b.B`: `c.A` reading `occupied` first is
+    not the train and writes nothing, and `b.B`'s report gives it its
+    maximum speed."""
+    rig = Rig(passing_speed=60, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    rig.runs(30.0)
+    assert rig.speed == 0.0
+
+    rig.shows(b="clear")
+    reads(rig.bus, "b.B", "clear")
+    rig.moves("c")
+    rig.runs(10.0)
+    assert rig.speed == 60.0
+    rig.written.clear()
+
+    reads(rig.bus, "c.A", "occupied")
+    rig.runs(0.5)
+    assert rig.written == []
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(5.0)
+    assert rig.speed == 80.0
+
+
+def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_brakes_it() -> (
+    None
+):
+    rig = Rig(stopping_speed=30)
+    takes(rig.bus, TRAIN)
+    reads(rig.bus, "a.B", "occupied")
+    rig.moves("b")
+    turns(rig.bus, TRAIN, 30)
+    rig.runs(5.0)
+    assert rig.speed == 30.0
+
+    rig.enters()
+    rig.whole_in()
+    rig.runs(30.0)
+    assert rig.kmh() == []
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.7)
+
+    assert rig.kmh() == pytest.approx(
+        [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
+    )
+
+
+# -- the far stop --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("train", [1000, 1200])
+def test_a_train_as_long_as_the_block_or_longer_creeps_to_the_far_sensor(
+    train: int,
+) -> None:
+    """Creep speed, 10 km/h, and the far sensor's report brakes it at 45
+    km/h per second: 7.75 in the turn of the report, then 4.5 less."""
+    rig = stopping(train=train)
+    assert rig.kmh()[-1] == 10.0
+    rig.written.clear()
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.2)
+
+    assert [speed for _at, speed in rig.written] == [7.75, 3.25, 0.0]

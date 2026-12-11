@@ -397,7 +397,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
 from tc49.layout.set_transits import SetTransits
-from tc49.layout.stop import meeting, slowing
+from tc49.layout.stop import meeting, slowing, target
 from tc49.lib import roster as rosters
 from tc49.lib import settings
 from tc49.lib.bus import Bus, Handler, Payload
@@ -429,6 +429,7 @@ from tc49.lib.inventory import (
     split_device,
 )
 from tc49.lib.layout import (
+    CENTERED,
     FACINGS,
     HEAD,
     STOPPING_SPEED_KMH,
@@ -700,6 +701,13 @@ class _Crossing(Seen):
     brought up to date at each change of that speed (`_count`): `ran_kmh`
     is the speed held since `ran_at`, the run-clock reading it was last
     brought up to date at. No sensor adds to it.
+
+    `centered` is whether the move ends in a centered stop (#1663): the block
+    it enters is `centered` (`Layout.stop_position`) and the roster names the
+    train, shorter than that block. Its arrival is the whole train in
+    (`_arrived_centered`), which leaves the crossing not outstanding and
+    `implied`, the train braking on to its target (`_centered`). A further
+    move (`_passed`) and any other arrival end it.
     """
 
     origin: str
@@ -724,11 +732,18 @@ class _Crossing(Seen):
     ran: float | None = None
     ran_kmh: float = 0.0
     ran_at: float = 0.0
+    centered: bool = False
 
     @property
     def entry(self) -> str:
         """The sensor the train comes in at."""
         return opposite_end(self.far)
+
+    @property
+    def arrived_centered(self) -> bool:
+        """Whether the move ended in a centered stop with the whole train in
+        (`centered`, `_arrived_centered`)."""
+        return self.centered and self.tail_in and not self.outstanding
 
 
 @dataclass(frozen=True)
@@ -1684,6 +1699,7 @@ class LayoutInterface:
             head_first=bool(head_first),
             driving=driving,
             reported=reported,
+            centered=self._centers(commanded.train, commanded.into),
         )
         # A stale crossing into this block keeps no earlier place: the order
         # is what says which of a train's crossings is the later (`_outstanding`).
@@ -1696,6 +1712,19 @@ class LayoutInterface:
             count = self._counts.get(crossing.far)
             if count is not None and count.level == OCCUPIED:
                 self._stand(crossing.far)
+
+    def _centers(self, train: str, block: str) -> bool:
+        """Whether a move of `train` into `block` ends in a centered stop
+        (`_Crossing.centered`, #1663): the block's stop position is
+        `centered` and the roster names the train, shorter than the block. A
+        train as long as the block or longer, and one the roster does not
+        name, take the far stop."""
+        made_up = self._roster.trains.get(train)
+        return (
+            self._layout.stop_position.get(block) == CENTERED
+            and made_up is not None
+            and made_up.length < self._layout.blocks[block]
+        )
 
     def _reverses(self, train: str, near: str) -> bool:
         """Whether a move leaving through `near` flips a train this app is
@@ -1715,7 +1744,12 @@ class LayoutInterface:
         Nor is a train standing for its far sensor with no braking under way:
         it has stopped, and the move is acted on as after an arrival
         (rails49/.github#88). A move onward, out through the end the train
-        brakes at, is not held either."""
+        brakes at, is not held either.
+
+        A move into a `centered` block that has arrived with the whole train
+        in holds a move back out the same way while the train still runs to
+        its target, and its braking for that target counts as a braking for
+        the far sensor (`_center`, #1663)."""
         held = self._momentum.get(train)
         if (
             held is not None
@@ -1727,7 +1761,10 @@ class LayoutInterface:
         return (
             departed is not None
             and departed.train == train
-            and departed.outstanding
+            and (
+                departed.outstanding
+                or (departed.arrived_centered and train in self._momentum)
+            )
             and departed.driving
             and not departed.standing
             and departed.entry == near
@@ -1736,13 +1773,20 @@ class LayoutInterface:
     def _passed(self, train: str, block: str) -> None:
         """The train's crossings earlier than the one into `block` carried
         through: no stop at their far sensors, `head_in`, `tail_in`, `reported`
-        and the deletion at the far sensor going on as before (#1169)."""
+        and the deletion at the far sensor going on as before (#1169). One
+        that arrived in a centered stop stops there no longer (#1663)."""
         for entered, crossing in list(self._crossing.items()):
             if entered == block:
                 return
-            if crossing.train == train and crossing.outstanding:
+            if crossing.train == train and (
+                crossing.outstanding or crossing.arrived_centered
+            ):
                 self._crossing[entered] = replace(
-                    crossing, outstanding=False, implied=False, standing=False
+                    crossing,
+                    outstanding=False,
+                    implied=False,
+                    standing=False,
+                    centered=False,
                 )
 
     def _publish_set(self) -> None:
@@ -2190,13 +2234,16 @@ class LayoutInterface:
         (`due`). Called from `settle`, after the overdue stop, so a train
         stopped there takes no step. Before each, a train in a far stop is
         looked at for creep speed (`_creep`, #1662), and so is one running
-        steady in a far stop whose last look is `STEP_S` old."""
+        steady in a far stop whose last look is `STEP_S` old; a train in a
+        centered stop is looked at for its target the same way (`_center`,
+        #1663)."""
         now = self._clock.now
         for train in list(self._momentum):
             held = self._momentum.get(train)
             if held is None or held.at + STEP_S > now:
                 continue
             self._creep(train)
+            self._center(train)
             held = self._momentum.get(train)
             if (
                 held is not None
@@ -2218,9 +2265,15 @@ class LayoutInterface:
         each, and `0.0` 0.7 s after the report: about 17 mm of track in N.
 
         A train at 0 is written `0.0` at once (`_stop`). A train already
-        braking for `far` is left as it is."""
+        braking for `far` at the final braking rate is left as it is; one
+        braking for the target of a centered stop at another rate brakes
+        from here at the final braking rate (`_center`, #1663)."""
         held = self._momentum.get(train)
-        if held is not None and held.braking == far:
+        if (
+            held is not None
+            and held.braking == far
+            and held.down == FINAL_BRAKING_KMH_S
+        ):
             return
         if held is None or held.speed == 0.0:
             self._stop(train)
@@ -2417,17 +2470,35 @@ class LayoutInterface:
         back the other way, which is not heading for that sensor, and no
         sign changes here (ADR-0084). A train in a far stop that has reached
         the point where it slows to creep speed is asked that instead
-        (`_creeping`, #1662)."""
-        flight = self._outstanding(train)
+        (`_creeping`, #1662).
+
+        A train in a centered stop is asked its limit too after its arrival
+        with the whole train in (`_stopping`), and one braking for its target
+        is asked it once that stop has ended, the far signal having left
+        `stop`: from the speed it has (#1663). One that has reached the point
+        where it stops is asked 0 instead (`_centering`)."""
+        flight = self._stopping(train)
         held = self._momentum.get(train)
         if flight is None or held is None or train in self._taken:
             return
         crossing = flight[1]
         if not crossing.driving or not crossing.implied:
             return
-        if held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
+        if held.braking is not None:
+            if (
+                held.braking != crossing.far
+                or not crossing.centered
+                or crossing.standing
+                or self._centered(train) is not None
+            ):
+                return
+        elif held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
             return
         limit, down = self._creeping(train, self._limit(train))
+        limit, centering = self._centering(train, limit)
+        if limit == 0.0:
+            self._brake_for_target(train, centering)
+            return
         self._ask(train, limit if crossing.head_first else -limit, down)
 
     def _held_kmh(self, train: str) -> float:
@@ -2462,7 +2533,8 @@ class LayoutInterface:
         sensor: the block's length less that past the entry sensor.
 
         A far stop is a train this app drives and gives a speed, that no
-        throttle holds, with a count (`_Crossing.ran`), its front short of
+        throttle holds, whose move does not end in a centered stop
+        (`_Crossing.centered`), with a count (`_Crossing.ran`), its front short of
         the far sensor of the block its move outstanding enters
         (`_short_of`), that sensor's signal showing `stop`, and its momentum
         asking a speed other than 0 the way the move takes it, not braking.
@@ -2476,6 +2548,7 @@ class LayoutInterface:
             not crossing.driving
             or not crossing.implied
             or crossing.standing
+            or crossing.centered
             or crossing.ran is None
             or held.braking is not None
             or held.asked == 0.0
@@ -2491,14 +2564,14 @@ class LayoutInterface:
 
     def _watched(self, train: str) -> bool:
         """Whether the train is in a far stop asked a speed above creep
-        speed, so `_creep` looks at it each step whether its speed changes
-        or not."""
+        speed, or in a centered stop and not yet braking, so `_creep` and
+        `_center` look at it each step whether its speed changes or not."""
         held = self._momentum.get(train)
-        return (
-            held is not None
-            and abs(held.asked) > CREEP_SPEED_KMH
-            and self._far_stop(train) is not None
-        )
+        if held is None:
+            return False
+        if held.braking is None and self._centered(train) is not None:
+            return True
+        return abs(held.asked) > CREEP_SPEED_KMH and self._far_stop(train) is not None
 
     def _creeping(self, train: str, speed: float) -> tuple[float, float | None]:
         """What the train is asked in place of `speed`, a magnitude in scale
@@ -2557,6 +2630,119 @@ class LayoutInterface:
         held = self._momentum[train]
         if held.speed == held.asked:
             self._momentum[train] = replace(held, at=self._clock.now)
+
+    def _stopping(self, train: str) -> tuple[str, _Crossing] | None:
+        """The crossing this app drives the train to a stop in: its move
+        outstanding (`_outstanding`), or where it has none, its last crossing
+        where that move ended in a centered stop with the whole train in
+        (`_Crossing.arrived_centered`, #1663). None otherwise."""
+        found: tuple[str, _Crossing] | None = None
+        for block, crossing in self._crossing.items():
+            if crossing.train == train:
+                found = (block, crossing)
+        if found is None or not (found[1].outstanding or found[1].arrived_centered):
+            return None
+        return found
+
+    def _centered(self, train: str) -> float | None:
+        """How far the train's front has left to run to its target, in mm
+        on the track, where it is in a centered stop, and None where it is
+        not (#1663). The target is `stop.target`: the front (block length +
+        train length) ÷ 2 past the entry sensor, by the count
+        (`_Crossing.ran`), less than 0 where the front is past it.
+
+        A centered stop is a train this app drives and gives a speed, that no
+        throttle holds, whose crossing (`_stopping`) is `centered`, with a
+        count, not standing for its far sensor, that sensor's signal showing
+        `stop`, and its momentum asking a speed other than 0 the way the move
+        takes it or braking for its target (`_center`). So the far signal
+        leaving `stop`, a move onward acted on and the far sensor's report
+        end it."""
+        flight = self._stopping(train)
+        held = self._momentum.get(train)
+        if flight is None or held is None or train in self._taken:
+            return None
+        block, crossing = flight
+        if (
+            not crossing.centered
+            or not crossing.driving
+            or not crossing.implied
+            or crossing.standing
+            or crossing.ran is None
+            or self._aspects.get(crossing.far, Aspect.STOP) != Aspect.STOP
+        ):
+            return None
+        if held.braking is None:
+            if held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
+                return None
+        elif held.braking != crossing.far:
+            return None
+        ran = crossing.ran + mm_per_s(crossing.ran_kmh, self._installation.scale) * (
+            self._clock.now - crossing.ran_at
+        )
+        length = self._roster.trains[train].length
+        return target(self._layout.blocks[block], length) - ran
+
+    def _centering(self, train: str, speed: float) -> tuple[float, float | None]:
+        """What the train is asked in place of `speed`, a magnitude in scale
+        km/h, and the rate it slows at, in scale km/h per second, None for
+        its deceleration (#1663). `speed` and None, bar a train in a centered
+        stop (`_centered`), not yet braking for its target, that has reached
+        the point where it stops.
+
+        That point is where the distance the train needs to stop from the
+        speed last written at its deceleration (`stop.slowing`) reaches the
+        distance left to the target, less the run of one step at that speed,
+        as for creep speed (`_creeping`). There it is asked 0, at its
+        deceleration, or at the rate that just stops it at the target where
+        that is higher (`stop.meeting`), never above `FINAL_BRAKING_KMH_S`,
+        and at that rate past the target."""
+        left = self._centered(train)
+        held = self._momentum.get(train)
+        if left is None or held is None or held.braking is not None:
+            return speed, None
+        scale = self._installation.scale
+        running = mm_per_s(abs(held.speed), scale)
+        rates = self._rates(train)
+        needs = slowing(running, 0.0, mm_per_s(rates.deceleration, scale))
+        if needs < left - running * STEP_S:
+            return speed, None
+        down = FINAL_BRAKING_KMH_S
+        if left > 0.0:
+            meets = kmh(meeting(running, 0.0, left), scale)
+            down = min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
+        return 0.0, down
+
+    def _center(self, train: str) -> None:
+        """A train in a centered stop looked at once a step (`_step`): where
+        it has reached the point where it stops (`_centering`, #1663), it is
+        asked 0 and brakes for its target, at a rate set here once
+        (`_Momentum.braking`, the block's far sensor): a move back out by the
+        end it came in at waits for its `0.0` (`_reverses`). A train running
+        steady short of that point is looked at again a step later
+        (`_Momentum.at`)."""
+        held = self._momentum.get(train)
+        if held is None or held.braking is not None or self._centered(train) is None:
+            return
+        speed, down = self._centering(train, abs(held.asked))
+        if speed == 0.0:
+            self._brake_for_target(train, down)
+            return
+        if held.speed == held.asked:
+            self._momentum[train] = replace(held, at=self._clock.now)
+
+    def _brake_for_target(self, train: str, down: float | None) -> None:
+        """The train in a centered stop asked 0 at `down` (`_ask`), and
+        braking for its target: held as braking for the far sensor of its
+        crossing (`_stopping`), so the step that writes its `0.0` puts back
+        the moves held for it (`_take_step`)."""
+        flight = self._stopping(train)
+        if flight is None:
+            return
+        self._ask(train, 0.0, down)
+        held = self._momentum.get(train)
+        if held is not None:
+            self._momentum[train] = replace(held, braking=flight[1].far)
 
     def _traction_rest(self) -> None:
         """Zero over every retained `wanted/traction` row the bus holds: the
@@ -3726,14 +3912,19 @@ class LayoutInterface:
         stands until its throttle sends `0` (`_on_throttle_wanted`, #1421);
         one slowing to its lever's `0` waits for none (`_asked`). A train
         nobody drives is written nothing, and neither is one that stands
-        already, which a held train its throttle drove on still does."""
+        already, which a held train its throttle drove on still does.
+
+        The far sensor of a move that arrived in a centered stop with the
+        whole train in brakes the train the same way, whoever drives it: one
+        a throttle holds and drives on, or one braking for its target, whose
+        braking goes on at the final braking rate (#1663)."""
         block = block_of(end)
         crossing = self._crossing.get(block)
         if (
             crossing is None
             or end != crossing.far
             or crossing.standing
-            or not crossing.outstanding
+            or not (crossing.outstanding or crossing.arrived_centered)
             or not (crossing.driving or crossing.train in self._taken)
         ):
             return
@@ -4224,6 +4415,10 @@ class LayoutInterface:
             self._blocked(block)
             if facts.head_in and not crossing.entry_said:
                 self._to_limit(crossing.train)
+        elif facts.whole_in and crossing.outstanding and crossing.centered:
+            self._arrived_centered(block, crossing)
+            self._put_back(crossing.train)
+            return
         elif facts.whole_in and crossing.outstanding and crossing.far in self._unknown:
             self._arrival(block, crossing)
             self._put_back(crossing.train)
@@ -4255,10 +4450,29 @@ class LayoutInterface:
             if crossing.train in self._taken and self._asked(crossing.train):
                 self._wait_for_zero.add(crossing.train)
             self._stop(crossing.train)
-        crossing = replace(crossing, implied=False, outstanding=False, standing=False)
+        crossing = replace(
+            crossing,
+            implied=False,
+            outstanding=False,
+            standing=False,
+            centered=False,
+        )
         self._crossing[block] = crossing
         self._overdue.pop(crossing.train, None)
         return crossing
+
+    def _arrived_centered(self, block: str, crossing: _Crossing) -> None:
+        """The move into a `centered` block by a train shorter than it over
+        with the whole train in (`_Crossing.centered`, #1663): the entry
+        sensor has read `occupied` and then `clear`, each having stood. The
+        arrival allowance no longer times it and the train leaves
+        `state/overdue`. Nothing is written, whoever drives the train: one
+        this app drives brakes on to its target (`_centered`), and its far
+        sensor still stops it (`_stand`). The crossing stays, so the next
+        move out by the far sensor reads that sensor's report as this train
+        (`_short_of_exit`). What a held move does next is `_put_back`'s."""
+        self._crossing[block] = replace(crossing, outstanding=False)
+        self._overdue.pop(crossing.train, None)
 
     def _put_back(self, train: str) -> None:
         """The moves held for this train's arrival back through the rules,
