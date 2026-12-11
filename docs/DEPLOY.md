@@ -49,9 +49,7 @@ credentials — and the declaration stays something you can paste into an issue
 while debugging a headless box.
 
 `control` adds one file of its own in that directory,
-`/etc/rails49/control.env`: where the store is rooted, the driver's two
-speeds if the defaults do not suit the locomotives
-([below](#the-drivers-speeds)), and on a box with no steel how long the
+`/etc/rails49/control.env`: where the store is rooted, and on a box with no steel how long the
 simulator takes over a move (#1229): `TC49_SIM_TRANSIT_S`, the seconds from a
 move's start to the train's head entering the next block, and
 `TC49_SIM_CLEAR_S`, the seconds for its tail to clear each sensor after that.
@@ -182,7 +180,7 @@ on the missing name rather than on anything to do with what was asked.
 
 **Two profiles, because a box either has steel under it or stands in for
 it.** `layout` is the software every box runs: the store, the built ui, and
-the scheduler, dispatcher, driver and `curves`, each its own container
+the scheduler, dispatcher and `curves`, each its own container
 (ADR-0059, decision 5). `steel` adds the layout interface bound to the hardware, on a box
 wired to a command station, and the recorder, which appends every message on
 the bus to `bus.jsonl` on the volume `record`; `python -m tc49.recorder.trip`
@@ -374,19 +372,17 @@ one gets a key the store can read and GitHub will not accept — a different
 fault reaching the same dead backup. It is an organisation setting and not a
 repository one, so no amount of work on the box finds it.
 
-### The driver's speeds
+### The railroad's speeds
 
-The driver turns a grant's aspect into a speed in scale km/h: `clear` 60 and
-`caution` 30 until a person sets others
+`clear` 60 and `caution` 30 in scale km/h until a person sets others
 ([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-[rails49/.github#90](https://github.com/rails49/.github/issues/90)). `layout`
-turns it into each locomotive's fraction.
+[rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 They are the railroad's, set in the Settings dialog's **Automatic driving** section and kept
-with the railroad, not anything on the box: the driver's service takes no
+with the railroad, not anything on the box: no service takes them from the
 environment
-([#1133](https://github.com/rails49/control/issues/1133)). A changed speed
-applies from the next grant; whether a train's traction follows it is
-`layout`'s to decide.
+([#1133](https://github.com/rails49/control/issues/1133)). `layout` keeps
+and says them and runs a train at its speed limit
+([#1659](https://github.com/rails49/control/issues/1659)).
 
 ### A silent throttle
 
@@ -577,7 +573,7 @@ changes what another matches.
 
 **Only what the door reaches joins the shared network.** `web`, `store`,
 `broker` and `camera` join `rails49`, the network the installation creates and every stack
-on the box shares; `scheduler`, `dispatcher`, `driver`, the layout interface
+on the box shares; `scheduler`, `dispatcher`, the layout interface
 and the simulator stay on this stack's own network, because they talk to the
 bus and not to browsers. Each of the four is on two networks and names the
 shared one again in a label, or the docker provider picks whichever container

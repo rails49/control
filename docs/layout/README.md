@@ -484,7 +484,7 @@ app cannot use is **held** until a facing naming the block the train departs
 arrives ([ADR-0095](../adr/0095-layout-holds-a-move-until-its-facing-names-the-block-the-train-departs.md)):
 none published for it, one it cannot spell, or one naming a block other than
 the one the train is departing. Guessing is a locomotive driven the wrong way
-down the track. The scheduler publishes the facing and the driver the move,
+down the track. The scheduler publishes the facing and the dispatcher the move,
 and the bus promises no order between two writers, so the move arriving first
 is ordinary running. Each facing puts the held move back through every rule, so
 a train taken off or placed elsewhere meanwhile has its move dropped then. A

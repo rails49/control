@@ -11,8 +11,8 @@ not repeated here. Each app's internals are its own page: the dispatcher's are
 ## Apps
 
 An **app** is a unit that will run as its own container
-([ADR-0013](adr/0013-apps-are-deployment-units.md)). Today there are nine in
-Python — store, scheduler, dispatcher, driver, simulator, layout, camera,
+([ADR-0013](adr/0013-apps-are-deployment-units.md)). Today there are eight in
+Python — store, scheduler, dispatcher, simulator, layout, camera,
 recorder, curves — and
 one in the browser: `ui/`, which is **one** app, one page holding
 one loaded railroad and a list of views of it
@@ -190,13 +190,6 @@ src/tc49/
                               left, then a loop that takes each
                               message as it arrives, until a signal
                               (ADR-0059)
-  driver/       driver.py     Driver — move_granted → move
-                __main__.py   `python -m tc49.driver --broker …`, the
-                              command line a container runs: the
-                              broker, the translator on it, then a loop
-                              that takes each message as it arrives, until
-                              a signal. No store — this app reads no
-                              documents (ADR-0059)
   simulator/    sim.py        Simulator — the second layout interface binding:
                               a discrete-event engine that schedules each
                               accepted move's sensors on fixed delays, owns
@@ -356,8 +349,8 @@ docs/
   research/        background reading
 ```
 
-An app gets a folder when it has internals worth writing down. `scheduler`,
-`driver` and `simulator` have none: their whole behaviour is their footprint
+An app gets a folder when it has internals worth writing down. `scheduler`
+and `simulator` have none: their whole behaviour is their footprint
 in [SYSTEM.md](SYSTEM.md#component-footprints), and an empty folder would
 suggest otherwise. `layout` has one because it is a second binding of a
 footprint the simulator also implements, and what each does with the same
@@ -397,7 +390,6 @@ tests/
                test_request_list  test_main
   bench/       test_metrics  test_sweep  test_cli  test_benchmarks
                test_detector  test_readings
-  driver/      test_driver  test_main
   simulator/   test_move  test_power  test_placement  test_pacing  test_live
                test_reading  test_cv_request  test_main
   layout/      test_align  test_move  test_aspects  test_power  test_reading
@@ -446,7 +438,7 @@ three start their processes with.
 
 pytest, with Hypothesis for the deadlock hunt. **All five properties drive
 the real assembly over the in-process bus**: each generated case wires
-scheduler, dispatcher, driver, and simulator together and interacts only by
+scheduler, dispatcher and simulator together and interacts only by
 publishing and observing events, so the bus contract itself gets thousands
 of adversarial runs for free. The single-threaded, no-I/O bus keeps
 Hypothesis throughput acceptable.
@@ -560,8 +552,8 @@ holds after each message, not that a request ever ends.
 
 `test_layout_stateful` does the same with `layout` as the binding, which the
 simulator's unaddressed trains never drive. It is a Hypothesis state machine
-over `LayoutInterface`, the scheduler, the dispatcher (`Incremental`) and the
-driver on one bus, with the railroad and roster of `tests/layout/railroad.py`,
+over `LayoutInterface`, the scheduler and the dispatcher (`Incremental`) on
+one bus, with the railroad and roster of `tests/layout/railroad.py`,
 driving `automatic`, a one-car train or two standing and the power on. The
 test plays the hardware, so no translator runs. Each step is one of the
 gestures above, the point drawn from the railroad's `12` and `13`; a take, a

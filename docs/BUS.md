@@ -268,9 +268,8 @@ arrives from the bus
 ## Event inventory
 
 A topic is named `tc49/<component>/<leaf>`: `layout`, `schedule`,
-`dispatch`, `drive`, `curves` or `ui`. `drive` holds one topic, the driver saying it is
-up: every other topic the driver publishes is a command, which sits under the
-component that answers it. `curves` holds two rows per decoder address, a
+`dispatch`, `curves` or `ui`. A command sits under the component that
+answers it, not the one that sends it. `curves` holds two rows per decoder address, a
 locomotive's speed curve and how the last action on its decoder stands, the
 row listing the decoder makes, and the request that starts an action on a
 decoder. The component comes first because it is the component that
@@ -283,8 +282,8 @@ A leaf names something that has happened, in the past tense. The two
 commands, `align` and `move`, are the exception: they are imperative, because
 a command is sent before what it asks for happens. They sit under `layout`
 because the layout interface is what responds to them; setting the route is
-still the dispatcher's job, and moving locomotives the driver's, which is who
-sends each — a fact the names no longer carry (rule 4,
+still the dispatcher's job, and so is commanding each move: it sends both —
+a fact the names no longer carry (rule 4,
 [ADR-0022](adr/0022-a-symbol-carries-its-hardware-address.md)).
 
 **A row marked `browser` is one any page may publish on.** The list of
@@ -340,7 +339,6 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/alive_confirmed` | event | layout | `layout` is up and built on a railroad, said once a second ([#716](https://github.com/rails49/control/issues/716), [#1113](https://github.com/rails49/control/issues/1113)) |
 | `tc49/schedule/scheduler_alive_confirmed` | event | scheduler | the scheduler is up and built on a railroad, said once a second ([#1113](https://github.com/rails49/control/issues/1113)) |
 | `tc49/dispatch/dispatcher_alive_confirmed` | event | dispatcher | the dispatcher is up and built on a railroad, said once a second ([#1113](https://github.com/rails49/control/issues/1113)) |
-| `tc49/drive/driver_alive_confirmed` | event | driver | the driver is up with a railroad loaded, said once a second ([#1113](https://github.com/rails49/control/issues/1113)) |
 | `tc49/layout/sensor` | event | any | what one sensor reads, from whatever watches it, at least once a second ([#1147](https://github.com/rails49/control/issues/1147)) |
 | `tc49/layout/state/unknown_sensors` | state | layout, simulator | the sensors that are not reporting ([#1148](https://github.com/rails49/control/issues/1148)) |
 | `tc49/layout/state/overdue` | state | layout, simulator | the trains `layout` stopped because a move did not arrive within the arrival allowance ([#1189](https://github.com/rails49/control/issues/1189)) |
@@ -349,7 +347,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([ADR-0051](adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([ADR-0041](adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/align` | command | any | throw these points, and authorise the transit it names, if any |
-| `tc49/layout/move` | command | any | take the train across, this fast |
+| `tc49/layout/move` | command | dispatcher | take the train across, right after its grant at `caution` or `clear` ([#1664](https://github.com/rails49/control/issues/1664)) |
 | `tc49/layout/withdraw_wanted` | event | dispatcher | take back this move where the train is still in its block: nothing has driven it since the move was acted on, or it runs short of its own block's far sensor ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
@@ -418,7 +416,6 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | --- | --- |
 | Scheduler | `tc49/dispatch/#` **and** `tc49/schedule/#`, **and** `tc49/layout/state/clock` and `tc49/layout/state/power` where it keeps timetables |
 | Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
-| Driver | `tc49/dispatch/move_granted` |
 | Curves | `tc49/layout/pass_timed`, `tc49/layout/state/settings`, `tc49/curves/decoder_wanted` **and** `tc49/layout/cv_answered` |
 | Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/momentum_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/cv_asked` where it serves CV requests, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
@@ -538,8 +535,6 @@ what a drop would cost:
 - A `decoder_wanted` whose `action` is none of the three is dropped. A setup
   row whose `action` or `state` is none of its three is dropped, and the row
   read last for that address stands.
-- A grant whose `aspect` the driver has no speed for sends no move, so the
-  train stays where it is, as on `stop`.
 - Any `link` but `up` reads as not up, and the railroad's power folds to
   `off`.
 - An unreadable `state/moving` reads as `true`, so it never ends a drain:
@@ -770,16 +765,14 @@ what a drop would cost:
   ([#716](https://github.com/rails49/control/issues/716),
   [#1113](https://github.com/rails49/control/issues/1113)).
 - `tc49/schedule/scheduler_alive_confirmed`,
-  `tc49/dispatch/dispatcher_alive_confirmed`,
-  `tc49/drive/driver_alive_confirmed` — payload `{}`. Each app publishes its
-  own as `layout` publishes `alive_confirmed`: once a second by the monotonic
-  clock from its loop, while it is built on a railroad, and none while
-  it stands. The driver reads no documents, so for it built is a railroad
-  loaded. **Not retained**, for the same reason. **Not marked `browser`**:
+  `tc49/dispatch/dispatcher_alive_confirmed` — payload `{}`. Each app
+  publishes its own as `layout` publishes `alive_confirmed`: once a second
+  by the monotonic clock from its loop, while it is built on a railroad,
+  and none while it stands. **Not retained**, for the same reason. **Not marked `browser`**:
   every page already reads `tc49/#`, and the mark would let a page say an app
   is up when it is not. Each leaf names its app, a leaf being unique across
   the inventory. The consumer is the page: while the loaded railroad is
-  built, it expects all four of these and `layout`'s, and names on the band
+  built, it expects both of these and `layout`'s, and names on the band
   each app it has not heard for 3 s, one never heard since the page
   connected included, until that app is heard again. With no railroad
   loaded, or one not built, it judges none. This is the one place that
@@ -845,10 +838,13 @@ what a drop would cost:
   one of the two `null` is unreadable and dropped whole
   ([ADR-0068](adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
-  grant's qualified transit split; `into`: the block entered; `speed`: a
-  magnitude in scale km/h, unsigned, which `layout` does not read. A move with
-  a `speed` and one without are acted on alike: `layout` runs the train at its
-  speed limit where its front is, from the block's fields and the far
+  grant's qualified transit split at the first `.`; `into`: the block
+  entered. No speed. The dispatcher publishes one right after each
+  `move_granted` whose `aspect` is `caution` or `clear`, with that grant's
+  `train` and `into`; a grant made again after `move_withdrawn` gets
+  another, and a grant at `stop` gets none
+  ([#1664](https://github.com/rails49/control/issues/1664)). `layout` runs
+  the train at its speed limit where its front is, from the block's fields and the far
   signal's aspect, and works out which way it goes along the track from the
   geometry and the way round each locomotive stands
   ([#1659](https://github.com/rails49/control/issues/1659),
@@ -1684,6 +1680,9 @@ payload is read defensively, and one that fails the read is dropped.
   `<connection>.<transit>`; `into`: the block entered; `aspect`: enum `stop`,
   `caution` or `clear`
   ([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+  The dispatcher publishes `tc49/layout/move` right after each grant at
+  `caution` or `clear`
+  ([#1664](https://github.com/rails49/control/issues/1664)).
 - `tc49/dispatch/grant_refused` — `id`; `reason`: enum `unsafe`, `held` or
   `transit_conflict`, the set `tc49.lib.inventory.Refusal`; `obstacles`: list
   of `{resource, holder}` — the block or transit that blocked a candidate, and
