@@ -155,7 +155,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
   asks on `tc49/schedule/timetable_start_wanted`, whatever power reads and
   wherever its trains stand. The scheduler publishes
   `tc49/layout/clock_wanted` with the start time on day 0, or with
-  `stop.at` after a stop, and the phase is `running`.
+  `stop.at` after a stop, and the phase is `running`. The row that reads
+  `running` goes out before the frames of any entry released then (#1670).
 - An entry the rule says is due is released: one with `to` as a drag of its
   train to those arrival ends, which chains after the train's latest
   request in flight as a person's drag does, and a turn-round as the
@@ -1127,9 +1128,9 @@ class Scheduler:
         train is sent to the block it stood in at the stop
         (`_to_start_blocks`). A `starting` timetable is started, whatever
         power reads, whichever requests to start blocks are still out and
-        wherever its trains stand. Dropped in `running`, with none loaded,
-        and in `stopped` before an allocation row was read
-        (`release.resumes`)."""
+        wherever its trains stand (`_start`, which publishes the row that
+        reads `running`). Dropped in `running`, with none loaded, and in
+        `stopped` before an allocation row was read (`release.resumes`)."""
         if not wanted_start(payload):
             return
         if release.resumes(self._state):
@@ -1152,13 +1153,17 @@ class Scheduler:
         block is turned where `_face_as_recorded` says, the phase is
         `running`, and the clock is asked to be set on
         `tc49/layout/clock_wanted` with no `speed_up`: to the timetable's
-        start time, or to `stop.at` after a stop (`release.started`). The
-        caller asked `release.starts` first, and releases no entry before
+        start time, or to `stop.at` after a stop (`release.started`). Then
+        the row that reads `running` is published (`_publish_timetable`), so
+        it goes out before the frames of any entry released then (#1670).
+        The caller asked `release.starts` first, and releases no entry before
         this."""
+        assert self._store is not None
         for train in release.start_blocks(self._state):
             self._face_as_recorded(train)
         self._state = release.started(self._state)
         self._bus.publish(CLOCK_WANTED, {"time": self._state.clock})
+        self._publish_timetable(self._store)
 
     def _face_as_recorded(self, train: str) -> None:
         """`train` turned, as `_turn` turns it, where it has a start block
@@ -1216,14 +1221,15 @@ class Scheduler:
         """What follows every message the scheduler takes, where it was
         given a store: the release rule is told the trains on the layout,
         where each stands and which cross a transit (`release.located`), and
-        asked what to do, the timetable's document is written where it
-        changed, and the state row is published where it changed (#1352). What the rule answers is
-        `untitled` made, the loaded timetable started (`_start`) and its due
-        entries released (`_release`), in that order (#1353).
+        asked what to do, and the timetable is written and its row published
+        (`_publish_timetable`) (#1352). What the rule answers is `untitled`
+        made, the loaded timetable started (`_start`) and its due entries
+        released (`_release`), in that order (#1353). Where the timetable
+        was started, `_start` has published its row that reads `running`,
+        before an entry is released (#1670).
 
         The rule is told no trains until an allocation row was read, and
-        makes no timetable until then. A change of an entry's state alone is
-        no change to the document.
+        makes no timetable until then.
         """
         if self._store is None:
             return
@@ -1240,10 +1246,16 @@ class Scheduler:
         if release.starts(self._state):
             self._start()
         self._release()
+        self._publish_timetable(self._store)
+
+    def _publish_timetable(self, store: Timetables) -> None:
+        """The timetable's document written to `store` where it changed, and
+        the state row published where it changed. A change of an entry's
+        state alone is no change to the document."""
         timetable = self._state.timetable
         if timetable is not None and timetable != self._written:
             self._written = timetable
-            self._store.put_timetable(timetable)
+            store.put_timetable(timetable)
         said = release.row(self._state)
         if said != self._said:
             self._said = said

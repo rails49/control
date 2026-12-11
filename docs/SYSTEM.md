@@ -1069,8 +1069,10 @@ It **loads** a timetable and **releases** its entries on the fast clock
   starts when a person asks on `tc49/schedule/timetable_start_wanted`,
   whatever power reads and wherever its trains stand. The scheduler publishes
   `tc49/layout/clock_wanted` with the start time on day 0, or with `stop.at`
-  after a stop, and the phase is `running`. The binding keeps that time as
-  the railroad's clock start.
+  after a stop, and the phase is `running`. The row that reads `running`
+  goes out before the frames of any entry released then
+  ([#1670](https://github.com/rails49/control/issues/1670)). The binding
+  keeps that time as the railroad's clock start.
   After a start, a row said before the clock took that time can still
   arrive. Rows are passed over until one reads from that time to two
   beats past it, twice the speed-up in seconds.

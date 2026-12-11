@@ -1493,7 +1493,9 @@ payload is read defensively, and one that fails the read is dropped.
     starts: when power
     reads `on`, `positioning` is empty and each train that has a start
     block and is on the layout stands in it, or at
-    `timetable_start_wanted`. A train's start block is the one `stop.trains`
+    `timetable_start_wanted`. The row that reads `running` goes out before
+    the frames of any entry released then
+    ([#1670](https://github.com/rails49/control/issues/1670)). A train's start block is the one `stop.trains`
     gives it where the row has `stop`, and the one `trains` gives it
     otherwise. A train `stop.trains` does not name has none while the row
     has `stop`. A train stands in the block
