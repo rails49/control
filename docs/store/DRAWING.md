@@ -77,7 +77,7 @@ transits.
 
 | Symbol | Kind | Pins | Transits | Concurrent | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Block | `block` | 2 (`A`, `B`) | the block itself | n/a | length; a signal address per signalled end, a sensor name per end named otherwise, a stopping distance per end that brakes |
+| Block | `block` | 2 (`A`, `B`) | the block itself | n/a | length; a signal address per signalled end, a sensor name per end named otherwise, a stopping distance per end that brakes; a passing speed, a stopping speed and a stop position for the block |
 | Terminal | `terminal` | 1 (`P`) | none | n/a | marks a deliberate track end |
 | Turnout | `turnout` | 3 (`toe`, `straight`, `diverging`) | `straight`, `diverging` | none | turns in 45 degree steps |
 | Crossing | `crossing` | 4 (`a1`, `a2`, `b1`, `b2`) | `a`, `b` | none | a grade crossing: one train at a time |
@@ -109,7 +109,9 @@ the name the hardware watching an end knows its sensor by — an end saying
 nothing is watched under `<block>.<end>`, which is what most ends want
 ([Hardware ids](#hardware-ids)). Under `stopping` is how far a train may run
 past an end's sensor, for the ends that brake
-([Stopping distance](#stopping-distance)).
+([Stopping distance](#stopping-distance)). `passing_speed`, `stopping_speed`
+and `stop_position` are the block's own, one set for both directions
+([Block speeds and stop position](#block-speeds-and-stop-position)).
 
 Everything about these symbols is fixed, so a drawing writes only `kind` and
 the names it wants (below). In particular none of them declares anything
@@ -179,7 +181,10 @@ symbols:
 
 - **Symbols are a mapping from name to `kind` and its properties.** A block
   takes a `length` and optional `signals`, `sensors` and `stopping`, each
-  keyed by its ends ([Stopping distance](#stopping-distance)); a portal a
+  keyed by its ends ([Stopping distance](#stopping-distance)), and optional
+  `passing_speed`, `stopping_speed` and `stop_position`, one each for the
+  block ([Block speeds and stop position](#block-speeds-and-stop-position));
+  a portal a
   `label`; a turnout
   or a slip an optional `addr`
   ([Hardware ids](#hardware-ids)); a terminal and a
@@ -436,6 +441,29 @@ A fixed crossing has no motor and takes no `addr`. Nothing in the concurrency
 model changes: the library declares nothing concurrent through a crossing or a
 slip, because every route through one takes the shared frog, so two ways never
 run through a slip at once whatever its motor is doing.
+
+## Block speeds and stop position
+
+A block takes three optional fields for the block as a whole: its passing
+speed, its stopping speed and its stop position (GLOSSARY.md, **Passing
+speed**, **Stopping speed**, **Stop position**). There is one set per block,
+and it holds for both directions through it.
+
+```yaml
+up_w: { kind: block, length: 3200, passing_speed: 80, stopping_speed: 25, stop_position: centered }
+```
+
+- `passing_speed`: scale km/h, a number above 0 and at most 500. A block that
+  gives none sets no limit.
+- `stopping_speed`: scale km/h, the same range. A block that gives none has
+  30.
+- `stop_position`: `far` or `centered`. A block that gives none has `far`.
+
+A speed that is a bool, a string, not finite, 0 or below, or above 500 is
+refused, and so is a `stop_position` that is neither word, naming the block
+and the field, as a bad `length` is. Derivation writes each field into the
+layout document's block as the drawing gives it, and leaves out a field the
+drawing does not give ([LAYOUT.md](LAYOUT.md#the-derived-layout)).
 
 ## Stopping distance
 
