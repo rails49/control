@@ -393,6 +393,7 @@ from tc49.lib.inventory import (
 from tc49.lib.layout import (
     FACINGS,
     HEAD,
+    STOPPING_SPEED_KMH,
     Layout,
     block_of,
     end_letter,
@@ -554,19 +555,26 @@ class _Crossing(Seen):
     (#297). `transit` is what it crosses, qualified, which is how a
     `withdraw_wanted` names the move it asks back (#1068).
 
-    `implied` is what this move is worth on each addressed car — the speed the
-    grant implies, as that car's signed fraction — and it is what decides
-    whether a train is given a speed when this app takes up its
+    `exit` is the sensor the train leaves `origin` by, the end of it the
+    transit crosses. `left` is whether the train's front has passed it: where
+    this app holds the crossing that brought the train into `origin` by that
+    sensor as its far sensor, what that crossing says of it when the move is
+    acted on (`far_said`), and where it holds none, whether the sensor reads
+    `occupied` then; and from that sensor's next `occupied` report in order
+    in either case (`_left`). Until the head is in the entered block it says
+    whether the train's speed limit is the one of `origin` or its maximum
+    speed (`_short_of`).
+
+    `implied` is whether this move gives the train a speed: it has a car
+    with an address and the move could be signed (`_traction`). It is what
+    decides whether a train is given a speed when this app takes up its
     driving mid-transit: released standing in `automatic`, the railroad
-    switched to `automatic` under it, or `on` after a cut. The fractions in it
-    are those of when it was set: each write computes them again from
-    `heading` and the speed curves its change of speed began with (`_ask`).
-    `heading` is the
-    same speed in scale km/h, head first positive, set once when the move is
-    acted on (`_traction`) and before it is composed onto the cars: what a
-    lever reversing the train is compared against (ADR-0084) and what the
-    `caution` drop reads
-    (rails49/.github#90).
+    switched to `automatic` under it, or `on` after a cut. It goes false
+    where the grant implies nothing more: at the arrival, at a wrong point
+    report, at the overdue stop and with a further move (`_passed`).
+    `head_first` is which way the move runs the train, set once when the
+    move is acted on (`_traction`). How fast is the train's speed limit where
+    its front is, worked out each time a speed is asked (`_limit`).
 
     `outstanding` is whether the move is still going anywhere. It goes false
     on the arrival, and with a further `move` that carries the train through
@@ -640,11 +648,13 @@ class _Crossing(Seen):
     """
 
     origin: str
+    exit: str
     far: str
     train: str
     transit: str
-    implied: tuple[tuple[str, float], ...] = ()
-    heading: float = 0.0
+    left: bool = False
+    implied: bool = False
+    head_first: bool = True
     driving: bool = True
     outstanding: bool = True
     reported: tuple[tuple[str, str], ...] = ()
@@ -1455,7 +1465,7 @@ class LayoutInterface:
                 brought,
                 outstanding=True,
                 implied=onward.implied,
-                heading=onward.heading,
+                head_first=onward.head_first,
                 driving=onward.driving,
                 timed=onward.timed,
             )
@@ -1570,17 +1580,16 @@ class LayoutInterface:
             self._held[transit] = commanded
             return
         driving = self._drives(commanded.train)
-        traction = self._traction(commanded, near)
-        if traction is None:
+        wheels = bool(self._addressed(commanded.train))
+        head_first = self._traction(commanded, near)
+        if wheels and head_first is None:
             if driving:
-                if commanded.speed is not None:
-                    self._unfaced[transit] = commanded
+                self._unfaced[transit] = commanded
                 return
             # A move this app is not driving runs its course whatever it could
             # have made of the sign: nothing is being written, so there is no
             # wrong way to drive it and no refusal to make (#297).
-            traction = (0.0, ())
-        heading, wheels = traction
+            wheels = False
         if wheels and self._reverses(commanded.train, near):
             self._reversing[transit] = commanded
             return
@@ -1598,13 +1607,28 @@ class LayoutInterface:
             self._driven.add(commanded.train)
         else:
             self._driven.discard(commanded.train)
+        # Whether the front is past the sensor it leaves by: the train's own
+        # crossing into this block says so where that sensor is its far
+        # sensor, and the sensor's reading where the train was placed here or
+        # its last move ended here (`_Crossing.left`).
+        before = self._crossing.get(block_of(near))
+        if (
+            before is not None
+            and before.train == commanded.train
+            and before.far == near
+        ):
+            left = before.far_said
+        else:
+            left = self._reads_occupied(near)
         crossing = _Crossing(
             origin=block_of(near),
+            exit=near,
             far=opposite_end(entered),
             train=commanded.train,
             transit=transit,
+            left=left,
             implied=wheels,
-            heading=heading,
+            head_first=bool(head_first),
             driving=driving,
             reported=reported,
         )
@@ -1665,7 +1689,7 @@ class LayoutInterface:
                 return
             if crossing.train == train and crossing.outstanding:
                 self._crossing[entered] = replace(
-                    crossing, outstanding=False, implied=(), standing=False
+                    crossing, outstanding=False, implied=False, standing=False
                 )
 
     def _publish_set(self) -> None:
@@ -1726,28 +1750,23 @@ class LayoutInterface:
                     continue
                 if crossing.driving or crossing.train in self._taken:
                     self._stop(crossing.train)
-                self._crossing[block] = replace(crossing, implied=())
+                self._crossing[block] = replace(crossing, implied=False)
         self._publish_set()
 
     # -- the traction write -------------------------------------------------
 
-    def _traction(
-        self, commanded: Command, near: str
-    ) -> tuple[float, tuple[tuple[str, float], ...]] | None:
-        """What this move is worth on each of the train's decoders: one signed
-        fraction per addressed car, `()` where the train has none, and None
-        where the move cannot be acted on for want of the facts to sign it
-        (#296). Beside it, the move's speed in scale km/h, head first
-        positive, and `0.0` where nothing is written. The move is signed here
-        once: every later write for it reads this speed and no facing row
-        (`_Crossing.heading`, `_Momentum`).
+    def _traction(self, commanded: Command, near: str) -> bool | None:
+        """Which way this move runs the train: whether head first, and None
+        where the move cannot be signed for want of a facing (#296). The move
+        is signed here once: every later write for it reads this and no
+        facing row (`_Crossing.head_first`, `_Momentum`).
 
-        **How fast** is the move's own speed, a magnitude in scale km/h — the
-        sign is this app's to give and never the command's, so the magnitude
-        is taken and whatever sign a publisher put on it is not (SYSTEM.md,
-        *Layout interface*), and held to the train's maximum speed (`_rates`,
-        #1564). Each car's fraction is read off the speed curve for its
-        address (`_fractions`, rails49/.github#90).
+        **How fast** is not the move's to say: it is the train's speed limit
+        where its front is, worked out at each speed asked (`_limit`, #1659).
+        The command's `speed` is not read, and a move that states one and a
+        move that states none are acted on alike. Each car's fraction is read
+        off the speed curve for its address (`_fractions`,
+        rails49/.github#90).
 
         **Which way** is three facts composed. The first is whether the move
         leaves the end the train faces: `near` is the end of the origin block
@@ -1775,29 +1794,21 @@ class LayoutInterface:
         cars carry no address at all — the simulator's trains are like this,
         and so is anything a hand moves — still gets its `align`, its near-end
         check and its crossing record, and simply has nothing to publish. That
-        is why the answer is `()` rather than None, and why a train the roster
-        does not name at all reaches the same answer: there are no wheels
-        here to turn wrongly.
+        is why `_cross` asks for its addressed cars before it asks this, and
+        why a train the roster does not name at all is carried out the same
+        way: there are no wheels here to turn wrongly.
 
         **No facing, no move.** A train that has wheels to turn and no facing
         this app can use — none published, one it cannot spell, or one naming
         another block than the one the train is departing — gets None, and
         `_cross` holds the move until a facing naming the departed block
-        arrives (ADR-0095). A move that states no **speed** gets None too, and
-        is dropped: this app would have to choose a number nobody asked for.
+        arrives (ADR-0095).
         """
-        if not self._addressed(commanded.train):
-            return 0.0, ()
         facing = self._faces(commanded.train, block_of(near))
-        if facing is None or commanded.speed is None:
+        if facing is None:
             return None
         nose_first = facing_ends(facing)[1] == near
-        head_first = self._head_first(commanded.train, nose_first)
-        speed = min(abs(commanded.speed), self._rates(commanded.train).maximum)
-        return (
-            speed if head_first else -speed,
-            self._fractions(commanded.train, head_first, speed),
-        )
+        return self._head_first(commanded.train, nose_first)
 
     def _head_first(self, train: str, nose_first: bool) -> bool:
         """Whether a movement of the train is head first: nose-first with
@@ -2201,7 +2212,7 @@ class LayoutInterface:
         and a `_give` that asks none leaves the crossing untimed (#1190),
         bar one to a train standing for its far sensor, whose allowance runs
         on as it was."""
-        crossing = self._lowered(replace(crossing, driving=True))
+        crossing = replace(crossing, driving=True)
         count = self._counts.get(crossing.far)
         reached = count is not None and count.level == OCCUPIED
         if reached or crossing.standing:
@@ -2222,9 +2233,9 @@ class LayoutInterface:
             return
         if not crossing.implied:
             return
-        if any(speed != 0.0 for _addr, speed in crossing.implied):
-            self._driven.add(crossing.train)
-        self._ask(crossing.train, crossing.heading)
+        self._driven.add(crossing.train)
+        limit = self._limit(crossing.train)
+        self._ask(crossing.train, limit if crossing.head_first else -limit)
 
     def _timeable(self, crossing: _Crossing) -> bool:
         """Whether the arrival allowance may time this crossing (#1190): a
@@ -2240,7 +2251,7 @@ class LayoutInterface:
         its standing for its far sensor aside: one it implies, both sensors not
         unknown, and the train not overdue."""
         return (
-            any(speed != 0.0 for _addr, speed in crossing.implied)
+            crossing.implied
             and not self._blind(crossing)
             and crossing.train not in self._overdue
         )
@@ -2257,72 +2268,88 @@ class LayoutInterface:
             and crossing.train not in self._taken
         )
 
-    def _due(self, crossing: _Crossing) -> bool:
-        """Whether this crossing is one the `caution` drop applies to: this app
-        driving it with its head in the block and a speed to give, towards a
-        far signal at `stop`. The head counts as in from the entry sensor's
-        first `occupied` report since the move was acted on (`entry_said`), or
-        from a level that has stood (`head_in`): an action that lowers a speed
-        does not wait for the confirm time (rails49/.github#88). An end
-        `state/aspects` does not name reads `stop`, which covers an end with no
-        signal and the time before the first value (#1169)."""
-        return (
-            crossing.outstanding
-            and crossing.driving
-            and (crossing.entry_said or crossing.head_in)
-            and bool(crossing.implied)
-            and self._aspects.get(crossing.far, Aspect.STOP) == Aspect.STOP
-        )
+    def _short_of(self, train: str) -> str | None:
+        """The far sensor the train's front is short of: the end it leaves
+        the block its front is in by. None where the front is past that
+        sensor and short of the next block's entry sensor, and for a train
+        this app holds no crossing for (#1659).
 
-    def _caution(self, train: str) -> float:
-        """The train's speed at `caution`, in scale km/h: the railroad's,
-        held to the train's maximum speed (`_rates`, #1564). Read as `caution`
-        now stands, a person's change holding from the next check."""
-        return min(self._settings.speeds["caution"], self._rates(train).maximum)
+        The front is in the block of the last of the train's crossings whose
+        entry sensor has reported `occupied` in order since its move was
+        acted on (`entry_said`), or has had that level stand (`head_in`).
+        With no such crossing it is in the block its first crossing leaves,
+        where the train was placed or its last move ended.
 
-    def _lowered(self, crossing: _Crossing) -> _Crossing:
-        """The crossing with its speed brought down to the train's `caution`
-        (`_caution`) where the drop is due and it runs faster, the sign kept.
-        It never raises a speed."""
-        caution = self._caution(crossing.train)
-        if not self._due(crossing) or abs(crossing.heading) <= caution:
-            return crossing
-        head_first = crossing.heading > 0.0
-        return replace(
-            crossing,
-            heading=caution if head_first else -caution,
-            implied=self._fractions(crossing.train, head_first, caution),
-        )
+        Where a move carries the train on out of that block, the far sensor
+        is the one that move leaves by (`_Crossing.exit`), and the front is
+        past it where that move says so (`_Crossing.left`). With no move out
+        of the block, the far sensor is the end opposite the one the train
+        came in by, and the front counts as short of it whatever that sensor
+        has reported: the train brakes there (`_stand`), and a speed given
+        back where the reading did not stand is that block's
+        (`_stood_clear`)."""
+        entered: _Crossing | None = None
+        onward: _Crossing | None = None
+        for crossing in self._crossing.values():
+            if crossing.train != train:
+                continue
+            if crossing.entry_said or crossing.head_in:
+                entered, onward = crossing, None
+            elif onward is None:
+                onward = crossing
+        if onward is not None:
+            return None if onward.left else onward.exit
+        return entered.far if entered is not None else None
 
-    def _lower(self, block: str) -> None:
-        """The `caution` drop, checked (#1169): a train at `clear` whose far
-        signal shows `stop` has only its braking left after its far sensor.
-        Checked at the entry sensor's first `occupied` report since the
-        move was acted on (`_entered`), when that level has stood
-        (`_read_crossing`) and at each `state/aspects` (rails49/.github#88).
-        Kept on the crossing, so whatever gives the speed later gives
-        this one (`_give`), and asked of the train's momentum where the speed
-        asked of it is above the train's `caution` (`_caution`) the way the
-        move takes it, so the train slows to that in steps (`_ask`). It never
-        raises a speed
-        and is not given back: the entry
-        sensor reading `clear` again before the confirm time, as under a short
-        train, raises nothing. Measured on the speed asked of the train and
-        not on the grant, as a train released at a person's slow speed does
-        not lurch; and a train a person left running back the other way is not
-        heading for that sensor, and no sign changes here (ADR-0084)."""
-        crossing = self._crossing.get(block)
-        if crossing is None or not self._due(crossing):
-            return
-        crossing = self._lowered(crossing)
-        self._crossing[block] = crossing
-        train = crossing.train
-        caution = self._caution(train)
+    def _limit(self, train: str) -> float:
+        """The train's speed limit where its front is, in scale km/h
+        (GLOSSARY.md, **Speed limit**, #1659).
+
+        Short of the far sensor of the block its front is in (`_short_of`):
+        that block's passing speed where the signal at that sensor shows
+        `caution` or `clear`, and the block's stopping speed where it shows
+        `stop`, `STOPPING_SPEED_KMH` where the block gives none. A block that
+        gives no passing speed sets no limit. An end `state/aspects` does not
+        name reads `stop`, which covers an end with no signal and the time
+        before the first value (#1169). Past that sensor: the train's maximum
+        speed. Every limit is held to the train's maximum speed (`_rates`,
+        #1564), and a speed asked to its top speed (`_ask`)."""
+        maximum = self._rates(train).maximum
+        far = self._short_of(train)
+        if far is None:
+            return maximum
+        block = block_of(far)
+        if self._aspects.get(far, Aspect.STOP) == Aspect.STOP:
+            limit = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
+        else:
+            limit = self._layout.passing_speed.get(block, maximum)
+        return min(limit, maximum)
+
+    def _to_limit(self, train: str) -> None:
+        """A train this app drives asked its speed limit where its front now
+        is (`_limit`), up or down, from the speed it has (`_ask`, #1659).
+        Called where the front reaches a sensor (`_entered`, `_left`,
+        `_read_crossing`) and where `state/aspects` changes the limit
+        (`_on_aspects`).
+
+        Only a train with a move outstanding that this app drives and gives
+        a speed, that no throttle holds, and whose momentum asks a speed
+        other than 0 the way the move takes it. So a train that stands, or
+        brakes for its far sensor, is written nothing: a move starts it, and
+        `_give` asks its limit then. Nor is a train a person left running
+        back the other way, which is not heading for that sensor, and no
+        sign changes here (ADR-0084)."""
+        flight = self._outstanding(train)
         held = self._momentum.get(train)
-        asked = held.asked if held is not None else 0.0
-        if abs(asked) <= caution or (asked > 0.0) != (crossing.heading > 0.0):
+        if flight is None or held is None or train in self._taken:
             return
-        self._ask(train, caution if asked > 0.0 else -caution)
+        crossing = flight[1]
+        if not crossing.driving or not crossing.implied:
+            return
+        if held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
+            return
+        limit = self._limit(train)
+        self._ask(train, limit if crossing.head_first else -limit)
 
     def _traction_rest(self) -> None:
         """Zero over every retained `wanted/traction` row the bus holds: the
@@ -2587,7 +2614,8 @@ class LayoutInterface:
             self._crossing[block] = replace(
                 crossing, driving=True, standing=False, timed=self._clock.now
             )
-            self._lower(block)
+            if abs(self._momentum[train].asked) > self._limit(train):
+                self._to_limit(train)
             return
         self._take_up(train)
 
@@ -3222,9 +3250,14 @@ class LayoutInterface:
         shown = shown_aspects(payload)
         if shown is None:
             return
+        limits = {
+            crossing.train: self._limit(crossing.train)
+            for crossing in self._crossing.values()
+        }
         self._aspects = shown
-        for block in list(self._crossing):
-            self._lower(block)
+        for train, limit in limits.items():
+            if self._limit(train) != limit:
+                self._to_limit(train)
         for end, aspect in shown.items():
             addr = self._layout.signal_at.get(end)
             if addr is None:
@@ -3456,6 +3489,7 @@ class LayoutInterface:
             self._entered(end)
             self._far_reported(end)
             self._timed(end)
+            self._left(end)
         if (
             level == self._level.get(end)
             and end not in self._unknown
@@ -3637,7 +3671,8 @@ class LayoutInterface:
                 entry_at=self._clock.now,
                 entry_changes=self._changes.get(addr, 0),
             )
-        if not crossing.entry_said:
+        first = not crossing.entry_said
+        if first:
             under = self._reads_occupied(crossing.far)
             crossing = replace(
                 crossing,
@@ -3645,8 +3680,9 @@ class LayoutInterface:
                 far_said=crossing.far_said or under,
             )
         self._crossing[block] = replace(crossing, entry_said=True)
-        self._lower(block)
         self._blocked(block)
+        if first:
+            self._to_limit(crossing.train)
 
     def _far_reported(self, end: str) -> None:
         """An `occupied` report from `end`, kept where it is the far sensor of
@@ -3655,6 +3691,20 @@ class LayoutInterface:
         crossing = self._crossing.get(block)
         if crossing is not None and end == crossing.far:
             self._crossing[block] = replace(crossing, far_since_entry=True)
+
+    def _left(self, end: str) -> None:
+        """An `occupied` report in order from `end`, kept on each crossing
+        that leaves its block by it (`_Crossing.left`): the train's front is
+        past the far sensor of the block it was in. The first such report
+        since the move was acted on is where no block's limit holds any
+        longer, so a train this app drives is asked its limit, its maximum
+        speed, from the speed it has (`_to_limit`, #1659). Called after the
+        pass through that block is said (`_timed`), so the speed a pass
+        states is the one the train ran the block at."""
+        for block, crossing in list(self._crossing.items()):
+            if crossing.exit == end and not crossing.left:
+                self._crossing[block] = replace(crossing, left=True)
+                self._to_limit(crossing.train)
 
     def _timed(self, end: str) -> None:
         """An `occupied` report from `end`, where it is the far sensor of a
@@ -3787,7 +3837,7 @@ class LayoutInterface:
         self._publish_overdue()
         for block, crossing in overdue:
             self._stop(crossing.train)
-            self._crossing[block] = replace(crossing, implied=(), timed=None)
+            self._crossing[block] = replace(crossing, implied=False, timed=None)
 
     def _publish_overdue(self) -> None:
         """`state/overdue`, sorted by train, where the list differs from the
@@ -3944,8 +3994,9 @@ class LayoutInterface:
             crossing = replace(crossing, tail_in=True, reported=())
         self._crossing[block] = crossing
         if end == crossing.entry and level == OCCUPIED and not facts.out_of_order:
-            self._lower(block)
             self._blocked(block)
+            if facts.head_in and not crossing.entry_said:
+                self._to_limit(crossing.train)
         elif facts.whole_in and crossing.outstanding and crossing.far in self._unknown:
             self._arrival(block, crossing)
             self._put_back(crossing.train)
@@ -3977,7 +4028,7 @@ class LayoutInterface:
             if crossing.train in self._taken and self._asked(crossing.train):
                 self._wait_for_zero.add(crossing.train)
             self._stop(crossing.train)
-        crossing = replace(crossing, implied=(), outstanding=False, standing=False)
+        crossing = replace(crossing, implied=False, outstanding=False, standing=False)
         self._crossing[block] = crossing
         self._overdue.pop(crossing.train, None)
         return crossing

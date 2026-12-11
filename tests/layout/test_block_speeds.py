@@ -1,0 +1,657 @@
+"""A train `layout` drives runs at the speed limit where its front is
+(#1659, GLOSSARY.md, **Speed limit**).
+
+Run on a line of four blocks, `a`, `b`, `c` and `d`, each entered at `.A` and
+left at `.B`, whose document gives a block its passing speed and stopping
+speed where a test says so. `express` is one locomotive at address `3` with
+maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,
+and a full-power speed of 40 km/h, half its maximum. No curve row is
+published, so a speed is written as its part of the 250 km/h assumed at
+full, and the tests read it back in km/h (`Rig.kmh`).
+"""
+
+import pytest
+
+from tc49.layout import LayoutInterface
+from tc49.lib.bus import InProcessBus, Payload
+from tc49.lib.clock import Clock
+from tc49.lib.inventory import AUTOMATIC
+from tc49.lib.layout import Layout
+from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
+from tests.layout.railroad import (
+    ASPECTS,
+    MOVE,
+    NEVER_SILENT_S,
+    SETTINGS_WANTED,
+    align,
+    commanded,
+    energised,
+    faces,
+    gives,
+    move,
+    reads,
+    runs,
+    settle,
+    speeds,
+    stand,
+    switches,
+    takes,
+    turns,
+)
+
+BLOCKS = ("a", "b", "c", "d")
+TRAIN = "express"
+Fields = dict[str, dict[str, float]]
+
+
+def line(fields: Fields) -> Layout:
+    """The line, every block 1000 mm long, each block with the passing speed
+    and stopping speed `fields` gives it."""
+    return Layout.from_document(
+        {
+            "layout": "line",
+            "blocks": {
+                block: {"length": 1000, **fields.get(block, {})} for block in BLOCKS
+            },
+            "connections": {
+                "ab": {"transits": {"t": ["a.B", "b.A"]}},
+                "bc": {"transits": {"t": ["b.B", "c.A"]}},
+                "cd": {"transits": {"t": ["c.B", "d.A"]}},
+            },
+        }
+    )
+
+
+def roster() -> Roster:
+    engine = Car(
+        "express-80",
+        "locomotive",
+        600,
+        addr="3",
+        acceleration=10,
+        deceleration=15,
+        max_speed=80,
+        full_power=50,
+    )
+    return Roster("line", {TRAIN: Train((Coupled(engine),), colour=Colour.ORANGE)})
+
+
+class Rig:
+    """The app on the line in `automatic`, live, every sensor reading
+    `clear`, with `express` standing in `a`, its nose to `a.B`.
+
+    `heard` is every traction write since the rig was built, or since a test
+    took them out."""
+
+    def __init__(self, **fields: dict[str, float]) -> None:
+        self.clock = Clock()
+        self.bus = InProcessBus(self.clock)
+        self.app = LayoutInterface(
+            self.bus,
+            line(fields),
+            roster(),
+            self.clock,
+            throttle_silence_s=NEVER_SILENT_S,
+            point_gap=0.0,
+            sensor_silence_s=NEVER_SILENT_S,
+        )
+        self.bus.drain()
+        for block in BLOCKS:
+            reads(self.bus, f"{block}.A", "clear")
+            reads(self.bus, f"{block}.B", "clear")
+        settle(self.bus, self.app, self.clock)
+        self.clock.now = 0.0
+        switches(self.bus, AUTOMATIC)
+        energised(self.bus)
+        stand(self.bus, TRAIN, "a")
+        faces(self.bus, **{TRAIN: "a.A-to-B"})
+        self.heard: list[tuple[str, Payload]] = commanded(self.bus)
+        self.bus.drain()
+        self.heard.clear()
+
+    def shows(self, **aspects: str) -> None:
+        """The dispatcher's picture of the signals: the aspect at the `.B`
+        end of each block named, and `stop` at every end not named."""
+        self.bus.publish(
+            ASPECTS,
+            {"aspects": {f"{block}.B": aspect for block, aspect in aspects.items()}},
+        )
+        self.bus.drain()
+
+    def moves(self, into: str) -> None:
+        """The move into `into` from the block before it on the line, with
+        the facing the scheduler says at its grant."""
+        origin = BLOCKS[BLOCKS.index(into) - 1]
+        faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
+        align(self.bus, f"{origin}{into}", "t")
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into)
+
+    def reads(self, end: str, level: str = "occupied") -> None:
+        """One report from a sensor."""
+        reads(self.bus, end, level)
+
+    def runs(self, seconds: float) -> None:
+        """Time passing as the loop makes it pass, a step at a time."""
+        runs(self.bus, self.app, self.clock, seconds)
+
+    def kmh(self) -> list[float]:
+        """Each speed written to the locomotive since last asked, in scale
+        km/h."""
+        written = [round(speed * 250, 6) for _addr, speed in speeds(self.heard)]
+        self.heard.clear()
+        return written
+
+
+def near(expected: list[float]) -> object:
+    """`expected` as a write can carry it: a fraction of full to six places,
+    which is 0.00025 km/h over the 250 km/h assumed at full."""
+    return pytest.approx(expected, abs=0.001)
+
+
+# -- a start from the block the train stands in --------------------------------
+
+
+def test_a_train_placed_short_of_its_exit_sensor_starts_at_the_passing_speed() -> None:
+    """The signal at `a.B` shows `clear`, so the limit in `a` is its passing
+    speed: 0.5 km/h in the turn of the move, then 1 km/h a step, to 40."""
+    rig = Rig(a={"passing_speed": 40})
+    rig.shows(a="clear")
+
+    rig.moves("b")
+    rig.runs(0.2)
+    assert rig.kmh() == [0.5, 1.5, 2.5]
+
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == 40.0
+
+
+def test_the_exit_sensors_occupied_report_takes_it_to_its_maximum_speed() -> None:
+    """Past `a.B` no block's limit holds. From 40 km/h, its full-power speed:
+    0.5 km/h in the turn of the report, then 400 ÷ `v` km/h per second, to
+    80."""
+    rig = Rig(a={"passing_speed": 40})
+    rig.shows(a="clear")
+    rig.moves("b")
+    rig.runs(5.0)
+    rig.kmh()
+
+    rig.reads("a.B")
+    rig.runs(0.2)
+    assert rig.kmh() == near([40.5, 41.487654, 42.451797])
+
+    rig.runs(7.0)
+    assert rig.kmh()[-1] == 80.0
+
+
+def test_a_train_over_its_exit_sensor_starts_at_its_maximum_speed() -> None:
+    """`a.B` reads `occupied` when the move is acted on, so the front is
+    past it: the start does not hold at the 40 km/h of `a`."""
+    rig = Rig(a={"passing_speed": 40})
+    rig.shows(a="clear")
+    rig.reads("a.B")
+
+    rig.moves("b")
+    rig.runs(4.5)
+    assert rig.kmh()[-1] > 40.0
+
+    rig.runs(7.0)
+    assert rig.kmh()[-1] == 80.0
+
+
+def test_a_passing_speed_above_the_maximum_speed_is_held_to_it() -> None:
+    rig = Rig(a={"passing_speed": 120})
+    rig.shows(a="clear")
+
+    rig.moves("b")
+    rig.runs(12.0)
+
+    written = rig.kmh()
+    assert written[-1] == 80.0
+    assert max(written) == 80.0
+
+
+# -- at the entry sensor's first report ----------------------------------------
+
+
+def at_maximum(**fields: dict[str, float]) -> Rig:
+    """`express` moved into `b` and running at its maximum speed, 80 km/h,
+    its front past `a.B`: that sensor read `occupied` when the move was
+    acted on. The steps up to that speed are taken out."""
+    rig = Rig(**fields)
+    rig.reads("a.B")
+    rig.moves("b")
+    rig.runs(12.0)
+    assert rig.kmh()[-1] == 80.0
+    return rig
+
+
+@pytest.mark.parametrize("aspect", ["clear", "caution"])
+def test_entering_a_block_it_slows_to_the_passing_speed_at_its_deceleration(
+    aspect: str,
+) -> None:
+    """15 km/h per second: 0.75 km/h in the turn of the entry sensor's first
+    report, then 1.5 km/h a step, a step each 0.1 s, and 40 km/h 2.7 s after
+    the report."""
+    rig = at_maximum(b={"passing_speed": 40})
+    rig.shows(b=aspect)
+    assert rig.kmh() == []
+
+    rig.reads("b.A")
+    assert rig.kmh() == [79.25]
+    rig.runs(0.1)
+    assert rig.kmh() == [77.75]
+    rig.runs(0.1)
+    assert rig.kmh() == [76.25]
+    rig.runs(2.4)
+    assert rig.kmh()[-1] == 40.25
+    rig.runs(0.1)
+    assert rig.kmh() == [40.0]
+
+    rig.runs(1.0)
+    assert rig.kmh() == []
+
+
+def test_a_block_that_gives_no_passing_speed_sets_no_limit() -> None:
+    rig = at_maximum()
+    rig.shows(b="clear")
+
+    rig.reads("b.A")
+    rig.runs(2.0)
+
+    assert rig.kmh() == []
+
+
+def test_toward_a_far_signal_at_stop_it_slows_to_the_stopping_speed() -> None:
+    """`state/aspects` names no end, so `b.B` reads `stop`."""
+    rig = at_maximum(b={"stopping_speed": 25, "passing_speed": 40})
+
+    rig.reads("b.A")
+    assert rig.kmh() == [79.25]
+    rig.runs(4.0)
+
+    assert rig.kmh()[-1] == 25.0
+
+
+def test_a_block_that_gives_no_stopping_speed_has_30() -> None:
+    rig = at_maximum(b={"passing_speed": 40})
+
+    rig.reads("b.A")
+    rig.runs(4.0)
+
+    assert rig.kmh()[-1] == 30.0
+
+
+def test_entering_while_still_speeding_up_it_rises_to_the_stopping_speed() -> None:
+    """A second into its start toward 80 km/h the train runs at 10.5. The
+    entry report asks 30: the next step is taken when it was due, 1 km/h a
+    step on, and none goes above 30."""
+    rig = Rig()
+    rig.reads("a.B")
+    rig.moves("b")
+    rig.runs(1.0)
+    assert rig.kmh()[-1] == 10.5
+
+    rig.reads("b.A")
+    assert rig.kmh() == []
+    rig.runs(0.2)
+    assert rig.kmh() == [11.5, 12.5]
+
+    rig.runs(3.0)
+    written = rig.kmh()
+    assert written[-1] == 30.0
+    assert max(written) == 30.0
+
+
+# -- at the far sensor's first report, with a further move ---------------------
+
+
+def in_b(aspect: str, **fields: dict[str, float]) -> Rig:
+    """`express` running in `b` at its limit there, its front short of
+    `b.B`, whose signal shows `aspect`. The steps to that speed are taken
+    out."""
+    rig = at_maximum(**fields)
+    rig.shows(b=aspect)
+    rig.reads("b.A")
+    rig.runs(4.0)
+    rig.kmh()
+    return rig
+
+
+def test_with_a_further_move_it_runs_up_to_its_maximum_speed_from_the_far_sensor() -> (
+    None
+):
+    """The move into `c` is acted on with the front short of `b.B`, so the
+    limit is still the 40 km/h of `b` and nothing is written. That sensor's
+    first report takes the train to 80: 0.5 km/h in that turn, then 400 ÷ `v`
+    km/h per second above its full-power speed of 40."""
+    rig = in_b("clear", b={"passing_speed": 40})
+
+    rig.moves("c")
+    rig.runs(1.0)
+    assert rig.kmh() == []
+
+    rig.reads("b.B")
+    rig.runs(0.2)
+    assert rig.kmh() == near([40.5, 41.487654, 42.451797])
+
+    rig.runs(7.0)
+    assert rig.kmh()[-1] == 80.0
+
+
+def test_with_two_moves_acted_on_the_limit_follows_the_front_block_by_block() -> None:
+    """Both moves are acted on with the train standing in `a`. It runs at
+    the 20 km/h of `a` to `a.B`, at its maximum to `b.A`, at the 40 of `b` to
+    `b.B`, at its maximum to `c.A`, and at the stopping speed of `c` from
+    there."""
+    rig = Rig(
+        a={"passing_speed": 20}, b={"passing_speed": 40}, c={"stopping_speed": 25}
+    )
+    rig.shows(a="clear", b="caution")
+    rig.moves("b")
+    rig.moves("c")
+
+    reached: list[float] = []
+    for end in ("a.A", "a.B", "b.A", "b.B", "c.A"):
+        rig.reads(end)
+        rig.runs(8.0)
+        reached.append(rig.kmh()[-1])
+
+    assert reached == [20.0, 80.0, 40.0, 80.0, 25.0]
+
+
+def test_an_entry_reading_from_before_the_far_sensors_counts_once_it_has_stood() -> (
+    None
+):
+    """`c.A` reports `occupied` with the front known to be short of `b.B`,
+    which is not the train, and nothing is written. `b.B` then reports, so
+    when the level at `c.A` has stood the front is in `c`: the train is
+    asked the stopping speed of `c`."""
+    rig = in_b("clear", c={"stopping_speed": 25})
+    rig.moves("c")
+    assert rig.kmh() == []
+
+    rig.reads("c.A")
+    assert rig.kmh() == []
+    rig.reads("b.B")
+    assert rig.kmh() == []
+
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == 25.0
+
+
+# -- a speed given back, and a move back out -----------------------------------
+
+
+def test_a_speed_given_back_after_a_far_reading_that_did_not_stand_is_the_blocks() -> (
+    None
+):
+    """With no further move the far sensor's `occupied` brakes the train.
+    It reads `clear` again before the confirm time, and once that has stood
+    for the clear hold the train is given the 30 km/h of `b` back, not its
+    maximum speed."""
+    rig = in_b("stop")
+    rig.reads("b.B")
+    rig.runs(0.1)
+    assert rig.kmh() == [27.75, 23.25]
+
+    rig.reads("b.B", "clear")
+    rig.runs(5.0)
+
+    written = rig.kmh()
+    assert 0.0 in written
+    assert written[-1] == 30.0
+    assert max(written) == 30.0
+
+
+def test_a_move_back_out_is_held_to_the_blocks_limit_until_its_exit_sensor() -> None:
+    """Arrived at `b.B`, the train is sent back into `a`, out by `b.A`,
+    which reads `clear`: its front is short of that sensor, whose signal
+    reads `stop`, so it backs at the stopping speed of `b`. From that
+    sensor's report it backs at its maximum speed."""
+    rig = in_b("stop", b={"stopping_speed": 25})
+    rig.reads("b.A", "clear")
+    rig.reads("b.B")
+    rig.runs(2.0)
+    assert rig.kmh()[-1] == 0.0
+
+    faces(rig.bus, **{TRAIN: "b.A-to-B"})
+    align(rig.bus, "ab", "t")
+    move(rig.bus, TRAIN, "ab", "t", "a")
+    rig.runs(4.0)
+    assert rig.kmh()[-1] == -25.0
+
+    rig.reads("b.A")
+    rig.runs(8.0)
+    assert rig.kmh()[-1] == -80.0
+
+
+# -- at a change of the far signal ---------------------------------------------
+
+
+def test_the_far_signal_leaving_stop_sends_it_to_the_passing_speed() -> None:
+    """From the 25 km/h it runs at: 0.5 km/h in the turn of the frame, then
+    1 km/h a step."""
+    rig = in_b("stop", b={"passing_speed": 60, "stopping_speed": 25})
+
+    rig.shows(b="clear")
+    rig.runs(0.2)
+    assert rig.kmh() == [25.5, 26.5, 27.5]
+
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == 60.0
+
+
+def test_the_far_signal_going_to_stop_sends_it_to_the_stopping_speed() -> None:
+    rig = in_b("clear", b={"passing_speed": 60, "stopping_speed": 25})
+
+    rig.shows(b="stop")
+    assert rig.kmh() == [59.25]
+
+    rig.runs(3.0)
+    assert rig.kmh()[-1] == 25.0
+
+
+def test_a_far_signal_that_clears_while_it_slows_takes_it_on_from_the_speed_it_has() -> (
+    None
+):
+    """A second after the entry report the train has slowed to 64.25 km/h on
+    its way to the stopping speed. It goes on down to the passing speed of
+    60 and no further."""
+    rig = at_maximum(b={"passing_speed": 60, "stopping_speed": 25})
+    rig.reads("b.A")
+    rig.runs(1.0)
+    assert rig.kmh()[-1] == 64.25
+
+    rig.shows(b="clear")
+    rig.runs(1.0)
+
+    assert rig.kmh() == [62.75, 61.25, 60.0]
+
+
+def test_a_change_of_aspect_writes_nothing_to_a_train_that_stands() -> None:
+    """Braked to rest at `b.B` with no further move: a move starts it, and
+    an aspect does not."""
+    rig = in_b("stop")
+    rig.reads("b.B")
+    rig.runs(2.0)
+    assert rig.kmh()[-1] == 0.0
+
+    rig.shows(b="clear")
+    rig.runs(1.0)
+
+    assert rig.kmh() == []
+
+
+def test_a_change_of_aspect_leaves_a_braking_for_the_far_sensor_as_it_is() -> None:
+    """From 30 km/h the braking writes 27.75 and then 4.5 km/h less a
+    step."""
+    rig = in_b("stop")
+    rig.reads("b.B")
+    assert rig.kmh() == [27.75]
+
+    rig.shows(b="clear")
+    rig.runs(1.0)
+
+    assert rig.kmh() == [23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
+
+
+# -- what is no longer read ----------------------------------------------------
+
+
+def started(**stated: float) -> list[float]:
+    """What the first 3 s of a start out of `a` write, for a move that
+    states `stated` beside its four names."""
+    rig = Rig()
+    align(rig.bus, "ab", "t")
+    rig.bus.publish(
+        MOVE,
+        {"train": TRAIN, "connection": "ab", "transit": "t", "into": "b", **stated},
+    )
+    rig.bus.drain()
+    rig.runs(3.0)
+    return rig.kmh()
+
+
+def test_a_moves_speed_is_not_read() -> None:
+    """`a.B` reads `stop`, so each start goes to the 30 km/h a block has
+    where it gives no stopping speed."""
+    with_none = started()
+
+    assert with_none[-1] == 30.0
+    assert started(speed=5) == with_none
+    assert started(speed=250) == with_none
+
+
+def into_b(rig: Rig) -> list[float]:
+    """Every speed written from the start out of `a`, past `a.B`, to 4 s
+    after the entry report of `b`."""
+    rig.reads("a.B")
+    rig.moves("b")
+    rig.runs(12.0)
+    rig.reads("b.A")
+    rig.runs(4.0)
+    return rig.kmh()
+
+
+def test_the_railroads_clear_and_caution_change_no_speed_written() -> None:
+    plain = into_b(Rig())
+    assert (max(plain), plain[-1]) == (80.0, 30.0)
+
+    rig = Rig()
+    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"clear": 20, "caution": 10}})
+    rig.bus.drain()
+
+    assert into_b(rig) == plain
+
+
+# -- a train a throttle holds --------------------------------------------------
+
+
+def test_a_held_train_is_written_nothing_at_a_sensor_or_a_change_of_aspect() -> None:
+    """The person's 50 km/h stands at the entry sensor's report, at each
+    change of the far signal, and at the far sensor's report with a further
+    move."""
+    rig = Rig(b={"passing_speed": 40, "stopping_speed": 25})
+    takes(rig.bus, TRAIN)
+    rig.moves("b")
+    turns(rig.bus, TRAIN, 50)
+    rig.runs(6.0)
+    assert rig.kmh()[-1] == 50.0
+
+    rig.reads("a.B")
+    rig.reads("b.A")
+    rig.shows(b="clear")
+    rig.shows(b="stop")
+    rig.moves("c")
+    rig.reads("b.B")
+    rig.runs(1.0)
+
+    assert rig.kmh() == []
+
+
+# -- a release -----------------------------------------------------------------
+
+
+def held_in_b(lever: float) -> Rig:
+    """A throttle holding `express` on its move into `b`, the lever at
+    `lever` km/h and the front in `b`, where the limit is 40: the passing
+    speed, the far signal showing `clear`. The steps are taken out."""
+    rig = Rig(b={"passing_speed": 40})
+    rig.shows(a="clear", b="clear")
+    takes(rig.bus, TRAIN)
+    rig.moves("b")
+    turns(rig.bus, TRAIN, lever)
+    rig.runs(8.0)
+    rig.reads("a.B")
+    rig.reads("b.A")
+    assert rig.kmh()[-1:] == [lever]
+    return rig
+
+
+def test_released_below_its_limit_it_keeps_the_persons_speed() -> None:
+    rig = held_in_b(20)
+
+    gives(rig.bus, TRAIN)
+    rig.runs(2.0)
+
+    assert rig.kmh() == []
+
+
+def test_released_above_its_limit_it_falls_to_the_limit() -> None:
+    rig = held_in_b(60)
+
+    gives(rig.bus, TRAIN)
+    assert rig.kmh() == [59.25]
+
+    rig.runs(2.0)
+    assert rig.kmh()[-1] == 40.0
+
+
+def test_released_standing_it_is_given_its_limit() -> None:
+    rig = Rig(b={"passing_speed": 40})
+    rig.shows(a="clear", b="clear")
+    takes(rig.bus, TRAIN)
+    rig.moves("b")
+    rig.reads("a.B")
+    rig.reads("b.A")
+    assert rig.kmh() == []
+
+    gives(rig.bus, TRAIN)
+    assert rig.kmh() == [0.5]
+
+    rig.runs(5.0)
+    assert rig.kmh()[-1] == 40.0
+
+
+def test_a_frame_that_leaves_its_limit_as_it_was_does_not_raise_a_released_train() -> (
+    None
+):
+    """Released at 20 km/h under a limit of 40. `state/aspects` says another
+    signal changed, and `b.B` shows `clear` as before."""
+    rig = held_in_b(20)
+    gives(rig.bus, TRAIN)
+
+    rig.shows(b="clear", c="clear")
+    rig.runs(1.0)
+
+    assert rig.kmh() == []
+
+
+def test_a_released_train_is_asked_its_limit_at_the_next_sensor_it_reaches() -> None:
+    """Released at 20 km/h between `a.B` and `b.A`, where no block's limit
+    holds, it keeps the 20. The entry sensor of `b` asks the 40 of `b`."""
+    rig = Rig(b={"passing_speed": 40})
+    rig.shows(a="clear", b="clear")
+    takes(rig.bus, TRAIN)
+    rig.moves("b")
+    turns(rig.bus, TRAIN, 20)
+    rig.runs(3.0)
+    rig.reads("a.B")
+    gives(rig.bus, TRAIN)
+    rig.runs(1.0)
+    assert rig.kmh()[-1] == 20.0
+
+    rig.reads("b.A")
+    rig.runs(3.0)
+
+    assert rig.kmh()[-1] == 40.0
