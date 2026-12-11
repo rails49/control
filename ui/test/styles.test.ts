@@ -773,6 +773,14 @@ describe("the run view's pane", () => {
     }
   });
 
+  /** In the pane left of the drawing the list ends at the page's bottom
+   *  edge, where a tablet with no home button draws its home bar (#1669). */
+  it("leaves space under the timetable's last row", () => {
+    expect(rule(requestsStyles.cssText, ".table")).toMatch(
+      /padding-bottom:\s*calc\(2rem \+ env\(safe-area-inset-bottom, 0px\)\)/,
+    );
+  });
+
   it("gives the timetable what the trains leave, each list scrolling on its own", () => {
     const trains = rule(panelStyles.cssText, "tc-roster");
     expect(trains).toMatch(/overflow-y:\s*auto/);
