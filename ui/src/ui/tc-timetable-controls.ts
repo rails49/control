@@ -5,7 +5,8 @@
  * ([#1380](https://github.com/rails49/control/issues/1380)), New, Load,
  * Rename, Delete and Repeat
  * ([#1368](https://github.com/rails49/control/issues/1368)), the Record
- * switch, and Start while the loaded timetable's phase is `starting`.
+ * switch, and one button that reads Stop or Start
+ * ([#1676](https://github.com/rails49/control/issues/1676)).
  *
  * The run view puts it in `tc-requests`'s heading and hands it the timetable
  * the scheduler says is loaded, the railroad and the track power.
@@ -17,7 +18,9 @@
  *   the scheduler takes them only with power `off`.
  * - **Record** shows the row's `record`, not the last press. It is disabled
  *   with no timetable loaded.
- * - **Start** is drawn only while the phase is `starting`.
+ * - **Stop or Start** reads Stop while the loaded timetable's phase is
+ *   `running`, and Start in `starting` and in `stopped`. It follows the row,
+ *   not the last press, and is not drawn with no timetable loaded.
  *
  * It changes nothing by itself. A press raises `timetable-wanted` with the
  * frame the gesture is (`model/trace.ts`), the run view hands that to the
