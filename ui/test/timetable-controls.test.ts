@@ -693,7 +693,7 @@ describe("Stop and Start", () => {
   it("reads Stop while running and publishes timetable_stop_wanted with no fields", async () => {
     const { controls } = await standing(row({ phase: "running" }));
     expect(labels(controls)).toEqual(["Stop"]);
-    part(controls, ".run")!.click();
+    part(controls, ".stop-start")!.click();
     expect(written()).toEqual([{ topic: "tc49/schedule/timetable_stop_wanted", payload: {} }]);
   });
 
@@ -704,7 +704,7 @@ describe("Stop and Start", () => {
     it(`reads Start while ${phase} and publishes timetable_start_wanted with no fields`, async () => {
       const { controls } = await standing(row(over));
       expect(labels(controls)).toEqual(["Start"]);
-      part(controls, ".run")!.click();
+      part(controls, ".stop-start")!.click();
       expect(written()).toEqual([
         { topic: "tc49/schedule/timetable_start_wanted", payload: {} },
       ]);
@@ -714,12 +714,12 @@ describe("Stop and Start", () => {
   it("is not drawn with no timetable loaded", async () => {
     const { controls } = await standing(null);
     expect(labels(controls)).toEqual([]);
-    expect(part(controls, ".run")).toBeNull();
+    expect(part(controls, ".stop-start")).toBeNull();
   });
 
   it("keeps Stop after a press until the row changes", async () => {
     const { shell, controls } = await standing(row({ phase: "running" }));
-    part(controls, ".run")!.click();
+    part(controls, ".stop-start")!.click();
     await settled(shell);
     expect(labels(controls)).toEqual(["Stop"]);
 
@@ -729,7 +729,7 @@ describe("Stop and Start", () => {
 
   it("keeps Start after a press until the row changes", async () => {
     const { shell, controls } = await standing(row(STOPPED));
-    part(controls, ".run")!.click();
+    part(controls, ".stop-start")!.click();
     await settled(shell);
     expect(labels(controls)).toEqual(["Start"]);
 

@@ -91,7 +91,7 @@ export class TcTimetableControls extends LitElement {
       >
         <i></i>Record
       </button>
-      ${timetable === null ? nothing : this.run(timetable)}
+      ${timetable === null ? nothing : this.stopOrStart(timetable)}
       <tc-menu
         .at=${this.menu}
         .items=${this.items}
@@ -116,10 +116,10 @@ export class TcTimetableControls extends LitElement {
 
   /** The button that reads Stop while `timetable` runs and Start otherwise,
    *  and publishes the gesture it reads. */
-  private run(timetable: Timetable) {
+  private stopOrStart(timetable: Timetable) {
     const running = timetable.phase === "running";
     const frame = running ? timetableStopWanted() : timetableStartWanted();
-    return html`<button class="run" @click=${() => this.wanted(frame)}>
+    return html`<button class="stop-start" @click=${() => this.wanted(frame)}>
       ${running ? "Stop" : "Start"}
     </button>`;
   }
