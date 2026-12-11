@@ -5,8 +5,9 @@
  * [#1012](https://github.com/rails49/control/issues/1012),
  * [#1392](https://github.com/rails49/control/issues/1392)). The columns are
  * a photo with no heading, Train, Where, Start and Length mm. Start is drawn,
- * its heading included, only while the loaded timetable's phase is `starting`:
- * the block the timetable starts the train in, and whether it is there. A
+ * its heading included, while the loaded timetable's phase is `starting` or
+ * `stopped`: the block the timetable starts the train in, and whether it is
+ * there ([#1676](https://github.com/rails49/control/issues/1676)). A
  * train a throttle holds has a person (`person-fill`) after its name,
  * labelled *held by a throttle* for a screen reader
  * ([#1442](https://github.com/rails49/control/issues/1442)).
@@ -153,7 +154,7 @@ export class TcRoster extends LitElement {
   }
 
   /** The start cell: the block the loaded timetable starts the train in, and
-   *  empty for a train the timetable does not name (#1392). */
+   *  empty for a train with no start block (#1392, #1676). */
   private start(start: Start | undefined) {
     if (start === undefined) return html`<td class="start"></td>`;
     return html`<td class="start ${start.state}">${start.block}</td>`;

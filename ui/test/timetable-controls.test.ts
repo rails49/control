@@ -6,7 +6,7 @@
  * ([#1380](https://github.com/rails49/control/issues/1380)), New, Load,
  * Rename, Delete and Repeat
  * ([#1368](https://github.com/rails49/control/issues/1368)), the Record
- * switch, and Start.
+ * switch, and Stop or Start.
  *
  * `tc-timetable-controls` draws them in the run view, in the heading of
  * `tc-requests`. Each test stands up a joined session, presses a control as a
