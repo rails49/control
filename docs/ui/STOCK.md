@@ -284,20 +284,27 @@ and at most 100 is refused the same way — *Full power must be a number above
 the four wait for power off
 ([#1636](https://github.com/rails49/control/issues/1636)). It opens a dialog
 *Speed graph* at the values in force: each field's own value, or what it reads
-as empty. The graph is speed in km/h against time in seconds on the throttle's
-test: the maximum speed asked at 0 s, and 0 asked 2 s after the speed reaches
-it. It has three lines: the speed in blue, the speed asked in grey, and in
-green the speed of the same locomotive with no full-power limit. Under it
-stand the time to reach the maximum speed, the same with no limit, and the
-time to stop. The speed follows `layout`'s rule
-([layout/README.md](../layout/README.md), "How soon"), from the page's copy
-in `ui/src/model/momentum.ts`. Under the graph is a slider for each of the
-four, *Up*, *Down*, *Maximum speed* and *Full power %*, with its number: each
-runs from 1 to its field's limit, 500 or 100, and the graph redraws as one
-moves. **Apply** writes the four into the fields as if typed, with the same
-limits and the same wait for power off, and the view's save writes them when
-it is left. A field whose slider has not moved is left as it was. **Cancel**
-and the dialog's close change nothing.
+as empty. The graph is speed in km/h on the throttle's test: the speed asked
+at 0 s, and 0 asked 2 s after the speed reaches it. It has three lines: the
+speed in blue, the speed asked in grey, and in green the speed of the same
+locomotive with no full-power limit. Above it a choice sets the horizontal
+axis ([#1646](https://github.com/rails49/control/issues/1646)): *Time, s*,
+*Model, mm* or *Prototype, m*. It opens on *Time, s*. Distance is how far the
+locomotive has gone from standing, and each line is drawn against its own.
+*Model, mm* is the prototype distance divided by the scale's ratio, 87 in H0;
+it is dead, with the reason beside it, where the model has no scale. Under the
+graph stand, in the axis's unit, how long or how far to reach the speed
+asked, the same with no limit, and to stop. The speed follows `layout`'s rule
+([layout/README.md](../layout/README.md), "How soon"), from the page's copy in
+`ui/src/model/momentum.ts`. Under the graph are four sliders with their
+numbers. *Speed asked* runs from 1 to the maximum speed in force and opens
+there; it moves no full-power speed, which stays full power % of the maximum
+speed. *Up*, *Down* and *Full power %* each run from 1 to its field's limit,
+500 or 100. The graph redraws as one moves. **Apply** writes Up, Down and Full
+power into the fields as if typed, with the same limits and the same wait for
+power off, and the view's save writes them when it is left. It never writes
+the maximum speed. A field whose slider has not moved is left as it was.
+**Cancel** and the dialog's close change nothing.
 
 **Decoder**: a switch. Turning it on with no functions adds F0 *Headlights*;
 turning it off drops the functions, a function being a bit on a decoder and

@@ -75,6 +75,7 @@ import type { CvAnswer } from "../model/cv.js";
 import type { ListedMake, SetupRow } from "../model/decoder-setup.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
+import { SCALE_DENOMINATORS } from "../model/curve.js";
 import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
@@ -139,24 +140,28 @@ const MOTION_ROWS: Motion[][] = [
   ["acceleration", "deceleration", "full_power"],
 ];
 
-/** Each of the four as the speed graph's slider names it (#1636). */
-const SLIDER_NAMES: Record<Motion, string> = {
+/** The speed graph's sliders, by the field each sets or, for the first,
+ *  the speed the test asks, and the name each shows (#1636, #1646). */
+const SLIDER_NAMES: Record<Exclude<Motion, "max_speed"> | "asked", string> = {
+  asked: "Speed asked, km/h",
   acceleration: "Up, km/h per second",
   deceleration: "Down, km/h per second",
-  max_speed: "Maximum speed, km/h",
   full_power: "Full power %",
 };
 
 /** The speed graph open from a model's or a car's editor: what each field
  *  holds and reads as empty, how a field is written, whether a value equal
- *  to what it reads as empty is written empty (on a car), and where the
- *  four sliders stand. */
+ *  to what it reads as empty is written empty (on a car), the four values
+ *  in force with the sliders' changes, the speed asked, and the `n` of the
+ *  model's scale 1:n, `null` where it has none. */
 interface Graphing {
   own: Record<Motion, number | null>;
   reads: Record<Motion, number>;
   edit: (field: Motion, wanted: number | null) => string | null | undefined;
   blank: boolean;
   values: Record<Motion, number>;
+  asked: number;
+  ratio: number | null;
 }
 
 /** What the bar says where no railroad is loaded and the presses that write
@@ -854,6 +859,7 @@ export class TcStock extends LitElement {
                   row.motion,
                   MOTION_DEFAULTS,
                   row.held,
+                  row.scale,
                   (field, wanted) => stock.setModelMotion(key, field, wanted),
                 )
               : nothing
@@ -1284,6 +1290,7 @@ export class TcStock extends LitElement {
     own: Record<Motion, number | null>,
     reads: Record<Motion, number>,
     held: string | null,
+    scale: string | null,
     edit: (field: Motion, wanted: number | null) => string | null | undefined,
   ) {
     return html`
@@ -1316,14 +1323,17 @@ export class TcStock extends LitElement {
                       class="speed-graph"
                       ?disabled=${held !== null}
                       @click=${() => {
+                        const values = Object.fromEntries(
+                          MOTION.map((field) => [field, own[field] ?? reads[field]]),
+                        ) as Record<Motion, number>;
                         this.graphing = {
                           own,
                           reads,
                           edit,
                           blank: owner.startsWith("car:"),
-                          values: Object.fromEntries(
-                            MOTION.map((field) => [field, own[field] ?? reads[field]]),
-                          ) as Record<Motion, number>,
+                          values,
+                          asked: values.max_speed,
+                          ratio: SCALE_DENOMINATORS[scale as Scale] ?? null,
                         };
                       }}
                     >
@@ -1340,9 +1350,10 @@ export class TcStock extends LitElement {
   }
 
   /**
-   * The speed graph (#1636): the graph of the four values the sliders stand
-   * at, a slider for each up to its field's limit, and *Apply* and
-   * *Cancel*. The graph redraws as a slider moves.
+   * The speed graph (#1636, #1646): the graph of the four values the
+   * sliders stand at, a slider for the speed asked up to the maximum speed
+   * in force, one for each of the other three up to its field's limit, and
+   * *Apply* and *Cancel*. The graph redraws as a slider moves.
    */
   private speedGraph() {
     const graphing = this.graphing;
@@ -1357,9 +1368,13 @@ export class TcStock extends LitElement {
           this.graphing = null;
         }}
       >
-        <tc-speed-graph .motion=${graphing.values}></tc-speed-graph>
+        <tc-speed-graph
+          .motion=${graphing.values}
+          .asked=${graphing.asked}
+          .ratio=${graphing.ratio}
+        ></tc-speed-graph>
         <div class="sliders">
-          ${MOTION_ROWS.flat().map(
+          ${(["asked", "acceleration", "deceleration", "full_power"] as const).map(
             (field) => html`
               <label class="slider">
                 <span class="label">${SLIDER_NAMES[field]}</span>
@@ -1367,17 +1382,20 @@ export class TcStock extends LitElement {
                   type="range"
                   class=${field.replace("_", "-")}
                   min="1"
-                  max=${MOTION_TOPS[field]}
+                  max=${field === "asked" ? graphing.values.max_speed : MOTION_TOPS[field]}
                   step="1"
-                  .value=${String(graphing.values[field])}
+                  .value=${String(field === "asked" ? graphing.asked : graphing.values[field])}
                   @input=${(event: Event) => {
-                    this.graphing = {
-                      ...graphing,
-                      values: { ...graphing.values, [field]: Number(value(event)) },
-                    };
+                    const moved = Number(value(event));
+                    this.graphing =
+                      field === "asked"
+                        ? { ...graphing, asked: moved }
+                        : { ...graphing, values: { ...graphing.values, [field]: moved } };
                   }}
                 />
-                <span class="amount">${graphing.values[field]}</span>
+                <span class="amount">
+                  ${field === "asked" ? graphing.asked : graphing.values[field]}
+                </span>
               </label>
             `,
           )}
@@ -1398,16 +1416,18 @@ export class TcStock extends LitElement {
     `;
   }
 
-  /** *Apply*: each of the four written into its field as if typed. On a
-   *  car one equal to the model's is written empty; on a model one whose
-   *  slider is where it opened is left as it was. A field that would not
-   *  change is not written. */
+  /** *Apply*: acceleration, deceleration and full power each written into
+   *  its field as if typed; the maximum speed never is. On a car one equal
+   *  to the model's is written empty; on a model one whose slider is where
+   *  it opened is left as it was. A field that would not change is not
+   *  written. */
   private applyGraph = (): void => {
     const graphing = this.graphing;
     if (graphing === null) return;
     this.graphing = null;
     let refused: string | null = null;
     for (const field of MOTION) {
+      if (field === "max_speed") continue;
       const typed = graphing.values[field];
       const own = graphing.own[field];
       let wanted: number | null = typed;
@@ -1551,6 +1571,7 @@ export class TcStock extends LitElement {
                   car.motion,
                   car.modelMotion,
                   car.held,
+                  this.stock?.model(car.model)?.scale ?? null,
                   (field, wanted) => this.stock?.carMotion(name, field, wanted),
                 )
               : nothing
