@@ -1363,7 +1363,7 @@ class Record:
         # ends
         self.zeroed: set[str] = set()
         self.lies: dict[str, str] = {}  # addr -> where `device/point` says
-        self.halted: set[str] = set()  # trains a wrong report stopped mid-move
+        self.halted: set[str] = set()  # trains a wrong report stopped
         self.without_sensors = False  # what `state/settings` last said that read
         self.point_gap = 0.0  # likewise; none asked until the row says one
         self.moved: dict[str, float] = {}  # addr -> stamp of its last move
@@ -2130,8 +2130,10 @@ class Record:
 
     def _lies(self, addr: str, payload: object) -> None:
         """A point saying where it lies: a position other than the one a
-        started move's `align` asked of it stops that train, which is then no
-        longer kept running by a release (ADR-0097, decision 7).
+        move's `align` asked of it stops that train, which is then no longer
+        kept running by a release (ADR-0097, decision 7). That is a started
+        move, or one heard and let through, no longer waiting for its
+        reported points, that a throttle holds before it left (#1644).
 
         The report a move waited for begins it where a person has already run
         the train's head in: `_sensor` left it for this, and no speed from
@@ -2140,7 +2142,12 @@ class Record:
         position = observed_position(payload)
         if position is None or self.lies.get(addr) == position:
             return
+        let_through = {train for train in self.commanded if not self.waits(train)}
         self.lies[addr] = position
+        for train in let_through:
+            asked = self.aligned.get(self.commanded[train].transit_id, {})
+            if asked.get(addr, position) != position:
+                self.halted.add(train)
         for train, started in self.started.items():
             if any(
                 each == addr and asked != position for each, asked in started.reported
@@ -2412,8 +2419,8 @@ class Record:
         """A `state/taken`: each train it no longer names was let go of, and
         in `automatic` is owed a 0 unless it is mid-move over live rails, when
         it keeps running (ADR-0081, ADR-0083). Not mid-move is a move waiting
-        for a reported point, or one a wrong report stopped that stands
-        (ADR-0097)."""
+        for a reported point, or one a wrong report stopped that stands, begun
+        or held before it left (ADR-0097, #1644)."""
         before, after = taken(self.rows.get(TAKEN)), taken(payload)
         self.keeps -= after.keys()
         if driving(self.rows.get(DRIVING)) != AUTOMATIC:
