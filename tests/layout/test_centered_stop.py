@@ -383,6 +383,30 @@ def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_the_passing_speed(
     assert rig.speed == 60.0
 
 
+def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_an_equal_passing_speed() -> (
+    None
+):
+    """Passing and stopping speed both 30: the limit is the same under
+    `stop` and `clear`, and the train still leaves its braking for 30."""
+    rig = Rig(passing_speed=30, stopping_speed=30)
+    rig.at_maximum()
+    rig.enters()
+    rig.whole_in()
+    while rig.speed == 0.0 or rig.speed >= 29.0:
+        rig.runs(0.1)
+    before = rig.speed
+    rig.written.clear()
+
+    rig.shows(b="clear")
+    rig.runs(0.2)
+    assert [speed for _at, speed in rig.written] == pytest.approx(
+        [before + 1.0, before + 2.0]
+    )
+
+    rig.runs(10.0)
+    assert rig.speed == 30.0
+
+
 def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> None:
     """The front stands short of `b.B`: `c.A` reading `occupied` first is
     not the train and writes nothing, and `b.B`'s report gives it its
