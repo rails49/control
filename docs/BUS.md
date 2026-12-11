@@ -1531,14 +1531,21 @@ payload is read defensively, and one that fails the read is dropped.
     another block: an ordinary `request_submitted`, composed as
     a drag is, whose `dest` is `<block>.A` where its start block's facing
     is `A-to-B` and `<block>.B` for `B-to-A`. Where the dispatcher
-    rejects it as `unreachable`, the scheduler submits one more to both
-    ends of the block, and nothing after a second rejection. A train in
+    rejects it as `unreachable`, the scheduler submits a second to both
+    ends of the block. Where that is rejected as `unreachable` too, the
+    scheduler turns the train, in one facing row, and then submits a third
+    to both ends of the block, which departs by the end the turned facing
+    gives. Where the third is rejected as `unreachable`, the scheduler
+    turns the train back and submits nothing more. Any other rejection,
+    and a cancellation, is followed by nothing. A second or a third id is
+    listed before the one rejected leaves the list
+    ([#1675](https://github.com/rails49/control/issues/1675)). A train in
     its start block, whatever its facing, and a train off the layout get
     none. An id leaves the list when its request ends, however it ends.
     Where the train then stands in its start block facing the other run
     than recorded, it is turned, as at a load. When the timetable goes on
     after a stop, every id leaves the list. Those requests stay in flight,
-    and nothing follows their ending: no turn, and no second request after
+    and nothing follows their ending: no turn, and no further request after
     an `unreachable` rejection. After a load an id stays listed when the
     timetable goes on, and is followed as above
     ([#1674](https://github.com/rails49/control/issues/1674)).

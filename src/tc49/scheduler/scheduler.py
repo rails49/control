@@ -130,10 +130,15 @@ It **loads** a timetable and **releases** its entries on the fast clock
 - Each train that has a start block and stands in another block is sent
   there by one request, composed as a drag is: to `<block>.A` where its
   start block's facing is `A-to-B` and `<block>.B` for `B-to-A`. Where the
-  dispatcher rejects that as `unreachable`, one more goes to both ends. A
-  train in its start block, whatever its facing, and a train off the
-  layout get none. The row's `positioning` lists these requests until each
-  ends. They are not entries.
+  dispatcher rejects that as `unreachable`, a second goes to both ends.
+  Where it rejects that as `unreachable` too, the train is turned as Turn
+  around turns it, and a third goes to both ends, so the train leaves with
+  its other end leading (#1675). No third goes where the turn is dropped.
+  Where the third is rejected as `unreachable`, the train is turned back
+  and nothing more goes. Any other rejection, and a cancellation, is
+  followed by nothing. A train in its start block, whatever its facing,
+  and a train off the layout get none. The row's `positioning` lists these
+  requests until each ends. They are not entries, and the turns add none.
 - A train that stands in its start block facing the other run than
   recorded there, with no request in flight and no granted move not yet
   taken up, is turned as Turn around turns it (#1517). This is asked after
@@ -185,14 +190,14 @@ It **loads** a timetable and **releases** its entries on the fast clock
   for `stop.at`, every entry keeps its round, state, request and ending,
   and `stop` leaves the row. A train `stop.trains` did not yet name is not
   added. A request to a start block still out leaves `positioning` and
-  stays in flight, and nothing follows its ending: no turn, and no second
+  stays in flight, and nothing follows its ending: no turn, and no further
   request after an `unreachable` rejection.
 - A restart adopts the phase, `stop`, the row's `positioning` and each
   entry's round and state. A `stopped` timetable stays stopped, a
   `starting` one waits as it did, and a train `stop.trains` did not yet
   name is not added. An id the first allocation row read does not list
-  has ended. One rejected as `unreachable` after a restart gets no second
-  request.
+  has ended. One rejected as `unreachable` after a restart gets no turn
+  and no further request.
 """
 
 import secrets
@@ -568,7 +573,8 @@ class Scheduler:
 
         Each train the timetable's `trains` name that stands in another
         block is sent to its start block, and then turned where it faces the
-        other run than recorded there (`_to_start_blocks`).
+        other run than recorded there (`_to_start_blocks`). That takes up to
+        three requests, the third with the train turned (`_either_way`).
 
         The requests in flight are left alone, those the timetable loaded
         before sent to start blocks among them.
