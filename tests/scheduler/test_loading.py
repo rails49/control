@@ -2139,6 +2139,37 @@ def test_after_a_start_the_three_requests_send_a_train_back_to_its_block() -> No
     assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
 
 
+def test_a_train_the_third_request_after_a_start_runs_back_is_turned_again() -> None:
+    """`express_2` runs nose-first from `up_w` into `up_e` and arrives
+    facing `A-to-B`, leading with its rear. It is turned to `B-to-A`, as
+    `stop.trains` says, and leads with its head, as at the stop. The
+    timetable goes on at `stop.at` (#1670)."""
+    bus = stopped_in_up_e()
+    back_rejected_twice(bus)
+    asked = collect(bus, CLOCK_WANTED)
+    say(
+        bus,
+        "tc49/dispatch/move_granted",
+        {
+            "id": BACK_THIRD,
+            "train": "express_2",
+            "transit": "crossover.up_straight",
+            "into": "up_e",
+            "aspect": "clear",
+        },
+    )
+    allocation(bus, STANDING_AT_STOP)
+
+    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
+    assert asked == []
+
+    say(bus, COMPLETED, {"id": BACK_THIRD})
+
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+    assert payloads(asked) == [{"time": at("06:02")}]
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
+
+
 def test_with_record_on_the_turns_after_a_start_add_no_entry() -> None:
     """The turn before the third request and the turn back after it leave
     the entries and the document the store holds as they were."""
