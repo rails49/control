@@ -768,7 +768,7 @@ class Scheduler:
                     self._state,
                     answered,
                     leaf.removeprefix("request_"),
-                    self._held(train),
+                    self._stands_by_facing(train),
                 )
                 if positioning and train is not None:
                     self._publish_facing()  # the run carried, ahead of a turn
@@ -1056,7 +1056,7 @@ class Scheduler:
             if train in standing
         }
 
-    def _held(self, train: str | None) -> TrainStart | None:
+    def _stands_by_facing(self, train: str | None) -> TrainStart | None:
         """Where the facing held for `train` says it stands: its block and
         its run. None where none is held. At `request_completed` this names
         the block the request ended in, also on a railroad run without
