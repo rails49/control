@@ -33,6 +33,7 @@ TIMETABLE_RENAME_WANTED = "tc49/schedule/timetable_rename_wanted"
 TIMETABLE_REPEAT_WANTED = "tc49/schedule/timetable_repeat_wanted"
 ENTRY_WANTED = "tc49/schedule/entry_wanted"
 TIMETABLE_START_WANTED = "tc49/schedule/timetable_start_wanted"
+TIMETABLE_STOP_WANTED = "tc49/schedule/timetable_stop_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
 FACING = "tc49/schedule/state/facing"
 RUN_WANTED = "tc49/dispatch/run_wanted"
@@ -380,6 +381,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         TIMETABLE_REPEAT_WANTED,
         ENTRY_WANTED,
         TIMETABLE_START_WANTED,
+        TIMETABLE_STOP_WANTED,
         PLACEMENT_WANTED,
         CANCEL_WANTED,
         ARRIVAL_WANTED,
@@ -652,6 +654,7 @@ def test_the_loaded_timetable_is_the_schedulers_state_and_two_gestures_ask() -> 
         "trains",
         "positioning",
         "entries",
+        "stop",
     )
     assert is_state_topic(TIMETABLE)
     assert TIMETABLE not in INBOUND
@@ -675,6 +678,13 @@ def test_a_person_starts_a_loaded_timetable_from_any_page() -> None:
     """A gesture with no fields (#1345, #1353)."""
     assert TOPICS[TIMETABLE_START_WANTED].fields == ()
     assert TIMETABLE_START_WANTED in INBOUND
+
+
+def test_a_person_stops_a_running_timetable_from_any_page() -> None:
+    """A gesture with no fields (#1673)."""
+    assert TOPICS[TIMETABLE_STOP_WANTED].fields == ()
+    assert TIMETABLE_STOP_WANTED in INBOUND
+    assert not is_state_topic(TIMETABLE_STOP_WANTED)
 
 
 def test_a_speed_curve_is_a_state_row_addressed_by_the_decoder() -> None:

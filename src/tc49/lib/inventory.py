@@ -279,13 +279,18 @@ TOPICS: dict[str, Topic] = {
     "tc49/schedule/entry_wanted": Topic(("was", "now"), browser=True),
     # A person starts the loaded timetable. No fields (#1353).
     "tc49/schedule/timetable_start_wanted": Topic((), browser=True),
+    # A person stops the running timetable. No fields (#1673).
+    "tc49/schedule/timetable_stop_wanted": Topic((), browser=True),
     # The loaded timetable, written when it changes: `timetable` is its name,
-    # or `null`, and then no other field is present. `phase` is `starting` or
-    # `running`, `start` is `"HH:MM"`, `repeat` is a length in the time
-    # form, `trains` maps each train to `{at, facing}`, `positioning` lists
-    # request ids, and `entries` is each entry's document fields with its
-    # `state`, the `round` it is for, its `request` where it went out as one
-    # and `ended` where it ended by arrival (#1345, #1365, #1367).
+    # or `null`, and then no other field is present. `phase` is `starting`,
+    # `running` or `stopped`, `start` is `"HH:MM"`, `repeat` is a length in
+    # the time form, `trains` maps each train to `{at, facing}`, `positioning`
+    # lists request ids, and `entries` is each entry's document fields with
+    # its `state`, the `round` it is for, its `request` where it went out as
+    # one and `ended` where it ended by arrival (#1345, #1365, #1367). `stop`
+    # is in the row from a stop until the timetable next goes on: `at`, the
+    # clock's time at the stop in the time form, and `trains`, where each
+    # train stood then, as `trains` has them (#1673).
     "tc49/schedule/state/timetable": Topic(
         (
             AT,
@@ -297,6 +302,7 @@ TOPICS: dict[str, Topic] = {
             "trains",
             "positioning",
             "entries",
+            "stop",
         )
     ),
     # A train's later request starts where its earlier one ends (#820):
