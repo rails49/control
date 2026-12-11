@@ -178,7 +178,7 @@ describe("the list's rows", () => {
     ]);
   });
 
-  it("are one per entry in the row's order, in each of the seven states", () => {
+  it("are one per entry: the requests, then the entries to come, then the done ones", () => {
     const entries: Scheduled[] = [
       { entry: to("06:01", "express", "a.B"), state: "ended", round: 0, request: "e0" },
       { entry: to("06:02", "local", "b.B"), state: "rejected", round: 0, request: "l0" },
@@ -189,13 +189,57 @@ describe("the list's rows", () => {
       { entry: to("06:30", "local", "c.B"), state: "later", round: 0 },
     ];
     expect(listRows(loaded(...entries), [GOODS!])).toEqual([
+      { entry: entries[4]!.entry, state: "out", request: GOODS },
+      { entry: entries[5]!.entry, state: "held" },
+      { entry: entries[6]!.entry, state: "later" },
       { entry: entries[0]!.entry, state: "ended" },
       { entry: entries[1]!.entry, state: "rejected" },
       { entry: entries[2]!.entry, state: "cancelled" },
       { entry: entries[3]!.entry, state: "skipped" },
-      { entry: entries[4]!.entry, state: "out", request: GOODS },
-      { entry: entries[5]!.entry, state: "held" },
-      { entry: entries[6]!.entry, state: "later" },
+    ]);
+  });
+
+  /** An entry out since the round before is still to come, and is not a
+   *  request the dispatcher lists. */
+  it("put held and later entries after the last request, by round and then place", () => {
+    const local = to("06:01", "local", "d.A");
+    const goods = to("06:05", "goods", "b.A");
+    const express = to("06:20", "express", "a.B");
+    const shunter = to("06:40", "shunter", "c.A");
+    const rows = listRows(
+      loaded(
+        { entry: local, state: "later", round: 1 },
+        { entry: goods, state: "held", round: 1 },
+        { entry: express, state: "out", round: 0, request: "e0" },
+        { entry: shunter, state: "later", round: 0 },
+      ),
+      [LOCAL!],
+    );
+    expect(rows).toEqual([
+      { request: LOCAL },
+      { entry: express, state: "out" },
+      { entry: shunter, state: "later" },
+      { entry: local, state: "later" },
+      { entry: goods, state: "held" },
+    ]);
+  });
+
+  it("put the done entries last, in the row's order", () => {
+    const local = to("06:01", "local", "d.A");
+    const goods = to("06:05", "goods", "b.A");
+    const express = to("06:20", "express", "a.B");
+    const rows = listRows(
+      loaded(
+        { entry: local, state: "skipped", round: 1 },
+        { entry: goods, state: "later", round: 1 },
+        { entry: express, state: "ended", round: 0, request: "e0" },
+      ),
+      [],
+    );
+    expect(rows).toEqual([
+      { entry: goods, state: "later" },
+      { entry: local, state: "skipped" },
+      { entry: express, state: "ended" },
     ]);
   });
 
@@ -208,7 +252,7 @@ describe("the list's rows", () => {
     ]);
   });
 
-  it("put a request no entry went out as after the entries, in the dispatcher's order", () => {
+  it("put a request no entry names before every entry's row, in the dispatcher's order", () => {
     const out = to("06:05", "goods", "b.A");
     const later = to("06:30", "goods", "c.B");
     const rows = listRows(
@@ -216,21 +260,23 @@ describe("the list's rows", () => {
       [EXPRESS!, GOODS!, LOCAL!],
     );
     expect(rows).toEqual([
-      { entry: out, state: "out", request: GOODS },
-      { entry: later, state: "later" },
       { request: EXPRESS },
+      { entry: out, state: "out", request: GOODS },
       { request: LOCAL },
+      { entry: later, state: "later" },
     ]);
   });
 
   /** The scheduler's row says the entry ended before the page has the
    *  dispatcher's next picture: the request went out as that entry, and is
-   *  not listed a second time under the entries. */
-  it("list a request an ended entry went out as once, as the entry", () => {
+   *  listed once, as the request's row with the entry's fields. */
+  it("give an entry whose request the dispatcher lists one row, out or ended", () => {
     const entry = to("06:05", "goods", "b.A");
-    expect(listRows(loaded({ entry, state: "ended", round: 0, request: "g1" }), [GOODS!])).toEqual([
-      { entry, state: "ended" },
-    ]);
+    for (const state of ["out", "ended"] as const) {
+      expect(listRows(loaded({ entry, state, round: 0, request: "g1" }), [GOODS!])).toEqual([
+        { entry, state, request: GOODS },
+      ]);
+    }
   });
 
   it("keep a turn-round as the document has it", () => {
@@ -241,8 +287,8 @@ describe("the list's rows", () => {
   });
 
   /** The dispatcher serves `express` before `goods`, whatever their entries'
-   *  times: the two rows that are out change places and the rest stay. */
-  it("keep the requests that are out in the dispatcher's order among themselves", () => {
+   *  times. */
+  it("keep the requests in the dispatcher's order, ahead of the entries", () => {
     const goods = to("06:05", "goods", "b.A");
     const held = to("06:06", "local", "a.A");
     const express = to("06:07", "express", "a.B");
@@ -256,8 +302,8 @@ describe("the list's rows", () => {
     );
     expect(rows).toEqual([
       { entry: express, state: "out", request: EXPRESS },
-      { entry: held, state: "held" },
       { entry: goods, state: "out", request: GOODS },
+      { entry: held, state: "held" },
     ]);
   });
 
@@ -402,15 +448,15 @@ const SERVED = requestRows([
 ]);
 
 /** Those four in a timetable's list. `local`'s request went out as no entry,
- *  and three entries that are not out stand between the others:
+ *  and three entries that are not out are listed after the requests:
  *
- *      0  06:01  local    ended
- *      1  06:02  express  e1, underway
- *      2  06:03  shunter  later
- *      3  06:05  goods    g1, waiting
- *      4  06:06  goods    g2, waiting, after g1
+ *      0  06:02  express  e1, underway
+ *      1  06:05  goods    g1, waiting
+ *      2  06:06  goods    g2, waiting, after g1
+ *      3         local    l1, waiting
+ *      4  06:03  shunter  later
  *      5  06:30  local    later
- *      6         local    l1, waiting
+ *      6  06:01  local    ended
  */
 const EVENING = loaded(
   { entry: to("06:01", "local", "d.A"), state: "ended", round: 0, request: "l0" },
@@ -425,20 +471,22 @@ const MIXED = listRows(EVENING, SERVED);
 
 describe("a drag in a timetable's list", () => {
   it("names the first waiting request from where the row is let go", () => {
-    expect(moving(MIXED, SERVED, "l1", 3)).toEqual({ before: "g1" });
-    // Above the entries too: the first waiting request below is `g1`.
+    expect(moving(MIXED, SERVED, "l1", 1)).toEqual({ before: "g1" });
+    // Over the underway row too: the first waiting request below is `g1`.
     expect(moving(MIXED, SERVED, "l1", 0)).toEqual({ before: "g1" });
-    expect(moving(MIXED, SERVED, "l1", 2)).toEqual({ before: "g1" });
+    expect(moving(MIXED, SERVED, "l1", 2)).toEqual({ before: "g2" });
   });
 
-  it("names null where no waiting request is below", () => {
-    expect(moving(MIXED, SERVED, "g2", MIXED.length)).toEqual({ before: null });
+  it("names null where the row is let go anywhere below the last request", () => {
+    for (let at = 4; at <= MIXED.length; at += 1) {
+      expect(moving(MIXED, SERVED, "g2", at)).toEqual({ before: null });
+    }
   });
 
-  it("asks nothing where the row is let go where it was, or among the entries round it", () => {
+  it("asks nothing where the row is let go where it was, or among the entries below", () => {
+    expect(moving(MIXED, SERVED, "g1", 1)).toBeNull();
     expect(moving(MIXED, SERVED, "g1", 2)).toBeNull();
-    expect(moving(MIXED, SERVED, "g1", 3)).toBeNull();
-    expect(moving(MIXED, SERVED, "g1", 4)).toBeNull();
+    expect(moving(MIXED, SERVED, "l1", 3)).toBeNull();
     expect(moving(MIXED, SERVED, "l1", 5)).toBeNull();
   });
 
@@ -513,13 +561,13 @@ describe("tc-requests with a timetable", () => {
   it("draws each entry's time, train, destination and state, an out one as its request", async () => {
     const element = await list(EVENING, SERVED);
     expect(drawn(element)).toEqual([
-      ["06:01", "local", "→ d.A", "ended"],
       ["06:02", "express", "c.A → a.B", "underway"],
-      ["06:03", "shunter", "→ c.A", "later"],
       ["06:05", "goods", "a.B → b.A", "waiting"],
       ["06:06", "goods", "b.A → c.B", "waiting"],
-      ["06:30", "local", "→ c.B", "later"],
       ["", "local", "d.A → b.B, c.B", "waiting"],
+      ["06:03", "shunter", "→ c.A", "later"],
+      ["06:30", "local", "→ c.B", "later"],
+      ["06:01", "local", "→ d.A", "ended"],
     ]);
   });
 
@@ -547,8 +595,8 @@ describe("tc-requests with a timetable", () => {
         ),
       );
       const rows = [...element.renderRoot.querySelectorAll("li")];
-      expect(rows.map((row) => row.classList.contains("done"))).toEqual([true, false]);
-      expect(rows[0]!.querySelector(".state")!.textContent!.trim()).toBe(state);
+      expect(rows.map((row) => row.classList.contains("done"))).toEqual([false, true]);
+      expect(rows[1]!.querySelector(".state")!.textContent!.trim()).toBe(state);
     },
   );
 
@@ -556,13 +604,13 @@ describe("tc-requests with a timetable", () => {
     const element = await list(EVENING, SERVED);
     const rows = [...element.renderRoot.querySelectorAll("li")];
     expect(rows.map((row) => row.classList.contains("done"))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
       true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
     ]);
     expect(rule(requestsStyles.cssText, "li.done")).toMatch(/opacity:\s*0\.\d+/);
   });
@@ -577,15 +625,15 @@ describe("tc-requests with a timetable", () => {
       );
       const rows = [...element.renderRoot.querySelectorAll("li")];
       expect(rows.map((row) => row.querySelector(".cancel") !== null)).toEqual([
-        false,
+        true,
+        true,
+        true,
         true,
         false,
-        true,
-        true,
         false,
-        true,
+        false,
       ]);
-      rows[3]!.querySelector<HTMLButtonElement>(".cancel")!.click();
+      rows[1]!.querySelector<HTMLButtonElement>(".cancel")!.click();
       expect(seen).toEqual(["g1"]);
     });
 
@@ -595,9 +643,9 @@ describe("tc-requests with a timetable", () => {
       const rows = [...element.renderRoot.querySelectorAll("li")];
       expect(rows.map((row) => row.querySelector(".note")?.textContent!.trim() ?? null)).toEqual([
         null,
-        null,
-        null,
         "waits for express to pass",
+        null,
+        null,
         null,
         null,
         null,
@@ -634,20 +682,20 @@ describe("tc-requests with a timetable", () => {
       const rows = [...element.renderRoot.querySelectorAll("li")];
       expect(rows.map((row) => row.classList.contains("still"))).toEqual([
         true,
-        true,
-        true,
         false,
         false,
-        true,
         false,
+        true,
+        true,
+        true,
       ]);
-      expect(await pressed(element, 3)).toBe(1);
+      expect(await pressed(element, 1)).toBe(1);
     });
 
     it("does not pick up an entry that is not out", async () => {
       const element = await list(EVENING, SERVED);
-      expect(await pressed(element, 2)).toBe(0);
-      expect(await pressed(element, 0)).toBe(0);
+      expect(await pressed(element, 4)).toBe(0);
+      expect(await pressed(element, 6)).toBe(0);
     });
 
     /** `held` is an entry's state and also the mark of a row picked up. */
@@ -662,7 +710,7 @@ describe("tc-requests with a timetable", () => {
       element.addEventListener("request-reordered", (event) =>
         seen.push((event as CustomEvent<RequestReorder>).detail),
       );
-      element.move("l1", 3);
+      element.move("l1", 1);
       element.move("g2", 0);
       element.move("e1", 7);
       expect(seen).toEqual([{ id: "l1", before: "g1" }]);
@@ -673,13 +721,18 @@ describe("tc-requests with a timetable", () => {
    *  into view. */
   describe("where it scrolls", () => {
     let asked: Element[];
+    /** The time drawn on each row asked to scroll, as it read then: the list
+     *  keeps its `li`s while their rows move. */
+    let seen: (string | null)[];
 
     beforeEach(() => {
       asked = [];
+      seen = [];
       vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
         this: Element,
       ) {
         asked.push(this);
+        seen.push(this.querySelector(".time")?.textContent ?? null);
       });
     });
 
@@ -693,7 +746,7 @@ describe("tc-requests with a timetable", () => {
 
     /** The time drawn on each row asked to scroll into view. */
     function times(): (string | null)[] {
-      return asked.map((row) => row.querySelector(".time")?.textContent ?? null);
+      return seen;
     }
 
     it("is scrolled to the entry that went out last when it is first drawn", async () => {
@@ -752,7 +805,7 @@ describe("tc-requests with a timetable", () => {
     it("is scrolled again for another timetable", async () => {
       const element = await list(loaded({ entry: gone, state: "ended", round: 0 }, { entry: next, state: "held", round: 0 }));
       expect(times()).toEqual(["06:01"]);
-      asked.length = 0;
+      seen.length = 0;
       element.timetable = { ...loaded({ entry: last, state: "ended", round: 0 }), name: "morning" };
       await element.updateComplete;
       expect(times()).toEqual(["06:30"]);
@@ -822,10 +875,12 @@ describe("tc-requests with a timetable", () => {
         ),
         SERVED,
       );
-      expect(more(element).slice(0, 3)).toEqual([
-        ["2 min", "meets the express"],
+      // `g1` with its entry, `local` later, and the ended entry last.
+      const rows = more(element);
+      expect([rows[1], rows[4], rows[5]]).toEqual([
         ["2 min", "meets the express"],
         ["", ""],
+        ["2 min", "meets the express"],
       ]);
     });
 
@@ -908,11 +963,11 @@ describe("the run view's list", () => {
     await said(shell, TIMETABLE, RUNNING);
     expect(heading(element)).toEqual(["Timetable", "evening"]);
     expect(drawn(element)).toEqual([
-      ["06:01", "local", "→ d.A", "ended"],
       ["06:02", "express", "c.A → a.B", "underway"],
       ["06:05", "goods", "a.B → b.A", "waiting"],
-      ["06:30", "local", "→ c.B", "later"],
       ["", "local", "d.A → b.B, c.B", "waiting"],
+      ["06:30", "local", "→ c.B", "later"],
+      ["06:01", "local", "→ d.A", "ended"],
     ]);
   });
 
@@ -932,17 +987,17 @@ describe("the run view's list", () => {
     await said(shell, TIMETABLE, RUNNING);
     const element = running(shell).renderRoot.querySelector("tc-requests")!;
     expect(drawn(element).map(([time, , , state]) => [time, state])).toEqual([
-      ["06:01", "ended"],
       ["06:02", "out"],
       ["06:05", "out"],
       ["06:30", "later"],
+      ["06:01", "ended"],
     ]);
   });
 
   it("keeps the waits-for line and the cancel on an out entry's row", async () => {
     const { shell, element } = await serving();
     await said(shell, TIMETABLE, RUNNING);
-    const goods = element.renderRoot.querySelectorAll("li")[2]!;
+    const goods = element.renderRoot.querySelectorAll("li")[1]!;
     expect(goods.querySelector(".note")!.textContent!.trim()).toBe("waits for express to pass");
     goods.querySelector<HTMLButtonElement>(".cancel")!.click();
     expect(written()).toEqual([
@@ -953,7 +1008,7 @@ describe("the run view's list", () => {
   it("writes one reorder_wanted for a waiting row let go above an out entry", async () => {
     const { shell, element } = await serving();
     await said(shell, TIMETABLE, RUNNING);
-    element.move("l1", 2);
+    element.move("l1", 1);
     expect(written()).toEqual([
       { topic: "tc49/dispatch/reorder_wanted", payload: { id: "l1", before: "g1" } },
     ]);

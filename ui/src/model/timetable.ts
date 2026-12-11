@@ -11,19 +11,24 @@
  * ([#1363](https://github.com/rails49/control/issues/1363)).
  *
  * `listRows` works out the list from that timetable and the dispatcher's
- * request rows (`model/requests.ts`), top to bottom:
+ * request rows (`model/requests.ts`), top to bottom
+ * ([#1669](https://github.com/rails49/control/issues/1669)):
  *
- * - each entry in the timetable's order. An entry that is `out` and whose
- *   request the dispatcher lists carries that request's row. The requests
- *   that are out keep the dispatcher's order among themselves;
- * - then each request no entry went out as, in the dispatcher's order.
+ * - each request the dispatcher lists, in the order it serves them. A
+ *   request an entry names as its `request` carries that entry;
+ * - then each entry that is not done and has no row above, `held`, `later`,
+ *   or `out` where the dispatcher does not list its request, in order of
+ *   round and then of place in the timetable;
+ * - then each entry that is done and has no row above, in the timetable's
+ *   order.
  *
+ * An entry whose request the dispatcher lists has one row, the request's.
  * With no timetable loaded the list is the request rows.
  *
  * A waiting request's row is dragged to reorder it, as in the request list,
  * and `moving` says what a drag asks the dispatcher. An entry that is not out
- * is no request and is not dragged. `newest` is the row the list is scrolled
- * to when the scheduler says a new row.
+ * is no request and is not dragged. `newest` is the entry the list is
+ * scrolled to when the scheduler says a new row, and `rowOf` is its row.
  *
  * An entry's row opens to its time, arrival ends, dwell and description
  * ([#1358](https://github.com/rails49/control/issues/1358),
@@ -157,15 +162,16 @@ export function timetableOf(said: Record<string, unknown>): Timetable | null | u
   };
 }
 
-/** One row of the list: an entry, a request, or an entry that is out with
- *  the request it went out as. */
+/** One row of the list: an entry, a request, or an entry with the request
+ *  it went out as. */
 export interface ListRow {
-  /** The entry's document fields, on an entry's row. */
+  /** The entry's document fields, on an entry's row. The row holds the
+   *  timetable's own object, so `rowOf` finds it. */
   entry?: Entry;
   /** What became of the entry, on an entry's row. */
   state?: EntryState;
   /** The request's row, on a request no entry went out as and on an entry
-   *  that is `out` while the dispatcher lists its request. */
+   *  whose request the dispatcher lists. */
   request?: RequestRow;
 }
 
@@ -175,28 +181,24 @@ export function listRows(
   timetable: Timetable | null,
   requests: readonly RequestRow[],
 ): ListRow[] {
-  const entries = timetable?.entries ?? [];
-  const named = new Set(entries.map(({ request }) => request));
-  const out = new Set(
-    entries.filter(({ state }) => state === "out").map(({ request }) => request),
-  );
-  // The requests that are out, in the dispatcher's order, with the entry each
-  // went out as. They fill the places the out entries have in the timetable.
-  const joined = requests
-    .filter(({ id }) => out.has(id))
-    .map((request) => ({
-      entry: entries.find((entry) => entry.request === request.id)!.entry,
-      state: "out" as const,
-      request,
-    }));
-  const listed = new Set(joined.map(({ request }) => request.id));
+  if (timetable === null) return requests.map((request) => ({ request }));
+  const { entries } = timetable;
+  const listed = new Set(requests.map(({ id }) => id));
+  const rest = entries.filter(({ request }) => request === undefined || !listed.has(request));
+  const coming = rest
+    .filter((scheduled) => !DONE.has(scheduled.state))
+    .sort((a, b) => a.round - b.round || entries.indexOf(a) - entries.indexOf(b));
   return [
-    ...entries.map(({ entry, state, request }) =>
-      state === "out" && request !== undefined && listed.has(request)
-        ? joined.shift()!
-        : { entry, state },
-    ),
-    ...requests.filter(({ id }) => !named.has(id)).map((request) => ({ request })),
+    ...requests.map((request) => {
+      const named = entries.find((scheduled) => scheduled.request === request.id);
+      return named === undefined
+        ? { request }
+        : { entry: named.entry, state: named.state, request };
+    }),
+    ...[...coming, ...rest.filter(({ state }) => DONE.has(state))].map(({ entry, state }) => ({
+      entry,
+      state,
+    })),
   ];
 }
 
@@ -216,17 +218,17 @@ export function done(row: ListRow): boolean {
 const GONE: ReadonlySet<EntryState> = new Set(["out", "ended", "rejected", "cancelled"]);
 
 /**
- * The position in the list of the newest entry once the scheduler's row
- * `was` is followed by `now`, `null` for none: the row the list is scrolled
- * to ([#1385](https://github.com/rails49/control/issues/1385)). An entry's
- * place among the entries is its row's place in the list (`listRows`).
+ * The place among `now`'s entries of the newest entry once the scheduler's
+ * row `was` is followed by `now`, `null` for none
+ * ([#1385](https://github.com/rails49/control/issues/1385)). The list is
+ * scrolled to that entry's row, wherever `listRows` puts it (`rowOf`).
  *
  * An entry has gone out when it is `out`, `ended`, `rejected` or
  * `cancelled`. A newest entry has gone out and is one `was` does not list,
  * or lists as not gone out, or in an earlier round. `was` lists an entry
  * that reads the same (`same`), or that went out as the same request: a
- * changed entry keeps its request. Where several are newest, the last in the
- * list is the row.
+ * changed entry keeps its request. Where several are newest, it is the last
+ * of them in the timetable's order.
  *
  * With no `was`, or `was` another timetable by its name, the row is the last
  * entry gone out in the highest round any entry has gone out in, and none
@@ -251,6 +253,12 @@ export function newest(was: Timetable | null, now: Timetable | null): number | n
     });
   }
   return at === -1 ? null : at;
+}
+
+/** The place in `rows` of the row of `scheduled`, one of the entries of the
+ *  timetable `rows` were worked out from (`listRows`), -1 for none. */
+export function rowOf(rows: readonly ListRow[], scheduled: Scheduled): number {
+  return rows.findIndex((row) => row.entry === scheduled.entry);
 }
 
 /**

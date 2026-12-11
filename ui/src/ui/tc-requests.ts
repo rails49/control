@@ -78,6 +78,7 @@ import {
   moving,
   newest,
   placeOf,
+  rowOf,
   tapped,
   type Entry,
   type ListRow,
@@ -206,7 +207,8 @@ export class TcRequests extends LitElement {
     const at = newest(this.was, this.timetable);
     this.was = this.timetable;
     if (at === null || this.open !== null) return;
-    this.renderRoot.querySelectorAll("li")[at]?.scrollIntoView({ block: "start" });
+    const row = rowOf(this.rows, this.timetable!.entries[at]!);
+    this.renderRoot.querySelectorAll("li")[row]?.scrollIntoView({ block: "start" });
   }
 
   /** "Timetable", and the loaded timetable's name beside it. The run view
