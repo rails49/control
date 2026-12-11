@@ -135,9 +135,11 @@ from tc49.lib.payload import (
     observed_position,
     overdue,
     placement,
+    positioning_requests,
     power,
     readable_id,
     recorded_starts,
+    rejected_for,
     reported_sensor,
     said_point_gap,
     said_without_sensors,
@@ -150,6 +152,7 @@ from tc49.lib.payload import (
     wanted_power,
     withdrawal,
 )
+from tc49.lib.rejection import Reason
 from tc49.lib.roster import FORWARD, Roster
 
 ALLOCATION = "tc49/dispatch/state/allocation"
@@ -173,6 +176,7 @@ TRAIN_REMOVED = "tc49/dispatch/train_removed"
 REQUEST_COMPLETED = "tc49/dispatch/request_completed"
 REQUEST_CANCELLED = "tc49/dispatch/request_cancelled"
 REQUEST_REJECTED = "tc49/dispatch/request_rejected"
+REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 PLACEMENT_REFUSED = "tc49/dispatch/placement_refused"
@@ -1313,6 +1317,10 @@ class Record:
         self.locks: dict[str, str] = {}
         self.residue: set[str] = set()  # what a removal left held, until released
         self.requests: dict[str, str] = {}  # id -> train, until it ends
+        self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
+        # trains a request to a start block rejected `unreachable` allows one
+        # turn at rest, until that turn or the train's next request (#1672)
+        self.unreachable: set[str] = set()
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
         self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
         self.moves: dict[str, list[_Move]] = {}  # train -> those expected, oldest first
@@ -1588,10 +1596,24 @@ class Record:
             moves = None if train is None else self.placing.pop(train, None)
             if train is not None and moves is not None:
                 self.moves[train] = moves
+        elif topic == REQUEST_SUBMITTED:
+            rid, train = readable_id(payload), named_train(payload)
+            if rid is not None and train is not None:
+                self.submitted[rid] = train
+                self.unreachable.discard(train)
         elif topic in ENDED:
             if topic == REQUEST_COMPLETED and self.without_sensors:
                 self._arrived(readable_id(payload))
-            self._ended(readable_id(payload))
+            rid = readable_id(payload)
+            train = self.submitted.get(rid) if rid is not None else None
+            if (
+                topic == REQUEST_REJECTED
+                and train is not None
+                and rejected_for(payload) == Reason.UNREACHABLE
+                and rid in positioning_requests(self.rows.get(TIMETABLE))
+            ):
+                self.unreachable.add(train)
+            self._ended(rid)
         elif topic == WITHDRAW_WANTED:
             # The dispatcher asks `layout` to take back the train's newest
             # move: for a cancel, or for an unexplained reading ahead of a
@@ -1664,6 +1686,7 @@ class Record:
             old = kept_facing(before) or {}
             new = kept_facing(payload) or {}
             turned = _turned_at_rest(before, payload)
+            self.unreachable -= turned
             for train in _leading_changed(before, payload) - turned:
                 if self.fronts[train] > 0:
                     self.fronts[train] -= 1
@@ -2112,6 +2135,7 @@ class Record:
         if rid is None:
             return
         self.requests.pop(rid, None)
+        self.submitted.pop(rid, None)
         self.routes.pop(rid, None)
         self.cancelled.discard(rid)
 
@@ -2533,17 +2557,24 @@ def adr_0019_facing_turns_on_a_move(
     facing row is published before the row that lists the entry as `ended`.
     While such an entry waits, any change of that train's facing is allowed.
 
-    The scheduler also turns a train at rest itself, in two cases (#1509). A
-    turn at rest is a facing row in which the train's facing names the same
+    The scheduler also turns a train at rest itself, in three cases. A turn
+    at rest is a facing row in which the train's facing names the same
     block and the other run, and its leading end changes to the other value.
 
-    - Out of a terminal block: the nose of the facing the train held is at an
-      end no transit leaves, and a move granted to the train out of that
-      block by its other end is outstanding (`Record.turns_out`). The grant
-      still allows the facing change of the arrival. The grant of the move
-      into the block allows no turn (#1518).
-    - In a timetable start block: the last `tc49/schedule/state/timetable`
-      row's `trains` records the new facing for the train.
+    - Out of a terminal block (#1509): the nose of the facing the train held
+      is at an end no transit leaves, and a move granted to the train out of
+      that block by its other end is outstanding (`Record.turns_out`). The
+      grant still allows the facing change of the arrival. The grant of the
+      move into the block allows no turn (#1518).
+    - In a timetable start block (#1509): the last
+      `tc49/schedule/state/timetable` row records the new facing for the
+      train at its start block. That is `stop.trains` where the row has
+      `stop`, and the row's `trains` otherwise (`recorded_starts`, #1672).
+    - After a `tc49/dispatch/request_rejected` with reason `unreachable`, for
+      a request the last timetable row lists in `positioning`: one turn at
+      rest of the request's train, read off its
+      `tc49/dispatch/request_submitted` (#1672). The allowance ends with that
+      turn, and when a request is next submitted for the train.
     """
     if topic != FACING:
         return []
@@ -2560,7 +2591,11 @@ def adr_0019_facing_turns_on_a_move(
         and train not in turning
         and not (
             train in turned
-            and (record.turns_out(train) or starts.get(train) == new[train])
+            and (
+                record.turns_out(train)
+                or starts.get(train) == new[train]
+                or train in record.unreachable
+            )
         )
     ]
 
@@ -3389,12 +3424,16 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "A train's facing changes only when it makes a move, is turned at rest"
         " or is placed, never when a route is chosen; the scheduler turns a"
         " train at rest itself when a move out of a terminal block is granted"
-        " to a train whose nose is at the end no transit leaves, and to the"
-        " facing `state/timetable` records for a train in its start block.",
+        " to a train whose nose is at the end no transit leaves, to the"
+        " facing `state/timetable` records for a train in its start block,"
+        " and once after a request it lists in `positioning` is rejected"
+        " `unreachable`.",
         (
             FACING,
             MOVE_GRANTED,
             REVERSAL_WANTED,
+            REQUEST_SUBMITTED,
+            REQUEST_REJECTED,
             ROUTE_CHOSEN,
             TIMETABLE,
             TRAIN_PLACED,

@@ -58,6 +58,7 @@ from tc49.lib.payload import (
     observed_position,
     overdue,
     placement,
+    positioning_requests,
     power,
     recorded_starts,
     rejected_for,
@@ -1947,6 +1948,27 @@ def test_a_timetable_row_with_a_stop_gives_each_train_its_place_at_the_stop() ->
 )
 def test_a_stop_that_cannot_be_read_records_no_start(stop: object) -> None:
     assert recorded_starts(STARTS_TO_A_STOP | {"stop": stop}) == {}
+
+
+def test_a_timetable_row_lists_the_requests_to_start_blocks() -> None:
+    """An id that is no text is passed over (#1672)."""
+    row = {"timetable": "evening", "positioning": ["r1", 7, "r2"]}
+    assert positioning_requests(row) == {"r1", "r2"}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "evening",
+        {"timetable": None, "positioning": ["r1"]},
+        {"timetable": "evening"},
+        {"timetable": "evening", "positioning": "r1"},
+    ],
+)
+def test_a_timetable_row_that_cannot_be_read_lists_no_request(
+    payload: object,
+) -> None:
+    assert positioning_requests(payload) == frozenset()
 
 
 def test_a_clock_row_says_the_time_and_the_speed_up() -> None:
