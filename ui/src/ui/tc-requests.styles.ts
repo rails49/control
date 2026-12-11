@@ -26,6 +26,13 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * row, across the table. With no rows, "no requests" or "no entries" is
  * under the headings.
  *
+ * The table has 2rem of space under its last row, and the device's bottom
+ * safe-area inset on top of that, in either arrangement of the pane (#1669).
+ * A tablet with no home button draws its home bar over the page's bottom
+ * edge, where the list ends with the pane left of the drawing. The page does
+ * not set `viewport-fit=cover`, so the inset reads 0 in a browser tab and the
+ * 2rem clears the bar.
+ *
  * Every other row takes the stripe shade, with its "waits for" line and its
  * open row, and no line divides two rows. A row that is done is dimmed. A row
  * picked up is marked, over its stripe. A done row is not dimmed while it is
@@ -64,6 +71,7 @@ export const requestsStyles = css`
     align-content: start;
     column-gap: 0.5rem;
     scroll-padding-top: 1.4rem; /* a row scrolled to is not under the headings */
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
   }
 
   .columns {
