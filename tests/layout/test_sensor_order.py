@@ -23,6 +23,7 @@ from tests.layout.test_arrival import (
     LOWERING,
     STARTED,
     Rig,
+    braked,
     crossing,
     given,
     onward,
@@ -155,7 +156,7 @@ def test_the_far_report_before_the_head_is_in_writes_nothing() -> None:
 
 
 def test_the_move_is_still_outstanding_after_that_far_report() -> None:
-    """The train's own pass stops it at the far sensor."""
+    """The train's own pass brakes it at the far sensor."""
     rig = crossing()
     rig.read(FAR)
     rig.read(FAR, "clear")
@@ -163,7 +164,9 @@ def test_the_move_is_still_outstanding_after_that_far_report() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     reads(rig.bus, FAR, "occupied")
-    assert rig.wrote() == stopped()
+    assert rig.wrote() == braked()[:1]
+    rig.brakes()
+    assert rig.wrote() == braked()
 
 
 def test_the_head_coming_in_with_the_far_sensor_occupied_stops_the_train() -> None:
@@ -230,7 +233,8 @@ def test_with_the_entry_sensor_unknown_the_far_report_is_the_arrival() -> None:
     rig.unknown(ENTRY)
 
     reads(rig.bus, FAR, "occupied")
-    assert rig.takes_out() == stopped()
+    rig.brakes()
+    assert rig.takes_out() == braked()
 
     rig.settle()
     rig.read(FAR, "clear")

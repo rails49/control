@@ -684,3 +684,16 @@ def brakes(
     that reads the stop after the far sensor's first `occupied` report lets
     pass (rails49/.github#90)."""
     runs(bus, app, clock, seconds)
+
+
+def braking(addr: str, fraction: float) -> list[tuple[str, float]]:
+    """What a far sensor's braking writes to `addr` from `fraction`, the
+    signed fraction written to it last, on the curve assumed where no row
+    has come, 250 km/h at full: 2.25 km/h less in the turn of the report,
+    then 4.5 km/h less each step, and `0.0` where the next would pass 0."""
+    kmh = abs(fraction) * 250 - 2.25
+    written: list[tuple[str, float]] = []
+    while kmh > 0.0:
+        written.append((addr, round(kmh / 250 if fraction > 0 else -kmh / 250, 6)))
+        kmh -= 4.5
+    return [*written, (addr, 0.0)]

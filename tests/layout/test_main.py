@@ -322,9 +322,9 @@ def test_it_acts_on_a_command_it_finds_on_the_broker(
     assert hand.wait_connected()
     hand.publish(POWER_WANTED, {"power": "on"})
 
-    assert drained(
-        witness, lambda: rows(heard, WANTED_TRACK)[-1]["power"] == "on"
-    ), "the press was dropped"
+    assert drained(witness, lambda: rows(heard, WANTED_TRACK)[-1]["power"] == "on"), (
+        "the press was dropped"
+    )
     hand.close()
     witness.close()
 
@@ -635,23 +635,23 @@ def test_the_fast_clock_stands_while_power_is_off_and_runs_while_it_is_on(
     hand = MqttBus(port=broker.port)
     assert hand.wait_connected()
     hand.publish(POWER_WANTED, {"power": "on"})
-    assert drained(
-        witness, lambda: rows(heard, WANTED_TRACK)[-1]["power"] == "on"
-    ), "the press was dropped"
+    assert drained(witness, lambda: rows(heard, WANTED_TRACK)[-1]["power"] == "on"), (
+        "the press was dropped"
+    )
     hand.publish(DEVICE_TRACK, {"power": "on"})
-    assert drained(
-        witness, lambda: rows(heard, CLOCK)[-1]["time"] > start
-    ), "the clock stood with power on"
+    assert drained(witness, lambda: rows(heard, CLOCK)[-1]["time"] > start), (
+        "the clock stood with power on"
+    )
 
     hand.publish(POWER_WANTED, {"power": "off"})
-    assert drained(
-        witness, lambda: rows(heard, POWER)[-1]["power"] == "off"
-    ), "the press was dropped"
+    assert drained(witness, lambda: rows(heard, POWER)[-1]["power"] == "off"), (
+        "the press was dropped"
+    )
     settle(witness, 0.2)
     began = len(rows(heard, CLOCK))
-    assert drained(
-        witness, lambda: len(rows(heard, CLOCK)) >= began + 2
-    ), "no clock came"
+    assert drained(witness, lambda: len(rows(heard, CLOCK)) >= began + 2), (
+        "no clock came"
+    )
     stood = {row["time"] for row in rows(heard, CLOCK)[began:]}
     assert len(stood) == 1, f"the clock ran with power off: {sorted(stood)}"
     assert stood.pop() > start
@@ -680,9 +680,9 @@ def test_the_clock_a_person_sets_is_kept_with_the_railroad(
     assert drained(witness, lambda: rows(heard, CLOCK) != []), "no clock came"
     witness.publish(CLOCK_WANTED, {"time": 8 * 3600 + 30 * 60 + 12, "speed_up": 8})
     path = root / "layouts" / f"{NAME}.clock.yaml"
-    assert until(
-        lambda: path.exists() and "08:30" in path.read_text()
-    ), "the clock was never kept"
+    assert until(lambda: path.exists() and "08:30" in path.read_text()), (
+        "the clock was never kept"
+    )
     assert AssetStore(root).clock(NAME) == {"start": "08:30", "speed_up": 8.0}
     witness.close()
 
@@ -743,17 +743,17 @@ def test_a_rebuild_keeps_the_fast_clock_and_another_railroad_starts_on_day_0(
     ), "the clock was never set"
 
     witness.publish(RAILROAD_WANTED, {"railroad": NAME})
-    assert drained(
-        witness, lambda: len(built_clock(heard, 2)) >= 2
-    ), "the rebuild said no clock"
+    assert drained(witness, lambda: len(built_clock(heard, 2)) >= 2), (
+        "the rebuild said no clock"
+    )
     assert {(row["time"], row["speed_up"]) for row in built_clock(heard, 2)} == {
         (DAY_3_10, 8)
     }
 
     witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
-    assert drained(
-        witness, lambda: built_clock(heard, 3) != []
-    ), "the other railroad said no clock"
+    assert drained(witness, lambda: built_clock(heard, 3) != []), (
+        "the other railroad said no clock"
+    )
     first = built_clock(heard, 3)[0]
     assert (first["time"], first["speed_up"]) == (3 * 3600 + 15 * 60, 4)
     witness.close()
@@ -812,9 +812,9 @@ def test_the_settings_a_person_sets_are_said_and_kept_with_the_railroad(
         witness, lambda: any(row["point_gap"] == 1.5 for row in rows(heard, SETTINGS))
     ), "the settings were never said"
     path = root / "layouts" / f"{NAME}.settings.yaml"
-    assert until(
-        lambda: path.exists() and "1.5" in path.read_text()
-    ), "the settings were never kept"
+    assert until(lambda: path.exists() and "1.5" in path.read_text()), (
+        "the settings were never kept"
+    )
     assert AssetStore(root).settings(NAME) == {
         "point_gap": 1.5,
         "speeds": SPEEDS,
@@ -1463,9 +1463,9 @@ def test_a_saved_drawing_that_does_not_derive_names_the_railroad_not_built(
     drawing.write_text(valid)
     hand.publish(RAILROAD_WANTED, {"railroad": NAME})
 
-    assert drained(
-        witness, lambda: rows(heard, RAILROAD)[-1].get(BUILT) is True
-    ), "the fix was never built"
+    assert drained(witness, lambda: rows(heard, RAILROAD)[-1].get(BUILT) is True), (
+        "the fix was never built"
+    )
     rebuilt = rows(heard, RAILROAD)[-1]
     assert rebuilt["name"] == NAME
     assert rebuilt["at"] != unbuilt["at"]

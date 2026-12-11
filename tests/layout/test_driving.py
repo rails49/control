@@ -16,6 +16,8 @@ from tests.layout.railroad import (
     DRIVING,
     DRIVING_WANTED,
     align,
+    brakes,
+    braking,
     build,
     commanded,
     energised,
@@ -163,11 +165,13 @@ def test_to_manual_a_train_this_app_is_driving_finishes_its_move() -> None:
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
+    brakes(bus, app, clock, 3.5)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     granted(bus, "single")
 
-    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
+    braked = braking("3", 0.6)
+    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.6), *braked]
 
 
 def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> None:
@@ -188,6 +192,7 @@ def test_to_automatic_a_train_with_a_move_and_no_throttle_gets_the_grant() -> No
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
+    brakes(bus, app, clock, 3.5)
 
     assert speeds(written)[-2:] == [("8", 0.0), ("4", 0.0)]
 

@@ -8,7 +8,7 @@ The confirm time is 0.3 s and the clear hold 1 s unless a test sets them.
 import pytest
 
 from tests.layout.railroad import SETTINGS_WANTED, elapse, reads, runs, settle, wired
-from tests.layout.test_arrival import ENTRY, FAR, Rig, crossing, given
+from tests.layout.test_arrival import ENTRY, FAR, Rig, given
 
 FIRST_STEP = 0.002
 """What the first step of a start writes: 0.5 km/h over the 250 km/h assumed
@@ -78,15 +78,19 @@ def test_an_unknown_report_is_due_when_the_confirm_time_ends() -> None:
 
 
 def test_a_standing_trains_speed_is_due_back_when_the_clear_hold_ends() -> None:
-    """The far sensor's first `occupied` report stopped the train. Its `clear`
-    is the level already held, and still counts: the train is given its speed
-    back once it has stood (rails49/control#1459), and the next step of that
-    speed is due a tenth of a second later."""
-    rig = crossing()
+    """The far sensor's first `occupied` report braked the train to rest:
+    from 5 km/h the braking ends 0.1 s after it. Its `clear` is the level
+    already held, and still counts: the train is given its speed back once it
+    has stood (rails49/control#1459), and the next step of that speed is due a
+    tenth of a second later."""
+    rig = Rig()
+    rig.crosses(speed=5)
+    rig.runs(1.0)
     rig.read(ENTRY)
     rig.clock.now = 0.0
     reads(rig.bus, FAR, "occupied")
-    elapse(rig.clock, 0.1)
+    rig.runs(0.1)
+    assert rig.wrote()[-1:] == [("3", 0.0)]
 
     reads(rig.bus, FAR, "clear")
 

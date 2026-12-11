@@ -38,10 +38,10 @@ from tests.layout.test_arrival import (
     FAR,
     LOWERING,
     Rig,
+    braked,
     crossing,
     given,
     onward,
-    stopped,
 )
 
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
@@ -418,7 +418,8 @@ def test_a_move_taken_back_stops_the_train_at_its_far_sensor() -> None:
 
     rig.read(FAR)
 
-    assert rig.wrote() == stopped()
+    rig.brakes()
+    assert rig.wrote() == braked()
 
 
 def test_a_move_taken_back_has_the_caution_drop_where_it_is_due() -> None:
@@ -446,7 +447,8 @@ def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> No
     assert [payload for _topic, payload in answered] == [ONWARD]
     assert rig.wrote() == []
     rig.read(FAR)
-    assert rig.wrote() == stopped()
+    rig.brakes(2.5)
+    assert rig.wrote() == braked(0.4)
 
 
 def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:
@@ -463,7 +465,8 @@ def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:
     assert [payload for _topic, payload in answered] == [ONWARD]
     assert rig.wrote() == []
     rig.read(FAR)
-    assert rig.wrote() == stopped()
+    rig.brakes()
+    assert rig.wrote() == braked()
 
 
 def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
@@ -477,7 +480,8 @@ def test_a_new_move_after_a_take_back_carries_the_train_through() -> None:
     assert rig.wrote() == []
     rig.read("y.A")
     rig.read("y.B")
-    assert rig.wrote() == stopped()
+    rig.brakes()
+    assert rig.wrote() == braked()
 
 
 def test_no_take_back_once_the_far_sensor_has_reported_since_the_head_came_in() -> None:

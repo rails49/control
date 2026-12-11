@@ -37,6 +37,8 @@ from tests.layout.railroad import (
     WANTED_TRACTION,
     align,
     alive,
+    brakes,
+    braking,
     build,
     commanded,
     drains,
@@ -176,9 +178,9 @@ def test_a_second_take_from_a_train_running_in_automatic_keeps_its_speed() -> No
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.4)
 
 
 def test_a_second_take_of_a_train_another_throttle_holds_keeps_the_first() -> None:
@@ -270,18 +272,19 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 2.0)
 
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.3)
 
 
 def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed() -> (
     None
 ):
-    """Stopped on its far sensor's first `occupied` report while a throttle
-    held it, it is this app's from the release and stands on: it is given its
-    grant's speed when the sensor has read `clear` for the clear hold
-    (rails49/.github#88)."""
+    """Braked to rest from its far sensor's first `occupied` report while a
+    throttle held it, it is this app's from the release and stands on: it is
+    given its grant's speed when the sensor has read `clear` for the clear
+    hold (rails49/.github#88). At the person's 10 km/h the braking ends 0.2 s
+    after the report, before the reading has stood."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -289,12 +292,14 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     takes(bus, "single")
     written = commanded(bus)
     granted(bus, "single")
-    turns(bus, "single", 100)
-    runs(bus, app, clock, 10.0)
+    turns(bus, "single", 10)
+    runs(bus, app, clock, 2.0)
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    assert speeds(written)[-2:] == [("3", 0.4), ("3", 0.0)]
+    runs(bus, app, clock, 0.2)
+    assert speeds(written)[-4:] == [("3", 0.04), *braking("3", 0.04)]
     written.clear()
+    clock.now = 0.0
 
     gives(bus, "single")
     reads(bus, "dn_e.B", "clear")
@@ -311,8 +316,8 @@ def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once()
     None
 ):
     """The far sensor's `occupied` count already runs when the move of a
-    train a person is running is acted on: it is stopped in that turn and
-    stands until its throttle sends `0`, as on a first report."""
+    train a person is running is acted on: its braking starts in that turn,
+    and it stands until its throttle sends `0`, as on a first report."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -326,11 +331,15 @@ def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once()
     written.clear()
 
     granted(bus, "single")
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.4)[:1]
+    alive(bus)
+    brakes(bus, app, clock, 2.5)
+    assert speeds(written) == braking("3", 0.4)
+    written.clear()
 
     for speed in (100, 0, 100):
         turns(bus, "single", speed)
-    assert speeds(written)[1:] == [("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(written) == [("3", 0.0), ("3", FIRST_STEP)]
     runs(bus, app, clock, 10.0)
     assert speeds(written)[-1:] == [("3", 0.4)]
 
@@ -415,9 +424,9 @@ def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.4)
 
 
 def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
@@ -427,9 +436,9 @@ def test_a_train_released_running_by_silence_keeps_its_speed() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.4)
 
 
 def test_a_cut_after_a_release_resumes_at_the_grants_speed() -> None:
@@ -454,9 +463,9 @@ def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
     switches(bus, MANUAL)
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 2.5)
 
-    assert speeds(written) == [("3", 0.0)]
+    assert speeds(written) == braking("3", 0.4)
 
 
 def test_a_release_in_automatic_while_draining_keeps_its_speed() -> None:
@@ -493,9 +502,10 @@ def test_a_train_released_in_automatic_is_stopped_on_arrival() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    settle(bus, app, clock)
+    brakes(bus, app, clock, 3.5)
 
-    assert speeds(written)[-2:] == [("3", 0.6), ("3", 0.0)]
+    braked = braking("3", 0.6)
+    assert speeds(written)[-len(braked) - 1 :] == [("3", 0.6), *braked]
 
 
 def test_a_release_in_automatic_with_no_move_outstanding_writes_zero() -> None:

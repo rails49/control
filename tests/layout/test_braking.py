@@ -97,9 +97,7 @@ def powers(rig: Rig, word: str) -> None:
 # -- the braking ------------------------------------------------------------------
 
 
-def test_a_train_brakes_at_the_final_braking_rate_from_the_far_sensors_report() -> (
-    None
-):
+def test_a_train_brakes_at_the_final_braking_rate_from_the_far_sensors_report() -> None:
     """27.75 in the turn of the report, 4.5 km/h less each tenth of a second,
     and `0.0` 0.7 s after the report."""
     rig = Rig()
@@ -181,9 +179,7 @@ def test_a_train_entering_by_b_brakes_the_same_from_the_report_of_a() -> None:
 # -- a held train ----------------------------------------------------------------
 
 
-def test_a_held_train_brakes_the_same_and_stands_until_its_throttle_sends_0() -> (
-    None
-):
+def test_a_held_train_brakes_the_same_and_stands_until_its_throttle_sends_0() -> None:
     """Its lever asked 30, so once braked its nonzero frames write `0.0`
     until it sends `0` (#1421)."""
     rig = braking(MANUAL)
@@ -415,9 +411,7 @@ def test_the_overdue_stop_ends_a_braking_at_once() -> None:
 # -- a move acted on during a braking ---------------------------------------------
 
 
-def test_a_move_onward_ends_the_braking_and_the_train_goes_on_from_its_speed() -> (
-    None
-):
+def test_a_move_onward_ends_the_braking_and_the_train_goes_on_from_its_speed() -> None:
     """Two steps into the braking, at 18.75 km/h, the move into `y` asks 30
     again: from the next step, due as the braking's was, the speed rises from
     there at the bench's 10 km/h per second, 1 km/h a step."""
@@ -445,7 +439,7 @@ def test_a_move_back_out_is_acted_on_only_after_the_brakings_0() -> None:
     assert kmh(rig) == approx(BRAKED[1:-1])
 
     rig.runs(0.1)
-    assert kmh(rig)[: STEPS] == approx(BRAKED[1:])
+    assert kmh(rig)[:STEPS] == approx(BRAKED[1:])
     assert rig.app.position[rig.train] == "w"
 
 
