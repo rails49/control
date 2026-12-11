@@ -8,7 +8,7 @@ per second are 26.042 and 78.125 mm/s².
 
 import pytest
 
-from tc49.layout.stop import meeting, slowing
+from tc49.layout.stop import meeting, slowing, target
 
 C = 17.361
 THIRTY = 52.083
@@ -40,3 +40,22 @@ def test_the_rate_that_slows_80_to_10_in_170_mm_is_32_km_h_per_second() -> None:
 def test_the_rate_meets_the_point_the_slowing_distance_names() -> None:
     """Each is the other's inverse."""
     assert meeting(THIRTY, C, slowing(THIRTY, C, FIFTEEN)) == pytest.approx(FIFTEEN)
+
+
+# -- a centered stop (#1663) ---------------------------------------------------
+
+
+def test_a_200_mm_train_in_a_1000_mm_block_stops_with_its_front_600_mm_in() -> None:
+    """Its middle 100 mm behind its front, at 500 mm: the block's middle."""
+    assert target(1000.0, 200.0) == 600.0
+
+
+def test_stopping_from_30_at_15_km_h_per_second_takes_52_mm() -> None:
+    """52.083² ÷ (2 × 26.042) = 2712.7 ÷ 52.083."""
+    assert slowing(THIRTY, 0.0, FIFTEEN) == pytest.approx(52.08, abs=0.01)
+
+
+def test_the_rate_that_stops_80_in_200_mm_is_28_km_h_per_second() -> None:
+    """138.889² ÷ 400 = 48.23 mm/s², and 48.23 ÷ 1.7361 = 27.8 km/h per
+    second."""
+    assert meeting(EIGHTY, 0.0, 200.0) == pytest.approx(48.23, abs=0.01)

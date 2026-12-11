@@ -1,8 +1,9 @@
-"""The arithmetic of a stop at a far sensor (#1662): speeds in mm/s on the
-track, rates in mm/s² and distances in mm, under a constant rate.
+"""The arithmetic of a stop at a far sensor (#1662) and of a centered stop
+(#1663): speeds in mm/s on the track, rates in mm/s² and distances in mm,
+under a constant rate.
 
 `layout` keeps the count of how far a train has run into its block and
-decides when it slows to creep speed (`interface.py`, *The traction
+decides when it slows to creep speed or to 0 (`interface.py`, *The traction
 write*); what it needs worked out is here.
 """
 
@@ -20,3 +21,11 @@ def meeting(speed: float, to: float, distance: float) -> float:
     """The rate that slows a train from `speed` to `to` in `distance`, which
     is above 0: (`speed`² − `to`²) ÷ (2 × `distance`)."""
     return (speed * speed - to * to) / (2.0 * distance)
+
+
+def target(block: float, train: float) -> float:
+    """How far past the entry sensor the front of a train `train` long
+    stands in a centered stop in a block `block` long: (`block` + `train`)
+    ÷ 2, which puts the train's middle at the block's (GLOSSARY.md, **Stop
+    position**)."""
+    return (block + train) / 2.0
