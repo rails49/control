@@ -255,7 +255,7 @@ occupies behind the one it stands in, and the sensor at that end reads
 `occupied`. The refusal names that block and ends when the sensor reads `clear`
 ([#1504](https://github.com/rails49/control/issues/1504)).
 
-How far ahead it has locked is exactly what the train's signal says:
+How far ahead it has locked is what the train's signal says:
 
 | Locked ahead | Aspect | The train |
 | --- | --- | --- |
