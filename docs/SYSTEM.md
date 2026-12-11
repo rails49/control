@@ -1120,7 +1120,10 @@ It **loads** a timetable and **releases** its entries on the fast clock
   also on a railroad run without sensors, where the allocation row names
   that block only later. A train off the layout is left out. Nothing is
   cancelled and nothing is written to the store: an entry that is `out`
-  follows its request.
+  follows its request. A request to a start block still out after a load
+  leaves `positioning` and stays in flight, and nothing follows its
+  ending: no turn, and no further request after an `unreachable`
+  rejection ([#1670](https://github.com/rails49/control/issues/1670)).
 - **While stopped** no entry is released and no turn-round entry is
   applied. A clock row changes nothing of the timetable: no entry becomes
   due and none moves to the next round. An entry that ends by arrival has

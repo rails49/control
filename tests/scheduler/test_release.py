@@ -2089,6 +2089,29 @@ def test_going_on_after_a_stop_lists_no_request_to_a_start_block() -> None:
     assert started(loaded(positioning=("f-9",))).positioning == ("f-9",)
 
 
+def test_a_stop_lists_no_request_to_a_start_block() -> None:
+    """After a load and a person's start with `f-9` still out. It stays in
+    flight, and its train is noted where it stands when it ends."""
+    state = replace(named(), phase=STARTING)
+    state = started(positioned(announced(state, "f-9", "freight"), "f-9"))
+    state = clocked(state, at("06:00"), 1)
+    assert (state.phase, state.positioning) == (RUNNING, ("f-9",))
+    express = {"express": TrainStart("platform", "B-to-A")}
+    stands = express | {"freight": TrainStart("dn_w", "A-to-B")}
+
+    state = halted(state, "06:05", stands)
+
+    assert (state.phase, state.positioning) == (STOPPED, ())
+    assert state.in_flight == {"f-9": "freight"}
+    assert state.stop is not None
+    assert state.stop.trains == express
+
+    state = ended(state, "f-9", REJECTED, TrainStart("dn_w", "A-to-B"))
+
+    assert state.stop is not None
+    assert state.stop.trains == stands
+
+
 def test_a_train_not_yet_noted_at_the_stop_is_not_added_when_it_goes_on() -> None:
     """`express` is under way at the stop, and its request ends after the
     timetable went on."""
