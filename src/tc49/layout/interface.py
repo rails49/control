@@ -519,6 +519,11 @@ STEP_S = 0.1
 """How long after one step of a speed changing under momentum the next is
 due, in seconds of the run clock."""
 
+FINAL_BRAKING_KMH_S = 45.0
+"""The final braking rate, in scale km/h per second: how fast the speed of a
+train with no further move falls from its far sensor's first `occupied`
+report (`_brake`)."""
+
 NO_REPORT_SINCE_START = "no report since start"
 NO_REASON_GIVEN = "no reason given"
 CV_UNREADABLE = "the request could not be read"
@@ -2145,14 +2150,11 @@ class LayoutInterface:
         held = self._momentum.get(train)
         if held is not None and held.braking == far:
             return
-        distance = self._layout.stopping_at.get(far, 0)
-        if held is None or held.speed == 0.0 or distance == 0:
+        if held is None or held.speed == 0.0:
             self._stop(train)
             return
-        speed = abs(held.speed)
-        lasts = 2 * distance / mm_per_s(speed, self._installation.scale)
         self._momentum[train] = replace(
-            held, asked=0.0, braking=far, down=speed / lasts, zeroed=False
+            held, asked=0.0, braking=far, down=FINAL_BRAKING_KMH_S, zeroed=False
         )
         self._take_step(train, self._clock.now, 0.5)
 
