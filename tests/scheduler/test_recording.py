@@ -929,3 +929,46 @@ def test_a_scheduler_given_no_store_subscribes_neither_clock_nor_power() -> None
 
     assert bus.calls[:2] == ["subscribe tc49/dispatch/#", "subscribe tc49/schedule/#"]
     assert not [call for call in bus.calls[2:] if call.startswith("subscribe")]
+
+
+# -- a stopped timetable records nothing (#1673) -------------------------------
+
+STOP_WANTED = "tc49/schedule/timetable_stop_wanted"
+
+
+def test_after_a_stop_a_drag_a_turn_round_and_a_placement_add_nothing() -> None:
+    """With Record on: the drag is a request with no entry, the turn-round
+    is applied and adds none, a train the timetable does not name is not
+    added to its `trains`, and the document the store holds does not
+    change."""
+    store = Store()
+    bus = recording(store)
+    clock(bus, "06:02")
+    drag(bus, "freight_1", "dn_e")
+    listed, held = entries(bus), store.document("untitled")
+    seen = collect(bus, SUBMITTED)
+
+    say(bus, STOP_WANTED, {})
+    say(bus, REVERSAL, {"train": "express_2"})
+    drag(bus, "express_2", "dn_w")
+    place(bus, "shunter", "up_w")
+
+    assert (row(bus)["phase"], row(bus)["record"]) == ("stopped", True)
+    assert [payload["train"] for _, payload in seen] == ["express_2"]
+    facing_row = bus.last_values["tc49/schedule/state/facing"]
+    assert facing_row["facing"]["express_2"] == "up_e.A-to-B"
+    assert entries(bus) == listed
+    assert "shunter" not in row(bus)["trains"]
+    assert store.document("untitled") == held
+
+
+def test_a_stop_writes_nothing_to_the_store() -> None:
+    store = Counting()
+    bus = recording(store)
+    drag(bus, "freight_1", "dn_e")
+    puts = store.puts
+
+    say(bus, STOP_WANTED, {})
+
+    assert row(bus)["phase"] == "stopped"
+    assert store.puts == puts

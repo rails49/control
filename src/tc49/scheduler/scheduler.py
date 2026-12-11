@@ -154,10 +154,30 @@ It **loads** a timetable and **releases** its entries on the fast clock
   once, whatever dwell an entry stated.
 - The timetable repeats every `repeat` and never ends: each entry runs once
   in each round. It stays loaded until another is loaded or made.
-- A restart adopts a `starting` phase, the row's `positioning` and each
-  entry's round and state. An id the first allocation row read does not
-  list has ended. One rejected as `unreachable` after a restart gets no
-  second request.
+- A person stops a `running` timetable on
+  `tc49/schedule/timetable_stop_wanted` (#1673). Dropped in any other phase,
+  with none loaded, and after a restart until the first clock row. The
+  phase is `stopped` and the row's `stop.at` is the clock's time rounded
+  down to the minute. `stop.trains` names each train the timetable's
+  `trains` name that is on the layout and has no request in flight, in the
+  block the allocation row names and the facing held. A train with
+  requests in flight, whoever submitted them, is named when the last of
+  them ends, however it ended, in the block and facing held then: at
+  `request_completed` the facing names the block the request ended in,
+  also where the allocation names it only later (`_ran`). Nothing is
+  cancelled, and nothing is written to the store.
+- While `stopped` no entry is released, a clock row changes nothing of the
+  timetable, and an entry that ends by arrival has `stop.at` as its
+  `ended`. A drag is a request with no entry and a turn-round adds none,
+  whatever Record reads. Record, an entry, a rename and, with power `off`,
+  the repeat are taken; the rounds move as in `running`, with `stop.at` in
+  place of the clock. A load or a new timetable, with power `off`, replaces
+  it, and its row has no `stop`. Power `on` changes nothing.
+- A restart adopts the phase, `stop`, the row's `positioning` and each
+  entry's round and state. A `stopped` timetable stays stopped, and a train
+  `stop.trains` did not yet name is not added. An id the first allocation
+  row read does not list has ended. One rejected as `unreachable` after a
+  restart gets no second request.
 """
 
 import secrets
@@ -198,6 +218,7 @@ from tc49.lib.payload import (
     wanted_rename,
     wanted_repeat,
     wanted_start,
+    wanted_stop,
     wanted_timetable,
 )
 from tc49.lib.rejection import Reason
@@ -373,6 +394,8 @@ class Scheduler:
                 self._state = release.repeated(self._state, repeat)
         elif leaf == "timetable_start_wanted":
             self._start_wanted(payload)
+        elif leaf == "timetable_stop_wanted":
+            self._stop_wanted(payload)
         # a throttle is one more leaf under this role, later
         self._settle()
 
@@ -739,7 +762,10 @@ class Scheduler:
                 ):
                     self._either_way(train, block)
                 self._state = release.ended(
-                    self._state, answered, leaf.removeprefix("request_")
+                    self._state,
+                    answered,
+                    leaf.removeprefix("request_"),
+                    self._held(train),
                 )
                 if positioning and train is not None:
                     self._publish_facing()  # the run carried, ahead of a turn
@@ -1027,6 +1053,16 @@ class Scheduler:
             if train in standing
         }
 
+    def _held(self, train: str | None) -> TrainStart | None:
+        """Where the facing held for `train` says it stands: its block and
+        its run. None where none is held. At `request_completed` this names
+        the block the request ended in, also on a railroad run without
+        sensors, where the allocation names it only later (`_ran`)."""
+        facing = None if train is None else self._facing.get(train)
+        if facing is None:
+            return None
+        return TrainStart(block_of(facing), end_letter(facing))
+
     def _either_way(self, train: str, block: str) -> None:
         """The second request that sends `train` to its start block
         `block`, after the dispatcher rejected the first as `unreachable`:
@@ -1045,6 +1081,14 @@ class Scheduler:
         phase and with none loaded."""
         if wanted_start(payload) and release.starts(self._state, asked=True):
             self._start()
+
+    def _stop_wanted(self, payload: Payload) -> None:
+        """A `timetable_stop_wanted` gesture: a `running` timetable is
+        stopped, with where each train on the layout stands
+        (`release.stopped`). Dropped in any other phase, with none loaded,
+        and after a restart until the first clock row (`release.stops`)."""
+        if wanted_stop(payload) and release.stops(self._state):
+            self._state = release.stopped(self._state, self._stands())
 
     def _start(self) -> None:
         """The loaded timetable started (#1353): each train its `trains`

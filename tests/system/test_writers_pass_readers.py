@@ -25,7 +25,8 @@ Five kinds of run between them cover every writer in the table:
 3. one scheduler given a store, recording a drag as a timetable (#1352): a
    bench run's scheduler is given none and writes no timetable row;
 4. one scheduler given a store that loads a timetable, starts it and
-   releases an entry (#1353): the scheduler's `clock_wanted`;
+   releases an entry (#1353): the scheduler's `clock_wanted`; and one that
+   stops a running timetable, so a row with `stop` is read (#1673);
 5. one `curves` app given a stub store, built with one addressed locomotive
    and handed one timed pass (#1478), and one decoder set up against a
    pretend decoder; at its build it publishes the makes row.
@@ -79,6 +80,7 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    recorded_starts,
     set_transits,
     settled_reading,
     shown_aspects,
@@ -157,12 +159,20 @@ def _lists(frame: Frame) -> bool:
 
 def _timetable(frame: Frame) -> bool:
     """Whether a restart reads the row: no timetable where it names none,
-    and otherwise every entry, against a document of that name."""
+    and otherwise every entry, against a document of that name. Where the
+    row has `stop`, a restart reads it, and `recorded_starts` reads each
+    train of `stop.trains`."""
     name = loaded_timetable(frame)
     if name is None:
         return set(frame) == {"at", "timetable"} and frame["timetable"] is None
     state = restarted(frame, Timetable(name, "crossover-yard", 0, DAY_S, {}, ()))
-    return state is not None and len(state.progress) == len(frame["entries"])
+    stop = frame.get("stop")
+    return (
+        state is not None
+        and len(state.progress) == len(frame["entries"])
+        and (state.stop is None) == (stop is None)
+        and (stop is None or len(recorded_starts(frame)) == len(stop["trains"]))
+    )
 
 
 @dataclass(frozen=True)
@@ -221,7 +231,11 @@ TABLE: tuple[Rule, ...] = (
         lambda f: _keeps(f, "facing", kept_facing(f))
         and _keeps(f, "leading", kept_leading(f)),
     ),
-    Rule("tc49/schedule/state/timetable", "loaded_timetable, restarted", _timetable),
+    Rule(
+        "tc49/schedule/state/timetable",
+        "loaded_timetable, restarted, recorded_starts",
+        _timetable,
+    ),
     Rule(
         "tc49/layout/clock_wanted",
         "wanted_clock",
@@ -482,6 +496,41 @@ def loading_run() -> Recorded:
     return [(topic, payload) for topic, payload in seen if topic not in ours]
 
 
+def stopping_run() -> Recorded:
+    """A scheduler given a store, as `tests/scheduler/test_loading.py`
+    builds one: `evening` running with both trains where it starts them,
+    the entry at 06:02 released, the timetable stopped with that request in
+    flight, and the request then completed, so `stop.trains` names both
+    trains. Every topic the test writes is left out, so what is left is the
+    scheduler's."""
+    entry = Entry(test_recording.at("06:02"), "freight_1", ("dn_e",))
+    store = test_recording.Store(
+        test_loading.evening(entry, trains=test_loading.IN_PLACE)
+    )
+    bus = test_loading.standing(store)
+    seen = recording(bus)
+    test_loading.load(bus)
+    test_recording.power(bus, "on")
+    test_recording.clock(bus, "06:00")
+    test_recording.clock(bus, "06:02")
+    test_loading.stop(bus)
+    test_recording.say(
+        bus,
+        "tc49/dispatch/request_completed",
+        {"id": test_recording.entries(bus)[0]["request"]},
+    )
+    assert len(test_recording.row(bus)["stop"]["trains"]) == 2
+    ours = {
+        test_recording.ALLOCATION,
+        test_recording.CLOCK,
+        test_recording.POWER,
+        test_recording.TIMETABLE_WANTED,
+        test_recording.STOP_WANTED,
+        "tc49/dispatch/request_completed",
+    }
+    return [(topic, payload) for topic, payload in seen if topic not in ours]
+
+
 def curves_run() -> Recorded:
     """A `curves` app as `tests/curves/test_curves.py` builds one: a
     locomotive at "11" and a stub store, handed one timed pass, and one
@@ -508,6 +557,7 @@ def runs() -> dict[str, Recorded]:
     recorded["layout"] = layout_run()
     recorded["recording"] = recording_run()
     recorded["loading"] = loading_run()
+    recorded["stopping"] = stopping_run()
     recorded["curves"] = curves_run()
     return recorded
 
