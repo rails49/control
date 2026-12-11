@@ -1046,8 +1046,8 @@ def _read(said: object, document: Timetable) -> State:
         or not all(isinstance(one, str) for one in positioning)
     ):
         raise ValueError("the phase, Record or a request id does not read")
-    phase, stop = fields["phase"], "stop" in fields
-    if (phase == STOPPED and not stop) or (phase == RUNNING and stop):
+    phase, has_stop = fields["phase"], "stop" in fields
+    if (phase == STOPPED and not has_stop) or (phase == RUNNING and has_stop):
         raise ValueError("a stopped row has stop and a running one none")
     return State(
         replace(timetable, entries=tuple(entry for entry, _ in listed)),
@@ -1055,7 +1055,7 @@ def _read(said: object, document: Timetable) -> State:
         fields["record"],
         positioning=tuple(positioning),
         progress=tuple(progress for _, progress in listed),
-        stop=_read_stop(fields["stop"]) if "stop" in fields else None,
+        stop=_read_stop(fields["stop"]) if has_stop else None,
     )
 
 
