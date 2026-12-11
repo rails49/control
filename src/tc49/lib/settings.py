@@ -1,6 +1,5 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
-**point gap**, its **speeds**, in scale km/h (#1125, #1126, #1132,
-rails49/.github#90),
+**point gap** (#1125, #1126, #1132),
 `short_blocks`, whether a route may use a block shorter than the train
 (#1286), and `without_sensors`, whether the railroad runs **without sensors**
 (#1316), and the installation's, its **throttle silence** (#1132), **sensor silence**
@@ -19,8 +18,7 @@ the shapes are here and not in either app (ADR-0013).
 """
 
 import math
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from tc49.lib.roster import SCALES
@@ -39,14 +37,9 @@ POINT_GAP_MAX_S = 5.0
 moved in five seconds has not moved."""
 
 
-SPEEDS: dict[str, float] = {"clear": 60.0, "caution": 30.0}
-"""What `clear` and `caution` are worth as a speed, in scale km/h, where a
-railroad sets none (ADR-0025, ADR-0079, rails49/.github#90). The railroad's,
-since how fast its trains should run depends on its stock and scale (#1130)."""
-
 SPEED_MAX_KMH = 500.0
-"""The fastest speed a person may set, in scale km/h: one of the railroad.s
-speeds, and the speed a stop test drives at."""
+"""The fastest speed a person may set, in scale km/h: the speed a stop test
+drives at, and a rate or full-power speed of a train's motion."""
 
 THROTTLE_SILENCE_S = 5.0
 """How long a throttle holding a train may go unheard before `layout` lets go
@@ -132,9 +125,9 @@ def kmh(on_track: float, scale: str) -> float:
 
 
 def speed(value: object) -> float | None:
-    """`value` as one of the railroad.s speeds, or None where it is not one: a
-    finite number of scale km/h above `0` and at most `SPEED_MAX_KMH`
-    (#1131, rails49/.github#90)."""
+    """`value` as a speed, or None where it is not one: a finite number of
+    scale km/h above `0` and at most `SPEED_MAX_KMH` (#1131,
+    rails49/.github#90)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     # Written so that `nan`, which compares false with everything, fails.
@@ -236,15 +229,12 @@ without_sensors = on_or_off
 
 @dataclass(frozen=True)
 class KeptSettings:
-    """What a railroad keeps of its settings: the point gap, in seconds, the
-    speeds, `clear` and `caution`, in scale km/h (#1132,
-    rails49/.github#90), `short_blocks`,
-    whether a route may end in or pass through a block shorter than the
-    train (#1286), and `without_sensors`, whether the railroad runs without
-    sensors (#1316)."""
+    """What a railroad keeps of its settings: the point gap, in seconds
+    (#1132), `short_blocks`, whether a route may end in or pass through a
+    block shorter than the train (#1286), and `without_sensors`, whether
+    the railroad runs without sensors (#1316)."""
 
     point_gap: float = POINT_GAP_S
-    speeds: Mapping[str, float] = field(default_factory=lambda: dict(SPEEDS))
     short_blocks: bool = False
     without_sensors: bool = False
 
@@ -252,32 +242,29 @@ class KeptSettings:
         """The store's document."""
         return {
             "point_gap": self.point_gap,
-            "speeds": dict(self.speeds),
             "short_blocks": self.short_blocks,
             "without_sensors": self.without_sensors,
         }
 
 
-_RAILROAD_FIELDS = frozenset({"point_gap", "speeds", "short_blocks", "without_sensors"})
+_RAILROAD_FIELDS = frozenset({"point_gap", "short_blocks", "without_sensors"})
 
 
 def kept_settings(doc: object) -> KeptSettings:
     """The `KeptSettings` a store document says, or `ValueError` or
     `TypeError` naming what is wrong with it: `point_gap` in range,
-    `speeds`, where given, `clear` and `caution` each in range,
     `short_blocks` and `without_sensors`, where given, each a bool, and
-    nothing else. A document without `speeds` keeps `SPEEDS` (#1132), one
-    without `short_blocks` keeps `False` (#1286), and one without
-    `without_sensors` keeps `False` (#1316)."""
+    nothing else. A document without `short_blocks` keeps `False` (#1286),
+    and one without `without_sensors` keeps `False` (#1316)."""
     if not isinstance(doc, dict):
         raise TypeError(
-            "settings are a document of 'point_gap', 'speeds', 'short_blocks'"
+            "settings are a document of 'point_gap', 'short_blocks'"
             " and 'without_sensors'"
         )
     fields = cast(dict[str, Any], doc)
     if "point_gap" not in fields or not set(fields) <= _RAILROAD_FIELDS:
         raise ValueError(
-            "settings have 'point_gap' and may have 'speeds', 'short_blocks'"
+            "settings have 'point_gap' and may have 'short_blocks'"
             f" and 'without_sensors', not {sorted(map(str, fields))}"
         )
     gap = point_gap(fields["point_gap"])
@@ -286,7 +273,6 @@ def kept_settings(doc: object) -> KeptSettings:
             f"settings 'point_gap' is {fields['point_gap']!r},"
             f" not a number of seconds from 0 to {POINT_GAP_MAX_S:g}"
         )
-    speeds = _kept_speeds(fields["speeds"]) if "speeds" in fields else dict(SPEEDS)
     short = short_blocks(fields.get("short_blocks", False))
     if short is None:
         raise TypeError(
@@ -299,31 +285,7 @@ def kept_settings(doc: object) -> KeptSettings:
             f"settings 'without_sensors' is {fields['without_sensors']!r},"
             " not true or false"
         )
-    return KeptSettings(gap, speeds, short, without)
-
-
-def _kept_speeds(stated: object) -> dict[str, float]:
-    """The speeds a settings document keeps: `clear` and `caution`, both,
-    each in scale km/h above 0 and at most `SPEED_MAX_KMH`, or `ValueError`
-    or `TypeError`."""
-    if not isinstance(stated, dict):
-        raise TypeError("settings 'speeds' are a document of 'clear' and 'caution'")
-    named = cast(dict[str, Any], stated)
-    if set(named) != set(SPEEDS):
-        raise ValueError(
-            "settings 'speeds' have 'clear' and 'caution',"
-            f" not {sorted(map(str, named))}"
-        )
-    speeds: dict[str, float] = {}
-    for aspect in SPEEDS:
-        kmh = speed(named[aspect])
-        if kmh is None:
-            raise ValueError(
-                f"settings speed '{aspect}' is {named[aspect]!r},"
-                f" not a speed in km/h above 0 and at most {SPEED_MAX_KMH:g}"
-            )
-        speeds[aspect] = kmh
-    return speeds
+    return KeptSettings(gap, short, without)
 
 
 @dataclass(frozen=True)
@@ -430,13 +392,12 @@ def kept_installation(doc: object) -> KeptInstallation:
 
 def said(kept: KeptSettings, installation: KeptInstallation) -> dict[str, object]:
     """The payload of `tc49/layout/state/settings`: the railroad's point gap,
-    speeds, `short_blocks` and `without_sensors`, and the installation's
-    throttle silence, sensor silence, arrival allowance, confirm time, clear
-    hold and scale, every field always present (#1130, #1149, #1188, #1286,
-    #1316, rails49/.github#88, rails49/.github#90)."""
+    `short_blocks` and `without_sensors`, and the installation's throttle
+    silence, sensor silence, arrival allowance, confirm time, clear hold and
+    scale, every field always present (#1130, #1149, #1188, #1286, #1316,
+    rails49/.github#88, rails49/.github#90)."""
     return {
         "point_gap": kept.point_gap,
-        "speeds": dict(kept.speeds),
         "short_blocks": kept.short_blocks,
         "without_sensors": kept.without_sensors,
         "throttle_silence": installation.throttle_silence,
@@ -455,21 +416,18 @@ def taken(
     taken, the rule both bindings of the layout interface take it by
     (#1126, #1132, #1140, #1149, #1188, #1286, #1316, rails49/.github#88,
     rails49/.github#90): the railroad's, the installation's, and the
-    documents to keep — the railroad's where the gesture set the gap, a
-    speed, `short_blocks` or `without_sensors`, the installation's where it
-    set either silence, the arrival allowance, the confirm time, the clear
-    hold or the scale. A field left out,
-    and a speed left out of `speeds`, keeps its value."""
+    documents to keep — the railroad's where the gesture set the gap,
+    `short_blocks` or `without_sensors`, the installation's where it set
+    either silence, the arrival allowance, the confirm time, the clear hold
+    or the scale. A field left out keeps its value."""
     changed: list[KeptSettings | KeptInstallation] = []
     if (
         wanted.point_gap is not None
-        or wanted.speeds is not None
         or wanted.short_blocks is not None
         or wanted.without_sensors is not None
     ):
         kept = KeptSettings(
             kept.point_gap if wanted.point_gap is None else wanted.point_gap,
-            {**kept.speeds, **(wanted.speeds or {})},
             kept.short_blocks if wanted.short_blocks is None else wanted.short_blocks,
             (
                 kept.without_sensors

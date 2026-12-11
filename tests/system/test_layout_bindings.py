@@ -405,15 +405,14 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
     rails49/.github#90)."""
     binding = build()
     for wanted in [
-        {"speeds": {"clear": 125}},
-        {"point_gap": 1.0, "speeds": {"caution": 50}},
+        {"point_gap": 1.0},
         {"throttle_silence": 10},
         {"sensor_silence": 20},
         {"arrival_allowance": 120},
         {"confirm_time": 2},
         {"clear_hold": 0},
         {"scale": "TT"},
-        {"speeds": {"clear": 0}},
+        {"point_gap": 2.0, "speeds": {"clear": 60}},
         {"point_gap": 2.0, "colour": "red"},
         {"sensor_silence": 1},
         {"arrival_allowance": 601},
@@ -429,7 +428,6 @@ def test_the_settings_a_person_sets_are_said_the_same(build: Build) -> None:
         binding.bus.drain()
     assert binding.bus.last_values[SETTINGS] == {
         "point_gap": 1.0,
-        "speeds": {"clear": 125.0, "caution": 50.0},
         "short_blocks": True,
         "without_sensors": True,
         "throttle_silence": 10.0,

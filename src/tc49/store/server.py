@@ -160,10 +160,9 @@ reading it at each build, so `/clocks` is on no proxy in front of a page
 either.
 
 The **settings** routes are the same for one railroad's settings, its point
-gap, its speeds, `short_blocks` and `without_sensors`,
+gap, `short_blocks` and `without_sensors`,
 `layouts/<railroad>.settings.yaml`, answered and taken as `{"point_gap":
-<seconds>, "speeds": {"clear": <km/h>, "caution": <km/h>},
-"short_blocks": <boolean>, "without_sensors": <boolean>}`, `speeds`,
+<seconds>, "short_blocks": <boolean>, "without_sensors": <boolean>}`,
 `short_blocks` and `without_sensors` optional (#1126, #1132, #1286, #1316).
 A railroad that
 keeps none is a 404, and `layout` loads it at the defaults. Their one caller
@@ -801,8 +800,8 @@ def _put_clock(store: AssetStore, backup: Backup, name: str, body: Any) -> Respo
 
 
 def _put_settings(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
-    """One railroad's settings, created or replaced: `point_gap`, `speeds`
-    or none, `short_blocks` or none, `without_sensors` or none, and nothing
+    """One railroad's settings, created or replaced: `point_gap`,
+    `short_blocks` or none, `without_sensors` or none, and nothing
     else (#1126, #1132, #1286, #1316).
 
     The layout binding is the one writer, when a person sets them; the

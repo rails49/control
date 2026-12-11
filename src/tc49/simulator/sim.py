@@ -368,11 +368,11 @@ class Simulator:
     def _on_settings_wanted(self, topic: str, payload: Payload) -> None:
         """A person set the settings from the Settings dialog, taken by the
         rule `layout` takes them by (`lib.settings.taken`, #1140): said at
-        once on `state/settings` and each handed to `keep`, the gap and the
-        speeds with the railroad, the silences and the arrival allowance with
-        the installation. A gesture the contract does not read is dropped
-        whole (ADR-0034). Nothing here runs on the gap, the silences, the
-        allowance or the speeds."""
+        once on `state/settings` and each handed to `keep`, the gap with the
+        railroad, the silences and the arrival allowance with the
+        installation. A gesture the contract does not read is dropped whole
+        (ADR-0034). Nothing here runs on the gap, the silences or the
+        allowance."""
         wanted = wanted_settings(payload)
         if wanted is None:
             return

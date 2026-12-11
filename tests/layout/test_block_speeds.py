@@ -22,7 +22,6 @@ from tests.layout.railroad import (
     ASPECTS,
     MOVE,
     NEVER_SILENT_S,
-    SETTINGS_WANTED,
     align,
     commanded,
     energised,
@@ -520,28 +519,6 @@ def test_a_moves_speed_is_not_read() -> None:
     assert with_none[-1] == 30.0
     assert started(speed=5) == with_none
     assert started(speed=250) == with_none
-
-
-def into_b(rig: Rig) -> list[float]:
-    """Every speed written from the start out of `a`, past `a.B`, to 4 s
-    after the entry report of `b`."""
-    rig.reads("a.B")
-    rig.moves("b")
-    rig.runs(12.0)
-    rig.reads("b.A")
-    rig.runs(4.0)
-    return rig.kmh()
-
-
-def test_the_railroads_clear_and_caution_change_no_speed_written() -> None:
-    plain = into_b(Rig())
-    assert (max(plain), plain[-1]) == (80.0, 30.0)
-
-    rig = Rig()
-    rig.bus.publish(SETTINGS_WANTED, {"speeds": {"clear": 20, "caution": 10}})
-    rig.bus.drain()
-
-    assert into_b(rig) == plain
 
 
 # -- a train a throttle holds --------------------------------------------------

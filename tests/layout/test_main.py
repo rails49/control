@@ -65,7 +65,6 @@ from tc49.lib.settings import (
     POINT_GAP_S,
     SCALE,
     SENSOR_SILENCE_S,
-    SPEEDS,
     THROTTLE_SILENCE_S,
 )
 from tc49.store import AssetStore
@@ -820,7 +819,6 @@ def test_the_settings_a_person_sets_are_said_and_kept_with_the_railroad(
     ), "the settings were never kept"
     assert AssetStore(root).settings(NAME) == {
         "point_gap": 1.5,
-        "speeds": SPEEDS,
         "short_blocks": False,
         "without_sensors": False,
     }
@@ -831,8 +829,7 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
     """Said at once, written to the railroad's `settings.yaml` beside the gap
-    and the speeds as they stood, and read by the next app to start
-    (#1286)."""
+    as it stood, and read by the next app to start (#1286)."""
     store.start()
     first = App(broker, store)
     witness, heard = watching(broker)
@@ -849,7 +846,6 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": SPEEDS,
             "short_blocks": True,
             "without_sensors": False,
         }
@@ -878,9 +874,9 @@ def test_short_blocks_a_person_sets_is_kept_and_a_layout_started_after_says_it(
 def test_without_sensors_a_person_sets_is_kept_and_a_layout_started_after_says_it(
     broker: Broker, store: Store, root: Path
 ) -> None:
-    """Said at once, written to the railroad's `settings.yaml` beside the gap,
-    the speeds and `short_blocks` as they stood, and read by the next app to
-    start (#1316)."""
+    """Said at once, written to the railroad's `settings.yaml` beside the gap
+    and `short_blocks` as they stood, and read by the next app to start
+    (#1316)."""
     store.start()
     first = App(broker, store)
     witness, heard = watching(broker)
@@ -899,7 +895,6 @@ def test_without_sensors_a_person_sets_is_kept_and_a_layout_started_after_says_i
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": SPEEDS,
             "short_blocks": False,
             "without_sensors": True,
         }
@@ -928,14 +923,14 @@ def test_without_sensors_a_person_sets_is_kept_and_a_layout_started_after_says_i
 def test_a_railroad_and_installation_keeping_no_settings_say_the_defaults(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
-    """`clear` 60 km/h, `caution` 30 km/h and five seconds, and neither
-    document written until somebody sets one (#1132, rails49/.github#90)."""
+    """Five seconds and no `speeds`, and neither document written until
+    somebody sets one (#1132, #1666, rails49/.github#90)."""
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
     said = rows(heard, SETTINGS)[0]
-    assert said["speeds"] == {"clear": 60.0, "caution": 30.0}
+    assert "speeds" not in said
     assert said["throttle_silence"] == THROTTLE_SILENCE_S == 5.0
     assert said["sensor_silence"] == SENSOR_SILENCE_S == 3.0
     assert said["arrival_allowance"] == ARRIVAL_ALLOWANCE_S == 60.0
@@ -943,46 +938,6 @@ def test_a_railroad_and_installation_keeping_no_settings_say_the_defaults(
     assert said["clear_hold"] == CLEAR_HOLD_S == 1.0
     assert said["scale"] == SCALE == "N"
     assert not (root / "installation.yaml").exists()
-    witness.close()
-
-
-def test_a_railroad_is_loaded_at_the_speeds_it_keeps(
-    broker: Broker, store: Store, app: App, root: Path
-) -> None:
-    (root / "layouts" / f"{NAME}.settings.yaml").write_text(
-        "point_gap: 1\nspeeds: {clear: 175, caution: 62.5}\n"
-    )
-    store.start()
-    witness, heard = watching(broker)
-    app.start()
-    assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    assert rows(heard, SETTINGS)[0]["speeds"] == {"clear": 175.0, "caution": 62.5}
-    witness.close()
-
-
-def test_a_speed_a_person_sets_is_kept_beside_what_they_did_not_set(
-    broker: Broker, store: Store, app: App, root: Path
-) -> None:
-    """`caution` alone: the railroad's document says it, with `clear` and the
-    gap as they were, and every page is told at once (#1132)."""
-    (root / "layouts" / f"{NAME}.settings.yaml").write_text("point_gap: 2.5\n")
-    store.start()
-    witness, heard = watching(broker)
-    app.start()
-    assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    witness.publish(SETTINGS_WANTED, {"speeds": {"caution": 50}})
-    assert drained(
-        witness,
-        lambda: any(row["speeds"]["caution"] == 50 for row in rows(heard, SETTINGS)),
-    ), "the speed was never said"
-    path = root / "layouts" / f"{NAME}.settings.yaml"
-    assert until(lambda: "50" in path.read_text()), "the speed was never kept"
-    assert AssetStore(root).settings(NAME) == {
-        "point_gap": 2.5,
-        "speeds": {"clear": 60.0, "caution": 50.0},
-        "short_blocks": False,
-        "without_sensors": False,
-    }
     witness.close()
 
 

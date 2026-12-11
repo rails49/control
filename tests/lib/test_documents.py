@@ -291,13 +291,6 @@ def test_the_settings_a_railroad_keeps_are_what_was_put(url: str) -> None:
     assert documents.settings(RAILROAD) == KeptSettings(2.5)
 
 
-def test_the_speeds_a_railroad_keeps_are_what_was_put(url: str) -> None:
-    documents = client(url)
-    kept = KeptSettings(1.0, {"clear": 80.0, "caution": 25.0})
-    documents.put_settings(RAILROAD, kept)
-    assert documents.settings(RAILROAD) == kept
-
-
 def test_the_installations_settings_are_what_was_put(url: str) -> None:
     """None where it keeps none, which runs at the defaults (#1132)."""
     documents = client(url)

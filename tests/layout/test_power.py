@@ -181,16 +181,15 @@ def test_the_point_gap_it_is_built_with_is_said_on_the_settings_row() -> None:
     assert bus.last_values[SETTINGS] == {"at": 0.0, **settings_row(point_gap=1.5)}
 
 
-def test_the_speeds_and_the_throttle_silence_are_said_on_the_settings_row() -> None:
-    """The railroad's speeds, which nobody sets yet and so are their
-    defaults, and the installation's throttle silence, which is the one this
-    app lets go of trains on, beside the point gap (#1130)."""
+def test_the_throttle_silence_is_said_on_the_settings_row() -> None:
+    """The installation's throttle silence, which is the one this app lets
+    go of trains on, beside the point gap (#1130), and no `speeds` (#1666)."""
     clock = Clock()
     bus = InProcessBus(clock)
     LayoutInterface(bus, railroad(), stock(), clock, throttle_silence_s=8.0)
     bus.drain()
     row = bus.last_values[SETTINGS]
-    assert row["speeds"] == {"clear": 60.0, "caution": 30.0}
+    assert "speeds" not in row
     assert row["throttle_silence"] == 8.0
 
 
