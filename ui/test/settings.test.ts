@@ -303,7 +303,6 @@ const ROW = {
 /** `ROW` as the dialog reads it. */
 const HEARD: LayoutSettings = {
   pointGap: 0.5,
-  speeds: { clear: 60, caution: 7 },
   throttleSilence: 5,
   sensorSilence: 3,
   arrivalAllowance: 60,
@@ -341,26 +340,6 @@ const FIELDS: Record<
       [" 5 ", { point_gap: 5 }],
       ["0.25", { point_gap: 0.25 }],
     ],
-  },
-  clear: {
-    own: "60",
-    unreadable: { ...HEARD, speeds: { clear: null, caution: null } },
-    number: "the speed at clear is a number, in km/h",
-    range: "the speed at clear is from 1 to 500 km/h",
-    outside: ["0", "0.5", "501", "-3"],
-    sent: [
-      [" 500 ", { speeds: { clear: 500 } }],
-      ["1", { speeds: { clear: 1 } }],
-      ["45.5", { speeds: { clear: 45.5 } }],
-    ],
-  },
-  caution: {
-    own: "7",
-    unreadable: { ...HEARD, speeds: { clear: null, caution: null } },
-    number: "the speed at caution is a number, in km/h",
-    range: "the speed at caution is from 1 to 500 km/h",
-    outside: ["0", "0.5", "501", "-3"],
-    sent: [["45", { speeds: { caution: 45 } }]],
   },
   silence: {
     own: "5",
@@ -427,6 +406,12 @@ const FIELDS: Record<
 describe("a table entry for every field", () => {
   it("is what the cases below cover", () => {
     expect(Object.keys(SETTING_FIELDS).sort()).toEqual(Object.keys(FIELDS).sort());
+  });
+
+  it("has no speed at clear or at caution (#1665)", () => {
+    const labels = Object.values(SETTING_FIELDS).map((spec) => spec.label);
+    expect(labels).not.toContain("Maximum speed at clear");
+    expect(labels).not.toContain("Speed at caution");
   });
 });
 
@@ -546,18 +531,11 @@ describe("what state/settings says", () => {
     }
   });
 
-  it("reads both speeds as null where speeds does not read", () => {
-    for (const speeds of [
-      undefined,
-      null,
-      { clear: 0.6 },
-      { clear: 0, caution: 0.3 },
-      { clear: 60, caution: 500.1 },
-    ]) {
-      expect(settingsOf({ ...ROW, speeds })).toEqual({
-        ...HEARD,
-        speeds: { clear: null, caution: null },
-      });
+  it("reads a row with speeds and one without alike, taking none of them (#1665)", () => {
+    const { speeds: _, ...without } = ROW;
+    expect(settingsOf(without)).toEqual(HEARD);
+    for (const speeds of [null, { clear: 0.6 }, { clear: 60, caution: 500.1 }]) {
+      expect(settingsOf({ ...ROW, speeds })).toEqual(HEARD);
     }
   });
 
@@ -604,7 +582,7 @@ describe("what a choice of scale does", () => {
  *  until a commit there is not refused or the row says a different value. */
 describe("a refused commit", () => {
   it("shows the row's value, and nothing while the row is unheard", () => {
-    expect(shownIn({}, "clear", HEARD)).toBe("60");
+    expect(shownIn({}, "silence", HEARD)).toBe("5");
     expect(shownIn({}, "gap", null)).toBe("");
   });
 

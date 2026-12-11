@@ -1224,8 +1224,6 @@ function sameSettings(was: LayoutSettings | null, now: LayoutSettings | null): b
   if (was === null || now === null) return was === now;
   return (
     was.pointGap === now.pointGap &&
-    was.speeds.clear === now.speeds.clear &&
-    was.speeds.caution === now.speeds.caution &&
     was.throttleSilence === now.throttleSilence &&
     was.sensorSilence === now.sensorSilence &&
     was.arrivalAllowance === now.arrivalAllowance &&

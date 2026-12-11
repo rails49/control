@@ -267,7 +267,6 @@ export const SETTINGS_UNHEARD = "the layout has not said its settings";
  *  alone present (#1126, #1131). */
 export interface SettingsChange {
   point_gap?: number;
-  speeds?: Partial<Speeds>;
   throttle_silence?: number;
   sensor_silence?: number;
   arrival_allowance?: number;
@@ -278,19 +277,10 @@ export interface SettingsChange {
   scale?: Scale;
 }
 
-/** The driver's speeds, each in scale km/h above `0` and at most
- *  `SPEED_MAX_KMH`, as `tc49/layout/state/settings` says them (#1130,
- *  #1468). */
-export interface Speeds {
-  clear: number;
-  caution: number;
-}
-
 /**
  * `tc49/layout/state/settings` as the Settings dialog reads it (#1185): the
  * point gap, the two silences, the arrival allowance, the confirm time and
- * the clear hold in seconds, the
- * speeds in scale km/h, whether the dispatcher may send a train into a
+ * the clear hold in seconds, whether the dispatcher may send a train into a
  * block shorter than itself (`short_blocks`, #1288), whether the railroad
  * runs without sensors (`without_sensors`, #1322), and the scale of its
  * trains (`scale`, #1467). BUS.md
@@ -299,7 +289,6 @@ export interface Speeds {
  */
 export interface LayoutSettings {
   pointGap: number | null;
-  speeds: { clear: number | null; caution: number | null };
   throttleSilence: number | null;
   sensorSilence: number | null;
   arrivalAllowance: number | null;
@@ -314,16 +303,12 @@ export interface LayoutSettings {
  * What a `tc49/layout/state/settings` payload says, field by field: the point
  * gap a number from `0` to `POINT_GAP_MAX_S`, each silence, the arrival
  * allowance, the confirm time and the clear hold a number within its bounds,
- * the speeds `clear` and `caution` both, each above `0` and at
- * most `SPEED_MAX_KMH` — a `speeds` that does not read so leaves both
- * `null` — `short_blocks` and `without_sensors` each a boolean, and `scale`
- * one of `SCALES`.
+ * `short_blocks` and `without_sensors` each a boolean, and `scale` one of
+ * `SCALES`.
  */
 export function settingsOf(payload: Record<string, unknown>): LayoutSettings {
-  const speeds = speedsOf(payload["speeds"]);
   return {
     pointGap: within(payload["point_gap"], 0, POINT_GAP_MAX_S),
-    speeds: { clear: speeds?.clear ?? null, caution: speeds?.caution ?? null },
     throttleSilence: within(
       payload["throttle_silence"],
       THROTTLE_SILENCE_MIN_S,
@@ -349,19 +334,6 @@ function within(value: unknown, min: number, max: number): number | null {
   return typeof value === "number" && value >= min && value <= max ? value : null;
 }
 
-function speedsOf(speeds: unknown): Speeds | null {
-  if (typeof speeds !== "object" || speeds === null) return null;
-  const { clear, caution } = speeds as Record<string, unknown>;
-  if (!withinSpeedMax(clear) || !withinSpeedMax(caution)) return null;
-  return { clear, caution };
-}
-
-/** Whether `value` is a number above 0 and at most `SPEED_MAX_KMH`: the rule
- *  for a speed in km/h and for a rate in km/h per second (#1562). */
-export function withinSpeedMax(value: unknown): value is number {
-  return typeof value === "number" && value > 0 && value <= SPEED_MAX_KMH;
-}
-
 function isScale(value: unknown): value is Scale {
   return (SCALES as readonly unknown[]).includes(value);
 }
@@ -370,8 +342,6 @@ function isScale(value: unknown): value is Scale {
  *  holds. */
 export type SettingField =
   | "gap"
-  | "clear"
-  | "caution"
   | "silence"
   | "sensorSilence"
   | "confirmTime"
@@ -390,8 +360,8 @@ export interface SettingSpec {
   readonly min: number;
   readonly max: number;
   readonly step: number;
-  /** What the value is counted in; the input's suffix is `s` or `km/h`. */
-  readonly unit: "seconds" | "km/h";
+  /** What the value is counted in; the input's suffix is `s`. */
+  readonly unit: "seconds";
   /** The phrase the field's refusals start with. */
   readonly what: string;
   /** The value as the field shows it, `null` where the row has none. */
@@ -412,28 +382,6 @@ export const SETTING_FIELDS: Record<SettingField, SettingSpec> = {
     what: "the delay between point commands",
     of: (settings) => settings.pointGap,
     wanted: (value) => ({ point_gap: value }),
-  },
-  clear: {
-    label: "Maximum speed at clear",
-    class: "clear",
-    min: 1,
-    max: SPEED_MAX_KMH,
-    step: 1,
-    unit: "km/h",
-    what: "the speed at clear",
-    of: (settings) => settings.speeds.clear,
-    wanted: (value) => ({ speeds: { clear: value } }),
-  },
-  caution: {
-    label: "Speed at caution",
-    class: "caution",
-    min: 1,
-    max: SPEED_MAX_KMH,
-    step: 1,
-    unit: "km/h",
-    what: "the speed at caution",
-    of: (settings) => settings.speeds.caution,
-    wanted: (value) => ({ speeds: { caution: value } }),
   },
   silence: {
     label: "Let go of a silent throttle's trains after",
@@ -503,7 +451,7 @@ function valueOf(field: SettingField, settings: LayoutSettings | null): number |
  * `settings_wanted` payload carrying that one field; `{ refused }`, why
  * nothing goes; or `null`, where nothing changed and nothing is owed.
  *
- * `typed` is the field as committed, a speed in km/h, and `settings` the
+ * `typed` is the field as committed, a number of seconds, and `settings` the
  * row, `null` while unheard. The first that holds is the answer:
  *
  * - the row is unheard, or its value for `field` unreadable: there is nothing
@@ -513,7 +461,7 @@ function valueOf(field: SettingField, settings: LayoutSettings | null): number |
  * - it is the value the row already says: nothing changed.
  *
  * The field's step is how it moves, not a rule: `layout` takes any number in
- * range, so a gap of `0.25` or a speed of `45.5` goes as typed.
+ * range, so a gap of `0.25` goes as typed.
  */
 export function settingChange(
   field: SettingField,
@@ -526,12 +474,7 @@ export function settingChange(
   const words = typed.trim();
   const value = Number(words);
   if (words === "" || !Number.isFinite(value)) {
-    return {
-      refused:
-        spec.unit === "seconds"
-          ? `${spec.what} is a number of seconds`
-          : `${spec.what} is a number, in km/h`,
-    };
+    return { refused: `${spec.what} is a number of seconds` };
   }
   if (value < spec.min || value > spec.max) {
     return { refused: `${spec.what} is from ${spec.min} to ${spec.max} ${spec.unit}` };
