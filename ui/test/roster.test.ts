@@ -416,7 +416,7 @@ describe("the Start column", () => {
     });
   }
 
-  it("is headed Start while the timetable is loaded and not started", async () => {
+  it("is headed Start where the column is drawn", async () => {
     expect(headings(await pane(STARTING, true, true))).toEqual([
       "",
       "Train",
@@ -544,6 +544,43 @@ describe("the Start column", () => {
       expect(noted(shell)).toEqual([
         ["goods", null],
         ["shunter", null],
+      ]);
+    });
+
+    /** Stopped with `goods` in `b`: its cell names `b`, and `shunter`, which
+     *  `stop.trains` does not name, has an empty cell (#1676). */
+    it("is drawn while stopped, naming the block stop.trains gives", async () => {
+      const shell = await joined();
+      await said(shell, "tc49/schedule/state/timetable", {
+        ...STARTING,
+        phase: "stopped",
+        stop: { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+      });
+      await said(shell, "tc49/dispatch/state/allocation", {
+        trains: { goods: "b", shunter: "c" },
+        occupied: { goods: ["b"], shunter: ["c"] },
+        locks: { b: "goods", c: "shunter" },
+        requests: [],
+      });
+      expect(headings(paneOf(shell))).toContain("Start");
+      const cells = [...paneOf(shell).renderRoot.querySelectorAll("td.start")].map((cell) => [
+        cell.textContent!.trim(),
+        cell.className,
+      ]);
+      expect(cells).toEqual([
+        ["b", "start met"],
+        ["", "start"],
+      ]);
+
+      await said(shell, "tc49/dispatch/state/allocation", {
+        trains: { goods: "a" },
+        occupied: { goods: ["a"] },
+        locks: { a: "goods" },
+        requests: [],
+      });
+      expect(noted(shell)).toEqual([
+        ["goods", "missed"],
+        ["shunter", ""],
       ]);
     });
 

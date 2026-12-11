@@ -170,7 +170,7 @@ export interface RosterRow extends Placed {
   /** Where the loaded timetable starts it and whether it is there (`starts`
    *  in `model/timetable.ts`, #1392). A train the timetable does not name
    *  has none, and no train has one unless the timetable's phase is
-   *  `starting`. */
+   *  `starting` or `stopped`. */
   start?: Start;
   /** Set where a throttle holds it, as `state/taken` last said (#1442). */
   taken?: true;
