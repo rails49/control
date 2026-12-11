@@ -40,6 +40,23 @@ The low speed a train stopping at a far sensor runs at for the last few
 centimetres before it, so it comes to rest about a centimetre past it.
 _Avoid_: crawl speed, shunting speed
 
+**Creep point**:
+The point a few centimetres before a far sensor by which a train stopping at
+that sensor has slowed to creep speed.
+_Avoid_: slow point
+
+**Far stop**:
+A stop with the train's front just past the block's far sensor: the train
+slows to creep speed by the creep point and brakes at the final braking rate
+from the sensor's first `occupied` report.
+_Avoid_: signal stop
+
+**Final braking rate**:
+The fixed rate at which a train's speed falls to rest from a far sensor's
+first `occupied` report, the same at every scale and no setting
+([layout/README.md](docs/layout/README.md#the-traction-write)).
+_Avoid_: emergency braking, stopping rate
+
 **Speed limit**:
 The fastest a train may run where its front is: in a block, the block's
 passing speed or stopping speed; past the block's far sensor, the train's
