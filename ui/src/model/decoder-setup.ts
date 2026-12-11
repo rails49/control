@@ -145,17 +145,30 @@ export function setupLine(record: DecoderDoc | null, makes: readonly ListedMake[
   return `Set up, ${listed(makes, make)?.name ?? make}`;
 }
 
+/** How many of `record`'s passes are later than its `set_at`, when the top
+ *  speed was last written, as `curves` counts them; `null` where the record
+ *  has no `set_at`. A pass whose `at` is not a string is not counted. */
+export function passesSince(record: DecoderDoc | null): number | null {
+  const setAt = record?.set_at;
+  if (setAt === undefined) return null;
+  return record!.measurements.filter(
+    (one) => object(one) && typeof one["at"] === "string" && one["at"] > setAt,
+  ).length;
+}
+
 /**
  * The Top speed numbers on one line: up to which speed the curve is
  * measured, in whole km/h rounded down as the throttle's lever rounds it
- * (`wholeKmh`), and from how many passes, the record's count; the estimated
- * top speed; and the maximum speed. Not measured yet where there is no
+ * (`wholeKmh`), and from how many passes, the record's count, and how many
+ * of them since the top speed was last written where `since` is not `null`;
+ * the estimated top speed; and the maximum speed. Not measured yet where there is no
  * measurement, no highest speed measured or no scale. The estimate is left
  * out where there is none or no scale. `measured` and `estimated` are the
  * curve row's, in mm/s; `maxSpeed` is in scale km/h.
  */
 export function numbersLine(
   passes: number,
+  since: number | null,
   measured: number | null,
   estimated: number | null,
   maxSpeed: number,
@@ -164,7 +177,7 @@ export function numbersLine(
   const parts = [
     passes === 0 || measured === null || scale === null
       ? "Not measured yet."
-      : `Up to ${wholeKmh(measured, scale)} km/h measured, ${passes === 1 ? "1 pass" : `${passes} passes`}.`,
+      : `Up to ${wholeKmh(measured, scale)} km/h measured, ${passes === 1 ? "1 pass" : `${passes} passes`}${since === null ? "" : `, ${since} since the top speed was last written`}.`,
   ];
   if (estimated !== null && scale !== null) {
     parts.push(`Estimated top speed ${wholeKmh(estimated, scale)} km/h.`);
@@ -226,6 +239,10 @@ export function outcome(row: SetupRow): string {
 export const RECOGNISE = "Recognise it";
 export const MAKE_HINT = "Recognise it reads the make off the decoder. Pick one where that fails.";
 export const MAKES_UNSAID = "The list of makes has not arrived yet.";
+
+/** Why Adjust top speed is disabled where the curve row gives no estimate:
+ *  no pass since the top speed was last written. */
+export const RUN_FIRST = "Run the locomotive first.";
 
 /** Why the buttons are disabled while an action runs. */
 export const BUSY = "A decoder action is running.";

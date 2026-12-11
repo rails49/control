@@ -456,10 +456,13 @@ does.* Under **Set up again** a second hint: *Set up again starts the
 measurements again.*
 
 **Top speed** gives the numbers on one line: *Up to 57 km/h measured, 7
-passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.*, with *1 pass*
-for one. The highest speed measured is the curve row's, in whole scale km/h
-rounded down as the throttle's lever rounds it, and the passes are the
-record's count of measurements. The line starts *Not measured yet.* instead
+passes, 3 since the top speed was last written. Estimated top speed 81 km/h.
+Maximum speed 75 km/h.*, with *1 pass* for one. The highest speed measured
+is the curve row's, in whole scale km/h rounded down as the throttle's lever
+rounds it, and the passes are the record's count of measurements. Those since
+the top speed was last written are the ones whose `at` is later than the
+record's `set_at`, the passes an adjustment works from; a decoder not set up
+has no `set_at`, and that count is left out. The line starts *Not measured yet.* instead
 where the record has no measurement, the curve row gives no highest speed
 measured, or the settings row has not said the scale. The estimate is the
 curve row's `estimated`, in whole scale km/h rounded down, fitted to the
@@ -479,7 +482,9 @@ stands:
 **Adjust top speed** asks for an adjustment of the top speed, with the hint
 *The locomotive stands anywhere on the railroad, power on.* On a decoder that
 is not set up, *Set up the decoder first.* stands in place of the button and
-its hint.
+its hint. It is disabled where the curve row gives no estimate, *Run the
+locomotive first.*: on a decoder that is set up there is then no pass since
+the top speed was last written, and `curves` would refuse the adjustment.
 
 What `curves` last said of an action on this decoder, from
 `tc49/curves/state/setup/<addr>`, stands under the button of that action:
@@ -1061,7 +1066,8 @@ past the band's edges and by a car's own maximum speed, *Set up the decoder
 first.* in place of Adjust top speed, the make by name and the choice of makes before and
 after the makes row, the frame each button publishes with and without a make
 chosen, the two buttons and no other, the buttons disabled with the reason
-beside each with no curve row and while any setup row says `running`, the
+beside each with no curve row and while any setup row says `running`, Adjust
+top speed alone disabled with no estimate, the
 setup row's state and detail under the button of its action, the record read
 again when a row turns `done`, and a make that stays chosen after a failed
 setup. `ui/test/decoder-setup.test.ts` reads the two rows with no DOM.

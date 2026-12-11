@@ -63,9 +63,9 @@ written. So after a press that writes the top-speed CV the line under the
 numbers reads "No pass since the top speed was last written. Run the
 locomotive." until the locomotive has run again. A press that ends "CV 5
 stays at 255" writes nothing and leaves that line as it was, and so does a
-press that failed. A press with no pass timed since the last press that wrote
-the top-speed CV fails: the line reads "Adjustment on the main: failed", and
-the line under it "no pass has been timed since the decoder was last set up". A
+press that failed. The numbers say how many passes there are since then, and
+"Adjust top speed" is disabled, "Run the locomotive first.", until there is
+one. A
 first estimate from slow passes is rough. Press again after more passes. The
 line under the numbers reads "Within 100% to 120% of the maximum speed." once
 the estimated top speed is in that band. A locomotive whose motor cannot
