@@ -705,9 +705,7 @@ def repeated(state: State, repeat: int) -> State:
     except ValueError:  # an entry outside the repeat
         return state
     shift = 0
-    clock = state.clock if state.phase == RUNNING else None
-    if state.stop is not None:
-        clock = state.stop.at
+    clock = _ruling_clock(state)
     if clock is not None:
         then = replace(state, clock=clock)
         shift = _round(replace(then, timetable=timetable)) - _round(then)
@@ -1114,14 +1112,11 @@ def _once(
 ) -> tuple[tuple[Progress, ...], list[int]]:
     """`_ruled` applied once: each entry in a final state whose next round
     has begun moves to it, then each entry that is `later` or `held` is
-    ruled on in order of round and then position. The clock read is the
-    state's in `running`, `stop.at` where the state has a `stop`, and none
-    otherwise."""
+    ruled on in order of round and then position, against
+    `_ruling_clock`."""
     timetable = state.timetable
     assert timetable is not None
-    clock = state.clock if state.phase == RUNNING else None
-    if state.stop is not None:
-        clock = state.stop.at
+    clock = _ruling_clock(state)
     ruled = [
         (
             replace(one, state=LATER, request=None, round=one.round + 1)
@@ -1163,6 +1158,15 @@ def _once(
             release.append(index)
         waits.add(train)
     return tuple(ruled), release
+
+
+def _ruling_clock(state: State) -> int | None:
+    """The clock an entry's state and round are ruled with: `stop.at` where
+    the state has a `stop`, the state's clock in `running`, and none
+    otherwise."""
+    if state.stop is not None:
+        return state.stop.at
+    return state.clock if state.phase == RUNNING else None
 
 
 def _stood(
