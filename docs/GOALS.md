@@ -16,11 +16,18 @@ block is oriented with ends `A` and `B`. Each end has a **sensor**, which
 watches a point near that end and reports whether something is at it. A sensor
 does not report on the block: with a train standing between them, a block's
 two sensors both read `clear`. A block's length is the distance between its two
-sensors, and each sensor sits at least its end's stopping distance, plus a
-margin, in from where its block ends, so a train braked to rest past one is
-still inside the block. Each end a train can leave through carries a
-**signal**, which is how a driver is told whether to go and how fast; an end
-nothing ever leaves carries none.
+sensors. A train stopped at a far sensor rests about a centimetre past it, more
+where the sensor reports late, so each sensor sits that far, plus a margin, in
+from where its block ends and the train stays inside the block. Each end a
+train can leave through carries a **signal**, which is how a driver is told
+whether to go; an end nothing ever leaves carries none.
+
+A block gives three fields, one set for both directions. Its **passing speed**
+is the fastest a train runs in it where the far signal shows `caution` or
+`clear`, and a block that gives none sets no limit. Its **stopping speed** is
+the fastest a train runs in it where the far signal shows `stop`, 30 km/h where
+the block gives none. Its **stop position** is where a train stopping in it
+comes to rest, `far` or `centered`, `far` where the block gives none.
 
 A block also says what it is for. Its **role** — `station`, `siding` or
 `through` — is whether a train may be sent there and how long it may then
@@ -248,17 +255,16 @@ occupies behind the one it stands in, and the sensor at that end reads
 `occupied`. The refusal names that block and ends when the sensor reads `clear`
 ([#1504](https://github.com/rails49/control/issues/1504)).
 
-How far ahead it has locked is exactly what the train's signal says, because
-stopping takes distance:
+How far ahead it has locked is exactly what the train's signal says:
 
 | Locked ahead | Aspect | The train |
 | --- | --- | --- |
 | nothing | `stop` | stands |
-| one block | `caution` | moves, slowly enough to stop at the next signal |
-| two or more | `clear` | runs at full speed |
+| one block | `caution` | enters that block at its stopping speed and stops in it |
+| two or more | `clear` | passes the next block at that block's passing speed |
 
 So one block ahead is enough to move — a train can at least reach the next
-block, and may have to wait there — and **two is what buys full speed**. Two is
+block, and may have to wait there — and **two is what lets it pass**. Two is
 also the most that is ever asked for: a third block ahead shows the same aspect
 as the second, so it buys nothing and holds track another train may be waiting
 for ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A disputed
@@ -303,10 +309,8 @@ that block is named for a person while the others run
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
 with the whole block for a next grant to arrive in. A train `layout` drives or a
-throttle holds is braked to rest from the far sensor's first `occupied` report,
-over the stopping distance its end gives, and stopped at once where the end
-gives none. Each end of a block gives its own, and a train may enter by
-either: it brakes over the distance of the end it leaves by, the far end. The
+throttle holds is braked hard from the far sensor's first `occupied` report, as
+a train the app drives is, and rests about a centimetre past the sensor. The
 arrival is when that reading has stood for the confirm time. A train `layout`
 drives that was braked for a reading that did not stand gets its speed back once
 the sensor has read `clear` for the clear hold. A train a throttle holds gets
@@ -322,34 +326,44 @@ it until its next move or a placement. With both sensors `unknown` a train
 `layout` is driving stops, nothing there being able to end its move, and is given
 its speed back when one of them returns and does not say it has arrived.
 
-A train at `clear` whose far signal shows `stop` has only a stopping distance left
-after the far sensor. So `layout` drops it to the railroad's `caution` speed at
-the entry sensor's first `occupied` report since the move was acted on. An action
-that lowers a speed does not wait for the confirm time. The drop is not given
-back, whatever the entry sensor reads next: a short train whose tail clears it
-before the confirm time keeps the lowered speed. A train a throttle holds keeps
-the person's speed until the far sensor stops it.
+A train the app drives runs at the **speed limit** where its front is. From the
+entry sensor's first `occupied` report since the move was acted on, that is the
+block's passing speed where the far signal shows `caution` or `clear`, and its
+stopping speed where it shows `stop`. From the far sensor on, it is the train's
+maximum speed, no faster than its top speed. An action that lowers a speed does
+not wait for the confirm time. A drop to the stopping speed is not given back,
+whatever the entry sensor reads next: a short train whose tail clears it before
+the confirm time keeps the lowered speed. Where the far signal leaves `stop`
+while the train is in the block, the train goes to the passing speed.
+
+The train speeds up at its locomotives' acceleration and full-power speed and
+slows at their deceleration. It brakes harder only to reach creep speed in time
+or to stop at the block's centre. Stopping at a far sensor, it slows to **creep
+speed** a few centimetres before the sensor, brakes hard from the sensor's first
+`occupied` report, and rests about a centimetre past it. In a `centered` block a
+train shorter than the block rests with its middle at the middle of the block,
+from timing. A train as long as the block or longer stops at the far sensor.
+Where a train is inside a block is counted from the speeds written since the
+entry sensor's report. No sensor is added, and the far sensor stops the train in
+every case.
+
+A train a throttle holds is shown its speed limit and is not held to it. With no
+further move, the far sensor brakes it hard, as it does a train the app drives.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been
 braked to its `0.0`, then acts on it with no wait: nothing reports that a train has stopped.
 A train a throttle holds is not held, the person reversing it with the lever.
 
-A person driving looks out of the window. An automated driver has to be told
-which aspect applies to its train, since track detectors are anonymous and
-report occupancy without identity; the dispatcher, which knows which train is
-where, says so as part of granting the move
-([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
+A person driving looks out of the window. An automated driver needs the aspect
+of the signal its train faces, and `layout` reads it off what the dispatcher
+publishes for every signalled end
+([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)). No
+app turns a grant into a speed.
 
-`caution` promises the train can stop before the next signal, and two things
-make that true
-([rails49/.github#90](https://github.com/rails49/.github/issues/90)). Each
-locomotive has a **speed curve**, measured as it runs, so `caution` is the
-same scale km/h on every one of them. And each block end has a **stopping
-distance**, over which a train is braked to rest from its far sensor's first
-`occupied` report. It is a constraint on the railroad: each sensor sits at
-least its end's stopping distance, plus a margin, in from where its block
-ends.
+Each locomotive has a **speed curve**, measured as it runs, so a speed in km/h
+is the same on every one of them
+([rails49/.github#90](https://github.com/rails49/.github/issues/90)).
 
 A decoder runs straight-through: its own momentum, speed table and switched
 modes are off, so it passes each fraction `layout` writes to the motor on a
@@ -379,8 +393,8 @@ its own app rather than shaping the contract
 
 The layout interface also owns time
 ([ADR-0009](adr/0009-layout-interface-owns-time.md)) and is the only part that
-knows how a locomotive actually behaves: told to take a train into a block at a
-speed, it is what throttles up, watches the detector and stops. Under the
+knows how a locomotive actually behaves: told to take a train into a block, it
+is what throttles up, watches the detector and stops. Under the
 simulator travel time is a pair of fixed delays of the simulator's own; on a
 physical railroad transits take as long as they take
 ([ADR-0047](adr/0047-the-dispatcher-grants-on-events-and-the-boundary-leaves-the-contract.md)).
