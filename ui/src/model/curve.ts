@@ -40,6 +40,14 @@ export const SCALE_DENOMINATORS: Record<Scale, number> = {
   G: 22.5,
 };
 
+/** The `n` of a model's scale 1:n, `null` where it has none or one with no
+ *  ratio. */
+export function ratioOf(scale: string | null): number | null {
+  return scale !== null && scale in SCALE_DENOMINATORS
+    ? SCALE_DENOMINATORS[scale as Scale]
+    : null;
+}
+
 /** A speed in mm/s on the track at `scale` as scale km/h: in N, 434.03 mm/s
  *  is 250 km/h. */
 export function kmhOf(mmPerS: number, scale: Scale): number {

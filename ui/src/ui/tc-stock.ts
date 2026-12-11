@@ -71,11 +71,11 @@ import {
   taken,
   type TrainRow,
 } from "../model/stock.js";
+import { ratioOf } from "../model/curve.js";
 import type { CvAnswer } from "../model/cv.js";
 import type { ListedMake, SetupRow } from "../model/decoder-setup.js";
 import type { Railroad } from "../model/railroad.js";
 import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
-import { SCALE_DENOMINATORS } from "../model/curve.js";
 import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
@@ -1333,7 +1333,7 @@ export class TcStock extends LitElement {
                           blank: owner.startsWith("car:"),
                           values,
                           asked: values.max_speed,
-                          ratio: SCALE_DENOMINATORS[scale as Scale] ?? null,
+                          ratio: ratioOf(scale),
                         };
                       }}
                     >
