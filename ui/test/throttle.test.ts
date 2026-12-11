@@ -986,6 +986,86 @@ describe("the speeds", () => {
 });
 
 /**
+ * The speed limit where the train's front is (GLOSSARY.md, **Speed limit**,
+ * #1661): a line across the slider, `max <n>` under the speed asked, and the
+ * speed asked in amber above it. Shown, never enforced. `goods` runs to a top
+ * speed of 80 km/h.
+ */
+describe("the speed limit", () => {
+  /** `goods` held, with its row on `state/speeds` saying this limit. */
+  async function limited(limit: number): Promise<TcApp> {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await limits(shell, limit);
+    expect(top(lever(shell)!)).toBe(80);
+    return shell;
+  }
+
+  async function limits(shell: TcApp, limit: number): Promise<void> {
+    await said(shell, SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, limit } } });
+  }
+
+  const line = (shell: TcApp) => part<HTMLElement>(shell, ".track .limit-line");
+  const above = (shell: TcApp) => part(shell, ".reading")!.classList.contains("above");
+
+  it("draws the line halfway and says max 40 for a limit of 40", async () => {
+    const shell = await limited(40);
+    expect(line(shell)!.getAttribute("style")).toContain("--limit: 0.5");
+    expect(reads(shell, ".limit")).toBe("max 40");
+  });
+
+  it("puts the speed asked in amber only above the limit", async () => {
+    const shell = await limited(40);
+    expect(above(shell)).toBe(false);
+    await moved(shell, 40);
+    expect(standing(lever(shell)!)).toBe(40);
+    expect(above(shell)).toBe(false);
+    await key(shell, "ArrowUp");
+    expect(standing(lever(shell)!)).toBe(41);
+    expect(above(shell)).toBe(true);
+  });
+
+  it("draws the line at the top for a limit above the top speed", async () => {
+    const shell = await limited(120);
+    expect(line(shell)!.getAttribute("style")).toContain("--limit: 1");
+    expect(reads(shell, ".limit")).toBe("max 120");
+  });
+
+  it("says the limit rounded to a whole km/h", async () => {
+    const shell = await limited(33.3);
+    expect(reads(shell, ".limit")).toBe("max 33");
+  });
+
+  it("shows nothing for a train with no row", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SETTINGS, { scale: "N" });
+    await moved(shell, 200);
+    expect(line(shell)).toBeNull();
+    expect(part(shell, ".limit")).toBeNull();
+    expect(above(shell)).toBe(false);
+  });
+
+  it("sends a speed above the limit as any other, the slider still to the top speed", async () => {
+    const shell = await limited(40);
+    await moved(shell, 60);
+    expect(written().at(-1)).toEqual({
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed: 60, throttle: mine() },
+    });
+    expect(top(lever(shell)!)).toBe(80);
+  });
+
+  it("moves the line and the figure with a new row", async () => {
+    const shell = await limited(40);
+    await limits(shell, 60);
+    expect(line(shell)!.getAttribute("style")).toContain("--limit: 0.75");
+    expect(reads(shell, ".limit")).toBe("max 60");
+  });
+});
+
+/**
  * The one button under the slider (#968), which is STOP while the slider is
  * above 0 and the reverser at 0: a reverser moves only with the lever at 0
  * (ADR-0084), so the two never want the same press.
@@ -1158,6 +1238,7 @@ describe("the blocks", () => {
       functions: [],
       top: 250,
       assumed: true,
+      limit: null,
       ...cab,
     };
     controls.throttle = "here";

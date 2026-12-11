@@ -552,10 +552,14 @@ export class TcDriving extends LitElement {
   /**
    * The speed, the slider and the button under it.
    *
-   * The speed reads as whole scale km/h, with no sign — under it *assumed* while
-   * no curve row of the train's addresses says its top speed was measured
-   * (#1569, #1635), and under that which way the reverser is set. It is the one
-   * speed the panel shows. The slider runs from 0 at the bottom
+   * The speed reads as whole scale km/h, with no sign — under it `max <n>`,
+   * the train's speed limit to a whole km/h where its row on `state/speeds`
+   * gives one, then *assumed* while no curve row of the train's addresses
+   * says its top speed was measured (#1569, #1635), and under that which way
+   * the reverser is set. It is the one speed the panel shows, in amber while
+   * the slider stands above the limit. The limit is a line across the
+   * slider, at the top where it is at or above the top speed; nothing holds
+   * the slider or the train to it (#1661). The slider runs from 0 at the bottom
    * to the train's top speed at the top in steps of 1 km/h (#1480) and is
    * live whenever this throttle holds the train over live rails, granted
    * move or not (ADR-0081). A drag on the thumb moves it by the distance the
@@ -576,8 +580,13 @@ export class TcDriving extends LitElement {
   private driving(cab: Cab) {
     const way = this.reverse ? "Reverse" : "Forward";
     const moving = this.slider > 0;
+    const { limit } = cab;
+    const above = limit !== null && this.slider > limit;
     return html`
-      <div class="reading">${this.slider}<span class="unit">km/h</span></div>
+      <div class=${above ? "reading above" : "reading"}>
+        ${this.slider}<span class="unit">km/h</span>
+      </div>
+      ${limit === null ? nothing : html`<div class="limit">max ${Math.round(limit)}</div>`}
       ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
       <div
@@ -599,6 +608,12 @@ export class TcDriving extends LitElement {
         @keydown=${(event: KeyboardEvent) => this.keyed(cab, event)}
       >
         <span class="fill"></span>
+        ${limit === null
+          ? nothing
+          : html`<span
+              class="limit-line"
+              style=${`--limit: ${Math.min(1, limit / cab.top)}`}
+            ></span>`}
         ${TICKS.map(
           (at) =>
             html`<b class=${(at / 20) * cab.top <= this.slider + 1e-9 ? "tick lit" : "tick"}
