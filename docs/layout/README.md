@@ -281,9 +281,7 @@ drives in `manual` gets neither write (*Who drives* below).
 ([#1659](https://github.com/rails49/control/issues/1659); GLOSSARY.md,
 **Speed limit**, **Passing speed**, **Stopping speed**, **Maximum speed**).
 A train this app drives runs at the speed limit where its front is, and this
-app works out every speed itself: it reads no `speed` on `tc49/layout/move`
-and neither of the railroad's `speeds`, which it still keeps and says on
-`state/settings`.
+app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
 
 - **Where the front is.** In block Y, short of its far sensor: from Y's entry
   sensor's first `occupied` report in the order of the move's sensors since
