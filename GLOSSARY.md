@@ -16,11 +16,36 @@ A section of track without turnouts where a train can park. It has two ends,
 ([LAYOUT.md](docs/store/LAYOUT.md#the-derived-layout)).
 _Avoid_: section, segment, track
 
-**Stopping distance**:
-How far a train may run past the sensor at one end of a block before it
-reaches anything. A train stopping at that sensor brakes to rest over it; 0 is
-a stop at once.
-_Avoid_: overrun, braking distance
+**Passing speed**:
+The fastest a train runs in a block whose far signal shows `caution` or
+`clear`, given per block. It holds from the entry sensor until the train's
+front reaches the far sensor. A block that gives none sets no limit.
+_Avoid_: through speed, line speed
+
+**Stopping speed**:
+The fastest a train runs in a block whose far signal shows `stop`, given per
+block, and 30 km/h where the block gives none. It holds from the entry sensor
+until the train stands.
+_Avoid_: approach speed, caution speed
+
+**Stop position**:
+Where a train stopping in a block comes to rest, given per block: `far`, at
+the far sensor, or `centered`, with the middle of the train at the middle of
+the block. A train as long as the block or longer stops at the far sensor,
+whatever the block gives.
+_Avoid_: stop mode, stopping point
+
+**Creep speed**:
+The low speed a train stopping at a far sensor runs at for the last few
+centimetres before it, so it comes to rest about a centimetre past it.
+_Avoid_: crawl speed, shunting speed
+
+**Speed limit**:
+The fastest a train may run where its front is: in a block, the block's
+passing speed or stopping speed; past the block's far sensor, the train's
+maximum speed. The app keeps a train it drives to it. A throttle shows it and
+does not enforce it.
+_Avoid_: allowed speed, max speed
 
 **Role**:
 What a block is for: a `station` is called at and left again, a `siding` holds
@@ -275,9 +300,9 @@ _Avoid_: maximum speed (the prototype's)
 
 **Maximum speed**:
 The fastest a locomotive's prototype may run, given by its model and
-overridden on a car. A train's is the lowest of its locomotives'. At `clear`
-a train runs at its maximum speed, no faster than the railroad's maximum
-speed at clear or its top speed.
+overridden on a car. A train's is the lowest of its locomotives'. Where no
+block's speed limit holds, a train runs at its maximum speed, no faster than
+its top speed.
 _Avoid_: top speed (what the decoder gives at full), line speed
 
 **Full-power speed**:
@@ -409,8 +434,9 @@ _Avoid_: direction, direction switch
 The gradual change of a train's speed towards what its throttle or its grant
 asks, made by control. A train speeds up at its locomotives' acceleration up
 to their full-power speed and more slowly above it, and slows down at their
-deceleration. A stop control makes on its own is at once or over the stopping
-distance. Decoders run with none of their own.
+deceleration. A stop control makes on its own is at once, or at the far
+sensor from creep speed. A train brakes harder than its deceleration only to
+reach creep speed in time or to stop at the block's centre. Decoders run with none of their own.
 _Avoid_: inertia, ramp
 
 ### Dispatch
