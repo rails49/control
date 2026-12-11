@@ -372,18 +372,6 @@ one gets a key the store can read and GitHub will not accept — a different
 fault reaching the same dead backup. It is an organisation setting and not a
 repository one, so no amount of work on the box finds it.
 
-### The railroad's speeds
-
-`clear` 60 and `caution` 30 in scale km/h until a person sets others
-([ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-[rails49/.github#90](https://github.com/rails49/.github/issues/90)).
-They are the railroad's, set in the Settings dialog's **Automatic driving** section and kept
-with the railroad, not anything on the box: no service takes them from the
-environment
-([#1133](https://github.com/rails49/control/issues/1133)). `layout` keeps
-and says them and runs a train at its speed limit
-([#1659](https://github.com/rails49/control/issues/1659)).
-
 ### A silent throttle
 
 `layout` releases the trains of a throttle it has not heard from for 5 s, so
