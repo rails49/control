@@ -2104,7 +2104,7 @@ def test_a_train_a_running_timetable_has_a_turn_round_for_may_be_turned(
         {"timetable": None},
         turn_round(train="t2"),
         turn_round(state="ended"),
-        turn_round(phase="loaded"),
+        turn_round(phase="starting"),
         turn_round()
         | {
             "entries": [
@@ -2227,7 +2227,7 @@ def starting(at: str = "west_1", run: str = "B-to-A") -> Payload:
     `run`."""
     return {
         "timetable": "evening",
-        "phase": "loaded",
+        "phase": "starting",
         "record": False,
         "start": "06:00",
         "repeat": "1d00:00",

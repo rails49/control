@@ -5,7 +5,7 @@
  * [#1012](https://github.com/rails49/control/issues/1012),
  * [#1392](https://github.com/rails49/control/issues/1392)). The columns are
  * a photo with no heading, Train, Where, Start and Length mm. Start is drawn,
- * its heading included, only while the loaded timetable's phase is `loaded`:
+ * its heading included, only while the loaded timetable's phase is `starting`:
  * the block the timetable starts the train in, and whether it is there. A
  * train a throttle holds has a person (`person-fill`) after its name,
  * labelled *held by a throttle* for a screen reader

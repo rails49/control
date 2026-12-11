@@ -344,7 +344,7 @@ describe("the Start column", () => {
    *  and `mail` in `d`. `shunter` is not named. */
   const EVENING: Timetable = {
     name: "evening",
-    phase: "loaded",
+    phase: "starting",
     record: false,
     start: 6 * 3600,
     repeat: 86_400,
@@ -485,9 +485,9 @@ describe("the Start column", () => {
       ]);
     }
 
-    const LOADED = {
+    const STARTING = {
       timetable: "evening",
-      phase: "loaded",
+      phase: "starting",
       record: false,
       start: "06:00",
       repeat: "1d00:00",
@@ -503,7 +503,7 @@ describe("the Start column", () => {
      *  the scheduler turns a train in its start block (#1509). */
     it("reads the loaded timetable against the allocation, whichever way the train faces", async () => {
       const shell = await joined();
-      await said(shell, "tc49/schedule/state/timetable", LOADED);
+      await said(shell, "tc49/schedule/state/timetable", STARTING);
       expect(noted(shell)).toEqual([
         ["goods", "missed"],
         ["shunter", "missed"],
@@ -549,7 +549,7 @@ describe("the Start column", () => {
 
     it("is not drawn once the timetable runs", async () => {
       const shell = await joined();
-      await said(shell, "tc49/schedule/state/timetable", { ...LOADED, phase: "running" });
+      await said(shell, "tc49/schedule/state/timetable", { ...STARTING, phase: "running" });
       expect(noted(shell)).toEqual([
         ["goods", null],
         ["shunter", null],

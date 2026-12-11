@@ -174,7 +174,7 @@ turns a train that stands there facing the other way than recorded
 ([#1509](https://github.com/rails49/control/issues/1509)). A train the
 timetable does not name has an empty cell. The train's block is the one
 `tc49/dispatch/state/allocation` gives. The column, its heading included, is
-drawn only while the timetable's phase is `loaded`: once it runs, its trains
+drawn only while the timetable's phase is `starting`: once it runs, its trains
 leave their start blocks. With no timetable loaded there is no Start column.
 The scheduler sends a train to its start block where it can (BUS.md), so a red
 cell that stays is one a person acts on: place the train or give it a
@@ -473,7 +473,7 @@ published.
 moves when the row does, not at the press. It is disabled with no timetable
 loaded.
 
-**Start** is drawn only while the phase is `loaded`. It publishes
+**Start** is drawn only while the phase is `starting`. It publishes
 `tc49/schedule/timetable_start_wanted` (`{}`), which starts the timetable
 whether or not its trains have reached their start blocks.
 

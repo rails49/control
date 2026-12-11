@@ -1417,13 +1417,13 @@ payload is read defensively, and one that fails the read is dropped.
   ([LAYOUT.md](store/LAYOUT.md#timetable-schema)), greater than 0: `03:00`,
   `1d00:00`. Not retained. The scheduler sets the loaded timetable's
   `repeat` and writes the document to the store, and `state/timetable` shows
-  the new `repeat`. Taken in `loaded` and `running`. In `running`, every
+  the new `repeat`. Taken in `starting` and `running`. In `running`, every
   entry's `round` moves by the same number, _r_ − _R_: _R_ is the clock's
   round under the old repeat and _r_ under the new one, each the whole
   repeats from `start` to the clock, 0 with the clock before `start`. Where
   that would put an entry below round 0, every entry moves by minus the
   lowest `round` instead. An entry's `state`, `request` and `ended` stay. In
-  `loaded` the rounds stay. Dropped unless `tc49/layout/state/power` reads
+  `starting` the rounds stay. Dropped unless `tc49/layout/state/power` reads
   `off`, where no timetable is loaded, and where an entry would fall at or
   after `start` plus `repeat`
   ([#1368](https://github.com/rails49/control/issues/1368), [#1373](https://github.com/rails49/control/issues/1373)).
@@ -1451,7 +1451,7 @@ payload is read defensively, and one that fails the read is dropped.
     `start`, or at or after `start` plus `repeat`
     ([#1345](https://github.com/rails49/control/issues/1345), [#1354](https://github.com/rails49/control/issues/1354), [#1365](https://github.com/rails49/control/issues/1365)).
 - `tc49/schedule/timetable_start_wanted` — browser-writable — no fields.
-  Starts the loaded timetable while its phase is `loaded`, whatever power
+  Starts the loaded timetable while its phase is `starting`, whatever power
   reads and whether or not a request to a start block is still out: the
   scheduler publishes `tc49/layout/clock_wanted` with the timetable's start
   time on day 0 and the phase is `running`. Before that, and before any
@@ -1463,8 +1463,8 @@ payload is read defensively, and one that fails the read is dropped.
   timetables: a run of the test harness or the bench has no such row.
   - `timetable`: the loaded timetable's name, or `null`, in which case no
     other field is present.
-  - `phase`: `loaded` or `running`. A new timetable is `running` at once. A
-    timetable a person loads is `loaded` until it starts: when
+  - `phase`: `starting` or `running`. A new timetable is `running` at once. A
+    timetable a person loads is `starting` until it starts: when
     `positioning` is empty and power reads `on`, or at
     `timetable_start_wanted`. A running timetable repeats every `repeat`
     and never ends. It stays loaded until another is loaded or made.

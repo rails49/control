@@ -23,11 +23,11 @@ from tc49.scheduler.release import (
     ENDED,
     HELD,
     LATER,
-    LOADED,
     OUT,
     REJECTED,
     RUNNING,
     SKIPPED,
+    STARTING,
     Progress,
     Release,
     State,
@@ -97,7 +97,7 @@ def loaded(*entries: Entry, positioning: tuple[str, ...] = ()) -> State:
     `positioning`."""
     return State(
         running(*entries).timetable,
-        LOADED,
+        STARTING,
         positioning=positioning,
         placed=frozenset(entry.train for entry in entries),
         in_flight=dict.fromkeys(positioning, "freight"),
@@ -578,7 +578,7 @@ def test_a_load_replaces_the_timetable_loaded_with_record_off() -> None:
 
     assert row(state) == {
         "timetable": "morning",
-        "phase": "loaded",
+        "phase": "starting",
         "record": False,
         "start": "09:00",
         "repeat": "1d00:00",
@@ -662,7 +662,7 @@ def test_after_a_start_a_row_up_to_two_beats_past_the_start_time_begins_the_run(
     state = clocked(state, at("06:00") + past, speed_up)
 
     assert state.clock == at("06:00") + past if taken else at("06:00")
-    assert state.starting is not taken
+    assert state.awaited is not taken
 
 
 def every_state() -> State:
@@ -1525,8 +1525,8 @@ def test_a_shift_below_round_0_puts_the_lowest_entry_in_round_0() -> None:
     assert due(ended(state, "f-1", COMPLETED)) == (Release(2, LATE),)
 
 
-def test_in_loaded_a_repeat_leaves_every_round_as_it_was() -> None:
-    state = replace(running(EARLY, EXPRESS, LATE), phase=LOADED)
+def test_in_starting_a_repeat_leaves_every_round_as_it_was() -> None:
+    state = replace(running(EARLY, EXPRESS, LATE), phase=STARTING)
     state = stopped(state, "1d07:00", *(Progress(round=1),) * 3)
 
     state = repeated(state, at("03:00"))

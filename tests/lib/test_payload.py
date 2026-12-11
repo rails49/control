@@ -1862,7 +1862,7 @@ def test_a_running_timetable_row_lists_the_trains_with_a_turn_round_to_come() ->
         ],
     }
     assert awaited_turns(row) == {"freight_1", "express_2"}
-    assert awaited_turns(row | {"phase": "loaded"}) == frozenset()
+    assert awaited_turns(row | {"phase": "starting"}) == frozenset()
 
 
 @pytest.mark.parametrize(
@@ -1881,7 +1881,7 @@ def test_a_timetable_row_gives_each_train_the_facing_its_start_records() -> None
     row = {
         "at": 3.0,
         "timetable": "evening",
-        "phase": "loaded",
+        "phase": "starting",
         "trains": {
             "freight_1": {"at": "up_w", "facing": "A-to-B"},
             "express_2": {"at": "dn_e", "facing": "B-to-A"},

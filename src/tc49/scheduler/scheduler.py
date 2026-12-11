@@ -104,7 +104,7 @@ this module tells the rule what the bus said and does what it answers, in
   or after `start` plus `repeat`. In `running`, every entry's round moves
   by the clock's round under the new repeat less its round under the old
   one, and where that would put an entry below round 0, by minus the
-  lowest round. In `loaded` the rounds stay (#1368, #1373).
+  lowest round. In `starting` the rounds stay (#1368, #1373).
 - The document is written through the store client at each change to it. A
   change of an entry's state alone is no change to it.
 - The loaded timetable is on `tc49/schedule/state/timetable`, published when
@@ -120,7 +120,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
 
 - `tc49/schedule/timetable_wanted` without `new` loads the timetable of
   that name from the store, taken while power reads `off` and once an
-  allocation row was read. Its phase is `loaded` and Record is off. A name
+  allocation row was read. Its phase is `starting` and Record is off. A name
   the store has no document for, and a document that does not read, leave
   what was loaded.
 - Each train its `trains` name that stands in another block is sent to its
@@ -148,7 +148,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   once, whatever dwell an entry stated.
 - The timetable repeats every `repeat` and never ends: each entry runs once
   in each round. It stays loaded until another is loaded or made.
-- A restart adopts a `loaded` phase, the row's `positioning` and each
+- A restart adopts a `starting` phase, the row's `positioning` and each
   entry's round and state. An id the first allocation row read does not
   list has ended. One rejected as `unreachable` after a restart gets no
   second request.
@@ -512,7 +512,7 @@ class Scheduler:
 
     def _load(self, store: Timetables, name: str) -> None:
         """A load of the timetable `name`, read from the store, in place of
-        the one loaded (#1353). Its phase is `loaded` and Record is off.
+        the one loaded (#1353). Its phase is `starting` and Record is off.
 
         Dropped unless power reads `off` and an allocation row was read,
         where the store has no document of that name, and where the document
@@ -1029,7 +1029,7 @@ class Scheduler:
             self._state = release.positioned(self._state, request)
 
     def _start_wanted(self, payload: Payload) -> None:
-        """A `timetable_start_wanted` gesture: a `loaded` timetable is
+        """A `timetable_start_wanted` gesture: a `starting` timetable is
         started, whatever power reads and whichever requests to start blocks
         are still out. Dropped in any other phase and with none loaded."""
         if wanted_start(payload) and release.starts(self._state, asked=True):

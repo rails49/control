@@ -979,7 +979,7 @@ A person changes the loaded timetable with three gestures
   the old one. Where that would put an entry below round 0, the lowest
   entry goes to round 0 and the others move as far. So each entry keeps its
   place relative to the clock's round, and a train a round late stays a
-  round late. An entry's state, request and ending stay. In `loaded` the
+  round late. An entry's state, request and ending stay. In `starting` the
   rounds stay.
 
 The scheduler writes the document to the store at each change to it, on a
@@ -1013,7 +1013,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   timetable of that name from the store, in place of the one loaded. It is
   taken while power reads `off` and once an allocation row was read. A
   name the store has no document for, and a document that does not read,
-  leave what was loaded. The phase is `loaded` and Record is off. A load
+  leave what was loaded. The phase is `starting` and Record is off. A load
   cancels no request.
 - **To the start blocks.** The app never places a train, so the start is
   reached by driving. For each train in the timetable's `trains` that
