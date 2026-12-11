@@ -145,9 +145,7 @@ def test_a_bad_block_speed_or_stop_position_is_answered_as_a_bad_length(
 ) -> None:
     bad_length = store.drawing("facing-pair")
     bad_length["symbols"]["west"]["length"] = 0
-    length_status, _ = handle(
-        store, backup, "PUT", "/drawings/facing-pair", bad_length
-    )
+    length_status, _ = handle(store, backup, "PUT", "/drawings/facing-pair", bad_length)
 
     doc = store.drawing("facing-pair")
     doc["symbols"]["west"][key] = value

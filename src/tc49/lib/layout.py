@@ -121,9 +121,7 @@ class Layout:
                     spec["stopping_speed"], "stopping_speed", where
                 )
             if "stop_position" in spec:
-                stop_position[block] = check_stop_position(
-                    spec["stop_position"], where
-                )
+                stop_position[block] = check_stop_position(spec["stop_position"], where)
 
         connections: dict[str, Connection] = {}
         end_owner: dict[str, str] = {}  # block end -> owning connection
