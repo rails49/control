@@ -95,6 +95,9 @@ export interface Cab {
   /** Whether that top speed is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
+  /** Its speed limit in scale km/h, as its row on `state/speeds` says,
+   *  `null` where it has no row (GLOSSARY.md, **Speed limit**, #1661). */
+  limit: number | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -172,6 +175,7 @@ export function cabs(driving: Driving): Cab[] {
         camera: stock[train]?.camera === true,
         top: topKmh(addresses, tops, scale, speeds.get(train)?.maximum ?? null),
         assumed: !addresses.some((addr) => measured.has(addr)),
+        limit: speeds.get(train)?.limit ?? null,
       };
     });
 }

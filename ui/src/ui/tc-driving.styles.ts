@@ -305,6 +305,20 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
+  /* The speed asked while the slider stands above the speed limit. */
+  .reading.above {
+    color: var(--amber);
+  }
+
+  /* max <n>, the speed limit, under the speed asked. */
+  .limit {
+    margin-top: -6px;
+    text-align: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--hint);
+  }
+
   /* *assumed*, under the speed asked, while no curve row measured the top
      speed. */
   .assumed {
@@ -334,7 +348,8 @@ export const drivingStyles = css`
   }
 
   /* Upright, 0 at the bottom, and the drag is the slider's, not the
-     page's. --value is where it stands, 0 to 1. */
+     page's. --value is where it stands, 0 to 1, and --limit where the speed
+     limit is. */
   .track {
     position: relative;
     flex: 1;
@@ -370,6 +385,16 @@ export const drivingStyles = css`
 
   .track .tick.lit {
     background: var(--chosen);
+  }
+
+  /* The speed limit: a line across the whole track. */
+  .track .limit-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(${PAD} + (100% - 2 * ${PAD}) * var(--limit) - 1px);
+    height: 2px;
+    background: var(--ink);
   }
 
   .track .thumb {
