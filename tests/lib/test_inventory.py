@@ -189,6 +189,23 @@ def test_the_run_and_a_trains_mode_have_left_the_contract(topic: str) -> None:
     assert topic not in TOPICS
 
 
+def test_a_move_names_the_train_the_transit_and_the_block_and_no_speed() -> None:
+    """The dispatcher publishes `move` beside each grant, and `layout` works
+    out every speed itself (#1659, #1664)."""
+    assert TOPICS["tc49/layout/move"].fields == (
+        "train",
+        "connection",
+        "transit",
+        "into",
+    )
+
+
+def test_the_driver_says_nothing_alive() -> None:
+    """The driver app is gone, and the `drive` namespace with it (#1664)."""
+    assert "tc49/drive/driver_alive_confirmed" not in TOPICS
+    assert not [topic for topic in TOPICS if topic.startswith("tc49/drive/")]
+
+
 def test_one_throttle_holds_a_train_and_layout_states_which() -> None:
     """A throttle takes a train, says it is still there, and turns it, each
     naming itself by the id its page minted (ADR-0079): gestures any page

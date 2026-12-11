@@ -1,6 +1,7 @@
 """Reading a payload from outside, in the one place both apps read one (#127)."""
 
 import json
+from dataclasses import fields
 
 import pytest
 
@@ -140,7 +141,7 @@ def test_a_payload_naming_no_reversal_reads_as_none() -> None:
 
 def test_a_granted_move_reads_as_the_train_the_transit_and_the_block() -> None:
     """The three fields a consumer of the grant acts on. The transit stays
-    qualified: splitting it is the driver's and reading the end it crosses is
+    qualified: splitting it is the dispatcher's and reading the end it crosses is
     the layout's, and neither is a question about the payload."""
     assert grant(
         {
@@ -171,11 +172,11 @@ def test_a_payload_naming_no_granted_move_reads_as_none() -> None:
 
 
 def test_the_aspect_a_grant_shows_reads_beside_the_move_it_authorises() -> None:
-    """The field the driver adds to the three, read on its own so that a
+    """The field beside the three, read on its own so that a
     scheduler wanting only the facing is not made to care about it (#283).
 
-    Every aspect reads, `stop` included: what a name is worth is the driver's
-    mapping and not this reading, and a payload holds names.
+    Every aspect reads, `stop` included: what a name is worth is the
+    reader's and not this reading's, and a payload holds names.
     """
     granted = {
         "id": "freight_1-1",
@@ -189,8 +190,7 @@ def test_the_aspect_a_grant_shows_reads_beside_the_move_it_authorises() -> None:
 
 def test_a_payload_showing_no_aspect_reads_as_none() -> None:
     """A grant is still a grant with an unreadable aspect — `grant` reads the
-    three names off the last of these — and it is the driver, which has no
-    speed to command, that turns the None into a dropped frame."""
+    three names off the last of these."""
     refused: list[object] = [
         "clear",  # not an object at all
         ["clear"],
@@ -337,7 +337,7 @@ def test_a_driving_mode_reads_as_the_value_the_layout_states() -> None:
 
 def test_a_driving_mode_that_cannot_be_read_reads_as_manual() -> None:
     """The mode the railroad comes up in (ADR-0079). Reading `automatic`
-    into a frame that could not be read would have the driver drive trains
+    into a frame that could not be read would have `layout` drive trains
     nobody said it could; under `manual` a train no throttle holds stands."""
     unreadable: list[object] = [
         "automatic",  # not an object at all
@@ -542,7 +542,7 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
 
 def test_the_settings_row_reads_as_the_speeds_it_says() -> None:
     """`state/settings` says `clear` and `caution` beside the point gap and
-    the throttle silence, which the driver does not read (#1133)."""
+    the throttle silence, which this reader does not read (#1133)."""
     row = {"at": 3.0, "point_gap": 0.5, "throttle_silence": 5.0}
     assert said_speeds({**row, "speeds": {"clear": 60, "caution": 30}}) == {
         "clear": 60.0,
@@ -1094,32 +1094,21 @@ def test_a_command_names_its_transit_qualified() -> None:
     assert read.transit_id == "west_ladder.to_dn"
 
 
-def test_a_command_carries_the_speed_it_states_and_none_where_it_states_one_badly() -> (
-    None
-):
-    """The speed rides beside the names rather than with them (#283): a frame
-    stating none, or stating something that is no number, still commands a
-    move, and what a move with no speed is worth is the binding's. A boolean
-    is not a speed — JSON `true` is an `int` in Python and would otherwise be
-    read as full speed."""
-    named = {
-        "train": "freight_1",
-        "connection": "west_ladder",
-        "transit": "to_dn",
-        "into": "dn_w",
-    }
-    assert command(named | {"speed": 60}) == Command(
-        "freight_1", "west_ladder", "to_dn", "dn_w", 60.0
-    )
-    for stated in ({}, {"speed": True}, {"speed": "fast"}, {"speed": None}):
-        read = command(named | stated)
-        assert read is not None and read.speed is None, stated
+def test_a_command_has_no_speed() -> None:
+    """`layout` works out every speed itself (#1659), so a command carries
+    the four names and nothing else (#1664)."""
+    assert [field.name for field in fields(Command)] == [
+        "train",
+        "connection",
+        "transit",
+        "into",
+    ]
 
 
 def test_a_payload_commanding_no_move_reads_as_none() -> None:
     """A command is read exactly as an announcement is: `tc49/layout/move`
     names the layout interface because the interface responds to it, and
-    anyone at all can publish a frame claiming to be the driver's (BUS.md,
+    anyone at all can publish a frame claiming to be the dispatcher's (BUS.md,
     rule 4)."""
     refused: list[object] = [
         "freight_1 into dn_w",  # not an object at all

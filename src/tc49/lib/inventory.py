@@ -82,13 +82,12 @@ TOPICS: dict[str, Topic] = {
     # `layout` saying it is up, once a second while built on a railroad, for
     # whatever cuts track power when it stops (#716), and for the page, which
     # names an app it has not heard for 3 s (#1113). The simulator says it in
-    # `layout`'s place. Nothing to carry. The three beside it are the other
+    # `layout`'s place. Nothing to carry. The two beside it are the other
     # apps saying the same for the page alone; each leaf names its app, a
     # leaf being unique across the inventory.
     "tc49/layout/alive_confirmed": Topic(()),
     "tc49/schedule/scheduler_alive_confirmed": Topic(()),
     "tc49/dispatch/dispatcher_alive_confirmed": Topic(()),
-    "tc49/drive/driver_alive_confirmed": Topic(()),
     # Whatever watches a sensor reports it at least once a second, changed or
     # not, and at once on a change: `addr` is the sensor, `<block>.<end>`, and
     # `reason` rides only with `unknown`. One topic, the payload naming the
@@ -125,7 +124,11 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/power_wanted": Topic(("power",), browser=True),
     "tc49/layout/state/power": Topic((AT, "power")),
     "tc49/layout/align": Topic(("connection", "transit", "points")),
-    "tc49/layout/move": Topic(("train", "connection", "transit", "into", "speed")),
+    # The dispatcher's command that moves a train, published right after
+    # each grant at `caution` or `clear`: the grant's train and block, and
+    # its qualified transit split into `connection` and the bare `transit`
+    # (#1664). No speed: `layout` works it out (#1659).
+    "tc49/layout/move": Topic(("train", "connection", "transit", "into")),
     # The dispatcher asking `layout` to take back a train's outstanding move,
     # for a cancel or for an unexplained reading ahead of the train, and
     # `layout`'s answer where nothing has driven the train since it acted on
@@ -193,7 +196,7 @@ TOPICS: dict[str, Topic] = {
     # seconds, 0 to 5, it waits after a point command before the next one or
     # the move waiting on it; 0 is no wait. `speeds` is the railroad's
     # `clear` and `caution`, each in scale km/h, greater than 0 and at most
-    # 500, which the driver runs at (rails49/.github#90). `short_blocks` is the
+    # 500 (rails49/.github#90). `short_blocks` is the
     # railroad's too, whether a route may end in or pass through a block
     # shorter than the train (#1286), and so is `without_sensors`, whether
     # the railroad runs without sensors (#1316). `throttle_silence` is
@@ -549,8 +552,8 @@ MANUAL = "manual"
 DRIVINGS = (MANUAL, AUTOMATIC)
 """The closed set of ``driving`` on ``tc49/layout/state/driving`` and on the
 ``tc49/layout/driving_wanted`` gesture: the railroad's one **driving mode**
-(ADR-0079): in `manual` people drive every train, and in `automatic` the
-driver drives every train no throttle holds. The dispatcher
+(ADR-0079): in `manual` people drive every train, and in `automatic`
+`layout` drives every train no throttle holds. The dispatcher
 routes the same in both.
 
 `manual` first, because it is where the railroad comes up and what an

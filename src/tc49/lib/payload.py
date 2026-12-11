@@ -38,19 +38,16 @@ first payloads read here that no gesture writes, which is why they are read
 by shape alone — `grant` and `chosen` say that names were named, and whether
 those names name anything is the layout's (`lib.layout.transit_ends`).
 
-`move_granted` has a second reader in the driver, which turns each grant into
-the command that moves the train (#261). Two apps reading one payload is what
-this module is for, and it is the same reading: the driver holds no layout
-either, so what it adds to `grant` is splitting the qualified transit its
-command states bare, and that is the driver's own. The aspect is read here
-beside it and not on `grant`, because the two readers want different fields of
-the one frame (#283): `granted_aspect` says why.
+The aspect of `move_granted` is read here beside `grant` and not on it, because
+its readers want different fields of the one frame (#283): `granted_aspect`
+says why.
 
-That command is read here too, at the other end of it (#262): the layout
+The command that moves the train is read here too (#262): the layout
 interface acts on `tc49/layout/move`, the topic names the interface because
 the interface responds to it and says nothing about who published this frame,
-and the process that publishes it today is the driver — another container
-under MQTT, whose bug must not stop the binding running the railroad. It is
+and the process that publishes it today is the dispatcher, right after each
+grant (#1664) — another container under MQTT, whose bug must not stop the
+binding running the railroad. It is
 the first payload here read by whatever drives the track rather than by an app
 on the bus's other side, so the simulator and a hardware binding
 read the one reading (ADR-0030).
@@ -353,8 +350,9 @@ class Grant:
     which block.
 
     The three fields every consumer of `tc49/dispatch/move_granted` acts on.
-    The id correlates and the aspect is the driver's, and each is read beside
-    this one by whoever wants it — `readable_id` and `granted_aspect`.
+    The id correlates and the aspect says how far ahead is locked, and each
+    is read beside this one by whoever wants it — `readable_id` and
+    `granted_aspect`.
     """
 
     train: str
@@ -366,7 +364,7 @@ def grant(payload: object) -> Grant | None:
     """The granted move the payload names, or None where it names none.
 
     The transit is the qualified `<connection>.<transit>` the inventory
-    states, and is left whole: splitting it is the driver's, and reading the
+    states, and is left whole: splitting it is the dispatcher's, and reading the
     end it crosses is `lib.layout`'s. Both need the layout or the connection
     to say anything, and neither is a question about the payload.
     """
@@ -385,14 +383,13 @@ def granted_aspect(payload: object) -> str | None:
     Beside `grant` rather than a field on it, as `readable_id` is: the
     scheduler reads the same frame for which way the train ends up facing and
     has no use for the aspect, so an aspect on `Grant` would cost it a facing
-    it could have kept over a field it never looks at. The driver, which turns
-    the aspect into the speed its command carries, reads both and drops the
-    frame where either fails (ADR-0025).
+    it could have kept over a field it never looks at. The trace invariants
+    read both.
 
     Whether the name is an aspect this build knows what to do with is the
     reader's question and not this one. `stop` reads perfectly well here and
-    is no permission to move; the mapping from aspect to speed is the driver's
-    alone, and a name is the whole of what there is to read in a payload.
+    is no permission to move, and a name is the whole of what there is to
+    read in a payload.
     """
     if not isinstance(payload, dict):
         return None
@@ -552,7 +549,7 @@ def driving(payload: object) -> str:
     `manual` because it is where the railroad comes up (ADR-0079), and
     because it is the one of the two that sets nothing moving: a train no
     throttle holds stands at its signal. Reading `automatic` into a frame that
-    could not be read would have the driver drive trains nobody handed it.
+    could not be read would have `layout` drive trains nobody handed it.
     """
     if not isinstance(payload, dict):
         return MANUAL
@@ -806,7 +803,7 @@ def said_speeds(payload: object) -> dict[str, float] | None:
     in scale km/h, or None where the row says no such pair: `speeds` missing
     or not an object, either speed missing, or either not a `speed` (#1133,
     rails49/.github#90). The row's
-    other fields are not the driver's to read, so nothing about them is
+    other fields are not this reader's, so nothing about them is
     asked."""
     if not isinstance(payload, dict):
         return None
@@ -1201,31 +1198,14 @@ def placement(payload: object) -> Placement | None:
 
 @dataclass(frozen=True)
 class Command:
-    """The four names a `move` command states — which train, over which
-    connection's which transit, into which block — and the speed it asks for.
-
-    The four names are what makes a command readable and the speed is not
-    (#283): the simulator takes a fixed delay per transit, so it
-    has nothing to do with a speed, and a reader
-    demanding one would drop commands that binding can carry out perfectly
-    well. So it is read **beside** them and answers None where the frame
-    states none, and what a move with no speed is worth is the binding's: the
-    simulator ignores it, and `layout`, which turns it into a signed speed on
-    every locomotive of the train, has nothing to send and drops the command
-    rather than choose a speed nobody asked for (#296).
-
-    A **magnitude** in scale km/h and never a signed one: which way a train
-    runs along the track is the layout interface's to compose, out of the
-    train's facing and the way round each of its cars is coupled, and no
-    publisher of a `move` holds either fact (SYSTEM.md, *Layout interface*).
-    `layout` turns it into each addressed car's fraction (rails49/.github#90).
-    """
+    """The four names a `move` command states: which train, over which
+    connection's which transit, into which block. It states no speed:
+    `layout` works out every speed itself (#1659, #1664)."""
 
     train: str
     connection: str
     transit: str
     into: str
-    speed: float | None = None
 
     @property
     def transit_id(self) -> str:
@@ -1238,16 +1218,12 @@ def command(payload: object) -> Command | None:
     """The move the payload commands, or None where it commands none.
 
     The transit is bare and the connection stands beside it, which is the
-    shape the command has and the grant has not: the driver splits the
+    shape the command has and the grant has not: the dispatcher splits the
     qualified transit, and a binding that has to ask the layout puts the two
     halves back together (`Command.transit_id`, asked of
     `lib.layout.transit_ends`). Whether they name anything
     on this railroad is that layout question and not this one — a name is all
     there is to read in a payload.
-
-    The speed rides beside the names and never with them: a frame that states
-    none still commands a move, and what that is worth is the binding's
-    (`Command`).
     """
     if not isinstance(payload, dict):
         return None
@@ -1256,7 +1232,7 @@ def command(payload: object) -> Command | None:
     if not all(isinstance(name, str) for name in named):
         return None
     train, connection, transit, into = cast(list[str], named)
-    return Command(train, connection, transit, into, _fraction(fields, "speed"))
+    return Command(train, connection, transit, into)
 
 
 @dataclass(frozen=True)
@@ -1492,8 +1468,7 @@ def shown_aspects(payload: object) -> dict[str, str] | None:
     value is the whole picture of the railroad's signals, so an entry that
     cannot be read costs that end its aspect and no other. The name is read
     as a name, and whether it is one of ``Aspect`` is left to the reader —
-    what a signal makes of it is a translator's, as what a speed is worth is
-    the driver's.
+    what a signal makes of it is a translator's.
 
     Whether an end named here is one this railroad has, and whether a signal
     stands at it, is the layout's question (`Layout.signal_at`).

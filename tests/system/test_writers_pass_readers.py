@@ -13,7 +13,7 @@ round trip, which is what a reader on the other side of a broker is handed.
 Five kinds of run between them cover every writer in the table:
 
 1. every bench scenario, assembled as the bench assembles it and run to
-   quiescence — the dispatcher, scheduler, driver and simulator — and one
+   quiescence — the dispatcher, scheduler and simulator — and one
    scenario replayed onto a live run as a person's gestures, since
    `train_placed` is only ever the dispatcher's answer to a placement a
    person asked for, and an assembled run places its trains by constructor;
@@ -179,7 +179,7 @@ TABLE: tuple[Rule, ...] = (
     Rule(
         "tc49/layout/move",
         "command",
-        lambda f: (read := command(f)) is not None and read.speed is not None,
+        lambda f: command(f) is not None,
     ),
     Rule("tc49/layout/align", "alignment", lambda f: alignment(f) is not None),
     Rule(

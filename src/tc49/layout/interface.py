@@ -236,8 +236,8 @@ momentum (below).
 speed for every car of the train that has an address, unless both sensors of the
 block it enters are unknown, and brakes them to `0.0` at its far sensor.
 **How fast** is the train's speed limit where its front is, in scale km/h
-(GLOSSARY.md, **Speed limit**, `_limit`, #1659); a `move`'s `speed` is not
-read. In block Y, from Y's entry sensor's first `occupied` report in order
+(GLOSSARY.md, **Speed limit**, `_limit`, #1659); a `move` states no speed.
+In block Y, from Y's entry sensor's first `occupied` report in order
 since the move into Y was acted on, or from that level having stood, until
 Y's far sensor's first `occupied` report in order, the front is short of the
 far sensor, and the limit is Y's passing speed where the signal at Y's far
@@ -867,7 +867,7 @@ class LayoutInterface:
         loop's thread; None keeps them nowhere, which is the simulator
         binding's and a test's.
 
-        `speeds`: the driver's `clear` and `caution`, in scale km/h, the ones
+        `speeds`: `clear` and `caution`, in scale km/h, the ones
         the railroad keeps or `lib.settings.SPEEDS` where it keeps none, said on
         `state/settings` and changed on `settings_wanted` (#1132). This app
         keeps and says them and reads neither: a train it drives runs at its
@@ -1397,8 +1397,7 @@ class LayoutInterface:
         already carried out — the train stands in the block it enters — gets
         no answer: the cancel waits for the sensors. A transit names the way
         and not the direction, so the block is what tells a move back over the
-        transit it just crossed from that crossing (#1080). A move not here yet — the driver's `move` and
-        this ask are two writers', in no order — is answered at once and
+        transit it just crossed from that crossing (#1080). A move not here yet is answered at once and
         dropped when it comes, unless the train's next move is another or a
         placement or a removal lands first."""
         wanted = withdrawal(payload)
@@ -1543,7 +1542,7 @@ class LayoutInterface:
         **held** until one arrives, because the sign cannot be composed and a
         guess is a locomotive driven the wrong way down the track
         (`_traction`, ADR-0095). The scheduler publishes that facing and the
-        driver the move, and the bus promises no order between two writers,
+        dispatcher the move, and the bus promises no order between two writers,
         so a move reaching here first is the ordinary case and not a fault.
         Each value of `state/facing` puts every move held for it back through
         all of this, and a second `move` for the same transit replaces the
@@ -1779,8 +1778,7 @@ class LayoutInterface:
 
         **How fast** is not the move's to say: it is the train's speed limit
         where its front is, worked out at each speed asked (`_limit`, #1659).
-        The command's `speed` is not read, and a move that states one and a
-        move that states none are acted on alike. Each car's fraction is read
+        Each car's fraction is read
         off the speed curve for its address (`_fractions`,
         rails49/.github#90).
 
@@ -2451,8 +2449,7 @@ class LayoutInterface:
         left out of `speeds`, keeps its value. The gap is used from the next
         `align`, each silence from the next check of who has gone silent, and
         the confirm time and the clear hold from the next `settle()`;
-        the speeds are the driver's, and this app keeps and says them and
-        reads neither (#1659). Nothing is
+        this app keeps and says the speeds and reads neither (#1659). Nothing is
         rebuilt. A gesture the contract does not read, an unknown
         field or a value out of range, is dropped whole as any
         malformed gesture is (ADR-0034)."""

@@ -233,7 +233,7 @@ def report(messages: Sequence[Message], at: datetime, before: float) -> str:
             on_train(
                 str(row.get("train")),
                 f"{stamp}move {row.get('connection')}.{row.get('transit')}"
-                f" into {row.get('into')}, speed {row.get('speed')}",
+                f" into {row.get('into')}",
             )
         elif topic == SENSOR:
             addr = str(row.get("addr"))
