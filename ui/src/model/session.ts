@@ -292,7 +292,6 @@ export const APPS: ReadonlyMap<string, string> = new Map([
   ["tc49/layout/alive_confirmed", "the layout interface"],
   ["tc49/schedule/scheduler_alive_confirmed", "the scheduler"],
   ["tc49/dispatch/dispatcher_alive_confirmed", "the dispatcher"],
-  ["tc49/drive/driver_alive_confirmed", "the driver"],
 ]);
 
 /** How long an app may go unheard before the band names it: three of its

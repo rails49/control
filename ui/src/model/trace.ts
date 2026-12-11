@@ -323,7 +323,7 @@ export function railroadWanted(railroad: string): Frame {
 }
 
 /** Who drives the trains, said once for the whole railroad: `manual`, where
- *  people drive every train from throttles, or `automatic`, where the driver
+ *  people drive every train from throttles, or `automatic`, where `layout`
  *  drives every train no throttle holds. The dispatcher routes the same in
  *  both
  *  ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
