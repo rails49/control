@@ -958,8 +958,9 @@ what a drop would cost:
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1564](https://github.com/rails49/control/issues/1564)). On
   the first `occupied` report from the far sensor of a granted move
-  `layout` brakes the train to `0.0` at the final braking rate, 45 km/h per
-  second, from the speed last written; the far sensor is the one at the end
+  `layout` brakes the train to `0.0` at the final braking rate
+  ([layout/README.md](layout/README.md#the-traction-write)), from the speed
+  last written; the far sensor is the one at the end
   the train leaves the block by. That holds too after a move into a
   `centered` block by a shorter train has ended with the whole train in,
   where the person drives the train on to that sensor
@@ -1971,7 +1972,7 @@ a speed `layout` gives a train is reached under momentum, at the train's
 acceleration up and its deceleration down. At the far sensor of its move, the
 one at the end it leaves the block by, whichever end it came in at, a train
 with no further move brakes: its speed falls to `0.0` at the final braking
-rate, 45 km/h per second, from 30 km/h in 0.7 s. A train at 0 is written
+rate ([layout/README.md](layout/README.md#the-traction-write)). A train at 0 is written
 `0.0` at once, and so is every other stop `layout` makes of its own.
 `wanted/function` is written on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)), off for each
