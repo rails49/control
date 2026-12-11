@@ -55,7 +55,7 @@ import {
   symbolTrouble,
   type SymbolSpec,
 } from "../model/drawing.js";
-import { lengthTrouble, speedTrouble } from "../model/rules.js";
+import { STOPPING_SPEED_KMH, lengthTrouble, speedTrouble } from "../model/rules.js";
 import { PINS, type Kind } from "../symbols.generated.js";
 import { propertiesStyles } from "./tc-properties.styles.js";
 
@@ -230,7 +230,7 @@ export class TcProperties extends LitElement {
       ${PINS.block.map((end) => this.signal(end))}
       ${PINS.block.map((end) => this.sensor(end))}
       ${this.speed("passing_speed", "Passing speed", "no limit")}
-      ${this.speed("stopping_speed", "Stopping speed", "30")}
+      ${this.speed("stopping_speed", "Stopping speed", String(STOPPING_SPEED_KMH))}
       <sl-select
         label="Stop position"
         hoist

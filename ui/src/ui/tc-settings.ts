@@ -411,7 +411,7 @@ export class TcSettings extends LitElement {
 
   /** The Points section: the point gap (#1128, #1250). */
   private points() {
-    return this.setting(["gap"], nothing);
+    return this.setting(["gap"]);
   }
 
   /** The Automatic driving section (#1250): the checkboxes for `short_blocks`
@@ -420,41 +420,42 @@ export class TcSettings extends LitElement {
   private driving() {
     const shortBlocks = this.settings?.shortBlocks ?? null;
     const withoutSensors = this.settings?.withoutSensors ?? null;
-    return this.setting(
-      [],
-      html`<sl-checkbox
-          class="short"
-          help-text="A train sent so stands with its tail outside the block."
-          ?checked=${live(shortBlocks === true)}
-          ?disabled=${shortBlocks === null}
-          @sl-change=${(event: Event) =>
-            this.settingsWanted({ short_blocks: (event.target as HTMLInputElement).checked })}
-          >Send trains into blocks shorter than themselves</sl-checkbox
-        >
-        <sl-checkbox
-          class="sensorless"
-          help-text="Sensor readings are ignored and each train is driven with a throttle. Changing this ends every request."
-          ?checked=${live(withoutSensors === true)}
-          ?disabled=${withoutSensors === null}
-          @sl-change=${(event: Event) =>
-            this.settingsWanted({ without_sensors: (event.target as HTMLInputElement).checked })}
-          >Run without sensors</sl-checkbox
-        >`,
-      shortBlocks === null || withoutSensors === null,
-    );
+    return html`
+      <sl-checkbox
+        class="short"
+        help-text="A train sent so stands with its tail outside the block."
+        ?checked=${live(shortBlocks === true)}
+        ?disabled=${shortBlocks === null}
+        @sl-change=${(event: Event) =>
+          this.settingsWanted({ short_blocks: (event.target as HTMLInputElement).checked })}
+        >Send trains into blocks shorter than themselves</sl-checkbox
+      >
+      <sl-checkbox
+        class="sensorless"
+        help-text="Sensor readings are ignored and each train is driven with a throttle. Changing this ends every request."
+        ?checked=${live(withoutSensors === true)}
+        ?disabled=${withoutSensors === null}
+        @sl-change=${(event: Event) =>
+          this.settingsWanted({ without_sensors: (event.target as HTMLInputElement).checked })}
+        >Run without sensors</sl-checkbox
+      >
+      ${shortBlocks === null || withoutSensors === null
+        ? html`<p class="hint unheard">${SETTINGS_UNHEARD}</p>`
+        : nothing}
+    `;
   }
 
   /** The Throttles section (#1134, #1142): how long a throttle holding
    *  trains may go silent before `layout` lets go of them. */
   private throttles() {
-    return this.setting(["silence"], nothing);
+    return this.setting(["silence"]);
   }
 
   /** The Sensors section (#1149, #1455, #1192): how long a sensor may go
    *  unheard, how long an occupied reading and a clear reading must stand,
    *  and how long a move may take to arrive. */
   private sensors() {
-    return this.setting(["sensorSilence", "confirmTime", "clearHold", "arrivalAllowance"], nothing);
+    return this.setting(["sensorSilence", "confirmTime", "clearHold", "arrivalAllowance"]);
   }
 
   /** The Scale section (#1479): the scale of the installation's trains,
@@ -484,15 +485,14 @@ export class TcSettings extends LitElement {
 
   /**
    * A setting section: an input for each of `fields`, drawn from its
-   * `SETTING_FIELDS` entry, then the section's `hint`. Each input is dead until
-   * the row says its value, the section saying so beneath — as it does where
-   * `hintUnheard`, the hint holding an input of its own; a commit
-   * `settingChange` refuses stays in its field, with the reason beneath it.
+   * `SETTING_FIELDS` entry. Each input is dead until the row says its value,
+   * the section saying so beneath; a commit `settingChange` refuses stays in
+   * its field, with the reason beneath it.
    */
-  private setting(fields: readonly SettingField[], hint: unknown, hintUnheard = false) {
-    const unheard = hintUnheard || fields.some((field) => this.unheard(field));
+  private setting(fields: readonly SettingField[]) {
+    const unheard = fields.some((field) => this.unheard(field));
     return html`
-      ${fields.map((field) => this.input(field))} ${hint}
+      ${fields.map((field) => this.input(field))}
       ${unheard ? html`<p class="hint unheard">${SETTINGS_UNHEARD}</p>` : nothing}
     `;
   }

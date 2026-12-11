@@ -35,11 +35,19 @@ export function lengthTrouble(mm: number): string | null {
     : "a length is a positive whole number of millimetres";
 }
 
+/** The highest passing or stopping speed a block takes, in scale km/h
+ *  (`BLOCK_SPEED_MAX_KMH`, `tc49.lib.layout`). */
+export const BLOCK_SPEED_MAX_KMH = 500;
+
+/** The stopping speed of a block that gives none, in scale km/h
+ *  (`STOPPING_SPEED_KMH`, `tc49.lib.layout`). */
+export const STOPPING_SPEED_KMH = 30;
+
 /** Why a block's passing or stopping speed will not do, or `null` for one that
- *  will: the store takes a number of scale km/h above 0 and at most 500
- *  (`tc49.lib.layout.check_block_speed`). */
+ *  will: the store takes a number of scale km/h above 0 and at most
+ *  `BLOCK_SPEED_MAX_KMH` (`tc49.lib.layout.check_block_speed`). */
 export function speedTrouble(kmh: number): string | null {
-  return kmh > 0 && kmh <= 500
+  return kmh > 0 && kmh <= BLOCK_SPEED_MAX_KMH
     ? null
-    : "a speed is a number of km/h above 0 and at most 500";
+    : `a speed is a number of km/h above 0 and at most ${BLOCK_SPEED_MAX_KMH}`;
 }
