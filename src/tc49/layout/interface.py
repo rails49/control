@@ -3670,23 +3670,33 @@ class LayoutInterface:
         one aspect together.
 
         The value is kept for the speed limit (`_limit`, #1169). A train
-        running short of its far sensor whose limit the value changes is
-        asked the new one from the speed it has: the passing speed where its
-        far signal has left `stop`, the stopping speed where it has gone to
-        `stop` (`_to_limit`, #1659).
+        running short of its far sensor whose limit the value changes, or
+        whose far signal the value takes to or from `stop`, is asked its
+        limit from the speed it has: the passing speed where its far signal
+        has left `stop`, the stopping speed where it has gone to `stop`
+        (`_to_limit`, #1659). So a train creeping or braking for its target
+        leaves that for a passing speed equal to the stopping speed.
         """
         if not self._ordering.accepts(topic, payload):
             return
         shown = shown_aspects(payload)
         if shown is None:
             return
-        limits = {
-            crossing.train: self._limit(crossing.train)
+
+        def ahead(train: str) -> tuple[float, bool]:
+            far = self._short_of(train)
+            stop = (
+                far is not None and self._aspects.get(far, Aspect.STOP) == Aspect.STOP
+            )
+            return self._limit(train), stop
+
+        before = {
+            crossing.train: ahead(crossing.train)
             for crossing in self._crossing.values()
         }
         self._aspects = shown
-        for train, limit in limits.items():
-            if self._limit(train) != limit:
+        for train, was in before.items():
+            if ahead(train) != was:
                 self._to_limit(train)
         for end, aspect in shown.items():
             addr = self._layout.signal_at.get(end)
