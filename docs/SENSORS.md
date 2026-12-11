@@ -93,11 +93,11 @@ How common detectors meet these rules:
 
 ## Where a sensor sits
 
-A train stopping at a sensor brakes to rest past it, over the stopping
-distance its block end gives. So each sensor sits at least that distance, plus
-a margin for its report delay, in from where the block ends, and the block's
-length is measured between its two sensor points
-([DRAWING.md](store/DRAWING.md#stopping-distance)).
+A train stopped at a sensor rests past it, by what it runs during the
+sensor's report delay and during its braking, which falls at the final
+braking rate of 45 km/h per second: about 17 mm from 30 km/h in N. So each
+sensor sits at least that far in from where the block ends, and the block's
+length is measured between its two sensor points.
 
 ## `unknown`
 
