@@ -667,3 +667,20 @@ def runs(bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float) 
     (rails49/.github#90)."""
     for _step in range(round(seconds / STEP_S)):
         settle(bus, app, clock, after=STEP_S)
+
+
+BRAKING_S = 1.4
+"""What a far sensor's braking takes from 60 km/h, the fastest a train in
+these suites runs at: a first step of 2.25 km/h in the turn of the report,
+then 4.5 km/h each tenth of a second, at the final braking rate, the 13th
+step after the first writing `0.0` 1.3 s after the report."""
+
+
+def brakes(
+    bus: InProcessBus, app: LayoutInterface, clock: Clock, seconds: float = BRAKING_S
+) -> None:
+    """Time passing through a far sensor's braking, in steps as the loop
+    makes it pass (`runs`), so its last step, `0.0`, is written: what a test
+    that reads the stop after the far sensor's first `occupied` report lets
+    pass (rails49/.github#90)."""
+    runs(bus, app, clock, seconds)

@@ -6,8 +6,8 @@ Run on the bench railroad. `single`, one locomotive at address `3`, stands in
 `up_w` with its nose to `up_w.B` and is moved over `crossover.to_dn` into
 `dn_e`, in at `dn_e.A`, at the railroad's `caution` of 30 km/h, so no caution
 drop applies. No curve row is published, so 30 km/h is written as 0.12, its
-part of the 250 km/h assumed at full. `dn_e` is 1000 mm long and its ends give
-no stopping distance, so the far sensor's report writes `0.0` at once.
+part of the 250 km/h assumed at full. `dn_e` is 1000 mm long, and the far
+sensor's report starts the braking to rest, its first step 27.75 km/h.
 """
 
 import pytest
@@ -92,7 +92,9 @@ def said(frames: list[tuple[str, Payload]]) -> list[Payload]:
     return [payload for _topic, payload in frames]
 
 
-def test_a_steady_pass_is_published_before_the_stop_its_far_report_writes() -> None:
+def test_a_steady_pass_is_published_before_the_braking_its_far_report_starts() -> None:
+    """The report's braking writes its first step, 27.75 km/h, after the
+    pass."""
     wired = placed()
     bus = wired[0]
     crosses(wired)
@@ -129,7 +131,7 @@ def test_a_steady_pass_is_published_before_the_stop_its_far_report_writes() -> N
         "addr",
         "fraction",
     ]
-    assert told[1][1]["speed"] == 0.0
+    assert told[1][1]["speed"] == 0.111
 
 
 def test_the_far_sensor_reporting_again_publishes_nothing_more() -> None:
@@ -207,7 +209,7 @@ def test_a_drop_of_one_step_at_the_entry_report_publishes_nothing() -> None:
 
     passes(wired)
 
-    assert [row["speed"] for row in said(written)[-2:]] == [0.12, 0.0]
+    assert [row["speed"] for row in said(written)[-2:]] == [0.12, 0.111]
     assert seen == []
 
 
@@ -462,11 +464,11 @@ def test_a_far_sensor_a_train_runs_on_past_reports_again_and_says_no_more() -> N
 
 
 def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
-    """A train a throttle holds brakes for `x.B` over 500 mm, for 19.2 s. The
+    """A train a throttle holds brakes for `x.B`, for 0.7 s from 30 km/h. The
     move into `y` is acted on while it brakes, which leaves the braking as it
     is, and both sensors of `y` report before it ends: the speed fell between
     the two."""
-    rig = Rig(MANUAL, stopping={"x": {"B": 500}})
+    rig = Rig(MANUAL)
     takes(rig.bus, rig.train)
     rig.crosses("x", CAUTION)
     turns(rig.bus, rig.train, CAUTION)
@@ -480,10 +482,10 @@ def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
     rig.takes_out()
 
     reads(rig.bus, "y.A", "occupied")
-    rig.runs(2.0)
+    rig.runs(0.3)
     reads(rig.bus, "y.B", "occupied")
 
     written = rig.takes_out()
-    assert len(written) == 21
+    assert len(written) == 4
     assert 0.0 < written[-2][1] < written[0][1]
     assert seen == []

@@ -35,7 +35,7 @@ from tests.layout.railroad import (
     turns,
 )
 from tests.layout.test_arrival import ENTRY, FAR, Rig, cautioned
-from tests.layout.test_braking import X_100, running
+from tests.layout.test_braking import running
 from tests.layout.test_momentum import kmh
 from tests.layout.test_throttle import granted, live
 
@@ -162,7 +162,7 @@ def test_a_caution_drop_after_a_new_row_keeps_the_sign(
 
 @pytest.mark.parametrize("facing", TURNED)
 def test_a_braking_after_a_new_row_keeps_the_sign(facing: dict[str, str]) -> None:
-    rig = Rig(stopping=X_100)
+    rig = Rig()
     rig.crosses("x", 30)
     running(rig)
     leads(rig.bus, facing, {"single": "rear"})
