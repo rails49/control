@@ -185,8 +185,9 @@ In `starting` the scheduler sends a train to its start block where it can
 give it a request. A red cell for a train on the layout also holds up the
 start: the timetable starts by itself only once no such cell is left and power
 is on. While `stopped` the scheduler sends no train and nothing starts by
-itself: a red cell is a train moved since the stop, which Start sends back.
-The page corrects nothing. The cell is worked out by `starts` in
+itself: a red cell is a train moved since the stop, which Start sends back,
+or a train taken off the layout, which Start does not send. The page corrects
+nothing. The cell is worked out by `starts` in
 `ui/src/model/timetable.ts`.
 
 **The list under the roster is headed "Timetable"**, in the same pane:

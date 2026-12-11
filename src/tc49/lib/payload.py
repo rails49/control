@@ -133,8 +133,8 @@ gestures a page writes, `wanted_timetable`, `wanted_record`, `wanted_entry`,
 it moves the timetable's time by, `said_clock`; and, at a restart, the name
 on its own retained row, `loaded_timetable`, and the requests the
 allocation lists, `listed_requests`. One more gesture, `wanted_start`,
-starts the loaded timetable, `wanted_stop` stops it (#1673), and `rejected_for` reads why a request to a
-start block was rejected (#1353).
+starts the loaded timetable, `wanted_stop` stops it (#1673), and
+`rejected_for` reads why a request to a start block was rejected (#1353).
 """
 
 import math
