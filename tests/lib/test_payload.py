@@ -1913,6 +1913,42 @@ def test_a_timetable_row_that_cannot_be_read_records_no_start(
     assert recorded_starts(payload) == {}
 
 
+STARTS_TO_A_STOP = {
+    "timetable": "evening",
+    "trains": {
+        "freight_1": {"at": "up_w", "facing": "A-to-B"},
+        "express_2": {"at": "dn_e", "facing": "B-to-A"},
+    },
+}
+
+
+def test_a_timetable_row_with_a_stop_gives_each_train_its_place_at_the_stop() -> None:
+    """Where the row has `stop`, a train's start block is where `stop.trains`
+    puts it. A train only the row's `trains` names has none (#1672)."""
+    row = STARTS_TO_A_STOP | {
+        "stop": {
+            "at": "0d06:12",
+            "trains": {
+                "freight_1": {"at": "dn_w", "facing": "B-to-A"},
+                "local": {"at": "up_e", "facing": "A-to-B"},
+            },
+        }
+    }
+    assert recorded_starts(row) == {
+        "freight_1": "dn_w.B-to-A",
+        "local": "up_e.A-to-B",
+    }
+
+
+@pytest.mark.parametrize(
+    "stop",
+    ["0d06:12", ["freight_1"], {"at": "0d06:12"}, {"at": "0d06:12", "trains": []}],
+    ids=["text", "a list", "no trains", "trains no map"],
+)
+def test_a_stop_that_cannot_be_read_records_no_start(stop: object) -> None:
+    assert recorded_starts(STARTS_TO_A_STOP | {"stop": stop}) == {}
+
+
 def test_a_clock_row_says_the_time_and_the_speed_up() -> None:
     assert said_clock({"at": 12.5, "time": 21630, "speed_up": 8}) == (21630, 8.0)
     assert said_clock({"time": 2 * 86400 + 21630, "speed_up": 8}) == (
