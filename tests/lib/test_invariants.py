@@ -1592,6 +1592,32 @@ def test_a_released_train_with_no_far_report_is_reported_as_before(
 TAKES: tuple[str, Payload] = (TAKEN, {"taken": {"single": "t-1"}})
 
 
+def test_a_short_train_whole_in_a_centered_block_has_arrived() -> None:
+    """`single`, 600 mm, is driven into dn_e, 1000 mm. Where dn_e is
+    `centered`, its move ends with the whole train in, the entry sensor
+    having read `occupied` and then `clear`: released there, it has no move
+    outstanding and its `0.0` is no stop mid-move. Where dn_e stops at its far
+    sensor, the move goes on to that sensor (#1663)."""
+    whole_in: Messages = [*INSIDE, sensor("dn_e.A", False), LET_GO, wrote("3", 0.0)]
+    drawn = deepcopy(document())
+    drawn["blocks"]["dn_e"]["stop_position"] = "centered"
+    centered = Record(Layout.from_document(drawn), HELD, stock())
+    far = Record(railroad(), HELD, stock())
+
+    found: dict[str, list[str]] = {}
+    for name, record in (("centered", centered), ("far", far)):
+        found[name] = []
+        for topic, payload in [*whole_in, (QUIET, {})]:
+            seen = View(record.rows, record.layout, record.roster)
+            found[name] += adr_0081_release_in_automatic(record, seen, topic, payload)
+            record.observe(topic, payload)
+
+    assert found == {
+        "centered": [],
+        "far": ["single released mid-move and stopped"],
+    }
+
+
 def test_a_train_standing_from_the_start_and_released_is_not_reported() -> None:
     """The far sensor's last report is `occupied` and has not stood when the
     `move` is heard, so `layout` gives the train no speed. Taken and released,

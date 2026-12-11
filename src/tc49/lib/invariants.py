@@ -101,6 +101,7 @@ from tc49.lib.inventory import (
     split_device,
 )
 from tc49.lib.layout import (
+    CENTERED,
     FACINGS,
     HEAD,
     LEADING_ENDS,
@@ -1018,7 +1019,12 @@ class _Going:
     order the train reaches them (#1492): an `occupied` on the entry sensor
     while the head is known to be short of `exit`, or on the far sensor before
     the head is in, is not the train, bar a sensor `state/unknown_sensors`
-    lists."""
+    lists.
+
+    A move into a `centered` block by a train the roster names, shorter than
+    the block, ends with the whole train in (`centered`, #1663): the train
+    stops short of the far sensor, which is kept, so the next move out by
+    that sensor knows the head is short of it."""
 
     far: str  # the sensor it stops at; the one across the block is its entry
     head_in: bool = False  # the entry sensor has settled occupied
@@ -1028,6 +1034,13 @@ class _Going:
     # the far sensor of the move before, which the head is known to be short
     # of: until that sensor reports `occupied`
     exit: str | None = None
+    centered: bool = False  # the move ends with the whole train in
+
+    @property
+    def stopped_short(self) -> bool:
+        """Whether the move ended with the whole train in, short of the far
+        sensor (`centered`)."""
+        return self.centered and self.tail_in
 
     def read(self, end: str, occupied: bool, listed: frozenset[str]) -> "_Going":
         """This, with one sensor's settled level heard, `listed` being what
@@ -1941,7 +1954,11 @@ class Record:
 
     def _over(self, listed: frozenset[str]) -> None:
         """Every move that has now arrived forgotten, `listed` being what
-        `state/unknown_sensors` says."""
+        `state/unknown_sensors` says. One that ended with the whole train in
+        a `centered` block is no longer `started`, and its `going` is kept
+        until its far sensor settles `occupied` or the next grant, for what
+        that grant knows of the head (`_Going.stopped_short`,
+        `_going_into`, #1663)."""
         self.going = {
             train: going
             for train, going in self.going.items()
@@ -1950,7 +1967,7 @@ class Record:
         self.started = {
             train: started
             for train, started in self.started.items()
-            if not started.going.over(listed)
+            if not (started.going.over(listed) or started.going.stopped_short)
         }
 
     def _granted(self, payload: object) -> None:
@@ -2157,10 +2174,13 @@ class Record:
         """Whether the train has a move under way, by rule 11: from the grant
         until the far sensor settles occupied, or the entry sensor has settled
         occupied then clear with the far sensor on `state/unknown_sensors`, or
-        the next move, placement or removal (#1169). A move `layout` had begun
+        the next move, placement or removal (#1169). A move into a `centered`
+        block by a train shorter than it ends when the entry sensor has
+        settled occupied then clear (#1663). A move `layout` had begun
         and took back leaves the train under way to the far sensor of the
         block it is in (#1495)."""
-        return train in self.going
+        going = self.going.get(train)
+        return going is not None and not going.stopped_short
 
     def turns_out(self, train: str) -> bool:
         """Whether the scheduler turns `train` at rest for a move out of a
@@ -2345,7 +2365,9 @@ class Record:
     def _going_into(self, train: str, ends: tuple[str, str]) -> _Going:
         """A move over `ends` that has come nowhere yet. Its head is known to
         be short of `ends[1]` where the train's move before ends at that
-        sensor, which has neither read nor reported `occupied` (#1492)."""
+        sensor, which has neither read nor reported `occupied` (#1492). It
+        ends with the whole train in where the block it enters is `centered`
+        and the roster names the train, shorter than that block (#1663)."""
         started = self.started.get(train)
         before = self.going.get(train) or (None if started is None else started.going)
         short = (
@@ -2353,7 +2375,16 @@ class Record:
             and before.far == ends[1]
             and not (before.reached or before.far_said)
         )
-        return _Going(opposite_end(ends[0]), exit=ends[1] if short else None)
+        made_up = self.roster.trains.get(train)
+        into = block_of(ends[0])
+        centered = (
+            self.layout.stop_position.get(into) == CENTERED
+            and made_up is not None
+            and made_up.length < self.layout.blocks.get(into, 0)
+        )
+        return _Going(
+            opposite_end(ends[0]), exit=ends[1] if short else None, centered=centered
+        )
 
     def _begun(self, train: str, commanded: Command) -> None:
         """The move is `layout`'s to finish from here, so it owes its stop at
