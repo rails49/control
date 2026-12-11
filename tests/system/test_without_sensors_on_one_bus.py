@@ -1,7 +1,7 @@
 """A railroad run without sensors, then by them, with every app that has a say in
 it on one bus (#1324).
 
-`layout`, the scheduler, the dispatcher and the driver on the four-block line of
+`layout`, the scheduler and the dispatcher on the four-block line of
 `test_far_sensor_stop.py`, in `automatic`, with `tc49.lib.invariants` held
 throughout. The owner turns the setting on, drags a train, drives it over,
 presses "arrived", drags it on, and later turns the setting off and runs by
@@ -12,7 +12,6 @@ addresses, each signal along a dragged route waits for the points past it
 
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
@@ -114,7 +113,6 @@ class Unsensed:
         )
         Scheduler(self.bus, layout, {TRAIN: facing}, nonce=NONCE)
         Dispatcher(self.bus, layout, roster, stood, Incremental(layout, DEFAULT_K))
-        Driver(self.bus)
         checked(self.bus, layout, roster)
         self.setting(True)
         switches(self.bus, AUTOMATIC)

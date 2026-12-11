@@ -25,7 +25,6 @@ import pytest
 
 from tc49.bench.runner import DEFAULT_K, NONCE, facing, placement
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
@@ -270,7 +269,7 @@ def test_a_move_for_a_train_with_no_published_facing_waits_for_one() -> None:
 
 
 def test_facing_arriving_after_the_move_runs_the_train_the_way_it_says() -> None:
-    """The driver's `move` and the scheduler's facing come from two writers,
+    """The dispatcher's `move` and the scheduler's facing come from two writers,
     and the bus promises no order between them: the facing arriving second
     still runs the train, with the sign it gives."""
     bus, app, clock = quiet()
@@ -644,7 +643,7 @@ def test_a_point_the_last_session_left_thrown_replays_untouched() -> None:
 
 class FacingLast(InProcessBus):
     """A bus that hands `state/facing` on only once everything else queued
-    has been delivered: the driver's `move` reaches `layout` before the
+    has been delivered: the dispatcher's `move` reaches `layout` before the
     scheduler's facing for the same arrival, an order the bus allows between
     two writers (BUS.md, "Order from one publisher")."""
 
@@ -707,7 +706,6 @@ def runs_every_move(binding: type[InProcessBus]) -> None:
     dispatcher = Dispatcher(
         bus, layout, addressed, stood, Incremental(layout, DEFAULT_K)
     )
-    Driver(bus)
     checked(bus, layout, addressed)
     switches(bus, AUTOMATIC)
     bus.publish(POWER_WANTED, {"power": "on"})

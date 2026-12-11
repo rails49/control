@@ -2,7 +2,7 @@
 every app that has a say in it on one bus (#1659, GLOSSARY.md, **Speed
 limit**).
 
-`layout`, the scheduler, the dispatcher and the driver on the line of
+`layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. The
 dispatcher's aspects decide which of a block's speeds is the limit: its
 passing speed where the signal at its far end shows `caution` or `clear`,

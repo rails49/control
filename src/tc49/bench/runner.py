@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental, LockingStrategy
-from tc49.driver import Driver
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.inventory import ON
@@ -193,7 +192,6 @@ def assemble(
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(scenario.trains), scenario.requests, nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
-    Driver(bus)
     return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
 
 
@@ -259,7 +257,6 @@ def assemble_live(
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(document), nonce=NONCE)
     dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
-    Driver(bus)
     return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
 
 

@@ -1319,7 +1319,6 @@ class Record:
         self.drain_wanted = False  # `power_wanted: draining` likewise
         self.pressed: str | None = None  # the last `power_wanted` word, likewise
         self.granted: dict[str, tuple[str, str | None]] = {}  # train -> transit, aspect
-        self.priced: dict[str, float] = {}  # aspect -> the speed its moves ran at
         # transits an `align` named, not yet driven -> the position it asked
         # of each reported point (ADR-0097)
         self.aligned: dict[str, dict[str, str]] = {}
@@ -2243,14 +2242,7 @@ class Record:
         self.resting.clear()
         for addr, _orientation in _addresses(self.roster, commanded.train):
             self.arrived.pop(addr, None)
-        granted = self.granted.pop(commanded.train, None)
-        if (
-            granted is not None
-            and granted[0] == commanded.transit_id
-            and granted[1] is not None
-            and commanded.speed is not None
-        ):
-            self.priced.setdefault(granted[1], commanded.speed)
+        self.granted.pop(commanded.train, None)
         self.commanded[commanded.train] = commanded
         self.held_back.discard(commanded.train)
         if self._reverses(commanded.train, commanded):
@@ -2586,25 +2578,22 @@ def adr_0025_grant_shows_its_aspect(
     ]
 
 
-def adr_0025_move_at_the_aspects_speed(
+def adr_0025_move_follows_its_grant(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
-    """The `move` that follows a grant carries the speed for the grant's
-    aspect, the same for every grant of that aspect, and a grant at `stop`
-    gets no `move`
+    """Each `move` follows a grant that names the same train and transit,
+    and a grant at `stop` gets no `move`
     ([ADR-0025](../../../docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md),
-    as amended by ADR-0079). The speeds are configured on the driver and on
-    no topic, so the first `move` of each aspect says what it is worth."""
+    #1664)."""
     commanded = command(payload) if topic == MOVE else None
-    granted = None if commanded is None else record.granted.get(commanded.train)
-    if commanded is None or granted is None or granted[0] != commanded.transit_id:
+    if commanded is None:
         return []
-    train, aspect = commanded.train, granted[1]
-    if aspect == Aspect.STOP:
-        return [f"{train} moves over {granted[0]} on a grant at stop"]
-    priced = record.priced.get(aspect) if aspect is not None else None
-    if commanded.speed is None or (priced is not None and commanded.speed != priced):
-        return [f"{train} moves at {commanded.speed} on {aspect}, not {priced}"]
+    train, transit = commanded.train, commanded.transit_id
+    granted = record.granted.get(train)
+    if granted is None or granted[0] != transit:
+        return [f"{train} moves over {transit} with no grant for it"]
+    if granted[1] == Aspect.STOP:
+        return [f"{train} moves over {transit} on a grant at stop"]
     return []
 
 
@@ -3395,11 +3384,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0025",
-        "The `move` that follows a grant carries the speed for the grant's"
-        " aspect, the same for every grant of that aspect, and a grant at"
-        " `stop` gets no `move`.",
+        "Each `move` follows a grant that names the same train and transit,"
+        " and a grant at `stop` gets no `move`.",
         (MOVE_GRANTED, MOVE),
-        adr_0025_move_at_the_aspects_speed,
+        adr_0025_move_follows_its_grant,
     ),
     HistoryInvariant(
         "0031",

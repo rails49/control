@@ -2227,6 +2227,17 @@ class Dispatcher:
             req.taken_back = None
             self._align(result.transit)
         self._take(granting(self._state.table, req.train, result))
+        # Read off the locks the move has just taken, from where the train
+        # stood: `active` is its record before the grant.
+        aspect = aspect_of(
+            locked_ahead(
+                self._state.table,
+                req.train,
+                active.route,
+                active.cur_index,
+                self._state.set,
+            )
+        )
         self._publish(
             "move_granted",
             {
@@ -2234,17 +2245,24 @@ class Dispatcher:
                 "train": req.train,
                 "transit": result.transit,
                 "into": result.into,
-                # Read off the locks the move has just taken, from where
-                # the train stood: `active` is its record before the grant.
-                "aspect": aspect_of(
-                    locked_ahead(
-                        self._state.table,
-                        req.train,
-                        active.route,
-                        active.cur_index,
-                        self._state.set,
-                    )
-                ),
+                "aspect": aspect,
+            },
+        )
+        if aspect != Aspect.STOP:
+            self._move(req.train, result.transit, result.into)
+
+    def _move(self, train: str, transit_id: str, into: str) -> None:
+        """The command that moves the train, right after its grant: the
+        grant's train and block, and its transit split into connection and
+        transit. `layout` works out the speed (#1659, #1664)."""
+        connection, _, transit = transit_id.partition(".")
+        self._bus.publish(
+            "tc49/layout/move",
+            {
+                "train": train,
+                "connection": connection,
+                "transit": transit,
+                "into": into,
             },
         )
 
@@ -2306,7 +2324,7 @@ class Dispatcher:
 
         Setting the route is the dispatcher's responsibility — it answers for
         the route being free and correctly set up — so `align` is its command
-        and not the driver's (ADR-0022). The topic is the layout interface's,
+        (ADR-0022). The topic is the layout interface's,
         `tc49/layout/align`, because that is what responds to it; nothing on
         it says the dispatcher sent it. It carries the points the transit
         needs, read from the layout (ADR-0031), so the layout interface throws

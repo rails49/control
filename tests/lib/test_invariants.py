@@ -64,7 +64,7 @@ from tc49.lib.invariants import (
     adr_0019_leading_end_changes_only_with_a_turn,
     adr_0022_points_set_for_the_crossing,
     adr_0025_grant_shows_its_aspect,
-    adr_0025_move_at_the_aspects_speed,
+    adr_0025_move_follows_its_grant,
     adr_0026_two_blocks_ahead,
     adr_0029_block_with_its_transit,
     adr_0031_no_traction_before_align,
@@ -870,7 +870,7 @@ ALIGNED: tuple[str, Payload] = (
 )
 
 
-def moved(speed: float = 75) -> tuple[str, Payload]:
+def moved() -> tuple[str, Payload]:
     return (
         MOVE,
         {
@@ -878,7 +878,6 @@ def moved(speed: float = 75) -> tuple[str, Payload]:
             "connection": "crossover",
             "transit": "to_dn",
             "into": "dn_e",
-            "speed": speed,
         },
     )
 
@@ -974,11 +973,11 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         [GRANT, (ASPECTS, {"aspects": {"west_1.B": "clear"}})],
     ),
     (
-        adr_0025_move_at_the_aspects_speed,
+        adr_0025_move_follows_its_grant,
         BENCH,
         STANDING,
-        [TO_DN, moved(75), TO_DN, moved(75)],
-        [TO_DN, moved(75), TO_DN, moved(125)],
+        [TO_DN, moved(), TO_DN, moved()],
+        [TO_DN, moved(), moved()],
     ),
     (
         adr_0031_no_traction_before_align,
@@ -1282,6 +1281,28 @@ def test_a_history_invariant_holds_and_is_breached(
 ) -> None:
     assert breaches_over(breaches, layout_id, rows, holds) == []
     assert len(breaches_over(breaches, layout_id, rows, breached)) == 1
+
+
+def test_a_move_after_a_grant_at_stop_breaks_the_move_invariant() -> None:
+    """A grant at `stop` is no permission to move, so no `move` follows it
+    (#1664)."""
+    at_stop = (TO_DN[0], {**TO_DN[1], "aspect": "stop"})
+    assert breaches_over(
+        adr_0025_move_follows_its_grant, BENCH, STANDING, [at_stop, moved()]
+    ) == ["single moves over crossover.to_dn on a grant at stop"]
+
+
+def test_a_move_for_another_transit_than_its_grant_breaks_the_move_invariant() -> None:
+    """The `move` names the train and the transit its grant named (#1664)."""
+    other = (MOVE, {**moved()[1], "connection": "west_ladder", "transit": "to_dn"})
+    assert (
+        len(
+            breaches_over(
+                adr_0025_move_follows_its_grant, BENCH, STANDING, [TO_DN, other]
+            )
+        )
+        == 1
+    )
 
 
 def test_a_released_train_stopped_overdue_is_not_reported() -> None:

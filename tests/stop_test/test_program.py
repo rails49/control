@@ -1,7 +1,7 @@
 """The stop test on one bus with every app that has a say in a run
 (rails49/.github#90).
 
-`layout`, the scheduler, the dispatcher and the driver, assembled as
+`layout`, the scheduler and the dispatcher, assembled as
 `tests/system/test_far_sensor_stop.py` assembles them, with
 `tc49.lib.invariants` held throughout, in `manual` with the power on.
 `StopTest` is on the same bus, with a stub of `Rows`. Time passes in steps of
@@ -22,7 +22,6 @@ import pytest
 
 from tc49.bench.runner import DEFAULT_K, NONCE
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.driver import Driver
 from tc49.layout import LayoutInterface
 from tc49.layout.interface import STEP_S
 from tc49.lib.bus import InProcessBus, Payload
@@ -146,7 +145,6 @@ class Railroad:
         Dispatcher(
             self.bus, self.layout, roster, stood, Incremental(self.layout, DEFAULT_K)
         )
-        Driver(self.bus)
         checked(self.bus, self.layout, roster)
         switches(self.bus, MANUAL)
         self.bus.publish(POWER_WANTED, {"power": "on"})
