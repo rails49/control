@@ -264,7 +264,7 @@ be standing at.
 
 On a `move` it acts on, this app publishes
 `tc49/layout/state/wanted/traction/<addr>` for every car of the train that has
-an address, the same sign at `caution` where the drop below applies, and
+an address, at the train's speed limit where its front is, and
 brakes those addresses to `0.0` from the far sensor's first `occupied` report
 (*Arrival* below). A speed comes in as scale km/h, changes under momentum, and
 at the far sensor falls to rest at the final braking rate (*How fast*, *How
@@ -274,38 +274,60 @@ is the one write here that composes two facts rather than passing one on.
 
 That is a train this app is **driving**: in `automatic`, with no throttle
 holding it. A train a throttle holds gets the far sensor's braking and not the
-grant's speed, the same rows being where its lever lands, and a train nobody
+speed limit, the same rows being where its lever lands, and a train nobody
 drives in `manual` gets neither write (*Who drives* below).
 
-**The `caution` drop.** A train at `clear` whose far signal then shows `stop` has
-only its braking left after the far sensor. So a crossing this app is
-driving and is still outstanding, with its head in the block, a grant's speed to
-give and its far sensor's end at `stop`, is lowered: where its speed exceeds the
-train's `caution` speed, the lower of the railroad's and the train's maximum
-speed (*How fast* below), it is replaced by the same sign at that speed, kept on
-the crossing and written. It never raises a speed. The head counts as in from
-the entry sensor's first `occupied` report in the order of the move's sensors
-since the move was acted on: an action
-that lowers a speed does not wait for the confirm time
-([rails49/.github#88](https://github.com/rails49/.github/issues/88)). The drop is
-not given back, whatever the entry sensor reads next: a short train whose tail
-clears it before the confirm time keeps the lowered speed. `state/aspects` is kept
-for this, and an end it does not name reads `stop`, which covers an end with no
-signal and the time before the first value. It is checked at that first report,
-when the entry sensor's `occupied` has stood, at each `state/aspects`, at a release
-that makes the crossing this app's and at each giving of the speed, so a resume or
-a train taken up is given the lowered one. A train a throttle holds keeps the
-person's speed. A release in
-`automatic` drops the train to `caution` if it runs faster the way the move takes
-it: the one exception to a release keeping the speed, and it is not raised for one
-running slower. A `caution` a person changes is used from the next check.
+**The speed limit**
+([#1659](https://github.com/rails49/control/issues/1659); GLOSSARY.md,
+**Speed limit**, **Passing speed**, **Stopping speed**, **Maximum speed**).
+A train this app drives runs at the speed limit where its front is, and this
+app works out every speed itself: it reads no `speed` on `tc49/layout/move`
+and neither of the railroad's `speeds`, which it still keeps and says on
+`state/settings`.
 
-**How fast** is the move's own `speed`, a magnitude in scale km/h
+- **Where the front is.** In block Y, short of its far sensor: from Y's entry
+  sensor's first `occupied` report in the order of the move's sensors since
+  the move into Y was acted on, or from that level having stood, until Y's
+  far sensor's first `occupied` report in order. Past Y's far sensor: from
+  that report until the next block's entry sensor reports. A train placed in
+  a block, and one standing where its last move ended, is in that block. A
+  move out of it finds the front past the far sensor at once where the
+  sensor the move leaves by reads `occupied` when it is acted on, and from
+  that sensor's next `occupied` report otherwise. Y's far end is the end the
+  train leaves Y by: the end opposite the one it entered by, or the end its
+  move out leaves by. With no move out of Y the far sensor's report brakes
+  the train (*Arrival*), and a speed given back after it is Y's limit.
+- **The limit**, in scale km/h. Short of Y's far sensor: Y's passing speed
+  where the signal at Y's far end shows `caution` or `clear`, and Y's
+  stopping speed, 30 where Y gives none, where it shows `stop`. An end
+  `tc49/dispatch/state/aspects` does not name reads `stop`, which covers an end
+  with no signal and the time before the first value. A block that gives no
+  passing speed sets no limit, and the limit is the train's maximum speed.
+  Past the far sensor the limit is the train's maximum speed. Every limit is
+  held to the train's maximum speed, and a speed asked to its top speed
+  (*How fast*).
+- **When it is asked.** A train this app drives is asked its limit when a
+  move acted on gives it a speed: a start from standing, a move onward, `on`
+  after a cut, a take-up, and a speed given back after a clear hold or after
+  both sensors were unknown. At the entry sensor's first `occupied` report in
+  order, up or down, so a train slower than the block's limit speeds up to
+  it. At the far sensor's first `occupied` report in order where a further
+  move carries the train on; with no further move it brakes. At each
+  `state/aspects` that changes the limit of a train running short of its far
+  sensor: where the far signal has left `stop` the train goes to the passing
+  speed from the speed it has, and where it has gone to `stop`, to the
+  stopping speed.
+- A speed is reached under momentum (*How soon*). A train that stands is
+  started by a move and never by an aspect, and a train braking for its far
+  sensor is written nothing until a move onward is acted on. A train a
+  throttle holds is written nothing by any of this. What a release does is in
+  *Who drives* below.
+
+**How fast** is the speed limit, a magnitude in scale km/h
 ([#283](https://github.com/rails49/control/issues/283),
 [rails49/.github#90](https://github.com/rails49/.github/issues/90)). The sign
-is this app's to give and never the command's, so what is taken is the
-magnitude and a frame that signed one anyway does not get to reverse a
-locomotive by it. The km/h is turned into each car's fraction of its maximum
+is this app's to give, from the facing and the train's cars (*Which way*
+below). The km/h is turned into each car's fraction of its maximum
 through the speed curve for its address, `tc49/curves/state/curve/<addr>`,
 one curve for both ways the car runs, and through the assumed curve where no
 row has come: a straight line from 0 to 250 km/h at full. A curve's last
@@ -315,18 +337,15 @@ at its **top speed**, the lowest `top` of its locomotives' curves, and one
 asked for more runs at that. Within a grant a train runs at most at its
 **maximum speed**, the lowest `max_speed` of its cars whose kind is
 locomotive, or 60 km/h for a train with none
-([#1564](https://github.com/rails49/control/issues/1564)). A move's speed is
-held to it when the move is acted on, so a grant's start and a speed given back
-are too, and the `caution` drop goes to the lower of `caution` and the maximum
-speed. At `clear` a train therefore runs at the lowest of its maximum speed,
-the railroad's `speeds.clear` and its top speed, and at `caution` at the lower
-of `speeds.caution` and its maximum speed. A lever is held to the top speed
+([#1564](https://github.com/rails49/control/issues/1564)). Every limit is held
+to it, so a train runs at the lowest of its limit, its maximum speed and its
+top speed. A lever is held to the top speed
 only. How quickly a train gets to the speed is *How soon*: above its
 full-power speed it gains speed more slowly the faster it runs, up to any
 speed asked. A fraction is written to six decimal places. A
 row that arrives writes nothing. It takes effect on a train at the next speed
 asked of it while the train stands or runs at the speed last asked: a grant's
-start, the `caution` drop, a speed given back or a lever's speed. A change of
+start, a change of limit, a speed given back or a lever's speed. A change of
 speed under way, and a braking, go on along the rows held when the change
 began, to their last step, so a row that comes as a train brakes raises no
 speed. The installation's scale is read at each write.
@@ -367,7 +386,7 @@ Tuned values are never saved
 [#1577](https://github.com/rails49/control/issues/1577)). The first
 step of a change is half a step, written in the turn the speed is asked. A
 step never passes 0: it writes `0.0`, and the next goes up the other way. A
-grant's start, the `caution` drop, a speed given back and a lever's speed, its
+grant's start, a change of limit, a speed given back and a lever's speed, its
 `0` included, are reached this way, and a train already at the speed asked is
 written nothing. `settle()` writes one step a call, once it is due, 0.1 s
 after the last was due. A call that comes late leaves the next step due
@@ -439,7 +458,7 @@ negative otherwise. Each car's fraction is read off its speed curve, the same
 whichever way that car runs.
 
 **A move is signed once**, when it is acted on. Every later write for it uses
-that answer: each step of its change of speed, the `caution` drop and the
+that answer: each step of its change of speed, a change of limit and the
 braking for its far sensor. A facing row that arrives later does not change
 it. The speed held for a train is head first positive, so no step reads the
 row.
@@ -464,8 +483,8 @@ is ordinary running. Each facing puts the held move back through every rule, so
 a train taken off or placed elsewhere meanwhile has its move dropped then. A
 second `move` for the same transit replaces the one held, and there is no
 timer. A command *held* for its `align` is likewise signed on the facing it has
-at the moment it acts. A `move` that states no **speed** is dropped: this app
-would have to choose a number nobody asked for.
+at the moment it acts. A `move` with a `speed` and one without are acted on
+alike: the speed is the speed limit (*The speed limit* above).
 
 **No address, no command.** A train whose cars carry no address at all — the
 simulator's trains are like this, and so is anything a hand moves — still gets
@@ -488,7 +507,7 @@ A `move` is held as well where the train still brakes for a far sensor and
 the move leaves by the other end of that sensor's block, whether the crossing
 is still there or not and whoever drives the train. A move onward, out through
 the end the train brakes at, is not held: it is acted on at once, and the
-train is given that move's speed under momentum from the speed it has.
+train is given its speed limit under momentum from the speed it has.
 
 A train standing for its far sensor (*Arrival* below) with no braking under
 way has stopped, so a move back out received while it stands is not held and
@@ -537,10 +556,10 @@ short of X's far sensor is not the train: the head is known to be short where
 this app still holds the crossing that brought the train into X, and X's far
 sensor has not reported `occupied` since and is not unknown. Y's far sensor
 reporting `occupied` before the head is in Y is not the train either, unless
-Y's entry sensor is unknown. A report out of order writes nothing, starts no
-`caution` drop, times no pass and is no arrival, and the move stays
+Y's entry sensor is unknown. A report out of order writes nothing, asks no
+speed limit, times no pass and is no arrival, and the move stays
 outstanding. The head counts as in from the entry sensor's first `occupied`
-report in order, as the `caution` drop counts it. A train placed in X, or one
+report in order, as the speed limit counts it. A train placed in X, or one
 stopped at X's far sensor, has no crossing into X left, so Y's entry sensor
 counts. Where the head comes into Y while Y's far sensor already reads
 `occupied`, that sensor will not report the train, so the train is stopped at
@@ -580,8 +599,8 @@ the far sensor ends in one of two ways:
   above, with no second `0.0`. A braking goes on past it, with the crossing
   gone, and its last step is the train's one `0.0`.
 - The sensor reads `clear` for the clear hold. The train is given the speed a
-  train taken up mid-move is given: the grant's, at `caution` where the drop
-  applies, and nothing in `manual`, with the power `off`, to a train a throttle
+  train taken up mid-move is given: the speed limit of the block, and
+  nothing in `manual`, with the power `off`, to a train a throttle
   holds or to a train on `state/overdue`. A train still braking is given it
   under momentum from the speed it has, with no `0.0` between, and a held
   train still braking brakes on. The move stays outstanding. Where the level held was `clear`
@@ -603,7 +622,7 @@ on, or a train taken up, while the far sensor's `occupied` count already runs
 is given no speed and stands from the start, and a train running then is
 braked for that sensor. A held train whose move is acted on then is braked as on a first report.
 A further `move` received while the train stands is acted on as after an
-arrival: the train is given that move's speed, bar a move back out received
+arrival: the train is given its speed limit, bar a move back out received
 while it still brakes (*A move that reverses the train* above). A nonzero speed its throttle
 writes a train stopped for its far sensor does not end that: a held train is
 stopped once for its far sensor, and a further `occupied` report in the same
@@ -630,9 +649,9 @@ not read `occupied` as it came in, and is not unknown. A move out of X by the
 end the train came in at is not taken back.
 The crossing into the next block goes, and the one into X is the train's
 outstanding one again. Where the move taken back carried the train through,
-the crossing into X takes that move's speed, heading, driving and arrival
-allowance. The train is then handled as one with no further grant: the
-`caution` drop where it is due, and the stop at X's far sensor. Nothing is
+the crossing into X takes whether that move gives a speed, its direction,
+driving and arrival allowance. The train is then handled as one with no
+further grant: the speed limit of X, and the stop at X's far sensor. Nothing is
 written at the take-back, so a train a throttle holds keeps the person's speed,
 and `move_withdrawn` answers at once. A move granted again comes with its own
 `align` ([BUS.md](../BUS.md), `tc49/layout/align`). Every other running
@@ -661,9 +680,9 @@ the braking or the `0.0`. All of these hold:
 - the entry sensor reported `occupied` first, in order, since the move was
   acted on;
 - the speed written to that locomotive did not change between the two
-  reports: no step under momentum, no lever change, no caution drop, no
-  braking and no stop. A caution drop the entry report itself causes is a
-  change. A speed that changed and came back to the same value is one too.
+  reports: no step under momentum, no lever change, no change of limit, no
+  braking and no stop. A change of limit the entry report itself asks is a
+  change within the pass. A speed that changed and came back to the same value is one too.
   So is `state/power` reading `off` between the two reports, a short or a
   link down included, where nothing is written and the train stands until
   the supply is back;
@@ -693,7 +712,7 @@ allowance**, read at each check so a person's change holds from the next one
 a speed other than `0.0`: the grant, a release of a standing train, a switch to
 `automatic`, `on` and a sensor back after both were unknown. It starts too at a
 release in `automatic` that leaves the train running, and on each crossing this
-app would drive when `state/power` reads `on`. The `caution` drop does not
+app would drive when `state/power` reads `on`. A change of limit does not
 restart it.
 
 **The clock stops** when `state/power` reads `off`, whatever turned it off,
@@ -759,7 +778,7 @@ decide is who writes the wheels
 
 | | no throttle holds the train | a throttle holds it |
 | --- | --- | --- |
-| `automatic` | this app, at the grant's speed, within a granted move | the throttle, at any time |
+| `automatic` | this app, at the speed limit, within a granted move | the throttle, at any time |
 | `manual` | nobody: the train stands at its signal | the throttle, at any time |
 
 **The mode.** `tc49/layout/driving_wanted` switches it, at any power, and this
@@ -771,7 +790,7 @@ cannot be read is dropped.
   outstanding move, is braked at its far sensor as before, and stands: its next
   grant is nobody's until a throttle takes it.
 - **To `automatic`**, each train with a move outstanding and no throttle is
-  given the speed its grant implies, a train standing between its sensors running
+  given its speed limit, a train standing between its sensors running
   on to the far sensor.
 
 **Who holds which train.** `tc49/layout/take_wanted` `{train, throttle}` takes a
@@ -796,13 +815,17 @@ on `state/overdue` leaves it, and the person drives it on.
 
 **Releasing it writes what the mode makes of it.** In `manual`, `0.0`. In
 `automatic` with a move outstanding and the rails live (`on` or `draining`),
-nothing, bar the `caution` drop: the train keeps the speed the person left until
-its move ends at the far sensor, so a train run slowly does not lurch. The crossing becomes this app's,
-so its far sensor brakes it, a switch to `manual` lets the train finish its
-move, and an `on` after a cut gives it its grant's speed. A train braking for
-its far sensor with its move outstanding is written nothing, and brakes on. A train whose last
-speed written is `0.0` on every car, or that has none written, is given its
-grant's speed instead
+a running train keeps the speed the person left where that is at or below its
+speed limit, and nothing is written, so a train run slowly does not lurch; one
+running above the limit is brought down to it
+([#1659](https://github.com/rails49/control/issues/1659)). The crossing
+becomes this app's, so the next limit asked of the train is asked (*The
+speed limit* above), its far sensor brakes it, a switch to `manual` lets the
+train finish its move, and an `on` after a cut gives it its limit. A train
+braking for its far sensor with its move outstanding is written nothing, and
+brakes on. A train whose last speed written is `0.0` on every car, or that
+has none written, or that is slowing to the lever's `0`, is given its limit
+instead
 ([ADR-0083](../adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)):
 it would otherwise stand with its route held and never reach its far sensor. The
 zeros written at startup and at a cut count. Either way the arrival allowance
@@ -1137,8 +1160,8 @@ pressed while nothing moves is answered `off` at once.
   `wanted/track: off`.
 - `draining`: nothing written to the hardware. The supply stays on.
 - `on`: `wanted/track: on`, then `_resume` (:1189), which in `automatic`
-  writes each train with a move outstanding and no throttle the speed its
-  grant implies, so a train a cut left between blocks carries on. In
+  writes each train with a move outstanding and no throttle its speed
+  limit, so a train a cut left between blocks carries on. In
   `manual` it writes nothing; a throttle's train is the person's (#825).
 
 Each calls `_publish_power`.

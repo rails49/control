@@ -90,7 +90,7 @@ def crossing(
     sensor_silence_s: float = NEVER_SILENT_S,
 ) -> tuple[InProcessBus, LayoutInterface, Clock, list[tuple[str, Payload]]]:
     """A live railroad with `train` granted `up_w` to `up_e` and running at
-    its grant's speed, and every traction write from that speed on.
+    its speed limit, and every traction write from that speed on.
 
     The steps up to the speed are taken out, every sensor is heard once a
     second on the way, and the clock is back at zero with every sensor heard

@@ -1593,10 +1593,13 @@ dispatcher recovers identity from its own lock table, which is also the record
 of which block is occupied: the interface keeps none. A train entering a block
 trips its entry sensor with its head and its far sensor when its head reaches it, and
 each reading goes out on `state/settled/sensor/<block>.<end>`. A train with no
-further grant runs on and stops at the far sensor,
-and a train at `clear` whose far signal shows `stop` drops to the railroad's
-`caution` speed once its head is in
-([#1169](https://github.com/rails49/control/issues/1169)). A `move` that goes back
+further grant runs on and stops at the far sensor. A train `layout` drives
+runs at its speed limit where its front is: short of the far sensor, the
+block's passing speed where the far signal shows `caution` or `clear` and its
+stopping speed where it shows `stop`, and past it the train's maximum speed,
+asked at the entry sensor's first report and at each change of the far
+signal's aspect ([#1659](https://github.com/rails49/control/issues/1659),
+[docs/layout](layout/README.md#the-traction-write)). A `move` that goes back
 out by the end the train came in at is held until that stop.
 
 **A sensor not reporting reads unknown**, from the start of `layout` until it
@@ -1631,8 +1634,9 @@ address-and-position pairs, so an adapter throws what it is told and holds no
 table of its own. Those pairs come from the layout, derived from the addresses
 in the drawing
 ([ADR-0031](adr/0031-the-layout-carries-the-points-a-transit-needs.md)),
-rather than being kept by an adapter. A `move` carries a `speed` as well, and
-the interface is what gives that magnitude a sign: which way a train runs
+rather than being kept by an adapter. A `move` may carry a `speed` as well,
+which the interface does not read: it works out the magnitude itself (the
+speed limit above) and gives it a sign. Which way a train runs
 along the track is the transit's near end composed with the train's facing,
 its leading end and the way round each locomotive stands, and all are facts
 this side of the boundary. The facing and the leading end are the scheduler's
@@ -1643,8 +1647,8 @@ A positive speed moves a train head first: the movement is head first where
 it is nose-first and the leading end is `head`, or propelled and `rear`, and
 a car runs its own forward where the movement is head first and it is
 coupled `forward`, or rear first and coupled `reverse`. A `move` is signed
-once, when it is acted on, and every step of its change of speed, its
-`caution` drop and its braking keep that sign whatever facing row arrives
+once, when it is acted on, and every step of its change of speed, each
+change of its limit and its braking keep that sign whatever facing row arrives
 later. A `move` for a train whose facing and leading end it has not seen is
 held until they arrive, never guessed at
 ([ADR-0095](adr/0095-layout-holds-a-move-until-its-facing-names-the-block-the-train-departs.md)),
@@ -1698,7 +1702,7 @@ power and with no rebuild and said at once. The gap is used for the next
 point written and the throttle silence from the next check of who has gone
 silent, as is the sensor silence for who has gone unheard
 ([#1151](https://github.com/rails49/control/issues/1151)); the speeds are the
-driver's, and `layout` also reads `caution` for its drop, from the next check.
+driver's, and `layout` keeps and says them and reads neither.
 `short_blocks` is whether a route may end in or pass through a block shorter
 than the train: `layout` keeps and says it and runs on nothing, a placement
 keeping its length check whatever it says, and the dispatcher routes on it
@@ -1795,12 +1799,14 @@ reversing a running train writes `0.0` until the throttle sends `0` or `layout` 
 ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
 [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)). Released
 in `manual`, a train is written `0.0`. Released in `automatic` mid-move, it
-keeps the speed the person left until its move ends, or is given its grant's
-speed if it stands
-([ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md));
+keeps the speed the person left where that is at or below its speed limit and
+is brought down to the limit where it is above, or is given its limit if it
+stands
+([ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md),
+[#1659](https://github.com/rails49/control/issues/1659));
 with no move outstanding, or over dead rails, it is written `0.0`. Switching to `manual`, a train `layout` is
 driving finishes its move and then stands; switching to `automatic`, each
-train with a move outstanding and no throttle is given its grant's speed.
+train with a move outstanding and no throttle is given its speed limit.
 
 Two things this does **not** change. The **driver** still turns every
 `move_granted` into a `move`, so the points still throw and the transit is
@@ -1973,11 +1979,10 @@ above is read as the last word. Two others have already landed: the scheduler
 reads the layout and subscribes to `tc49/dispatch/#`, spent early on holding
 facing rather than on a generator
 ([ADR-0036](adr/0036-the-scheduler-is-an-app-the-panel-is-a-view.md)), and
-`move` carries a **speed**, which the driver derives from the aspect it was
-already handed, while the layout interface keeps the throttle up, watch the
-detector, stop loop where the braking curve and the detector geometry live
-([ADR-0025](adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md),
-[#283](https://github.com/rails49/control/issues/283)).
+the layout interface works out every speed of a train it drives from the
+block's fields and the far signal's aspect, and reads no speed on `move`,
+since the braking curve and the detector geometry live there
+([#1659](https://github.com/rails49/control/issues/1659)).
 
 | Growth | Why | Where |
 | --- | --- | --- |

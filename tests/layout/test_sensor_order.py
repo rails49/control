@@ -55,7 +55,7 @@ def timed(seen: list[tuple[str, Payload]], block: str) -> list[Payload]:
 
 
 def test_the_entry_report_with_the_head_short_writes_nothing() -> None:
-    """The caution drop `y.B` at `stop` would make is not made."""
+    """The stopping speed `y.B` at `stop` would ask is not asked."""
     rig = through_x()
 
     reads(rig.bus, "y.A", "occupied")
