@@ -33,10 +33,13 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from tc49.lib.layout import (
+    BLOCK_SPEED_KEYS,
     as_mapping,
+    check_block_speed,
     check_keys,
     check_length,
     check_name,
+    check_stop_position,
     check_stopping,
 )
 
@@ -171,6 +174,11 @@ class Symbol:
     # A block's stopping distance in mm, by end, as written: an end absent
     # where the drawing gives none.
     stopping: dict[str, int] = field(default_factory=dict[str, int])
+    # A block's passing speed, stopping speed and stop position, as written:
+    # None where the drawing gives none. One set holds for both directions.
+    passing_speed: float | None = None
+    stopping_speed: float | None = None
+    stop_position: str | None = None
 
 
 @dataclass(frozen=True)
@@ -291,6 +299,15 @@ class Drawing:
                         )
                         else {}
                     ),
+                    **{
+                        key: value
+                        for key, value in (
+                            ("passing_speed", symbol.passing_speed),
+                            ("stopping_speed", symbol.stopping_speed),
+                            ("stop_position", symbol.stop_position),
+                        )
+                        if value is not None
+                    },
                 }
                 for symbol in self._of_kind("block")
             },
@@ -939,8 +956,13 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
             spec,
             where,
             {"kind", "length"},
-            {"signals", "sensors", "stopping"} | placement,
+            {"signals", "sensors", "stopping"} | BLOCK_SPEED_KEYS | placement,
         )
+        for key in ("passing_speed", "stopping_speed"):
+            if key in spec:
+                check_block_speed(spec[key], key, where)
+        if "stop_position" in spec:
+            check_stop_position(spec["stop_position"], where)
         # The signal at an end is fixed wiring like a turnout motor and carries
         # the address it answers to; the sensor watching that end carries the
         # name its own hardware knows it by, which is the block end's string
@@ -957,6 +979,9 @@ def _symbol(where: str, name: str, spec: Any) -> Symbol:
             signals=_signals(where, spec.get("signals"), PINS[kind]),
             sensors=_sensors(where, name, spec.get("sensors"), PINS[kind]),
             stopping=check_stopping(spec.get("stopping"), where),
+            passing_speed=spec.get("passing_speed"),
+            stopping_speed=spec.get("stopping_speed"),
+            stop_position=spec.get("stop_position"),
         )
     if kind in ("terminal", "pin"):
         check_keys(spec, where, {"kind"}, placement)

@@ -823,6 +823,64 @@ def test_giving_a_stopping_distance_moves_nothing_else_in_the_layout() -> None:
     assert stopping["blocks"]["east"] == plain["blocks"]["east"]
 
 
+# --- a block carries its passing speed, stopping speed and stop position ---
+
+
+def paced(**fields: Any) -> dict[str, Any]:
+    """`spanned`, with the block speeds and stop position the test puts on
+    `west`."""
+    doc = spanned()
+    doc["symbols"]["west"] = {**block(), **fields}
+    return doc
+
+
+def test_a_block_derives_its_passing_and_stopping_speed_and_stop_position() -> None:
+    doc = paced(passing_speed=60, stopping_speed=25.5, stop_position="centered")
+    assert derive(doc)["blocks"]["west"] == {
+        "length": 1000,
+        "passing_speed": 60,
+        "stopping_speed": 25.5,
+        "stop_position": "centered",
+    }
+
+
+def test_a_block_that_gives_no_speed_or_stop_position_derives_none() -> None:
+    derived = derive(spanned())["blocks"]["west"]
+    assert not {"passing_speed", "stopping_speed", "stop_position"} & set(derived)
+
+
+def test_a_stop_position_written_far_is_carried_as_written() -> None:
+    assert derive(paced(stop_position="far"))["blocks"]["west"] == {
+        "length": 1000,
+        "stop_position": "far",
+    }
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("passing_speed", 0),
+        ("passing_speed", 501),
+        ("stopping_speed", "40"),
+        ("stopping_speed", True),
+        ("stop_position", "middle"),
+    ],
+)
+def test_a_bad_block_speed_or_stop_position_is_refused_naming_the_block(
+    key: str, value: Any
+) -> None:
+    with pytest.raises(ValueError, match=f"symbol 'west': {key} must be"):
+        Drawing.from_document(paced(**{key: value}))
+
+
+def test_the_derived_block_speeds_reach_the_layout_the_apps_read() -> None:
+    doc = paced(passing_speed=60, stopping_speed=20, stop_position="centered")
+    layout = Layout.from_document(derive(doc))
+    assert layout.passing_speed == {"west": 60.0}
+    assert layout.stopping_speed == {"west": 20.0}
+    assert layout.stop_position == {"west": "centered"}
+
+
 # --- a block end carries the name its sensor's hardware knows it by --------
 
 
