@@ -93,27 +93,14 @@ def test_a_put_naming_a_different_drawing_is_refused(
     assert "facing-pair" in body["error"]
 
 
-def test_a_stopping_distance_put_on_a_block_is_served_in_its_layout(
+def test_a_block_carrying_a_stopping_distance_is_refused(
     store: AssetStore, backup: Backup
 ) -> None:
     doc = store.drawing("facing-pair")
     doc["symbols"]["west"]["stopping"] = {"B": 40}
-    status, _ = handle(store, backup, "PUT", "/drawings/facing-pair", doc)
-    assert status == 200
-
-    status, body = handle(store, backup, "GET", "/layouts/facing-pair", None)
-    assert status == 200
-    assert body["blocks"]["west"] == {"length": 1000, "stopping": {"B": 40}}
-
-
-def test_a_stopping_distance_out_of_range_is_refused(
-    store: AssetStore, backup: Backup
-) -> None:
-    doc = store.drawing("facing-pair")
-    doc["symbols"]["west"]["stopping"] = {"B": 1001}
     status, body = handle(store, backup, "PUT", "/drawings/facing-pair", doc)
     assert status == 400
-    assert "stopping at 'B'" in body["error"]
+    assert "symbol 'west': unknown key(s) ['stopping']" in body["error"]
 
 
 def test_block_speeds_and_stop_position_put_on_a_block_are_served_in_its_layout(
