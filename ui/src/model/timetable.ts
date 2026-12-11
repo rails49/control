@@ -188,7 +188,7 @@ export function listRows(
   const rest = entries.filter(({ request }) => request === undefined || !listed.has(request));
   const coming = rest
     .filter((scheduled) => !DONE.has(scheduled.state))
-    .sort((a, b) => a.round - b.round || entries.indexOf(a) - entries.indexOf(b));
+    .sort((a, b) => a.round - b.round);
   return [
     ...requests.map((request) => {
       const named = entries.find((scheduled) => scheduled.request === request.id);

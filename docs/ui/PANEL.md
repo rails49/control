@@ -314,10 +314,10 @@ the end. Entries that are not a request's row are passed over. Such an entry
 is not dragged. A row that is not dragged scrolls the list under a finger.
 
 **The list scrolls to the newest entry's row**, wherever the order above
-puts it ([#1385](https://github.com/rails49/control/issues/1385)): the one a person
-just recorded, a drag's entry or a turn-round, or the one that went out last
-while a timetable runs, in any round. An entry has gone out when it is
-`out`, `ended`, `rejected` or `cancelled`. Each time the scheduler says a
+puts it ([#1385](https://github.com/rails49/control/issues/1385)): the one
+a person just recorded, a drag's entry or a turn-round, or the one that went
+out last while a timetable runs, in any round. An entry has gone out when it
+is `out`, `ended`, `rejected` or `cancelled`. Each time the scheduler says a
 new row, an entry is newest where it has gone out and the row before did not
 list it, or listed it `later` or `held` or in an earlier round. Where two
 are newest, the list scrolls to the later of them in the timetable.

@@ -28,10 +28,8 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  *
  * The table has 2rem of space under its last row, and the device's bottom
  * safe-area inset on top of that, in either arrangement of the pane (#1669).
- * A tablet with no home button draws its home bar over the page's bottom
- * edge, where the list ends with the pane left of the drawing. The page does
- * not set `viewport-fit=cover`, so the inset reads 0 in a browser tab and the
- * 2rem clears the bar.
+ * The page does not set `viewport-fit=cover`, so the inset reads 0 in a
+ * browser tab.
  *
  * Every other row takes the stripe shade, with its "waits for" line and its
  * open row, and no line divides two rows. A row that is done is dimmed. A row
