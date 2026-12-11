@@ -306,9 +306,8 @@ such row steps up from 0 at its acceleration (#1563). A step never passes 0:
 it writes `0.0` and the next goes up the other way. A grant's start, a
 change of limit, a speed given back and a lever's speed are reached that way
 (`_ask`). **At the far sensor** the speed falls at the final braking rate,
-45 km/h per second, the first step half a step, and its last step writes
-`0.0`: from 30 km/h the steps write 27.75 km/h and then 4.5 less each, and
-`0.0` 0.7 s after the report (`_brake`).
+`FINAL_BRAKING_KMH_S`, the first step half a step, and its last step writes
+`0.0` (`_brake`).
 **A stop at the far sensor** creeps the last centimetres (#1662). From the
 entry sensor's first `occupied` report in order since the move was acted on,
 this app counts how far the front of a train has run past that sensor: each

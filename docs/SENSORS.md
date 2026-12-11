@@ -94,8 +94,8 @@ How common detectors meet these rules:
 ## Where a sensor sits
 
 A train stopped at a sensor rests past it, by what it runs during the
-sensor's report delay and during its braking, which falls at the final
-braking rate of 45 km/h per second: about 17 mm from 30 km/h in N. So each
+sensor's report delay and during its braking at the final braking rate,
+whose run [layout/README.md](layout/README.md#the-traction-write) gives. So each
 sensor sits at least that far in from where the block ends, and the block's
 length is measured between its two sensor points.
 
