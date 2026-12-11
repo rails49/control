@@ -1074,8 +1074,8 @@ portal-label questions that rare layout editing does not justify.
 ### Properties
 
 The right-click dialog edits, per kind: a block's name, its length, the address
-of the signal at each of its ends and the name each end's sensor is known by, the stopping distance at each of its ends, a
-portal's label, a turnout's or a slip's address, and whether that address is
+of the signal at each of its ends and the name each end's sensor is known by,
+its passing speed, stopping speed and stop position, a portal's label, a turnout's or a slip's address, and whether that address is
 reported.
 
 Beside a turnout's or a slip's address, `Reported` says the hardware at it
@@ -1124,12 +1124,16 @@ is typed: an end is watched either way, so an empty field is not an unwatched
 end. Left empty it is written out of the document, so the ordinary railroad
 carries none of these and cannot drift from the topic.
 
-`Stopping distance at A` and `Stopping distance at B` are how far in mm a train
-may run past that end's sensor before it reaches anything
-([DRAWING.md](../store/DRAWING.md#stopping-distance)). An empty field or a 0 is
-an end that stops a train at once, and is written out of the document. The
-sensor sits at least that far, plus a margin, in from where the block ends
-([SENSORS.md](../SENSORS.md#where-a-sensor-sits)).
+`Passing speed`, `Stopping speed` and `Stop position` are the block's own, one
+set for both directions
+([DRAWING.md](../store/DRAWING.md#block-speeds-and-stop-position)). The two
+speeds are in scale km/h. An empty `Passing speed` is no limit and an empty
+`Stopping speed` is 30, which the placeholders show; an empty speed is written
+out of the document and a typed one is written as a number. `Stop position` is
+`At the far sensor` or `Centered`; `Centered` is written as
+`stop_position: centered`, and `At the far sensor`, which a block that gives
+none shows, is written out of the document. Applied untouched, a block writes
+back the spec it was opened on.
 
 A block's key is its only name: the one drawn in the block, read in the
 netlist, and prefixed to every transit id in a trace. That is why it is minted
@@ -1146,10 +1150,10 @@ written onto the drawing and answered with a 400 on the save — the same
 keystroke reported from across the network instead of beside the field. The
 reason stands beside the Length field the number was typed in, the way a
 rejected name's stands beside the Name field, and a bad name and a bad length
-are said together rather than one after the other. A stopping distance the
-store would refuse, anything but a whole number from 0 to 1000
-(`check_stopping`, in `model/rules.ts`), is refused beside its field the same
-way, and Apply does nothing until every refusal is gone.
+are said together rather than one after the other. A speed the store would
+refuse, anything but a number above 0 and at most 500
+(`check_block_speed`, `speedTrouble` in `model/rules.ts`), is refused beside
+its field the same way, and Apply does nothing until every refusal is gone.
 
 **A widget's dialog** edits its name and the kind's own fields: a text's
 size of words (`small`, `normal`, `large`), alignment (`left`, `center`,
