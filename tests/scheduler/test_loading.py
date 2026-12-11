@@ -2003,6 +2003,76 @@ def test_a_start_with_a_train_turned_in_the_break_turns_it_and_goes_on() -> None
     assert said[2][1]["phase"] == "running"
 
 
+def test_a_turn_round_held_at_the_stop_is_applied_after_the_row_that_reads_running() -> (
+    None
+):
+    """`express_2` arrives in `up_w` in the break, and its turn-round at
+    06:02 is due as the timetable goes on: `clock_wanted`, the row that
+    reads `running`, the facing row that turns it, then the row with the
+    entry `ended` (#1670)."""
+    first = Entry(at("06:01"), "express_2", ("up_w",))
+    turn = Entry(at("06:02"), "express_2")
+    bus = running(Store(evening(first, turn, trains=IN_PLACE)))
+    clock(bus, "06:01")
+    clock(bus, "06:02")
+    stop(bus)
+    run(bus, entries(bus)[0]["request"], UP)
+    assert [one["state"] for one in entries(bus)] == ["ended", "held"]
+    held(bus)
+    seen = heard(bus, "tc49/#")
+
+    say(bus, START_WANTED, {})
+
+    said = [(topic, payload) for topic, payload in seen if topic != START_WANTED]
+    assert [topic for topic, _ in said] == [CLOCK_WANTED, TIMETABLE, FACING, TIMETABLE]
+    assert said[1][1]["phase"] == "running"
+    assert said[2][1]["facing"]["express_2"] == "up_w.A-to-B"
+    assert [one["state"] for one in said[3][1]["entries"]] == ["ended", "ended"]
+
+
+def test_a_turn_round_at_the_start_time_is_applied_after_the_row_that_reads_running() -> (
+    None
+):
+    """After a load with both trains in place, at power `on` (#1670)."""
+    bus = standing(Store(evening(Entry(at("06:00"), "express_2"), trains=IN_PLACE)))
+    load(bus)
+    held(bus)
+    seen = heard(bus, "tc49/#")
+
+    power(bus, "on")
+
+    said = [(topic, payload) for topic, payload in seen if topic != POWER]
+    assert [topic for topic, _ in said] == [CLOCK_WANTED, TIMETABLE, FACING, TIMETABLE]
+    assert said[1][1]["phase"] == "running"
+    assert said[2][1]["facing"]["express_2"] == "up_e.A-to-B"
+    assert [one["state"] for one in said[3][1]["entries"]] == ["ended"]
+
+
+@pytest.mark.parametrize("out", [False, True])
+def test_a_turn_round_at_the_start_time_is_applied_after_a_persons_start(
+    out: bool,
+) -> None:
+    """After a load, at a person's Start: with power `off` and both trains
+    in place, or with power `on` and the request that sends `express_2` to
+    its start block still out. The turn-round is `freight_1`'s (#1670)."""
+    turn = Entry(at("06:00"), "freight_1")
+    bus = standing(Store(evening(turn, trains=TRAINS if out else IN_PLACE)))
+    load(bus)
+    if out:
+        power(bus, "on")
+        assert row(bus)["positioning"] == [TO_START]
+    held(bus)
+    seen = heard(bus, "tc49/#")
+
+    say(bus, START_WANTED, {})
+
+    said = [(topic, payload) for topic, payload in seen if topic != START_WANTED]
+    assert [topic for topic, _ in said] == [CLOCK_WANTED, TIMETABLE, FACING, TIMETABLE]
+    assert said[1][1]["phase"] == "running"
+    assert said[2][1]["facing"]["freight_1"] == "yard_w.B-to-A"
+    assert [one["state"] for one in said[3][1]["entries"]] == ["ended"]
+
+
 def test_a_train_under_way_at_the_stop_is_not_added_when_it_goes_on() -> None:
     """Start goes on at once, and the run into `up_w` that ends after it is
     followed by nothing."""
