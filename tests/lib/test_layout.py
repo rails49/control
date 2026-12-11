@@ -5,7 +5,11 @@ from typing import Any
 import pytest
 
 from tc49.lib.layout import (
+    BLOCK_SPEED_MAX_KMH,
+    CENTERED,
     FACINGS,
+    FAR,
+    STOPPING_SPEED_KMH,
     Layout,
     Point,
     block_of,
@@ -208,6 +212,53 @@ def test_a_stopping_distance_out_of_range_is_refused(value: Any) -> None:
     doc = minimal_layout()
     doc["blocks"]["a"]["stopping"] = {"B": value}
     with pytest.raises(ValueError, match="block 'a': stopping at 'B' must be"):
+        Layout.from_document(doc)
+
+
+def test_a_block_carries_its_passing_and_stopping_speed_and_stop_position() -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"].update(
+        passing_speed=40, stopping_speed=25.5, stop_position="centered"
+    )
+    layout = Layout.from_document(doc)
+    assert layout.passing_speed == {"a": 40.0}
+    assert isinstance(layout.passing_speed["a"], float)
+    assert layout.stopping_speed == {"a": 25.5}
+    assert layout.stop_position == {"a": CENTERED}
+
+
+def test_a_block_that_gives_no_speed_or_stop_position_is_in_no_map() -> None:
+    layout = Layout.from_document(minimal_layout())
+    assert layout.passing_speed == {}
+    assert layout.stopping_speed == {}
+    assert layout.stop_position == {}
+    assert layout.passing_speed.get("a") is None
+    assert layout.stopping_speed.get("a", STOPPING_SPEED_KMH) == 30.0
+    assert layout.stop_position.get("a", FAR) == "far"
+
+
+@pytest.mark.parametrize("key", ["passing_speed", "stopping_speed"])
+@pytest.mark.parametrize("value", [0, -5, 501, "40", True, float("nan")])
+def test_a_block_speed_out_of_range_is_refused(key: str, value: Any) -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"][key] = value
+    with pytest.raises(ValueError, match=f"block 'a': {key} must be"):
+        Layout.from_document(doc)
+
+
+def test_a_block_speed_of_the_maximum_is_held() -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["passing_speed"] = BLOCK_SPEED_MAX_KMH
+    assert Layout.from_document(doc).passing_speed == {"a": 500.0}
+
+
+@pytest.mark.parametrize("value", ["middle", 1])
+def test_a_stop_position_that_is_neither_far_nor_centered_is_refused(
+    value: Any,
+) -> None:
+    doc = minimal_layout()
+    doc["blocks"]["a"]["stop_position"] = value
+    with pytest.raises(ValueError, match="block 'a': stop_position must be"):
         Layout.from_document(doc)
 
 
