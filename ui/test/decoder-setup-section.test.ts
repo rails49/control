@@ -93,10 +93,12 @@ const SET: DecoderDoc = {
 };
 const UNSET: DecoderDoc = { addr: "460", measurements: [] };
 
-/** `record` with `count` measurements, whose fields the page does not
- *  read. */
-function passes(record: DecoderDoc, count: number): DecoderDoc {
-  return { ...record, measurements: Array.from({ length: count }, () => ({})) };
+/** `record` with `count` measurements, the last `since` of them later than
+ *  `SET`'s `set_at` and the others earlier. The page reads only their
+ *  `at`. */
+function passes(record: DecoderDoc, count: number, since = 0): DecoderDoc {
+  const at = (i: number) => (i < count - since ? "2026-11-30T10:00:00Z" : "2026-12-02T10:00:00Z");
+  return { ...record, measurements: Array.from({ length: count }, (_, i) => ({ at: at(i) })) };
 }
 
 /** The curve row of `460`, with the estimate `estimated` in mm/s, or with
@@ -370,12 +372,13 @@ describe("Top speed", () => {
   });
 
   it("gives up to which speed it is measured, the passes and the estimate", async () => {
-    store.decoders = { "460": passes(SET, 7) };
+    store.decoders = { "460": passes(SET, 7, 3) };
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("460"), CURVE(142));
     expect(text(shell, ".numbers")).toBe(
-      "Up to 57 km/h measured, 7 passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.",
+      "Up to 57 km/h measured, 7 passes, 3 since the top speed was last written." +
+        " Estimated top speed 81 km/h. Maximum speed 75 km/h.",
     );
   });
 
@@ -384,7 +387,20 @@ describe("Top speed", () => {
     const shell = await opened();
     await said(shell, SETTINGS, IN_N);
     await said(shell, curve("460"), CURVE());
-    expect(text(shell, ".numbers")).toBe("Up to 57 km/h measured, 1 pass. Maximum speed 75 km/h.");
+    expect(text(shell, ".numbers")).toBe(
+      "Up to 57 km/h measured, 1 pass, 0 since the top speed was last written." +
+        " Maximum speed 75 km/h.",
+    );
+  });
+
+  it("counts no pass since on a decoder not set up", async () => {
+    store.decoders = { "460": passes(UNSET, 7) };
+    const shell = await opened();
+    await said(shell, SETTINGS, IN_N);
+    await said(shell, curve("460"), CURVE(142));
+    expect(text(shell, ".numbers")).toBe(
+      "Up to 57 km/h measured, 7 passes. Estimated top speed 81 km/h. Maximum speed 75 km/h.",
+    );
   });
 
   it("is not measured yet with no settings row", async () => {
@@ -516,6 +532,7 @@ describe("the presses", () => {
     const shell = await opened();
     await said(shell, MAKES_ROW, MAKES);
     await said(shell, curve("460"), CURVE());
+    await said(shell, curve("460"), CURVE(142));
     await picked(shell, "nmra");
     await pressed(shell, "adjust");
     expect(presses()).toEqual([
@@ -526,7 +543,7 @@ describe("the presses", () => {
   it("offers no Set decoder, Reset decoder or Read decoder", async () => {
     store.decoders = { "460": SET };
     const shell = await opened();
-    await said(shell, curve("460"), CURVE());
+    await said(shell, curve("460"), CURVE(142));
     expect(texts(shell, "button")).toEqual(["Set up again", "Adjust top speed"]);
 
     for (const button of buttons(shell)) button.click();
@@ -549,6 +566,20 @@ describe("the buttons disabled", () => {
     expect(texts(shell, ".why")).toEqual([NOT_RUNNING, NOT_RUNNING]);
   });
 
+  it("Adjust top speed alone where the curve row gives no estimate", async () => {
+    store.decoders = { "460": SET };
+    const shell = await opened();
+    await said(shell, curve("460"), CURVE());
+    const [setUp, adjust] = buttons(shell);
+    expect(setUp!.disabled).toBe(false);
+    expect(adjust!.disabled).toBe(true);
+    expect(texts(shell, ".why")).toEqual(["Run the locomotive first."]);
+
+    await said(shell, curve("460"), CURVE(142));
+    expect(adjust!.disabled).toBe(false);
+    expect(found(shell, ".why")).toBeNull();
+  });
+
   it("beside Set up decoder alone before setup", async () => {
     const shell = await opened();
     expect(texts(shell, ".why")).toEqual([NOT_RUNNING]);
@@ -557,7 +588,7 @@ describe("the buttons disabled", () => {
   it("while any decoder's action runs", async () => {
     store.decoders = { "460": SET };
     const shell = await opened();
-    await said(shell, curve("460"), CURVE());
+    await said(shell, curve("460"), CURVE(142));
     await said(shell, setup("461"), { addr: "461", action: "adjust", state: "running" });
     expect(buttons(shell).every((one) => one.disabled)).toBe(true);
     expect(texts(shell, ".why")).toEqual([

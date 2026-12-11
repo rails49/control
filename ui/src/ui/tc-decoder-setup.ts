@@ -25,7 +25,9 @@ import {
   notRunning,
   numbersLine,
   outcome,
+  passesSince,
   RECOGNISE,
+  RUN_FIRST,
   SET_UP_FIRST,
   SETUP_WHERE,
   setupLine,
@@ -128,6 +130,7 @@ export class TcDecoderSetup extends LitElement {
         <p class="numbers">
           ${numbersLine(
             this.record?.measurements.length ?? 0,
+            passesSince(this.record),
             this.measured,
             this.estimated,
             this.maxSpeed,
@@ -138,7 +141,12 @@ export class TcDecoderSetup extends LitElement {
           ? html`<p class="verdict">
                 ${VERDICT_WORDS[verdict(this.estimated, this.maxSpeed, this.scale)]}
               </p>
-              ${this.button("adjust", "Adjust top speed", "adjust", why)}
+              ${this.button(
+                "adjust",
+                "Adjust top speed",
+                "adjust",
+                why ?? (this.estimated === null ? RUN_FIRST : null),
+              )}
               <p class="hint">${ADJUST_WHERE}</p>`
           : html`<p class="hint">${SET_UP_FIRST}</p>`}
         ${this.row("adjust")}
