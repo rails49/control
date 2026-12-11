@@ -36,6 +36,9 @@ UP_TO_30 = [0.5, *(step + 0.5 for step in range(1, 30)), 30.0]
 """From rest to 30 km/h: half a step, then 1 km/h more each step."""
 DOWN_FROM_30 = [29.25, *(29.25 - 1.5 * step for step in range(1, 20)), 0.0]
 """From 30 km/h to rest: half a step, then 1.5 km/h less each step."""
+BRAKED_FROM_30 = [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
+"""The far sensor's braking from 30 km/h to rest, at the final braking rate:
+half a step, then 4.5 km/h less each step."""
 
 
 def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_15_down() -> None:
@@ -122,7 +125,9 @@ def test_a_lever_of_the_other_sign_while_the_speed_goes_up_stops_at_once() -> No
     assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
 
 
-def test_the_far_sensor_while_the_speed_goes_up_stops_the_train_at_once() -> None:
+def test_the_far_sensor_while_the_speed_goes_up_brakes_from_the_speed_it_has() -> None:
+    """At 10.5 km/h, at the final braking rate: half of 4.5 km/h less in the
+    turn of the report, then 4.5 less a step."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 1.0)
@@ -130,34 +135,38 @@ def test_the_far_sensor_while_the_speed_goes_up_stops_the_train_at_once() -> Non
     reads(railroad.bus, "b.A", "occupied")
 
     reads(railroad.bus, "b.B", "occupied")
-    assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
+    assert kmh(railroad) == [*UP_TO_30[:11], 8.25]
     passes(railroad, 0.2)
-    assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
+    assert kmh(railroad) == [*UP_TO_30[:11], 8.25, 3.75, 0.0]
     assert railroad.completed == []
     passes(railroad, 0.1)
     assert len(railroad.completed) == 1
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30[:11], 0.0]
+    assert kmh(railroad) == [*UP_TO_30[:11], 8.25, 3.75, 0.0]
 
 
 def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back_from_rest() -> (
     None
 ):
+    """The far sensor's braking from 30 km/h ends 0.7 s after its report,
+    before the clear hold that starts 0.2 s after it ends."""
     railroad = Railroad()
     railroad.requests("b.A")
     passes(railroad, 3.0)
     reads(railroad.bus, "b.A", "occupied")
     reads(railroad.bus, "b.B", "occupied")
-    assert kmh(railroad) == [*UP_TO_30, 0.0]
+    assert kmh(railroad) == [*UP_TO_30, 27.75]
     passes(railroad, 0.2)
 
     reads(railroad.bus, "b.B", "clear")
-    settle(railroad.bus, railroad.app, railroad.clock, after=0.95)
-    assert kmh(railroad) == [*UP_TO_30, 0.0]
+    passes(railroad, 0.5)
+    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30]
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.45)
+    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30]
 
-    settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
-    assert kmh(railroad) == [*UP_TO_30, 0.0, 0.5]
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.1)
+    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, 0.5]
     passes(railroad, 3.0)
-    assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]
+    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, *UP_TO_30]
     passes(railroad, 1.0)
-    assert kmh(railroad) == [*UP_TO_30, 0.0, *UP_TO_30]
+    assert kmh(railroad) == [*UP_TO_30, *BRAKED_FROM_30, *UP_TO_30]

@@ -3220,7 +3220,8 @@ def adr_0081_release_in_automatic(
     report and the next speed `layout` gives it: a `0.0` in that time is no
     stop mid-move, the one that ends a braking included, and the train is not
     one left standing (`Record.at_far`). A braking step is not a speed given
-    (`Record.brakes`)."""
+    (`Record.brakes`), and the `0.0` that ends a braking is no stop mid-move
+    either, the far sensor's level having stood since it began."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -3234,6 +3235,7 @@ def adr_0081_release_in_automatic(
             f"{train} released mid-move and stopped"
             for train in sorted(record.keeps - overdue_trains)
             if speed == 0.0
+            and addr not in record.braking
             and record.under_way(train)
             and not record.at_far(train)
             and any(each == addr for each, _ in _addresses(view.roster, train))

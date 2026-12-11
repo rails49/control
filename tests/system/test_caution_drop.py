@@ -14,7 +14,14 @@ import logging
 
 import pytest
 
-from tests.layout.railroad import SETTINGS_WANTED, levels, reads, settle, speeds
+from tests.layout.railroad import (
+    SETTINGS_WANTED,
+    braking,
+    levels,
+    reads,
+    settle,
+    speeds,
+)
 from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
 
 DISPUTED = "tc49/dispatch/state/disputed"
@@ -64,11 +71,12 @@ def test_the_drop_is_at_the_first_report_and_a_clear_does_not_give_it_back() -> 
     assert settled == []
 
     # `layout` counts the head in from the entry sensor's first report, so
-    # the far sensor stops the train. The dispatcher heard no level stand on
-    # the entry sensor, so by the order of the move's sensors the far
-    # sensor's reading is not the train: it ends no move, and `b` is
+    # the far sensor brakes the train to rest. The dispatcher heard no level
+    # stand on the entry sensor, so by the order of the move's sensors the
+    # far sensor's reading is not the train: it ends no move, and `b` is
     # disputed (#1492).
     railroad.read("b.B")
+    railroad.brakes()
     assert speeds(railroad.written)[-1] == ("3", 0.0)
     assert railroad.completed == []
     assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
@@ -89,7 +97,8 @@ def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
         assert railroad.completed == []
         settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
 
-    assert speeds(railroad.written) == [("3", GRANTED), ("3", 0.0)]
+    railroad.brakes()
+    assert speeds(railroad.written) == [("3", GRANTED), *braking("3", GRANTED)]
     assert caplog.messages == ["freight arrived at b.B with no reading from b.A"]
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
