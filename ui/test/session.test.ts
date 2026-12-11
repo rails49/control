@@ -744,7 +744,6 @@ describe("the layout's settings", () => {
   };
   const READ = {
     pointGap: 0.5,
-    speeds: { clear: 60, caution: 30 },
     throttleSilence: 5,
     sensorSilence: 3,
     arrivalAllowance: 60,
@@ -780,6 +779,20 @@ describe("the layout's settings", () => {
     stood.broker.says(STATE_SETTINGS, { ...ROW, confirm_time: 0.5, clear_hold: 2 });
     expect(stood.session.status).not.toBe(confirmed);
     expect(stood.session.status.settings).toEqual({ ...READ, confirmTime: 0.5, clearHold: 2 });
+  });
+
+  it("takes a row that differs only in its speeds, or has none, as no change (#1665)", () => {
+    const stood = joined();
+    stood.broker.says(STATE_SETTINGS, ROW);
+    const heard = stood.session.status;
+
+    stood.broker.says(STATE_SETTINGS, { ...ROW, speeds: { clear: 80, caution: 40 } });
+    expect(stood.session.status).toBe(heard);
+
+    const { speeds: _, ...without } = ROW;
+    stood.broker.says(STATE_SETTINGS, without);
+    expect(stood.session.status).toBe(heard);
+    expect(stood.session.status.settings).toEqual(READ);
   });
 
   it("takes a row that differs only in the scale as a change (#1479)", () => {

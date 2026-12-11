@@ -40,9 +40,8 @@
  * `settingChange` refuses is not sent, and the section says why. The field goes on
  * showing the row, not the press (ADR-0035), except that a refused commit
  * stays in it beside the reason until a commit is not refused or the row
- * says a different value for it (#1137). **Automatic driving**, after Points, does
- * the same for the driver's speeds at clear and at caution, in scale km/h
- * (#1134, #1479): each commit sends the one field committed. It ends with a checkbox letting the dispatcher send a train into
+ * says a different value for it (#1137). **Automatic driving**, after Points,
+ * holds two checkboxes: one letting the dispatcher send a train into
  * a block shorter than itself, showing `short_blocks` and sending it alone
  * when ticked or unticked (#1288), then one running the railroad without
  * sensors, which does the same for `without_sensors` (#1322). Installation's **Throttles** does the same for the throttle
@@ -415,17 +414,15 @@ export class TcSettings extends LitElement {
     return this.setting(["gap"], nothing);
   }
 
-  /** The Automatic driving section (#1134, #1250): the speeds at clear and at caution, in scale
-   *  km/h (#1479), then the checkboxes for `short_blocks`
+  /** The Automatic driving section (#1250): the checkboxes for `short_blocks`
    *  (#1288) and `without_sensors` (#1322), each dead while the row does not
    *  say it. */
   private driving() {
     const shortBlocks = this.settings?.shortBlocks ?? null;
     const withoutSensors = this.settings?.withoutSensors ?? null;
     return this.setting(
-      ["clear", "caution"],
-      html`<p class="hint">In scale km/h.</p>
-        <sl-checkbox
+      [],
+      html`<sl-checkbox
           class="short"
           help-text="A train sent so stands with its tail outside the block."
           ?checked=${live(shortBlocks === true)}
@@ -523,7 +520,7 @@ export class TcSettings extends LitElement {
         .value=${live(shownIn(this.settingRefused, field, this.settings))}
         @sl-change=${(event: Event) => this.committed(field, event)}
       >
-        <span slot="suffix">${spec.unit === "seconds" ? "s" : "km/h"}</span>
+        <span slot="suffix">s</span>
       </sl-input>
       ${this.refusedIn(field)}
     `;
