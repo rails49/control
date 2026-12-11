@@ -196,10 +196,10 @@ def steps(kmh: list[float]) -> list[float]:
     return [round(before - after, 6) for before, after in pairwise(kmh)]
 
 
-def stopping(**rig: float | str) -> Rig:
-    """`express`, 200 mm, in a 1000 mm `b` whose stopping speed is 30, run
-    until it stands."""
-    built = Rig(stopping_speed=30, **rig)
+def stopping(train: int = 200) -> Rig:
+    """`express`, `train` mm long, in a 1000 mm `b` whose stopping speed is
+    30, run until it stands."""
+    built = Rig(train=train, stopping_speed=30)
     built.at_maximum()
     built.enters()
     built.runs(30.0)
