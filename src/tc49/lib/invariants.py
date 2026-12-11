@@ -2133,7 +2133,8 @@ class Record:
         move's `align` asked of it stops that train, which is then no longer
         kept running by a release (ADR-0097, decision 7). That is a started
         move, or one heard and let through, no longer waiting for its
-        reported points, that a throttle holds before it left (#1644).
+        reported points, that a throttle holds before it left (#1644). The
+        mark ends as the train's move begins or a new `move` for it is heard.
 
         The report a move waited for begins it where a person has already run
         the train's head in: `_sensor` left it for this, and no speed from
@@ -2270,6 +2271,7 @@ class Record:
         for addr, _orientation in _addresses(self.roster, commanded.train):
             self.arrived.pop(addr, None)
         self.granted.pop(commanded.train, None)
+        self.halted.discard(commanded.train)
         self.commanded[commanded.train] = commanded
         self.held_back.discard(commanded.train)
         if self._reverses(commanded.train, commanded):

@@ -354,6 +354,26 @@ def test_on_releasing_a_held_train_whose_point_bounced_before_it_left() -> None:
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
 
 
+def test_on_releasing_a_held_train_asked_again_after_its_point_bounced() -> None:
+    """The same bounce, then the request is cancelled, which takes the move
+    back, and asked again, which grants a new one. The throttle lets go and
+    `layout` drives the new move. The invariants kept `single` halted from the
+    move taken back and read that speed as a breach (#1644).
+    """
+    bus, _app, _clock = assembled()
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+    for position in ("closed", "thrown", "closed"):
+        press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
+    press(bus, "tc49/dispatch/cancel_wanted", {"id": "single-bench-1"})
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+
 def test_a_run_without_sensors_ended_by_arrived() -> None:
     """The setting on, `single` dragged from up_w to dn_e and said to have
     arrived, and the setting off: the rules below in that order (#1324)."""
