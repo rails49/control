@@ -611,6 +611,23 @@ CV_RUNNING = "the locomotive must stand still for a write on the main"
 
 
 @dataclass(frozen=True)
+class _Run:
+    """How far a train's front has run past a block's entry sensor (#1662):
+    `mm` on the track up to `at`, a run-clock reading, and `kmh` the speed
+    held for the train since then, its magnitude in scale km/h
+    (`_Momentum.speed`)."""
+
+    mm: float
+    kmh: float
+    at: float
+
+    def to(self, now: float, scale: str) -> float:
+        """How far the front has run by `now`, in mm on the track at
+        `scale`: `mm` and the run at `kmh` since `at`."""
+        return self.mm + mm_per_s(self.kmh, scale) * (now - self.at)
+
+
+@dataclass(frozen=True)
 class _Crossing(Seen):
     """A move this app carried out, and what the entered block's detectors
     will report about it. What has been read of it is `Seen`'s
@@ -724,14 +741,11 @@ class _Crossing(Seen):
     overdue stop; a `_give` that writes nothing leaves the crossing untimed,
     bar one to a train standing for its far sensor, which leaves it as it is.
 
-    `ran` is how far the train's front has run past the entry sensor, in mm
-    on the track, and None until that sensor's first `occupied` report in
-    order since the move was acted on, where it starts at 0 (`_entered`,
-    #1662). It is the speed held for the train (`_Momentum.speed`, its
-    magnitude) times how long it stood, summed on the run clock, and is
-    brought up to date at each change of that speed (`_count`): `ran_kmh`
-    is the speed held since `ran_at`, the run-clock reading it was last
-    brought up to date at. No sensor adds to it.
+    `ran` is how far the train's front has run past the entry sensor
+    (`_Run`), and None until that sensor's first `occupied` report in order
+    since the move was acted on, where it starts at 0 (`_entered`, #1662).
+    It is brought up to date at each change of the speed held for the train
+    (`_count`). No sensor adds to it.
 
     `centered` is whether the move ends in a centered stop (#1663): the block
     it enters is `centered` (`Layout.stop_position`) and the roster names the
@@ -760,15 +774,18 @@ class _Crossing(Seen):
     entry_changes: int = 0
     far_said: bool = False
     far_since_entry: bool = False
-    ran: float | None = None
-    ran_kmh: float = 0.0
-    ran_at: float = 0.0
+    ran: _Run | None = None
     centered: bool = False
 
     @property
     def entry(self) -> str:
         """The sensor the train comes in at."""
         return opposite_end(self.far)
+
+    def runs_its_way(self, asked: float) -> bool:
+        """Whether `asked`, a signed speed, is other than 0 and the way this
+        move runs the train (`head_first`)."""
+        return asked != 0.0 and (asked > 0.0) == self.head_first
 
     @property
     def arrived_centered(self) -> bool:
@@ -2502,7 +2519,7 @@ class LayoutInterface:
         held = self._momentum.get(train)
         if flight is None or held is None or train in self._taken:
             return
-        crossing = flight[1]
+        _block, crossing = flight
         if not crossing.driving or not crossing.implied:
             return
         if held.braking is not None:
@@ -2513,7 +2530,7 @@ class LayoutInterface:
                 or self._centered(train) is not None
             ):
                 return
-        elif held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
+        elif not crossing.runs_its_way(held.asked):
             return
         limit, down = self._creeping(train, self._limit(train))
         limit, centering = self._centering(train, limit)
@@ -2536,16 +2553,11 @@ class LayoutInterface:
         after each change of the speed held."""
         now = self._clock.now
         kmh_now = self._held_kmh(train)
-        scale = self._installation.scale
         for block, crossing in list(self._crossing.items()):
             if crossing.train != train or crossing.ran is None:
                 continue
-            ran = crossing.ran + mm_per_s(crossing.ran_kmh, scale) * (
-                now - crossing.ran_at
-            )
-            self._crossing[block] = replace(
-                crossing, ran=ran, ran_kmh=kmh_now, ran_at=now
-            )
+            mm = crossing.ran.to(now, self._installation.scale)
+            self._crossing[block] = replace(crossing, ran=_Run(mm, kmh_now, now))
 
     def _far_stop(self, train: str) -> float | None:
         """How far the train's front has left to run to the creep point, in
@@ -2572,15 +2584,12 @@ class LayoutInterface:
             or crossing.centered
             or crossing.ran is None
             or held.braking is not None
-            or held.asked == 0.0
-            or (held.asked > 0.0) != crossing.head_first
+            or not crossing.runs_its_way(held.asked)
             or self._short_of(train) != crossing.far
             or self._aspects.get(crossing.far, Aspect.STOP) != Aspect.STOP
         ):
             return None
-        ran = crossing.ran + mm_per_s(crossing.ran_kmh, self._installation.scale) * (
-            self._clock.now - crossing.ran_at
-        )
+        ran = crossing.ran.to(self._clock.now, self._installation.scale)
         return self._layout.blocks[block] - CREEP_DISTANCE_MM - ran
 
     def _watched(self, train: str) -> bool:
@@ -2599,35 +2608,18 @@ class LayoutInterface:
         km/h, and the rate it slows at, in scale km/h per second, None for
         its deceleration (#1662). `speed` and None, bar a train in a far
         stop (`_far_stop`) that has reached the point where it slows to
-        creep speed, `C`, `CREEP_SPEED_KMH`.
-
-        That point is where the distance the train needs to slow from the
-        speed last written to `C` at its deceleration (`stop.slowing`)
-        reaches the distance left to the creep point, less the run of one
-        step at the speed last written: the train is looked at once a step,
-        and the next look would come too late. There the train is asked the
-        lower of `speed` and `C`, so the creep never raises a speed asked.
-        Above `C` it slows at its deceleration, or at the rate that just
-        reaches `C` at the creep point where that is higher (`stop.meeting`),
-        never above `FINAL_BRAKING_KMH_S`, and at that rate past the creep
-        point."""
+        creep speed, `C`, `CREEP_SPEED_KMH`, by the creep point (`_slows`).
+        There the train is asked the lower of `speed` and `C`, so the creep
+        never raises a speed asked, and above `C` it slows at the rate
+        `_slows` gives."""
         left = self._far_stop(train)
         if left is None:
             return speed, None
-        held = self._momentum[train]
-        scale = self._installation.scale
-        running = mm_per_s(abs(held.speed), scale)
-        creep = mm_per_s(CREEP_SPEED_KMH, scale)
-        rates = self._rates(train)
-        needs = slowing(running, creep, mm_per_s(rates.deceleration, scale))
-        if needs < left - running * STEP_S:
+        down = self._slows(train, left, CREEP_SPEED_KMH)
+        if down is None:
             return speed, None
-        down = None
-        if running > creep:
-            down = FINAL_BRAKING_KMH_S
-            if left > 0.0:
-                meets = kmh(meeting(running, creep, left), scale)
-                down = min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
+        if abs(self._momentum[train].speed) <= CREEP_SPEED_KMH:
+            down = None
         return min(speed, CREEP_SPEED_KMH), down
 
     def _creep(self, train: str) -> None:
@@ -2694,13 +2686,11 @@ class LayoutInterface:
         ):
             return None
         if held.braking is None:
-            if held.asked == 0.0 or (held.asked > 0.0) != crossing.head_first:
+            if not crossing.runs_its_way(held.asked):
                 return None
         elif held.braking != crossing.far:
             return None
-        ran = crossing.ran + mm_per_s(crossing.ran_kmh, self._installation.scale) * (
-            self._clock.now - crossing.ran_at
-        )
+        ran = crossing.ran.to(self._clock.now, self._installation.scale)
         length = self._roster.trains[train].length
         return target(self._layout.blocks[block], length) - ran
 
@@ -2709,30 +2699,41 @@ class LayoutInterface:
         km/h, and the rate it slows at, in scale km/h per second, None for
         its deceleration (#1663). `speed` and None, bar a train in a centered
         stop (`_centered`), not yet braking for its target, that has reached
-        the point where it stops.
-
-        That point is where the distance the train needs to stop from the
-        speed last written at its deceleration (`stop.slowing`) reaches the
-        distance left to the target, less the run of one step at that speed,
-        as for creep speed (`_creeping`). There it is asked 0, at its
-        deceleration, or at the rate that just stops it at the target where
-        that is higher (`stop.meeting`), never above `FINAL_BRAKING_KMH_S`,
-        and at that rate past the target."""
+        the point where it stops at its target (`_slows`). There it is asked
+        0, at the rate `_slows` gives."""
         left = self._centered(train)
         held = self._momentum.get(train)
         if left is None or held is None or held.braking is not None:
             return speed, None
-        scale = self._installation.scale
-        running = mm_per_s(abs(held.speed), scale)
-        rates = self._rates(train)
-        needs = slowing(running, 0.0, mm_per_s(rates.deceleration, scale))
-        if needs < left - running * STEP_S:
+        down = self._slows(train, left, 0.0)
+        if down is None:
             return speed, None
-        down = FINAL_BRAKING_KMH_S
-        if left > 0.0:
-            meets = kmh(meeting(running, 0.0, left), scale)
-            down = min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
         return 0.0, down
+
+    def _slows(self, train: str, left: float, to: float) -> float | None:
+        """The rate the train slows at, in scale km/h per second, where it
+        has reached the point where it slows to `to`, in scale km/h, with
+        `left` mm on the track to run; None short of that point
+        (`_creeping`, `_centering`).
+
+        That point is where the distance the train needs to slow from the
+        speed last written to `to` at its deceleration (`stop.slowing`)
+        reaches `left`, less the run of one step at the speed last written:
+        the train is looked at once a step, and the next look would come too
+        late. The rate is its deceleration, or the rate that just reaches
+        `to` in `left` where that is higher (`stop.meeting`), never above
+        `FINAL_BRAKING_KMH_S`, and that rate where `left` is not above 0."""
+        scale = self._installation.scale
+        running = mm_per_s(abs(self._momentum[train].speed), scale)
+        aim = mm_per_s(to, scale)
+        rates = self._rates(train)
+        needs = slowing(running, aim, mm_per_s(rates.deceleration, scale))
+        if needs < left - running * STEP_S:
+            return None
+        if left <= 0.0:
+            return FINAL_BRAKING_KMH_S
+        meets = kmh(meeting(running, aim, left), scale)
+        return min(FINAL_BRAKING_KMH_S, max(rates.deceleration, meets))
 
     def _center(self, train: str) -> None:
         """A train in a centered stop looked at once a step (`_step`): where
@@ -2760,10 +2761,11 @@ class LayoutInterface:
         flight = self._stopping(train)
         if flight is None:
             return
+        _block, crossing = flight
         self._ask(train, 0.0, down)
         held = self._momentum.get(train)
         if held is not None:
-            self._momentum[train] = replace(held, braking=flight[1].far)
+            self._momentum[train] = replace(held, braking=crossing.far)
 
     def _traction_rest(self) -> None:
         """Zero over every retained `wanted/traction` row the bus holds: the
@@ -4120,9 +4122,7 @@ class LayoutInterface:
                 crossing,
                 far_since_entry=under,
                 far_said=crossing.far_said or under,
-                ran=0.0,
-                ran_kmh=self._held_kmh(crossing.train),
-                ran_at=self._clock.now,
+                ran=_Run(0.0, self._held_kmh(crossing.train), self._clock.now),
             )
         self._crossing[block] = replace(crossing, entry_said=True)
         self._blocked(block)
