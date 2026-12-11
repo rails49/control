@@ -156,7 +156,7 @@ export class TcRequests extends LitElement {
       this.rows = listRows(this.timetable, this.requests);
       this.open = followed(this.open, this.rows);
     }
-    this.at = this.open === null ? -1 : placeOf(this.rows, this.open.entry);
+    this.at = this.open === null ? -1 : placeOf(this.rows, this.timetable, this.open.entry);
   }
 
   /** The open row is drawn apart from the rows before and after it, and all

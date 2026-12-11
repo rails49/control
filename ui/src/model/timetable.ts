@@ -39,7 +39,8 @@
  * compares them. Which row is open is `Opened`: `tapped` is what a tap makes
  * of it, `asking` what a change the row asked for makes of it, and
  * `followed` where it is when the scheduler says new rows. Entries carry no
- * id, so the open row is the first whose entry reads the same (`placeOf`).
+ * id, so the open row is the first in the timetable whose entry reads the
+ * same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
  * timetable starts it in, and whether it is there. `startShown` is whether
@@ -405,10 +406,21 @@ export interface Opened {
   sent: Entry | null;
 }
 
-/** The place in `rows` of the first row whose entry reads as `entry`, -1 for
+/** The place in `rows`, worked out from `timetable` (`listRows`), of the row
+ *  of the first entry in the timetable's order that reads as `entry`, -1 for
  *  none. The scheduler changes the first too (BUS.md). */
-export function placeOf(rows: readonly ListRow[], entry: Entry): number {
-  return rows.findIndex((row) => row.entry !== undefined && same(row.entry, entry));
+export function placeOf(
+  rows: readonly ListRow[],
+  timetable: Timetable | null,
+  entry: Entry,
+): number {
+  const first = timetable?.entries.find((scheduled) => same(scheduled.entry, entry));
+  return first === undefined ? -1 : rowOf(rows, first);
+}
+
+/** Whether a row's entry reads as `entry`. */
+function lists(rows: readonly ListRow[], entry: Entry): boolean {
+  return rows.some((row) => row.entry !== undefined && same(row.entry, entry));
 }
 
 /** What is open after a tap on `entry`'s row: that row, or none where it was
@@ -430,10 +442,10 @@ export function asking(open: Opened | null, now: Entry | null): Opened | null {
  *  row lists is open no more. */
 export function followed(open: Opened | null, rows: readonly ListRow[]): Opened | null {
   if (open === null) return null;
-  if (open.sent !== null && placeOf(rows, open.sent) !== -1) {
+  if (open.sent !== null && lists(rows, open.sent)) {
     return { entry: open.sent, sent: null };
   }
-  return placeOf(rows, open.entry) === -1 ? null : open;
+  return lists(rows, open.entry) ? open : null;
 }
 
 /** A train's start cell in the roster: the block the loaded timetable starts

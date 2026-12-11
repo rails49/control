@@ -397,11 +397,12 @@ field then stays as it was.
 row when the scheduler's row arrives, and an entry that goes out or ends
 moves between the requests, the entries to come and the done entries.
 Entries carry no id, so the open row is the first one that reads as the
-change asked, and the list is scrolled to it.
-Where two entries read the same in every field the first is the open one,
-which is the one the scheduler changes. A row whose entry the state row no
-longer lists is closed. While a row is open its fields are the same elements,
-wherever the list puts its entry, so a field keeps the focus.
+change asked, and the list is scrolled to it. Where two entries read the
+same in every field the first in the timetable is the open one, which is the
+one the scheduler changes, wherever the list puts its row. A row whose entry
+the state row no longer lists is closed. While a row is open its fields are
+the same elements, wherever the list puts its entry, so a field keeps the
+focus.
 
 **The fields are in the pane, which is above the drawing on an upright
 page.** The page does nothing of its own about the on-screen keyboard: the
