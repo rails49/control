@@ -1,7 +1,7 @@
 """A train runs at the speed asked through its locomotive's speed curve, with
 every app that has a say in it on one bus (rails49/.github#90).
 
-`layout`, the scheduler, the dispatcher and the driver on the line of
+`layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. The
 curve rows are published here, as `curves` would. On this line the train runs
 at 30 km/h, its maximum speed, which is fraction 0.12 on the assumed curve and

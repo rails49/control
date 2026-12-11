@@ -593,7 +593,7 @@ def move(
     transit: str,
     into: str,
 ) -> None:
-    """The command the driver sends: a train across a transit into a block.
+    """The command the dispatcher sends: a train across a transit into a block.
     How fast is the interface's to work out, from the block the train's
     front is in and its far signal (#1659)."""
     bus.publish(

@@ -1,8 +1,8 @@
 """A pass timed, with every app that has a say in it on one bus
 (rails49/.github#90).
 
-On the line of `test_far_sensor_stop.py`: `layout`, the scheduler, the
-dispatcher and the driver, in `automatic`, with `tc49.lib.invariants` held
+On the line of `test_far_sensor_stop.py`: `layout`, the scheduler and the
+dispatcher, in `automatic`, with `tc49.lib.invariants` held
 throughout. `freight`, one locomotive at address `3`, is asked from `a` to
 `b.A`. It runs at 30 km/h, its maximum speed and its limit wherever its
 front is, written as 0.12 once reached (#1659). `b` is 1000 mm

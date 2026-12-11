@@ -76,7 +76,7 @@ def readings(bus: InProcessBus, clock: Clock) -> list[tuple[float, str, str]]:
 
 
 def move(bus: InProcessBus, train: str, transit: str, into: str) -> None:
-    """One command as the driver publishes it, delivered on its own drain."""
+    """One command as the dispatcher publishes it, delivered on its own drain."""
     connection, _, name = transit.partition(".")
     bus.publish(
         "tc49/layout/move",

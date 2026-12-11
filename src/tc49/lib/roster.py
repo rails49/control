@@ -254,7 +254,7 @@ class Train:
     fact and the roster's whole job is that it stays one.
 
     `colour` is what its route wears on the panel. Nothing in the dispatcher,
-    scheduler, driver or layout reads it.
+    scheduler or layout reads it.
     """
 
     cars: tuple[Coupled, ...] = ()

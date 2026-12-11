@@ -1,6 +1,6 @@
 """The five properties of ARCHITECTURE.md, over the real assembly.
 
-Every generated case wires scheduler, dispatcher, driver and simulator on
+Every generated case wires scheduler, dispatcher and simulator on
 one in-process bus and interacts only by publishing and observing events, so
 the bus contract gets thousands of adversarial runs for free. The layouts are
 the fixed library of `tests/generate.py`; what varies is the workload. Each

@@ -69,7 +69,7 @@ at once rather than at the next beat, and kept with the railroad
 store that does not answer is waited for, and the loop it would hold up is
 the one that says `alive_confirmed`.
 
-The railroad's settings, its point gap, the driver's speeds, `short_blocks`
+The railroad's settings, its point gap, its speeds, `short_blocks`
 (#1286) and `without_sensors` (#1316), go the same way: read at each build from `layouts/<layout>.settings.yaml`, the defaults
 where it keeps none or keeps some the store cannot read, set with
 `tc49/layout/settings_wanted` and written by the same thread (#1126, #1132),

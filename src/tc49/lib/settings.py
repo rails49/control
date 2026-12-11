@@ -1,5 +1,5 @@
 """The settings a person sets from the Settings dialog: the railroad's, its
-**point gap**, the driver's **speeds**, in scale km/h (#1125, #1126, #1132,
+**point gap**, its **speeds**, in scale km/h (#1125, #1126, #1132,
 rails49/.github#90),
 `short_blocks`, whether a route may use a block shorter than the train
 (#1286), and `without_sensors`, whether the railroad runs **without sensors**
@@ -45,7 +45,7 @@ railroad sets none (ADR-0025, ADR-0079, rails49/.github#90). The railroad's,
 since how fast its trains should run depends on its stock and scale (#1130)."""
 
 SPEED_MAX_KMH = 500.0
-"""The fastest speed a person may set, in scale km/h: one of the driver's
+"""The fastest speed a person may set, in scale km/h: one of the railroad.s
 speeds, and the speed a stop test drives at."""
 
 THROTTLE_SILENCE_S = 5.0
@@ -132,7 +132,7 @@ def kmh(on_track: float, scale: str) -> float:
 
 
 def speed(value: object) -> float | None:
-    """`value` as one of the driver's speeds, or None where it is not one: a
+    """`value` as one of the railroad.s speeds, or None where it is not one: a
     finite number of scale km/h above `0` and at most `SPEED_MAX_KMH`
     (#1131, rails49/.github#90)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -237,7 +237,7 @@ without_sensors = on_or_off
 @dataclass(frozen=True)
 class KeptSettings:
     """What a railroad keeps of its settings: the point gap, in seconds, the
-    driver's speeds, `clear` and `caution`, in scale km/h (#1132,
+    speeds, `clear` and `caution`, in scale km/h (#1132,
     rails49/.github#90), `short_blocks`,
     whether a route may end in or pass through a block shorter than the
     train (#1286), and `without_sensors`, whether the railroad runs without

@@ -182,8 +182,8 @@ def test_a_move_held_for_its_align_is_withdrawn_and_never_acted_on() -> None:
 
 
 def test_a_withdrawal_before_the_move_is_answered_and_the_move_dropped() -> None:
-    """The driver's `move` and the dispatcher's `withdraw_wanted` come from
-    two writers, so either may land first."""
+    """A `withdraw_wanted` that lands before its `move` is answered, and
+    the `move` dropped when it comes."""
     bus, app, _clock = wired(driving=MANUAL)
     energised(bus)
     stand(bus, "single", "up_w")

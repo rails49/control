@@ -370,7 +370,7 @@ def test_releasing_a_train_no_throttle_holds_changes_nothing() -> None:
 
 def test_a_train_released_standing_mid_move_gets_its_grants_speed() -> None:
     """Taken before its grant and never moved by the lever, the train stands
-    with its route held. A release hands the move back to the driver, which
+    with its route held. A release hands the move back to `layout`, which
     gives it the speed the grant implies (ADR-0083)."""
     bus, app, clock = live()
     energised(bus)
@@ -418,8 +418,8 @@ def released_running(
 
 
 def test_a_train_released_running_in_automatic_keeps_its_speed() -> None:
-    """A train a person was running slowly does not lurch to the driver's
-    speed: nothing is written until the entry sensor asks it its limit, and
+    """A train a person was running slowly does not lurch to its speed
+    limit: nothing is written until the entry sensor asks it its limit, and
     the arrival stops it (ADR-0081, decision 6)."""
     bus, app, clock, written = released_running()
     runs(bus, app, clock, 1.0)
@@ -460,7 +460,7 @@ def test_a_cut_after_a_release_resumes_at_the_grants_speed() -> None:
 
 
 def test_a_switch_to_manual_after_a_release_still_stops_it_on_arrival() -> None:
-    """The crossing became the driver's at the release, so a switch to
+    """The crossing went back to `layout` at the release, so a switch to
     `manual` lets the train finish its move and the arrival writes `0.0`."""
     bus, app, clock, written = released_running()
     switches(bus, MANUAL)

@@ -7,8 +7,8 @@
 the settings at once on `state/settings`, and hands each to be kept in its
 document: the gap and the speeds with the railroad, the silence with the
 installation. Nothing is rebuilt: the gap is used from the next `align`, the
-silence from the next check of who has gone silent, and the speeds are the
-driver's.
+silence from the next check of who has gone silent, and the speeds are
+kept and said.
 """
 
 from pathlib import Path

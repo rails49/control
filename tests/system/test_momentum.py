@@ -1,7 +1,7 @@
 """A train's speed changes under momentum, with every app that has a say in it
 on one bus (rails49/.github#90).
 
-`layout`, the scheduler, the dispatcher and the driver on the line of
+`layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. A speed
 goes up at the bench locomotive's 10 km/h per second and down at its 15, in
 steps 0.1 s apart, the first
