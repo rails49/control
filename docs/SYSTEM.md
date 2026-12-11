@@ -1026,8 +1026,22 @@ It **loads** a timetable and **releases** its entries on the fast clock
   request there, composed as a drag is. Its `dest` is the one arrival end
   that leaves a train run in nose-first facing as its start block says:
   `<block>.A` for `A-to-B` and `<block>.B` for `B-to-A`. Where the
-  dispatcher rejects that as `unreachable`, the scheduler submits one more
-  to both ends of the block. A train standing nose to the buffer of a
+  dispatcher rejects that as `unreachable`, the scheduler submits a second
+  to both ends of the block. Where it rejects that as `unreachable` too,
+  the scheduler turns the train, as Turn around turns it, and submits a
+  third to both ends of the block: the train leaves with its other end
+  leading, and nothing is lifted. The facing row of the turn goes out
+  before the third `request_submitted`. Where the turn is dropped, because
+  the train has a request in flight or a granted move not yet taken up,
+  no third is submitted. Where the third is rejected as `unreachable`, the
+  scheduler turns the train back and submits nothing more. A request
+  rejected for another reason, or cancelled, is followed by nothing. The
+  second and the third are listed in `positioning` before the one
+  rejected ends, so the timetable does not start between the two. None of
+  these turns adds an entry, whatever Record reads
+  ([#1675](https://github.com/rails49/control/issues/1675)). A train that
+  backed into its start block is turned again there, by **Facing as
+  recorded** below. A train standing nose to the buffer of a
   terminal block is turned when its move out is granted, and arrives
   nose-first too. A train in its start block, whatever its facing, a train
   off the layout and a train with no start block get none.
@@ -1129,7 +1143,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   and a train that arrived in the break stands its dwell from where the
   timetable goes on. A train `stop.trains` did not yet name is not added.
   A request to a start block still out leaves `positioning` and stays in
-  flight, and nothing follows its ending: no turn, and no second request
+  flight, and nothing follows its ending: no turn, and no further request
   after an `unreachable` rejection. After a load such a request stays
   listed and is followed as above.
 - **A restart** adopts the phase, `stop`, the row's `positioning` and each
@@ -1139,8 +1153,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
   waits as it did, and a train
   `stop.trains` did not yet name is not added: the row does not say which
   requests it waited for. A request to a
-  start block rejected as `unreachable` after a restart gets no second
-  one.
+  start block rejected as `unreachable` after a restart gets no turn and
+  no further request: the row does not say which of the three it was.
 
 The rule and its state are `src/tc49/scheduler/release.py`, which has no
 bus. `scheduler.py` tells it what the bus said. A scheduler given no store
