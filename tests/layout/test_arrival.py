@@ -59,7 +59,7 @@ FAR = "x.B"
 CLEAR_KMH = 60
 """The passing speed every block of the line gives, in scale km/h."""
 CLEAR = 0.24
-CAUTION = 0.12
+STOPPING = 0.12
 """What that speed writes once reached, and what the stopping speed a block
 has where it gives none, 30 km/h, writes: each over the 250 km/h assumed at
 full (rails49/.github#90)."""
@@ -643,7 +643,7 @@ def test_a_stale_crossing_keeps_no_earlier_place() -> None:
     gives(rig.bus, "single")
 
     assert rig.wrote() == given(-STARTED)
-    assert rig.reaches() == given(-CAUTION)
+    assert rig.reaches() == given(-STOPPING)
 
 
 # -- a move that reverses the train ---------------------------------------------
@@ -694,7 +694,7 @@ def test_a_move_back_through_the_entry_end_waits_for_the_far_sensor() -> None:
     assert speeds(every)[:16] == [("3", CLEAR), *braked(), ("3", -STARTED)]
     assert rig.app.position["single"] == "w"
     rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -CAUTION)
+    assert speeds(every)[-1] == ("3", -STOPPING)
     adr_0084_holds(every)
 
 
@@ -708,7 +708,7 @@ def test_the_same_with_the_far_sensor_unknown_on_the_entry_sensor_clearing() -> 
 
     assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -CAUTION)
+    assert speeds(every)[-1] == ("3", -STOPPING)
     adr_0084_holds(every)
 
 
@@ -720,7 +720,7 @@ def test_the_same_with_the_far_sensor_going_unknown_after_the_tail() -> None:
     rig.unknown(FAR)
     assert speeds(every) == [("3", CLEAR), ("3", 0.0), ("3", -STARTED)]
     rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -CAUTION)
+    assert speeds(every)[-1] == ("3", -STOPPING)
     adr_0084_holds(every)
 
 
@@ -1088,7 +1088,7 @@ def test_a_second_ask_answered_standing_leaves_no_withdrawal_behind() -> None:
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
     assert speeds(every) == given(-STARTED)
     rig.runs(6.0)
-    assert speeds(every)[-1] == ("3", -CAUTION)
+    assert speeds(every)[-1] == ("3", -STOPPING)
 
 
 @pytest.mark.parametrize(
@@ -1115,7 +1115,7 @@ def test_a_placement_and_a_removal_drop_the_move_held(
 # -- the stopping speed, toward a far signal at stop ---------------------------
 
 
-def cautioned(train: str = "single") -> Rig:
+def slowed(train: str = "single") -> Rig:
     """A train running out of `w` at that block's 60 km/h, its far signal
     showing `clear`, into `x`, whose far end no aspect names: it reads
     `stop`. The steps to that speed are taken out, and the clock is back at
@@ -1137,35 +1137,35 @@ def aspects(rig: Rig, far: str) -> None:
 def test_the_head_in_with_the_far_end_at_stop_slows_each_car_to_the_stopping_speed() -> (
     None
 ):
-    rig = cautioned("topped")
+    rig = slowed("topped")
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == [("8", CAUTION), ("4", -CAUTION)]
+    assert rig.reaches(2.0) == [("8", STOPPING), ("4", -STOPPING)]
 
 
 def test_the_entry_sensors_first_occupied_report_slows_it_in_the_same_turn() -> None:
     """Before the confirm time: an action that lowers a speed does not wait
     for it (rails49/.github#88)."""
-    rig = cautioned("topped")
+    rig = slowed("topped")
     reads(rig.bus, ENTRY, "occupied")
     assert rig.wrote() == [("8", LOWERING), ("4", -LOWERING)]
-    assert rig.reaches(2.0) == [("8", CAUTION), ("4", -CAUTION)]
+    assert rig.reaches(2.0) == [("8", STOPPING), ("4", -STOPPING)]
 
 
 def test_the_entry_sensor_clear_again_before_the_confirm_time_keeps_the_limit() -> None:
     """A short train whose tail clears the entry sensor, or a report that did
     not stand: nothing is given back, and no level stood."""
-    rig = cautioned()
+    rig = slowed()
     settled = levels(rig.bus)
     reads(rig.bus, ENTRY, "occupied")
     settle(rig.bus, rig.app, rig.clock, after=0.2)
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
     assert settled == []
 
 
 def test_a_limit_asked_on_a_report_that_did_not_stand_is_what_on_gives() -> None:
-    rig = cautioned()
+    rig = slowed()
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
@@ -1176,7 +1176,7 @@ def test_a_limit_asked_on_a_report_that_did_not_stand_is_what_on_gives() -> None
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
 
-    assert rig.reaches(3.0) == given(CAUTION)
+    assert rig.reaches(3.0) == given(STOPPING)
 
 
 def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
@@ -1185,7 +1185,7 @@ def test_the_far_end_going_to_stop_after_the_first_report_writes_it() -> None:
     assert rig.wrote() == []
     aspects(rig, "stop")
     assert rig.wrote() == given(LOWERING)
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it() -> (
@@ -1196,7 +1196,7 @@ def test_the_far_end_going_to_stop_after_a_report_that_did_not_stand_writes_it()
     reads(rig.bus, ENTRY, "clear")
     rig.settle()
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
@@ -1214,7 +1214,7 @@ def test_an_occupied_report_from_before_the_move_does_not_count() -> None:
         rig.bus.publish(SETTINGS_WANTED, {"confirm_time": 5})
         rig.bus.drain()
         rig.crosses()
-        assert rig.reaches(3.0) == given(CAUTION)
+        assert rig.reaches(3.0) == given(STOPPING)
 
         reads(rig.bus, ENTRY, "occupied")
         assert rig.reaches(3.0) == given()
@@ -1226,14 +1226,14 @@ def test_the_first_report_writes_nothing_to_a_train_at_the_stopping_speed_alread
     """No aspect names `w.B` either, so the train left `w` at 30 km/h."""
     rig = Rig(far_clear=False)
     rig.crosses()
-    assert rig.reaches(3.0) == given(CAUTION)
+    assert rig.reaches(3.0) == given(STOPPING)
     reads(rig.bus, ENTRY, "occupied")
     rig.settle()
     assert rig.wrote() == []
 
 
 def test_the_first_report_writes_nothing_to_a_train_a_throttle_holds() -> None:
-    rig = cautioned()
+    rig = slowed()
     takes(rig.bus, "single")
     turns(rig.bus, "single", CLEAR_KMH)
     rig.takes_out()
@@ -1267,7 +1267,7 @@ def test_the_far_end_going_to_stop_after_the_head_is_in_writes_it() -> None:
     rig.read(ENTRY)
     assert rig.wrote() == []
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
@@ -1275,7 +1275,7 @@ def test_the_far_end_going_to_stop_after_the_tail_is_in_writes_it() -> None:
     rig.read(ENTRY)
     rig.read(ENTRY, "clear")
     aspects(rig, "stop")
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> None:
@@ -1283,7 +1283,7 @@ def test_the_far_end_going_to_stop_before_the_head_is_in_writes_nothing() -> Non
     aspects(rig, "stop")
     assert rig.wrote() == []
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_a_far_end_with_no_signal_counts_as_stop() -> None:
@@ -1293,11 +1293,11 @@ def test_a_far_end_with_no_signal_counts_as_stop() -> None:
     rig.crosses()
     assert rig.reaches() == given()
     rig.read(ENTRY)
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
 
 
 def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
-    rig = cautioned()
+    rig = slowed()
     takes(rig.bus, "single")
     turns(rig.bus, "single", CLEAR_KMH)
     rig.takes_out()
@@ -1307,7 +1307,7 @@ def test_a_train_a_throttle_holds_keeps_the_persons_speed() -> None:
 
 
 def test_on_after_a_cut_gives_the_stopping_speed() -> None:
-    rig = cautioned()
+    rig = slowed()
     rig.read(ENTRY)
     rig.bus.publish(POWER_WANTED, {"power": "off"})
     rig.bus.drain()
@@ -1316,25 +1316,25 @@ def test_on_after_a_cut_gives_the_stopping_speed() -> None:
     rig.bus.publish(POWER_WANTED, {"power": "on"})
     rig.bus.drain()
 
-    assert rig.reaches(3.0) == given(CAUTION)
+    assert rig.reaches(3.0) == given(STOPPING)
 
 
 def test_a_release_running_above_the_limit_falls_to_the_stopping_speed() -> None:
-    rig = cautioned()
+    rig = slowed()
     takes(rig.bus, "single")
     rig.read(ENTRY)
     assert rig.wrote() == []
     gives(rig.bus, "single")
-    assert rig.reaches(2.0) == given(CAUTION)
+    assert rig.reaches(2.0) == given(STOPPING)
     rig.read(FAR)
     rig.brakes()
-    assert rig.wrote() == braked(CAUTION)
+    assert rig.wrote() == braked(STOPPING)
 
 
 def test_a_release_at_a_slow_speed_is_not_raised() -> None:
     """A release never raises a running train: it keeps the person's speed,
     under the stopping speed."""
-    rig = cautioned()
+    rig = slowed()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 25)
     rig.read(ENTRY)
@@ -1346,7 +1346,7 @@ def test_a_release_at_a_slow_speed_is_not_raised() -> None:
 def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
     """A train a person left running away from its far sensor is not brought
     to the limit, and a sign is not changed without a 0 (ADR-0084)."""
-    rig = cautioned()
+    rig = slowed()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 0.0)
     assert rig.reaches(4.0) == stopped()
@@ -1359,12 +1359,12 @@ def test_a_release_running_back_the_other_way_changes_no_sign() -> None:
 
 def test_the_limit_is_worked_out_again_by_whatever_gives_the_speed_next() -> None:
     """Stopped for the sensors and given its speed back: the stopping speed."""
-    rig = cautioned()
+    rig = slowed()
     rig.read(ENTRY)
     rig.unknown(ENTRY, FAR)
     rig.takes_out()
     rig.read(FAR, "clear")
-    assert rig.reaches(3.0) == given(CAUTION)
+    assert rig.reaches(3.0) == given(STOPPING)
 
 
 # -- what keys off `outstanding` -------------------------------------------------
@@ -1415,7 +1415,7 @@ def test_a_switch_to_automatic_gives_the_stopping_speed_where_it_is_the_limit() 
     rig.crosses()
     rig.read(ENTRY)
     switches(rig.bus, AUTOMATIC)
-    assert rig.reaches(3.0) == given(CAUTION)
+    assert rig.reaches(3.0) == given(STOPPING)
 
 
 def test_a_switch_to_manual_lets_a_train_run_on_to_the_arrival() -> None:

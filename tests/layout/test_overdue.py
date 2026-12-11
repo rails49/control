@@ -54,11 +54,11 @@ signal shows `clear`: the first step of a start under momentum, half a step,
 so it is reached in the turn it is asked. The clock here runs a whole second
 a step, and a higher speed would be a step nearer each second
 (`test_momentum.py` reads those steps)."""
-CAUTION_KMH = GRANTED_KMH / 2
+STOPPING_KMH = GRANTED_KMH / 2
 """The stopping speed every block here gives, in scale km/h: below the
 passing speed and within the first step down from it."""
 GRANTED = 0.002
-CAUTION = 0.001
+STOPPING = 0.001
 """What those two speeds write: each over the 250 km/h assumed at full
 (rails49/.github#90)."""
 STANDS = 0.5
@@ -76,7 +76,7 @@ def line() -> Layout:
                 block: {
                     "length": 1000,
                     "passing_speed": GRANTED_KMH,
-                    "stopping_speed": CAUTION_KMH,
+                    "stopping_speed": STOPPING_KMH,
                 }
                 for block in BLOCKS
             },
@@ -310,11 +310,11 @@ def test_the_limit_asked_at_the_entry_sensor_does_not_restart_the_clock() -> Non
     rig.to(10.0)
     rig.read(ENTRY)
     rig.to(11.0)
-    assert rig.wrote() == [("3", GRANTED), ("3", CAUTION)]
+    assert rig.wrote() == [("3", GRANTED), ("3", STOPPING)]
     rig.to(ALLOWANCE - 0.01)
     assert rig.listed() == []
     rig.to(ALLOWANCE)
-    assert rig.wrote() == [("3", GRANTED), ("3", CAUTION), ("3", 0.0)]
+    assert rig.wrote() == [("3", GRANTED), ("3", STOPPING), ("3", 0.0)]
     assert rig.listed() == overdue_row()
 
 

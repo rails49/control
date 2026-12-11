@@ -17,12 +17,12 @@ from tc49.lib.bus import Payload
 from tc49.lib.inventory import MANUAL
 from tests.layout.railroad import elapse, heard, reads, stand, takes, turns
 from tests.layout.test_arrival import (
-    CAUTION,
     CLEAR,
     ENTRY,
     FAR,
     LOWERING,
     STARTED,
+    STOPPING,
     Rig,
     braked,
     crossing,
@@ -90,7 +90,7 @@ def test_after_x_far_has_reported_the_entry_report_counts() -> None:
     reads(rig.bus, "y.A", "occupied")
     rig.runs(6.0)
 
-    assert rig.takes_out()[-1:] == given(CAUTION)
+    assert rig.takes_out()[-1:] == given(STOPPING)
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
@@ -128,7 +128,7 @@ def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
     reads(rig.bus, "y.A", "occupied")
 
     rig.runs(6.0)
-    assert rig.takes_out()[-1:] == given(CAUTION)
+    assert rig.takes_out()[-1:] == given(STOPPING)
 
 
 def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
@@ -145,7 +145,7 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
     reads(rig.bus, "y.A", "occupied")
 
     rig.runs(6.0)
-    assert rig.takes_out()[-1:] == given(CAUTION)
+    assert rig.takes_out()[-1:] == given(STOPPING)
 
 
 # -- Y's far sensor before the head is in Y -----------------------------------

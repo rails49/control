@@ -34,7 +34,7 @@ from tests.layout.railroad import (
     takes,
     turns,
 )
-from tests.layout.test_arrival import ENTRY, FAR, Rig, cautioned
+from tests.layout.test_arrival import ENTRY, FAR, Rig, slowed
 from tests.layout.test_braking import running
 from tests.layout.test_momentum import kmh
 from tests.layout.test_throttle import granted, live
@@ -150,7 +150,7 @@ def test_every_later_step_keeps_the_sign_of_the_first(
 def test_a_fall_to_the_stopping_speed_after_a_new_row_keeps_the_sign(
     facing: dict[str, str],
 ) -> None:
-    rig = cautioned()
+    rig = slowed()
     leads(rig.bus, facing, {"single": "rear"})
     reads(rig.bus, ENTRY, "occupied")
     rig.runs(5.0)
