@@ -1517,6 +1517,36 @@ def test_a_stop_leaves_every_entry_as_it_was() -> None:
     assert entries(bus) == before
 
 
+@pytest.mark.parametrize("out", [TO_START, AGAIN])
+def test_a_stop_takes_the_requests_to_start_blocks_off_positioning(out: str) -> None:
+    """After a load and a person's start with the first request, or the
+    second, still out. Its `unreachable` rejection is followed by no request
+    and no turn, and `express_2` is noted where it stands, facing as it did
+    (#1670)."""
+    bus = standing(Store(evening()))
+    held(bus)
+    load(bus)
+    if out == AGAIN:
+        reject(bus, TO_START)
+    say(bus, START_WANTED, {})
+    power(bus, "on")
+    clock(bus, "06:00")
+    clock(bus, "06:02")
+    assert row(bus)["positioning"] == [out]
+
+    stop(bus)
+
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("stopped", [])
+    seen = heard(bus, "tc49/#")
+
+    reject(bus, out)
+
+    assert [topic for topic, _ in seen if topic in (SUBMITTED, FACING)] == []
+    assert row(bus)["positioning"] == []
+    assert row(bus)["stop"]["trains"]["express_2"] == {"at": "up_e", "facing": "B-to-A"}
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+
+
 # -- a person starts a stopped timetable (#1674) -------------------------------
 
 MOVED = f"express_2-{NONCE}-2"

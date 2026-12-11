@@ -1476,7 +1476,10 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/schedule/timetable_stop_wanted` — browser-writable — no fields: a
   page sends `{}`. Not retained. Stops the loaded timetable while its phase
   is `running`: the phase is `stopped` and `state/timetable` has `stop`.
-  Nothing is cancelled and nothing is written to the store. Dropped in any
+  Nothing is cancelled and nothing is written to the store. The requests
+  to start blocks still out after a load leave `positioning` and stay in
+  flight, and nothing follows their ending
+  ([#1670](https://github.com/rails49/control/issues/1670)). Dropped in any
   other phase, where none is loaded, and after a restart of the scheduler
   until it has read a clock row ([#1673](https://github.com/rails49/control/issues/1673)).
 - `tc49/schedule/state/timetable` — the loaded timetable. The scheduler
@@ -1543,12 +1546,13 @@ payload is read defensively, and one that fails the read is dropped.
     its start block, whatever its facing, and a train off the layout get
     none. An id leaves the list when its request ends, however it ends.
     Where the train then stands in its start block facing the other run
-    than recorded, it is turned, as at a load. When the timetable goes on
-    after a stop, every id leaves the list. Those requests stay in flight,
-    and nothing follows their ending: no turn, and no further request after
-    an `unreachable` rejection. After a load an id stays listed when the
-    timetable goes on, and is followed as above
-    ([#1674](https://github.com/rails49/control/issues/1674)).
+    than recorded, it is turned, as at a load. At a stop, and when the
+    timetable goes on after a stop, every id leaves the list. Those
+    requests stay in flight, and nothing follows their ending: no turn, and
+    no further request after an `unreachable` rejection. So the list is
+    empty in `stopped`. After a load an id stays listed when the timetable
+    goes on, and is followed as above
+    ([#1674](https://github.com/rails49/control/issues/1674), [#1670](https://github.com/rails49/control/issues/1670)).
   - `entries`: the entries in order of `at`, each with the document's fields
     ([LAYOUT.md](store/LAYOUT.md#timetable-schema)): `at`, text in the time
     form, `train`, `to` or `turn`, and `dwell` and `description` where it has

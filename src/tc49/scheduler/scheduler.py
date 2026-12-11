@@ -174,7 +174,9 @@ It **loads** a timetable and **releases** its entries on the fast clock
   them ends, however it ended, in the block and facing held then: at
   `request_completed` the facing names the block the request ended in,
   also where the allocation names it only later (`_ran`). Nothing is
-  cancelled, and nothing is written to the store.
+  cancelled, and nothing is written to the store. A request to a start
+  block still out after a load leaves `positioning` and stays in flight,
+  and nothing follows its ending (#1670).
 - While `stopped` no entry is released, a clock row changes nothing of the
   timetable, and an entry that ends by arrival has `stop.at` as its
   `ended`. A drag is a request with no entry and a turn-round adds none,

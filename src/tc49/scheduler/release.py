@@ -115,7 +115,9 @@ The rules, in the words of #1345 and #1363:
   stop ends, however it ended, where it then stands. A request announced
   after the stop does not hold it back. A train off the layout is left
   out. Nothing is cancelled: an entry that is `out` follows its request
-  (`stopped`, `ended`).
+  (`stopped`, `ended`). A request to a start block still out after a load
+  is no longer listed in `positioning`, and the scheduler follows its
+  ending with nothing. So `positioning` is empty in `stopped`.
 - **Start block.** A train's start block is the block and facing
   `stop.trains` gives it where the state has a `stop`, and the one the
   timetable's `trains` gives it otherwise. A train `stop.trains` does not
@@ -836,7 +838,12 @@ def stopped(state: State, trains: Mapping[str, TrainStart]) -> State:
     minute. `stop.trains` takes each train the timetable's `trains` names
     that is in `trains` and has no request in flight. A train with requests
     in flight waits for them in `stop.waiting`, and `ended` notes it once the
-    last of them ends. Nothing is cancelled."""
+    last of them ends. Nothing is cancelled.
+
+    A request to a start block still out, after a load and a person's
+    start, is no longer listed in `positioning`. It stays in flight, and the
+    scheduler follows its ending with nothing. So `positioning` is empty in
+    `stopped`."""
     timetable = state.timetable
     assert timetable is not None and state.clock is not None
     waiting: dict[str, frozenset[str]] = {}
@@ -849,7 +856,7 @@ def stopped(state: State, trains: Mapping[str, TrainStart]) -> State:
         if train in timetable.trains and train not in waiting
     }
     at = state.clock - state.clock % 60
-    return replace(state, phase=STOPPED, stop=Stop(at, noted, waiting))
+    return replace(state, phase=STOPPED, positioning=(), stop=Stop(at, noted, waiting))
 
 
 def resumes(state: State) -> bool:
