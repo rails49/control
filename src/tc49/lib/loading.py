@@ -25,7 +25,7 @@ and on a box whose store is empty, which is an ordinary state and not a fault
 (docs/DEPLOY.md), that was four containers in a restart loop (#564).
 
 This module is the seam the apps share: the two topics, the follower that
-watches the row (the scheduler, the dispatcher and the driver), the
+watches the row (the scheduler and the dispatcher), the
 **answerer** that watches the gesture behind it (`layout` or `simulator`,
 whichever binding of the layout interface is running), the documents an app
 comes up on and the ones it is rebuilt on, and the clearing.
@@ -205,8 +205,8 @@ class Answering(Loaded):
     running: the binding of the layout interface, which is the one app bound
     to a railroad and the writer of the state row (ADR-0060).
 
-    It follows `tc49/layout/railroad_wanted` where the scheduler, the
-    dispatcher and the driver follow the state row. Loading is the same cold
+    It follows `tc49/layout/railroad_wanted` where the scheduler and the
+    dispatcher follow the state row. Loading is the same cold
     start either way — the rows this app owns go and it is built again — so
     everything below `moved` is `Loaded`'s and only what moves it differs.
 
@@ -433,8 +433,8 @@ def standing[Read](
     app that cannot hear the row has nothing to stand for. `lib/startup.py`
     states that order.
 
-    What is watched is `loaded`'s own: the row for the scheduler, the
-    dispatcher and the driver, which follow it, and the gesture for the
+    What is watched is `loaded`'s own: the row for the scheduler and the
+    dispatcher, which follow it, and the gesture for the
     binding of the layout interface that answers it — neither of which is
     this function's business. The subscription is dropped at the top of each
     turn and before the documents are read, so that the app built next
@@ -543,9 +543,7 @@ def _answered[Read](
 def named(railroad: str) -> str:
     """A railroad as an app's log names it: quoted, or said to be absent.
 
-    One spelling for the sentence every app prints when it is up. The driver
-    is the one that can print it holding `NO_RAILROAD`: it reads no documents,
-    so there is nothing for it to stand for (`driver/__main__.py`).
+    One spelling for the sentence every app prints when it is up.
     """
     return f"'{railroad}'" if railroad else "no railroad"
 

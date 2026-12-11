@@ -1,9 +1,7 @@
 """What the simulator says on `state/settings` (#1133), and how it takes
 `settings_wanted` (#1140).
 
-The driver prices a grant at the speeds `tc49/layout/state/settings` says and
-at nothing before it has heard them, so the binding of the layout interface
-that is running says the row: `layout` on steel, and this one on a simulated
+The binding of the layout interface that is running says the row: `layout` on steel, and this one on a simulated
 railroad, stated from its constructor as `state/power` is.
 """
 
@@ -58,7 +56,7 @@ def test_a_railroad_that_keeps_no_settings_says_the_defaults() -> None:
 
 
 def test_a_railroad_that_keeps_its_speeds_says_them() -> None:
-    """The speeds the railroad keeps are the ones the driver hears."""
+    """The speeds the railroad keeps are the ones it says."""
     kept = KeptSettings(1.0, {"clear": 125.0, "caution": 62.5})
     assert said_on_build(kept) == {
         "point_gap": 1.0,

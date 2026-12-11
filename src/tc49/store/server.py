@@ -160,7 +160,7 @@ reading it at each build, so `/clocks` is on no proxy in front of a page
 either.
 
 The **settings** routes are the same for one railroad's settings, its point
-gap, the driver's speeds, `short_blocks` and `without_sensors`,
+gap, its speeds, `short_blocks` and `without_sensors`,
 `layouts/<railroad>.settings.yaml`, answered and taken as `{"point_gap":
 <seconds>, "speeds": {"clear": <km/h>, "caution": <km/h>},
 "short_blocks": <boolean>, "without_sensors": <boolean>}`, `speeds`,

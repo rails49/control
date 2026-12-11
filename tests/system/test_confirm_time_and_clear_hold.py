@@ -1,7 +1,7 @@
 """A dispute waits for the confirm time and a release for the clear hold, with
 every app that has a say in it on one bus (rails49/.github#88).
 
-`layout`, the scheduler, the dispatcher and the driver on the line of
+`layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. The
 dispatcher reads the settled rows as it did. What changes is when `layout`
 publishes one: an `occupied` after 0.3 s and a `clear` after 1 s.

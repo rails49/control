@@ -1,8 +1,7 @@
 """Which railroad an app is running, and what moves it (ADR-0060).
 
 Two followers of one shape. `Loaded` watches `tc49/layout/state/railroad`,
-which is the apps that are told (the scheduler, the dispatcher and the
-driver); `Answering` watches `tc49/layout/railroad_wanted`, which is the
+which is the apps that are told (the scheduler and the dispatcher); `Answering` watches `tc49/layout/railroad_wanted`, which is the
 binding of the layout interface that is running — the one app bound to a
 railroad, the writer of that row, and so the one that answers the gesture
 rather than following the row.
@@ -763,9 +762,7 @@ def test_a_follower_standing_keeps_standing_when_the_row_names_none() -> None:
 
 
 def test_a_railroad_is_named_in_a_log_line_or_said_to_be_absent() -> None:
-    """One spelling of the sentence an app prints when it is up, the driver
-    being the one that prints it with no railroad: it reads no documents, so
-    it never stands."""
+    """One spelling of the sentence an app prints when it is up."""
     assert (named(WAS), named(NO_RAILROAD)) == (f"'{WAS}'", "no railroad")
 
 

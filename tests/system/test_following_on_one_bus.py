@@ -1,7 +1,7 @@
 """The lock table follows a train by what its sensors read, with every app that
 has a say in it on one bus (#1171).
 
-`layout`, the scheduler, the dispatcher and the driver on a line of four blocks,
+`layout`, the scheduler and the dispatcher on a line of four blocks,
 with `tc49.lib.invariants` held throughout, the sensors told what the steel would
 make them read as a long train and as a short one pass from `a` to `d`. Each runs
 with no stop until `d`'s far sensor, its request completes, and every lock but `d`

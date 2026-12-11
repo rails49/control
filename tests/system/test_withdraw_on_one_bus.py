@@ -1,7 +1,7 @@
 """A request cancelled while its train runs on to the far sensor, with the move
 back out held, ends as the train stops (#1176).
 
-`layout`, the scheduler, the dispatcher and the driver on a line of four blocks,
+`layout`, the scheduler and the dispatcher on a line of four blocks,
 with `tc49.lib.invariants` held throughout. The train stays at its far sensor,
 and the move it was to make next never starts.
 

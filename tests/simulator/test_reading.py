@@ -3,8 +3,8 @@
 Rule 4: the bus authenticates no publisher, so a leaf naming `layout` or
 `dispatch` says which component answers for it and nothing about who published
 this frame. The binding that runs the railroad may not be taken down by one —
-a `move` today comes from the driver, a placement from the dispatcher, and
-under MQTT each is another container. What cannot be read is dropped, and the
+a `move` and a placement today come from the dispatcher, and under
+MQTT it is another container. What cannot be read is dropped, and the
 next honest frame is acted on as if the drop had never happened.
 
 Driven at the layout interface: a command in, sensor events out.
@@ -25,7 +25,7 @@ HONEST: Payload = {
     "transit": "to_dn",
     "into": "dn_w",
 }
-"""One command as the driver publishes it: freight_1 stands in `yard_w`, and
+"""One command as the dispatcher publishes it: freight_1 stands in `yard_w`, and
 `west_ladder.to_dn` joins `yard_w.B` to `dn_w.A`."""
 
 

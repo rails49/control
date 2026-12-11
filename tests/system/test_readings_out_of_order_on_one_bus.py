@@ -1,7 +1,7 @@
 """#1490, #1441 and a hand over the layout, replayed as readings with every app
 on one bus (#1502, spec #1492).
 
-`layout`, the scheduler, the dispatcher and the driver on the line of four
+`layout`, the scheduler and the dispatcher on the line of four
 blocks of `test_far_sensor_stop.py`, with `tc49.lib.invariants` held
 throughout. `freight` stands in `a`, nose to `a.B`. It is one locomotive, so
 it is shorter than the run from one block's exit sensor to the next block's
