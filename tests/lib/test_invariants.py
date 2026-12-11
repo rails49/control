@@ -3294,6 +3294,40 @@ def test_a_train_whose_move_was_taken_back_owes_its_stop_at_its_far_sensor() -> 
     )
 
 
+def test_the_0_that_ends_a_released_trains_braking_is_not_reported() -> None:
+    """`single` is released running in w_main. Its move on into loop_up comes
+    while loop_up.B reports `occupied`, so it brakes; that level stands and
+    the move is taken back before the braking ends. The `0.0` that ends the
+    braking is no train stopped mid-move, and a `0.0` with no braking still
+    is (#1658)."""
+    released: Messages = [
+        granted_single("west_throat.from_1", "w_main"),
+        *single_moved("west_throat.from_1", "w_main"),
+        wrote("3", 0.3),
+        TAKES,
+        LET_GO,
+        sensor("w_main.A"),
+    ]
+    braked: Messages = [
+        *released,
+        reported("loop_up.B"),
+        granted_single("west_switch.to_up", "loop_up"),
+        *single_moved("west_switch.to_up", "loop_up"),
+        wrote("3", 0.2),
+        sensor("loop_up.B"),
+        (WITHDRAW_WANTED, ON_INTO_LOOP_UP),
+        ("tc49/layout/move_withdrawn", ON_INTO_LOOP_UP),
+        wrote("3", 0.1),
+        wrote("3", 0.0),
+    ]
+    stopped: Messages = [*released, wrote("3", 0.0)]
+
+    assert single_on_the_meet(adr_0081_release_in_automatic, "automatic", braked) == []
+    assert single_on_the_meet(adr_0081_release_in_automatic, "automatic", stopped) == [
+        "single released mid-move and stopped"
+    ]
+
+
 def test_the_move_taken_back_and_granted_again_carries_the_train_on() -> None:
     """The `move` of the second grant is the one `layout` drives: `single`
     runs on through w_main.B into loop_up and owes no stop at w_main.B."""
