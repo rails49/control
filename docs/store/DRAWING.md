@@ -77,7 +77,7 @@ transits.
 
 | Symbol | Kind | Pins | Transits | Concurrent | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Block | `block` | 2 (`A`, `B`) | the block itself | n/a | length; a signal address per signalled end, a sensor name per end named otherwise, a stopping distance per end that brakes; a passing speed, a stopping speed and a stop position for the block |
+| Block | `block` | 2 (`A`, `B`) | the block itself | n/a | length; a signal address per signalled end, a sensor name per end named otherwise; a passing speed, a stopping speed and a stop position for the block |
 | Terminal | `terminal` | 1 (`P`) | none | n/a | marks a deliberate track end |
 | Turnout | `turnout` | 3 (`toe`, `straight`, `diverging`) | `straight`, `diverging` | none | turns in 45 degree steps |
 | Crossing | `crossing` | 4 (`a1`, `a2`, `b1`, `b2`) | `a`, `b` | none | a grade crossing: one train at a time |
@@ -107,10 +107,8 @@ turnout motor, so its address is typed on the drawing, and an end with no
 address on it is an end no signal stands at. Beside it, under `sensors`, is
 the name the hardware watching an end knows its sensor by — an end saying
 nothing is watched under `<block>.<end>`, which is what most ends want
-([Hardware ids](#hardware-ids)). Under `stopping` is how far a train may run
-past an end's sensor, for the ends that brake
-([Stopping distance](#stopping-distance)). `passing_speed`, `stopping_speed`
-and `stop_position` are the block's own, one set for both directions
+([Hardware ids](#hardware-ids)). `passing_speed`, `stopping_speed` and
+`stop_position` are the block's own, one set for both directions
 ([Block speeds and stop position](#block-speeds-and-stop-position)).
 
 Everything about these symbols is fixed, so a drawing writes only `kind` and
@@ -180,8 +178,8 @@ symbols:
 ```
 
 - **Symbols are a mapping from name to `kind` and its properties.** A block
-  takes a `length` and optional `signals`, `sensors` and `stopping`, each
-  keyed by its ends ([Stopping distance](#stopping-distance)), and optional
+  takes a `length` and optional `signals` and `sensors`, each keyed by its
+  ends ([Hardware ids](#hardware-ids)), and optional
   `passing_speed`, `stopping_speed` and `stop_position`, one each for the
   block ([Block speeds and stop position](#block-speeds-and-stop-position));
   a portal a
@@ -464,31 +462,6 @@ refused, and so is a `stop_position` that is neither word, naming the block
 and the field, as a bad `length` is. Derivation writes each field into the
 layout document's block as the drawing gives it, and leaves out a field the
 drawing does not give ([LAYOUT.md](LAYOUT.md#the-derived-layout)).
-
-## Stopping distance
-
-A block takes an optional `stopping`, keyed by its ends like `signals` and
-`sensors`: how far in mm a train may run past the sensor at that end before it
-reaches anything (GLOSSARY.md, **Stopping distance**).
-
-```yaml
-up_w: { kind: block, length: 3200, signals: { B: "41" }, stopping: { B: 40 } }
-```
-
-The value is a whole number of mm from 0 to 1000. An end that gives none has
-0, and `0` may be written and means the same. A key other than `A` or `B` is
-refused, naming the block, and so is a value that is no whole number in range
-(a bool, a float, a string, a negative number or one above 1000), naming the
-block and the end. Derivation carries the ends above 0 into the layout
-document ([LAYOUT.md](LAYOUT.md#the-derived-layout)). It is a fact about the
-track, not a hardware id.
-
-Each sensor sits at least its end's stopping distance, plus a margin, in from
-where the block ends, so a train braked to rest past it is still inside the
-block. The margin is the layout owner's and covers the sensor's report delay,
-which `control` does not use. A block's length stays the distance between its
-two sensor points (GLOSSARY.md, **Block**), and the speed curves are measured
-over it, so it is measured with care.
 
 ## Derivation
 
