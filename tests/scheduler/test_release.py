@@ -2135,6 +2135,18 @@ def test_a_start_is_not_taken_until_the_trains_on_the_layout_were_told() -> None
     assert resumes(placed(state, frozenset({"freight"})))
 
 
+def test_a_stop_is_not_taken_until_the_trains_on_the_layout_were_told() -> None:
+    """After a restart from a `running` row, with a clock row read (#1670)."""
+    state = named(EARLY)
+    assert state.timetable is not None
+    restart = restarted(json.loads(json.dumps(row(state))), state.timetable)
+    assert restart is not None
+    state = clocked(restart, at("06:05"), 1)
+
+    assert not stops(state)
+    assert stops(placed(state, frozenset({"freight"})))
+
+
 def starting_row() -> tuple[dict[str, Any], Timetable]:
     """The row of a timetable stopped at 06:05 with `freight` noted in
     `dn_e`, put back to `starting`, with the request `f-9` that sends

@@ -1481,7 +1481,8 @@ payload is read defensively, and one that fails the read is dropped.
   flight, and nothing follows their ending
   ([#1670](https://github.com/rails49/control/issues/1670)). Dropped in any
   other phase, where none is loaded, and after a restart of the scheduler
-  until it has read a clock row ([#1673](https://github.com/rails49/control/issues/1673)).
+  until it has read a clock row and an allocation row
+  ([#1673](https://github.com/rails49/control/issues/1673), [#1670](https://github.com/rails49/control/issues/1670)).
 - `tc49/schedule/state/timetable` — the loaded timetable. The scheduler
   publishes it when it changes, not each second, and only where it keeps
   timetables: a run of the test harness or the bench has no such row.

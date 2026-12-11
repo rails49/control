@@ -1108,7 +1108,8 @@ It **loads** a timetable and **releases** its entries on the fast clock
 - The timetable stays loaded until another is loaded or made.
 - **Stop** ([#1673](https://github.com/rails49/control/issues/1673)). A person stops a `running` timetable on
   `tc49/schedule/timetable_stop_wanted`. It is dropped in any other phase,
-  with none loaded, and after a restart until the first clock row. The
+  with none loaded, and after a restart until the first clock row and the
+  first allocation row ([#1670](https://github.com/rails49/control/issues/1670)). The
   phase is `stopped`, and the row's `stop.at` is the clock's time rounded
   down to the minute. `stop.trains` names each train the timetable names
   that is on the layout and has no request in flight, in the block the
