@@ -551,19 +551,8 @@ class Scheduler:
         does not read. What was loaded then stays loaded.
 
         Each train the timetable's `trains` name that stands in another
-        block is sent to its start block by one request, composed as a drag
-        is (`_drag`): to `<block>.A` where the train is recorded facing
-        `A-to-B` and to `<block>.B` for `B-to-A`, the one arrival end a
-        train run in nose-first is left facing as recorded by. A train that
-        faces the buffer of a terminal block is turned when its move out is
-        granted, and leaves nose-first too (`_granted`). A train in
-        its start block gets none, whatever its facing, and nor does a
-        train off the layout. The requests are listed in the row's
-        `positioning` until each ends, and are not entries.
-
-        Then the row that names the timetable is published, and each train
-        in its start block that faces the other run than recorded is turned
-        (`_face_as_recorded`).
+        block is sent to its start block, and then turned where it faces the
+        other run than recorded there (`_to_start_blocks`).
 
         The requests in flight are left alone, those the timetable loaded
         before sent to start blocks among them.
@@ -578,18 +567,7 @@ class Scheduler:
             return
         self._written = timetable
         self._state = release.loaded(self._state, timetable)
-        stands = self._stands()
-        for train, start in timetable.trains.items():
-            if train not in stands or stands[train].at == start.at:
-                continue
-            end = facing_ends(f"{start.at}.{start.facing}")[0]
-            request = self._drag(train, (end,))
-            if request is not None:
-                self._to_start[request] = start.at
-                self._state = release.positioned(self._state, request)
-        self._settle()  # the row that names the timetable, ahead of a turn
-        for train in timetable.trains:
-            self._face_as_recorded(train)
+        self._to_start_blocks()
 
     def _turn(self, train: str) -> bool:
         """Turning a train around at rest: the little arrow in the block it
@@ -1063,6 +1041,37 @@ class Scheduler:
             return None
         return TrainStart(block_of(facing), end_letter(facing))
 
+    def _to_start_blocks(self) -> None:
+        """Each train that has a start block (`release.start_blocks`) and
+        stands in another block, sent there by one request, composed as a
+        drag is (`_drag`): to `<block>.A` where its start block's facing is
+        `A-to-B` and to `<block>.B` for `B-to-A`, the one arrival end a
+        train run in nose-first is left facing as recorded by. A train that
+        faces the buffer of a terminal block is turned when its move out is
+        granted, and leaves nose-first too (`_granted`). A train in its
+        start block gets none, whatever its facing, and nor does a train off
+        the layout. The requests are listed in the row's `positioning` until
+        each ends, and are not entries.
+
+        Then the row that says `starting` is published, and each train in
+        its start block that faces the other run than recorded there is
+        turned (`_face_as_recorded`). Where the timetable went on at that
+        row, `_start` has turned them. Asked after a load and after a
+        person starts a stopped timetable."""
+        stands = self._stands()
+        for train, start in release.start_blocks(self._state).items():
+            if train not in stands or stands[train].at == start.at:
+                continue
+            end = facing_ends(f"{start.at}.{start.facing}")[0]
+            request = self._drag(train, (end,))
+            if request is not None:
+                self._to_start[request] = start.at
+                self._state = release.positioned(self._state, request)
+        self._settle()  # the row that says `starting`, ahead of a turn
+        if self._state.phase == release.STARTING:
+            for train in release.start_blocks(self._state):
+                self._face_as_recorded(train)
+
     def _either_way(self, train: str, block: str) -> None:
         """The second request that sends `train` to its start block
         `block`, after the dispatcher rejected the first as `unreachable`:
@@ -1075,11 +1084,19 @@ class Scheduler:
             self._state = release.positioned(self._state, request)
 
     def _start_wanted(self, payload: Payload) -> None:
-        """A `timetable_start_wanted` gesture: a `starting` timetable is
-        started, whatever power reads, whichever requests to start blocks
-        are still out and wherever its trains stand. Dropped in any other
-        phase and with none loaded."""
-        if wanted_start(payload) and release.starts(self._state, asked=True):
+        """A `timetable_start_wanted` gesture. A `stopped` timetable is
+        `starting` again, with `stop` kept (`release.resumed`), and each
+        train is sent to the block it stood in at the stop
+        (`_to_start_blocks`). A `starting` timetable is started, whatever
+        power reads, whichever requests to start blocks are still out and
+        wherever its trains stand. Dropped in `running` and with none
+        loaded."""
+        if not wanted_start(payload):
+            return
+        if release.resumes(self._state):
+            self._state = release.resumed(self._state)
+            self._to_start_blocks()
+        elif release.starts(self._state, asked=True):
             self._start()
 
     def _stop_wanted(self, payload: Payload) -> None:
@@ -1091,33 +1108,33 @@ class Scheduler:
             self._state = release.stopped(self._state, self._stands())
 
     def _start(self) -> None:
-        """The loaded timetable started (#1353): each train its `trains`
-        name is turned where `_face_as_recorded` says, the clock is asked to
-        be set to the timetable's start time, on `tc49/layout/clock_wanted`
-        with no `speed_up`, and the phase is `running`. The caller asked
-        `release.starts` first, and releases no entry before this."""
-        timetable = self._state.timetable
-        assert timetable is not None
-        for train in timetable.trains:
+        """The loaded timetable started (#1353): each train that has a start
+        block is turned where `_face_as_recorded` says, the phase is
+        `running`, and the clock is asked to be set on
+        `tc49/layout/clock_wanted` with no `speed_up`: to the timetable's
+        start time, or to `stop.at` after a stop (`release.started`). The
+        caller asked `release.starts` first, and releases no entry before
+        this."""
+        for train in release.start_blocks(self._state):
             self._face_as_recorded(train)
-        self._bus.publish(CLOCK_WANTED, {"time": timetable.start})
         self._state = release.started(self._state)
+        self._bus.publish(CLOCK_WANTED, {"time": self._state.clock})
 
     def _face_as_recorded(self, train: str) -> None:
-        """`train` turned, as `_turn` turns it, where the loaded timetable's
-        `trains` names it, it is on the layout, and the facing held for it
-        names its start block and the other run than recorded there (#1517).
+        """`train` turned, as `_turn` turns it, where it has a start block
+        (`release.start_blocks`), it is on the layout, and the facing held
+        for it names its start block and the other run than recorded there
+        (#1517).
         On a railroad run without sensors the facing names that block from
         `request_completed` (`_ran`), before the allocation names the train
         there. `_turn` drops it where the train has a request in flight or a
         granted move not yet taken up. The turn is not told to the release
         rule, so it adds no entry.
 
-        Asked at a load, when a request that sent the train to its start
-        block ends, and when the timetable is started, and at no other
-        time."""
-        timetable = self._state.timetable
-        start = None if timetable is None else timetable.trains.get(train)
+        Asked after the row that first says `starting`, when a request that
+        sent the train to its start block ends, and when the timetable is
+        started, and at no other time."""
+        start = release.start_blocks(self._state).get(train)
         stands = self._stands().get(train)
         if (
             start is not None
