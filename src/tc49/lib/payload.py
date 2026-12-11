@@ -1641,15 +1641,26 @@ def awaited_turns(payload: object) -> frozenset[str]:
 
 def recorded_starts(payload: object) -> dict[str, str]:
     """The facing a `tc49/schedule/state/timetable` value records for each
-    train at its start, train to `<at>.<facing>`, read off the row's `trains`
-    (#1512).
+    train at its start block, train to `<at>.<facing>` (#1512). It is read
+    off `stop.trains` where the row has `stop`, and off the row's `trains`
+    otherwise (#1672). A train `stop.trains` does not name has none.
 
-    Empty where the row says no timetable is loaded or cannot be read. An
-    entry that cannot be read is passed over.
+    Empty where the row says no timetable is loaded or cannot be read, and
+    where its `stop` is no map or its `stop.trains` is no map. An entry that
+    cannot be read is passed over.
     """
     if loaded_timetable(payload) is None:
         return {}
-    trains = cast(dict[str, object], payload).get("trains")
+    fields = cast(dict[str, object], payload)
+    if "stop" in fields:
+        stop = fields["stop"]
+        trains = (
+            cast(dict[str, object], stop).get("trains")
+            if isinstance(stop, dict)
+            else None
+        )
+    else:
+        trains = fields.get("trains")
     if not isinstance(trains, dict):
         return {}
     starts: dict[str, str] = {}

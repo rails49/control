@@ -2275,6 +2275,53 @@ def test_a_turn_the_recorded_start_does_not_allow_is_reported(
     assert found == WITH_NO_MOVE
 
 
+def stopped_at(at: str = "west_1", run: str = "B-to-A", train: str = "t1") -> Payload:
+    """`starting()` with a `stop` that puts `train` in `at` facing `run`."""
+    return starting() | {
+        "stop": {"at": "0d06:12", "trains": {train: {"at": at, "facing": run}}}
+    }
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        stopped_at() | {"phase": "stopped"},
+        stopped_at(),
+    ],
+    ids=["stopped", "starting"],
+)
+def test_a_train_is_turned_to_the_facing_it_had_at_the_stop(row: Payload) -> None:
+    """With `stop` in the row a train's start block is the block and facing
+    `stop.trains` gives it (#1672)."""
+    retained = FACES | {TIMETABLE: row | {"trains": {}}}
+    found = breaches_over(
+        adr_0019_facing_turns_on_a_move, MEET, retained, [TO_ITS_START]
+    )
+    assert found == []
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        stopped_at(run="A-to-B"),
+        stopped_at(at="w_main"),
+        stopped_at(train="t2"),
+    ],
+    ids=[
+        "the stop records the other facing",
+        "the stop records another block",
+        "the stop does not name the train",
+    ],
+)
+def test_with_a_stop_the_row_s_trains_allow_no_turn(row: Payload) -> None:
+    """The row's `trains` records the turn, and `stop.trains` does not."""
+    retained = FACES | {TIMETABLE: row}
+    found = breaches_over(
+        adr_0019_facing_turns_on_a_move, MEET, retained, [TO_ITS_START]
+    )
+    assert found == WITH_NO_MOVE
+
+
 def test_a_leading_end_changes_in_a_turn_at_rest() -> None:
     """The facing names the same block and the other run in the same message.
     Whether the turn is allowed is the facing rule's question."""
