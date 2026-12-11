@@ -374,6 +374,57 @@ def test_on_releasing_a_held_train_asked_again_after_its_point_bounced() -> None
     press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
 
 
+def held_and_stopped_by_point_12(bus: InProcessBus) -> None:
+    """A throttle holds `single` in up_e as point 12 reports `closed`, which
+    lets its move to up_w through, then `thrown`, which stops it."""
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_e"})
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, "tc49/schedule/request_wanted", {"train": "single", "dest": ["up_w.B"]})
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": "t-1"})
+    for position in ("closed", "thrown"):
+        press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": position})
+
+
+def lever(bus: InProcessBus, speed: float) -> None:
+    press(bus, THROTTLE_WANTED, {"train": "single", "speed": speed, "throttle": "t-1"})
+
+
+def test_on_releasing_a_held_train_driven_on_after_its_point_bounced() -> None:
+    """After the bounce the throttle runs `single`'s head onto up_w.B, and 12
+    reporting `closed` again begins the move. The throttle stops the train
+    and lets go, and `layout` writes 0: the move gives no speed since the
+    wrong report (ADR-0097, decision 7). The invariants dropped the halted
+    mark as the move began and read that 0 as a train stopped mid-move
+    (#1644).
+    """
+    bus, app, clock = assembled()
+    held_and_stopped_by_point_12(bus)
+    lever(bus, 125.0)
+    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
+    settle(bus, app, clock)
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    lever(bus, 0.0)
+    settle(bus, app, clock)
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+
+def test_on_releasing_a_held_train_driven_in_after_its_point_bounced() -> None:
+    """The same, with 12 reporting `closed` again first: the head on up_w.B
+    begins the move (#1644).
+    """
+    bus, app, clock = assembled()
+    held_and_stopped_by_point_12(bus)
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    lever(bus, 125.0)
+    press(bus, SENSOR, {"addr": "up_w.B", "occupancy": "occupied"})
+    settle(bus, app, clock)
+    lever(bus, 0.0)
+    settle(bus, app, clock)
+    press(bus, TAKE_WANTED, {"train": "single", "throttle": None})
+
+
 def test_a_run_without_sensors_ended_by_arrived() -> None:
     """The setting on, `single` dragged from up_w to dn_e and said to have
     arrived, and the setting off: the rules below in that order (#1324)."""

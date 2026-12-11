@@ -2131,10 +2131,10 @@ class Record:
     def _lies(self, addr: str, payload: object) -> None:
         """A point saying where it lies: a position other than the one a
         move's `align` asked of it stops that train, which is then no longer
-        kept running by a release (ADR-0097, decision 7). That is a started
-        move, or one heard and let through, no longer waiting for its
-        reported points, that a throttle holds before it left (#1644). The
-        mark ends as the train's move begins or a new `move` for it is heard.
+        kept running by a release (ADR-0097, decision 7). The move may have
+        started. It may also be one heard and no longer waiting for its
+        reported points, whose train a throttle holds before it left (#1644).
+        The train stays halted until a new `move` for it is heard.
 
         The report a move waited for begins it where a person has already run
         the train's head in: `_sensor` left it for this, and no speed from
@@ -2398,7 +2398,6 @@ class Record:
         in (ADR-0097)."""
         del self.commanded[train]
         asked = self.aligned.pop(commanded.transit_id, {})
-        self.halted.discard(train)
         if train not in self.stands:
             self.zeroed -= {addr for addr, _ in _addresses(self.roster, train)}
         ends = transit_ends(self.layout, commanded.into, commanded.transit_id)
@@ -2421,8 +2420,10 @@ class Record:
         """A `state/taken`: each train it no longer names was let go of, and
         in `automatic` is owed a 0 unless it is mid-move over live rails, when
         it keeps running (ADR-0081, ADR-0083). Not mid-move is a move waiting
-        for a reported point, or one a wrong report stopped that stands, begun
-        or held before it left (ADR-0097, #1644)."""
+        for a reported point. It is also a train that stands after a wrong
+        report stopped it (`_lies`): one whose move had started, and one a
+        throttle held after its move was let through and before it left
+        (ADR-0097, #1644)."""
         before, after = taken(self.rows.get(TAKEN)), taken(payload)
         self.keeps -= after.keys()
         if driving(self.rows.get(DRIVING)) != AUTOMATIC:
