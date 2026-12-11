@@ -358,7 +358,7 @@ def test_a_drain_under_a_train_partway_along_its_route_cuts() -> None:
 
 def test_on_during_a_drain_ends_it() -> None:
     """A person asking for `on` during a drain ends it (ADR-0078), and the
-    railroad is the fold's again: the trains that were stopping carry on,
+    railroad is the fold's again: the trains being brought to rest carry on,
     and nothing moving reading false afterwards cuts nothing."""
     bus, _app = build()
     moves(bus, True)
