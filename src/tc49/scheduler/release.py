@@ -6,7 +6,8 @@ The scheduler tells it what the bus said and asks it what to do.
 
 `State` is a value. It holds what the scheduler was told of the railroad, and
 the loaded timetable where there is one: its phase, Record, how far it has
-run, the requests to start blocks not yet ended, and each entry's `Progress`.
+run, the requests to start blocks not yet ended, its `Stop` where it was
+stopped, and each entry's `Progress`.
 Every function that is told something takes a state and returns a new one. A
 state with no timetable loaded takes them all, and keeps what it was told for
 the timetable loaded next.
@@ -18,7 +19,7 @@ the timetable loaded next.
 | the trains on the layout | `placed(state, trains)` |
 | where each train on the layout stands, and which cross a transit | `located(state, trains, standing, crossing)` |
 | `request_submitted`, whoever wrote it | `announced(state, request, train)` |
-| `request_completed`, `_rejected`, `_cancelled` | `ended(state, request, how)` |
+| `request_completed`, `_rejected`, `_cancelled` | `ended(state, request, how, stands)` |
 | it submitted the request for an entry `due` listed | `released(state, index, request)` |
 | it applied the turn-round of an entry `due` listed | `turned(state, index)` |
 | it published `clock_wanted` because `starts` said so | `started(state)` |
@@ -28,6 +29,7 @@ the timetable loaded next.
 | `entry_wanted` | `changed(state, was, now)` |
 | `timetable_rename_wanted`, where the store has none of that name | `renamed(state, to)` |
 | `timetable_repeat_wanted` | `repeated(state, repeat)` |
+| `timetable_stop_wanted`, where `stops` says yes | `stopped(state, trains)` |
 | it makes a new timetable because `untitled` or `new` said so | `made(state, name, layout, trains)` |
 | it read a timetable from the store because `loads` said so | `loaded(state, timetable)` |
 | it submitted a request to a start block | `positioned(state, request)` |
@@ -92,13 +94,33 @@ The rules, in the words of #1345 and #1363:
   old repeat and r under the new one, each the whole repeats from `start`
   to the clock and 0 with the clock before `start`. Where that would put
   an entry below round 0, every entry moves by minus the lowest round
-  instead. An entry's state, request and ending stay. In `starting`, and in
-  `running` before the first clock row, the rounds stay (`repeated`).
+  instead. An entry's state, request and ending stay. In `stopped` the
+  rounds move the same way, with `stop.at` read in place of the clock. In
+  `starting`, and in `running` before the first clock row, the rounds stay
+  (`repeated`).
 - **Load.** A timetable a person asks for by name is loaded only while power
   reads `off`, and once the trains on the layout were told (`loads`). Its
   phase is `starting` and Record is off. The requests the scheduler submits to
   send trains to their start blocks are listed until each ends (`loaded`,
   `positioned`).
+- **Stop.** A person stops a `running` timetable, after a clock row was
+  told (`stops`). The phase is `stopped`. `stop.at` is the clock's time
+  rounded down to the minute. `stop.trains` takes each train the
+  timetable's `trains` names that is on the layout and has no request in
+  flight, where it stands. A train with a request in flight, whoever
+  submitted it, is added when the last request it had in flight at the
+  stop ends, however it ended, where it then stands. A request announced
+  after the stop does not hold it back. A train off the layout is left
+  out. Nothing is cancelled: an entry that is `out` follows its request
+  (`stopped`, `ended`).
+- **Stopped.** A `stopped` timetable releases no entry. While the state has
+  a `stop`, an entry's state and round are ruled with `stop.at` read in
+  place of the clock, so a stop changes no entry's state and a clock row
+  changes nothing. An entry due at `stop.at` that only the stop keeps back
+  is `held`, also where the request it waited on ends while stopped. An
+  entry that ends by arrival has `stop.at` as its `ended`. A drag and a turn-round add no
+  entry. Power `on` changes nothing. A load or a new timetable replaces it,
+  and the state then has no `stop`.
 - **Start.** A `starting` timetable starts by itself when power reads `on`,
   no request to a start block is listed, and every train its `trains` names
   that is on the layout stands in its start block, whichever way it faces.
@@ -145,8 +167,9 @@ The rules, in the words of #1345 and #1363:
   placed later.
 - **No retry.** A rejected or cancelled entry is not released again in its
   round. No entry is skipped for being late.
-- **Restart.** The first clock row gives the time. Each entry's round and
-  state come from the retained row (`restarted`).
+- **Restart.** The first clock row gives the time. The phase, `stop` and
+  each entry's round and state come from the retained row (`restarted`). A
+  train `stop.trains` did not yet name is not added after a restart.
 
 `State` applies Next round, Due, Order and Skipped when it is made. So every state
 holds them, and a function here only makes the new state, with `replace` or
@@ -164,7 +187,9 @@ from tc49.lib.timetable import (
     Timetable,
     TrainStart,
     read_entry,
+    read_time,
     read_timetable,
+    time_text,
 )
 
 UNTITLED = "untitled"
@@ -172,7 +197,8 @@ UNTITLED = "untitled"
 
 STARTING = "starting"
 RUNNING = "running"
-PHASES = (STARTING, RUNNING)
+STOPPED = "stopped"
+PHASES = (STARTING, RUNNING, STOPPED)
 """The phases of a loaded timetable."""
 
 LATER = "later"
@@ -212,6 +238,23 @@ class Progress:
 
 
 @dataclass(frozen=True)
+class Stop:
+    """Where a stopped timetable was stopped."""
+
+    at: int
+    """The clock's time at the stop, rounded down to the minute, in seconds
+    since midnight of day 0."""
+    trains: Mapping[str, TrainStart]
+    """Train to where it stood at the stop, for each train noted so far."""
+    waiting: Mapping[str, frozenset[str]] = field(
+        default_factory=dict[str, frozenset[str]]
+    )
+    """Train to the ids of the requests it had in flight at the stop that
+    have not ended. It is noted in `trains` when the last of them ends. Empty
+    after a restart."""
+
+
+@dataclass(frozen=True)
 class Release:
     """An entry to release now: `entry.to` to compose as a drag of
     `entry.train`, or a turn-round where `entry.turn`."""
@@ -237,7 +280,7 @@ class State:
     """The loaded timetable, or None. The fields down to `progress` mean
     nothing without one."""
     phase: str = STARTING
-    """`starting` or `running`."""
+    """`starting`, `running` or `stopped`."""
     record: bool = False
     """Whether a person's drags and turn-rounds are added as entries."""
     awaited: bool = False
@@ -266,6 +309,8 @@ class State:
     crossing: frozenset[str] = frozenset()
     """The trains crossing a transit out of the block they stand in, as the
     scheduler last told them (`located`)."""
+    stop: Stop | None = None
+    """Where the timetable was stopped, in `stopped`. None otherwise."""
 
     def __post_init__(self) -> None:
         if self.timetable is None:
@@ -327,20 +372,28 @@ def announced(state: State, request: str, train: str) -> State:
     return replace(state, in_flight={**state.in_flight, request: train})
 
 
-def ended(state: State, request: str, how: str) -> State:
+def ended(
+    state: State, request: str, how: str, stands: TrainStart | None = None
+) -> State:
     """The state after the request with the id `request` ended: `how` is
-    `completed`, `rejected` or `cancelled`.
+    `completed`, `rejected` or `cancelled`. `stands` is where its train
+    stands now, its block and facing as the facing the scheduler holds names
+    them, or None where it holds none.
 
     The entry that went out as it is `ended` at the clock's time, `rejected`
     or `cancelled`, in its round, and is not released again in that round. A request to a
-    start block is no longer listed in `positioning`.
+    start block is no longer listed in `positioning`. While the state has a
+    `stop`, an entry that ends by arrival is `ended` at `stop.at`, and a
+    train whose last request in flight at the stop this was is noted in
+    `stop.trains` as `stands` says, unless `stands` is None.
     """
+    arrived = state.clock if state.stop is None else state.stop.at
     progress = tuple(
         (
             replace(
                 one,
                 state=_ENDINGS[how],
-                ended=state.clock if how == COMPLETED else None,
+                ended=arrived if how == COMPLETED else None,
             )
             if one.state == OUT and one.request == request
             else one
@@ -354,7 +407,26 @@ def ended(state: State, request: str, how: str) -> State:
         in_flight={
             one: train for one, train in state.in_flight.items() if one != request
         },
+        stop=_noted(state.stop, state.in_flight.get(request), request, stands),
     )
+
+
+def _noted(
+    stop: Stop | None, train: str | None, request: str, stands: TrainStart | None
+) -> Stop | None:
+    """`stop` after `train`'s request `request` ended with the train at
+    `stands`: where it was the last request the train had in flight at the
+    stop, the train is noted in `stop.trains`, unless `stands` is None."""
+    if stop is None or train is None or train not in stop.waiting:
+        return stop
+    left = stop.waiting[train] - {request}
+    waiting = {one: ids for one, ids in stop.waiting.items() if one != train}
+    if left:
+        return replace(stop, waiting=waiting | {train: left})
+    trains = dict(stop.trains)
+    if stands is not None:
+        trains[train] = stands
+    return replace(stop, trains=trains, waiting=waiting)
 
 
 def released(state: State, index: int, request: str) -> State:
@@ -602,8 +674,9 @@ def repeated(state: State, repeat: int) -> State:
     `_round` counts it. Where that would put an entry below round 0, every
     entry moves by minus the lowest round instead. So the entries keep
     their rounds relative to each other, and a train late by a round stays
-    late by a round. An entry's state, request and ending stay. In `starting`,
-    and where no clock was told, the rounds stay.
+    late by a round. An entry's state, request and ending stay. In
+    `stopped` the rounds move the same way, with `stop.at` read in place of
+    the clock. In `starting`, and where no clock was told, the rounds stay.
     """
     if state.timetable is None or state.power != OFF:
         return state
@@ -612,8 +685,12 @@ def repeated(state: State, repeat: int) -> State:
     except ValueError:  # an entry outside the repeat
         return state
     shift = 0
-    if state.phase == RUNNING and state.clock is not None:
-        shift = _round(replace(state, timetable=timetable)) - _round(state)
+    clock = state.clock if state.phase == RUNNING else None
+    if state.stop is not None:
+        clock = state.stop.at
+    if clock is not None:
+        then = replace(state, clock=clock)
+        shift = _round(replace(then, timetable=timetable)) - _round(then)
         shift = max(shift, -min((one.round for one in state.progress), default=0))
     progress = tuple(replace(one, round=one.round + shift) for one in state.progress)
     return replace(state, timetable=timetable, progress=progress)
@@ -712,6 +789,43 @@ def _in_place(state: State) -> bool:
     )
 
 
+def stops(state: State) -> bool:
+    """Whether a person's stop is taken, which the scheduler does with
+    `stopped`: the timetable is `running` and a clock row was told. In any
+    other phase, with no timetable loaded, and after a restart until the
+    first clock row, the answer is no."""
+    return (
+        state.timetable is not None
+        and state.phase == RUNNING
+        and state.clock is not None
+    )
+
+
+def stopped(state: State, trains: Mapping[str, TrainStart]) -> State:
+    """The state after a person stopped the timetable, where `stops` said
+    yes: `trains` is where each train on the layout stands, its block as the
+    allocation names it and the facing the scheduler holds.
+
+    The phase is `stopped`. `stop.at` is the clock's time rounded down to the
+    minute. `stop.trains` takes each train the timetable's `trains` names
+    that is in `trains` and has no request in flight. A train with requests
+    in flight waits for them in `stop.waiting`, and `ended` notes it once the
+    last of them ends. Nothing is cancelled."""
+    timetable = state.timetable
+    assert timetable is not None and state.clock is not None
+    waiting: dict[str, frozenset[str]] = {}
+    for request, train in state.in_flight.items():
+        if train in timetable.trains and train in trains:
+            waiting[train] = waiting.get(train, frozenset()) | {request}
+    noted = {
+        train: start
+        for train, start in trains.items()
+        if train in timetable.trains and train not in waiting
+    }
+    at = state.clock - state.clock % 60
+    return replace(state, phase=STOPPED, stop=Stop(at, noted, waiting))
+
+
 def started(state: State) -> State:
     """The state after the scheduler asked for the clock to be set to the
     timetable's start time: `running`, the clock at `start` on day 0, with
@@ -756,7 +870,8 @@ def row(state: State) -> dict[str, Any]:
     `entries`: each entry's document fields, its `state`, its `round`,
     `request` where it went out as a request and `ended` where it ended by
     arrival. `repeat` and each entry's `at` are in the time form
-    (`tc49.lib.timetable`).
+    (`tc49.lib.timetable`). `stop` where the state has one: `at` in the time
+    form, day included, and `trains` as `trains` has them.
     """
     if state.timetable is None:
         return {"timetable": None}
@@ -770,7 +885,7 @@ def row(state: State) -> dict[str, Any]:
         if progress.ended is not None:
             entry["ended"] = progress.ended
         entries.append(entry)
-    return {
+    said = {
         "timetable": document["timetable"],
         "phase": state.phase,
         "record": state.record,
@@ -780,6 +895,15 @@ def row(state: State) -> dict[str, Any]:
         "positioning": list(state.positioning),
         "entries": entries,
     }
+    if state.stop is not None:
+        said["stop"] = {
+            "at": time_text(state.stop.at),
+            "trains": {
+                train: {"at": start.at, "facing": start.facing}
+                for train, start in state.stop.trains.items()
+            },
+        }
+    return said
 
 
 def restarted(said: object, document: Timetable) -> State | None:
@@ -788,10 +912,11 @@ def restarted(said: object, document: Timetable) -> State | None:
     store has under the name it gives. None where the row cannot be read or
     names another timetable.
 
-    The phase, Record, `positioning` and each entry's state, round, request
-    and ending are the row's. So are the start time, the repeat, the trains
-    and the entries where the document's differ. The document gives the
-    railroad's name.
+    The phase, Record, `positioning`, `stop` and each entry's state, round,
+    request and ending are the row's. So are the start time, the repeat,
+    the trains and the entries where the document's differ. The document
+    gives the railroad's name. A `stopped` row has `stop` and a `running`
+    one has none. No train waits to be noted in `stop.trains`.
 
     The state has been told nothing of the railroad. Its clock is None, and
     the first clock row gives it (`clocked`).
@@ -851,13 +976,37 @@ def _read(said: object, document: Timetable) -> State:
         or not all(isinstance(one, str) for one in positioning)
     ):
         raise ValueError("the phase, Record or a request id does not read")
+    phase, stop = fields["phase"], "stop" in fields
+    if (phase == STOPPED and not stop) or (phase == RUNNING and stop):
+        raise ValueError("a stopped row has stop and a running one none")
     return State(
         replace(timetable, entries=tuple(entry for entry, _ in listed)),
         fields["phase"],
         fields["record"],
         positioning=tuple(positioning),
         progress=tuple(progress for _, progress in listed),
+        stop=_read_stop(fields["stop"], document) if "stop" in fields else None,
     )
+
+
+def _read_stop(said: object, document: Timetable) -> Stop:
+    """The `Stop` a row's `stop` says, or a `KeyError`, `TypeError` or
+    `ValueError` where it cannot be read. Its `trains` are read as a
+    timetable's are."""
+    if not isinstance(said, dict):
+        raise TypeError("stop is no mapping")
+    fields = cast(dict[str, Any], said)
+    trains = read_timetable(
+        {
+            "timetable": document.name,
+            "layout": document.layout,
+            "start": "00:00",
+            "repeat": "1d00:00",
+            "trains": fields["trains"],
+            "entries": [],
+        }
+    ).trains
+    return Stop(read_time(fields["at"], "stop.at"), trains)
 
 
 def _list(value: object) -> list[Any]:
@@ -892,10 +1041,14 @@ def _once(
 ) -> tuple[tuple[Progress, ...], list[int]]:
     """`_ruled` applied once: each entry in a final state whose next round
     has begun moves to it, then each entry that is `later` or `held` is
-    ruled on in order of round and then position."""
+    ruled on in order of round and then position. The clock read is the
+    state's in `running`, `stop.at` where the state has a `stop`, and none
+    otherwise."""
     timetable = state.timetable
     assert timetable is not None
-    clock = None if state.phase == STARTING else state.clock
+    clock = state.clock if state.phase == RUNNING else None
+    if state.stop is not None:
+        clock = state.stop.at
     ruled = [
         (
             replace(one, state=LATER, request=None, round=one.round + 1)
