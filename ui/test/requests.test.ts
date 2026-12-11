@@ -13,11 +13,12 @@
  * each gesture means.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../src/ui/tc-app.js";
 import "../src/ui/tc-requests.js";
 import { reordering, requestRows, type Listed, type RequestRow } from "../src/model/requests.js";
+import type { Entry, Scheduled, Timetable } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { RequestReorder, TcRequests } from "../src/ui/tc-requests.js";
 import { columnHeading } from "../src/ui/shared.styles.js";
@@ -343,6 +344,103 @@ describe("tc-requests", () => {
       false,
       false,
     ]);
+  });
+});
+
+/** The list with a timetable loaded
+ *  ([#1669](https://github.com/rails49/control/issues/1669)): the requests in
+ *  the dispatcher's order, then the entries to come, then the done ones. */
+describe("tc-requests with a timetable", () => {
+  /** In the timetable's order. `goods` and `express` are out, at times in the
+   *  other order than the dispatcher serves them. */
+  const ENDED: Scheduled = { entry: way("06:01", "local", "d.A"), state: "ended", round: 0, request: "l0" };
+  const GOODS: Scheduled = { entry: way("06:02", "goods", "b.A"), state: "out", round: 0, request: "g1" };
+  const EXPRESS: Scheduled = { entry: way("06:03", "express", "a.B"), state: "out", round: 0, request: "e1" };
+  const SHUNTER: Scheduled = { entry: way("06:04", "shunter", "c.A"), state: "held", round: 0 };
+  const LATER: Scheduled = { entry: way("06:30", "local", "c.B"), state: "later", round: 0 };
+
+  function way(at: string, train: string, end: string): Entry {
+    return { at, train, to: [end] };
+  }
+
+  function loaded(...entries: Scheduled[]): Timetable {
+    return { name: "evening", phase: "running", record: false, start: 21_600, repeat: 86_400, trains: {}, entries };
+  }
+
+  async function shown(timetable: Timetable): Promise<TcRequests> {
+    const element = await list(ROWS);
+    element.timetable = timetable;
+    await element.updateComplete;
+    return element;
+  }
+
+  /** Each row's time and state. */
+  function timed(element: TcRequests): string[][] {
+    return [...element.renderRoot.querySelectorAll("li")].map((row) =>
+      [".time", ".train", ".state"].map((part) => row.querySelector(part)!.textContent!.trim()),
+    );
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it("draws the requests, then the entries to come, then the done ones", async () => {
+    const element = await shown(loaded(ENDED, GOODS, EXPRESS, SHUNTER, LATER));
+    expect(timed(element)).toEqual([
+      ["06:03", "express", "underway"],
+      ["06:02", "goods", "waiting"],
+      ["", "goods", "waiting"],
+      ["", "local", "waiting"],
+      ["06:04", "shunter", "held"],
+      ["06:30", "local", "later"],
+      ["06:01", "local", "ended"],
+    ]);
+  });
+
+  /** `shunter`'s request is not yet in the dispatcher's picture: its row
+   *  heads the entries to come. */
+  it("scrolls to the row of an entry that goes out", async () => {
+    const seen: string[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      seen.push(this.querySelector(".time")!.textContent!);
+    });
+    const element = await shown(loaded(GOODS, EXPRESS, SHUNTER, LATER));
+    element.timetable = loaded(GOODS, EXPRESS, { ...SHUNTER, state: "out", request: "s1" }, LATER);
+    await element.updateComplete;
+    expect(seen.at(-1)).toBe("06:04");
+  });
+
+  it("asks before null for a waiting row let go anywhere below the last request", async () => {
+    const element = await shown(loaded(ENDED, GOODS, EXPRESS, SHUNTER, LATER));
+    for (const at of [4, 5, 6, 7]) {
+      expect(reorders(element, () => element.move("g2", at))).toEqual([{ id: "g2", before: null }]);
+    }
+  });
+
+  it("keeps an open row open, and its fields, when its entry ends", async () => {
+    const element = await shown(loaded(ENDED, GOODS, EXPRESS, SHUNTER, LATER));
+    element.renderRoot.querySelectorAll("li")[0]!.click();
+    await element.updateComplete;
+    const fields = element.renderRoot.querySelector("tc-entry");
+    expect(fields).not.toBeNull();
+
+    element.requests = ROWS.slice(1);
+    element.timetable = loaded(ENDED, GOODS, { ...EXPRESS, state: "ended" }, SHUNTER, LATER);
+    await element.updateComplete;
+    const rows = [...element.renderRoot.querySelectorAll("li")];
+    expect(rows.map((row) => row.querySelector("tc-entry") !== null)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(rows[6]!.querySelector("tc-entry")).toBe(fields);
+    expect(rows[6]!.querySelector(".state")!.textContent!.trim()).toBe("ended");
   });
 });
 

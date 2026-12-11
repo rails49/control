@@ -28,15 +28,16 @@
  * runs without sensors an underway row also has "arrived" before its cancel,
  * for the person to say the train is in its destination block (#1323).
  *
- * With a timetable loaded the rows are its entries, then the requests no
- * entry went out as (`model/timetable.ts`). An entry that is out while the
- * dispatcher lists its request is that request's row with the entry's time,
- * dwell and description. A row that is ended, rejected, cancelled or skipped
- * is dimmed. The stylesheet shows Dwell and Description where the list is
- * wide. Each time the timetable is handed in, the list is scrolled to its
- * newest entry: one just recorded, or the one that went out last (`newest` in
- * `model/timetable.ts`). It is not scrolled for an entry that ends, or while
- * a row is open.
+ * With a timetable loaded the rows are the requests in the dispatcher's
+ * order, then the entries still to come, then the entries that are done
+ * (`listRows` in `model/timetable.ts`, #1669). An entry whose request the
+ * dispatcher lists is that request's row with the entry's time, dwell and
+ * description. A row that is ended, rejected, cancelled or skipped is
+ * dimmed. The stylesheet shows Dwell and Description where the list is
+ * wide. Each time the timetable is handed in, the list is scrolled to the
+ * row of its newest entry: one just recorded, or the one that went out last
+ * (`newest` and `rowOf` in `model/timetable.ts`). It is not scrolled for an
+ * entry that ends, or while a row is open.
  *
  * A tap on an entry's row opens it
  * ([#1358](https://github.com/rails49/control/issues/1358)): `tc-entry` is
