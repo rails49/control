@@ -24,6 +24,7 @@ import {
   asking,
   edited,
   followed,
+  listRows,
   misnamed,
   placeOf,
   same,
@@ -274,7 +275,6 @@ describe("the open row", () => {
       { entry: TURN, state: "held" },
     ];
     expect(followed(open(later, moved), said)).toEqual(open(moved));
-    expect(placeOf(said, moved)).toBe(0);
   });
 
   it("is none once no row lists its entry", () => {
@@ -282,11 +282,19 @@ describe("the open row", () => {
     expect(followed(null, rows)).toBeNull();
   });
 
-  /** The scheduler changes the first of two entries that read the same. */
-  it("is at the first of two rows whose entries read the same", () => {
-    const twice: ListRow[] = [...rows, { entry: { ...TURN }, state: "later" }];
-    expect(placeOf(twice, TURN)).toBe(1);
-    expect(placeOf(rows, { ...TURN, at: "07:00" })).toBe(-1);
+  /** The scheduler changes the first in the timetable of two entries that
+   *  read the same. The second is the request `g1`, so its row is above the
+   *  first's. */
+  it("is at the row of the first in the timetable of two entries that read the same", () => {
+    const timetable = loaded(
+      { entry: TURN, state: "held", round: 0 },
+      { entry: { ...TURN }, state: "out", round: 0, request: "g1" },
+    );
+    const twice = listRows(timetable, SERVED);
+    expect(twice[1]!.request?.id).toBe("g1");
+    expect(placeOf(twice, timetable, TURN)).toBe(3);
+    expect(placeOf(twice, timetable, { ...TURN, at: "07:00" })).toBe(-1);
+    expect(placeOf(twice, null, TURN)).toBe(-1);
   });
 });
 
@@ -692,6 +700,22 @@ describe("tc-requests with a row tapped", () => {
     const element = await list();
     await tap(element, at);
     expect(open(element)).toEqual([at]);
+  });
+
+  /** The scheduler changes the first of two entries that read the same in
+   *  the timetable's order. Here that one is `later`, and its row is below
+   *  the other's, which is the request `l1`. */
+  it("opens the first in the timetable of two entries that read the same", async () => {
+    const twice = { at: "06:40", train: "local", to: ["c.B"] };
+    const element = await list(
+      loaded(
+        { entry: twice, state: "later", round: 0 },
+        { entry: { ...twice }, state: "out", round: 0, request: "l1" },
+      ),
+    );
+    expect(rows(element)[2]!.dataset.id).toBe("l1");
+    await tap(element, 3);
+    expect(open(element)).toEqual([3]);
   });
 
   it("closes the open row at a second tap, and opens another at a tap on it", async () => {
