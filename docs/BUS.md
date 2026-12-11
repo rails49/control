@@ -1452,7 +1452,8 @@ payload is read defensively, and one that fails the read is dropped.
     ([#1345](https://github.com/rails49/control/issues/1345), [#1354](https://github.com/rails49/control/issues/1354), [#1365](https://github.com/rails49/control/issues/1365)).
 - `tc49/schedule/timetable_start_wanted` — browser-writable — no fields.
   Starts the loaded timetable while its phase is `starting`, whatever power
-  reads and whether or not a request to a start block is still out: the
+  reads, whether or not a request to a start block is still out, and
+  wherever its trains stand: the
   scheduler publishes `tc49/layout/clock_wanted` with the timetable's start
   time on day 0 and the phase is `running`. Before that, and before any
   entry is released, each train in its start block facing the other run
@@ -1464,9 +1465,15 @@ payload is read defensively, and one that fails the read is dropped.
   - `timetable`: the loaded timetable's name, or `null`, in which case no
     other field is present.
   - `phase`: `starting` or `running`. A new timetable is `running` at once. A
-    timetable a person loads is `starting` until it starts: when
-    `positioning` is empty and power reads `on`, or at
-    `timetable_start_wanted`. A running timetable repeats every `repeat`
+    timetable a person loads is `starting` until it starts: when power
+    reads `on`, `positioning` is empty and each train its `trains` name
+    that is on the layout stands in its start block, or at
+    `timetable_start_wanted`. A train stands in the block
+    `tc49/dispatch/state/allocation` names for it, whichever way it faces.
+    A train that row's `crossing` names stands in no block, and a train off
+    the layout is not waited for. So a train whose request to its start
+    block was rejected or cancelled holds the start until a person drags or
+    places it there. A running timetable repeats every `repeat`
     and never ends. It stays loaded until another is loaded or made.
   - `record`: boolean, whether a drag or a turn-round adds an entry. Off
     after a load.

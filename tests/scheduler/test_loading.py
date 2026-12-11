@@ -13,6 +13,8 @@ and `express_2` in `up_e` facing `B-to-A`. The timetable `evening` starts at
 and `local_3`, which is off the layout, in `yard_e`.
 """
 
+import pytest
+
 from tc49.lib.bus import InProcessBus, Payload
 from tc49.lib.clock import Clock
 from tc49.lib.fast_clock import DAY_S
@@ -54,6 +56,9 @@ TRAINS = {
 
 TO_START = f"express_2-{NONCE}-1"
 """The id of the request that sends `express_2` to its start block."""
+
+AT_START = {"freight_1": "yard_w", "express_2": "dn_w"}
+"""Where the trains stand once `express_2` has reached its start block."""
 
 
 def evening(*entries: Entry, trains: dict[str, TrainStart] | None = None) -> Timetable:
@@ -265,8 +270,8 @@ def test_a_request_of_the_timetable_loaded_before_is_not_asked_again() -> None:
 
 
 def test_the_timetable_starts_when_the_last_request_to_a_start_block_ends() -> None:
-    """With power on: `clock_wanted` carries the start time and no speed-up,
-    and the row reads `running`."""
+    """With power on and the train in its start block: `clock_wanted`
+    carries the start time and no speed-up, and the row reads `running`."""
     bus = standing(Store(evening()))
     load(bus)
     power(bus, "on")
@@ -276,6 +281,10 @@ def test_the_timetable_starts_when_the_last_request_to_a_start_block_ends() -> N
     assert row(bus)["phase"] == "starting"
 
     say(bus, COMPLETED, {"id": TO_START})
+
+    assert asked == []
+
+    allocation(bus, AT_START)
 
     assert payloads(asked) == [{"time": at("06:00")}]
     assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
@@ -288,6 +297,7 @@ def test_with_power_off_the_timetable_does_not_start_until_it_reads_on() -> None
     asked = collect(bus, CLOCK_WANTED)
 
     say(bus, COMPLETED, {"id": TO_START})
+    allocation(bus, AT_START)
 
     assert asked == []
     assert row(bus)["phase"] == "starting"
@@ -338,6 +348,174 @@ def test_a_start_gesture_with_no_timetable_loaded_is_dropped() -> None:
     say(bus, START_WANTED, {})
 
     assert asked == []
+
+
+CANCELLED = "tc49/dispatch/request_cancelled"
+
+
+def out_of_place(ending: str) -> InProcessBus:
+    """A scheduler with `evening` loaded and power on, whose requests that
+    send `express_2` to its start block ended as `ending` says: both
+    rejected `unreachable`, the first cancelled, or the first rejected
+    `no_fit`. `express_2` still stands in `up_e`."""
+    bus = standing(Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",)))))
+    load(bus)
+    power(bus, "on")
+    if ending == "unreachable":
+        reject(bus, TO_START)
+        reject(bus, AGAIN)
+    elif ending == "cancelled":
+        say(bus, CANCELLED, {"id": TO_START})
+    else:
+        reject(bus, TO_START, "no_fit")
+    clock(bus, "06:30")
+    return bus
+
+
+ENDINGS = ["unreachable", "cancelled", "no_fit"]
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_a_timetable_waits_for_a_train_its_request_left_out_of_place(
+    ending: str,
+) -> None:
+    """With power on and no request to a start block out, the row stays
+    `starting` and no entry is released."""
+    bus = out_of_place(ending)
+    seen = collect(bus, CLOCK_WANTED) + collect(bus, SUBMITTED)
+
+    clock(bus, "06:31")
+
+    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
+    assert states(bus) == ["later"]
+    assert seen == []
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+def test_a_train_that_reaches_its_start_block_starts_the_timetable(
+    ending: str,
+) -> None:
+    bus = out_of_place(ending)
+    asked = collect(bus, CLOCK_WANTED)
+
+    allocation(bus, AT_START)
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_train_crossing_out_of_its_start_block_holds_the_start() -> None:
+    bus = out_of_place("unreachable")
+    asked = collect(bus, CLOCK_WANTED)
+
+    say(
+        bus,
+        ALLOCATION,
+        {
+            "trains": AT_START,
+            "crossing": {"express_2": "dn_w_to_up_w"},
+            "occupied": {},
+            "locks": {},
+            "requests": [],
+        },
+    )
+
+    assert asked == []
+    assert row(bus)["phase"] == "starting"
+
+
+def test_a_persons_drag_into_the_start_block_starts_the_timetable() -> None:
+    bus = out_of_place("unreachable")
+    asked = collect(bus, CLOCK_WANTED)
+    sent = collect(bus, SUBMITTED)
+
+    drag(bus, "express_2", "dn_w")
+
+    assert [payload["dest"] for payload in payloads(sent)] == [["dn_w.A", "dn_w.B"]]
+    assert asked == []
+
+    allocation(bus, AT_START)
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_person_starts_a_timetable_with_a_train_out_of_place() -> None:
+    bus = out_of_place("unreachable")
+    asked = collect(bus, CLOCK_WANTED)
+
+    say(bus, START_WANTED, {})
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def restarted_out_of_place(*left_out: str) -> InProcessBus:
+    """A scheduler restarted over the rows `out_of_place` leaves, with power
+    on, less the topics `left_out`: the timetable `starting`, no request to
+    a start block out, and `express_2` in `up_e`."""
+    rows = out_of_place("unreachable").last_values
+    store = Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",))))
+    return restarted(
+        store, {topic: row for topic, row in rows.items() if topic not in left_out}
+    )
+
+
+def test_a_restart_with_power_on_before_the_allocation_waits_for_the_train() -> None:
+    bus = restarted_out_of_place(ALLOCATION)
+    asked = collect(bus, CLOCK_WANTED)
+
+    assert row(bus)["phase"] == "starting"
+
+    allocation(bus)
+
+    assert asked == []
+    assert row(bus)["phase"] == "starting"
+
+    allocation(bus, AT_START)
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_restart_with_no_facing_row_waits_for_the_train() -> None:
+    """Where a train stands is the allocation row's, whatever facing the
+    scheduler holds for it."""
+    bus = restarted_out_of_place(FACING)
+    asked = collect(bus, CLOCK_WANTED)
+
+    assert asked == []
+    assert row(bus)["phase"] == "starting"
+
+    allocation(bus, AT_START)
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_person_starts_a_timetable_after_a_restart_before_the_allocation() -> None:
+    bus = restarted_out_of_place(ALLOCATION)
+    asked = collect(bus, CLOCK_WANTED)
+
+    say(bus, START_WANTED, {})
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
+
+
+def test_a_load_with_every_train_in_its_start_block_starts_when_power_reads_on() -> (
+    None
+):
+    bus = standing(Store(evening(trains=IN_PLACE)))
+    load(bus)
+    asked = collect(bus, CLOCK_WANTED)
+
+    assert row(bus)["phase"] == "starting"
+
+    power(bus, "on")
+
+    assert payloads(asked) == [{"time": at("06:00")}]
+    assert row(bus)["phase"] == "running"
 
 
 def test_a_load_replaces_the_loaded_timetable_and_leaves_its_requests_alone() -> None:
@@ -727,14 +905,17 @@ def test_a_restart_adopts_a_loaded_timetable_and_its_requests_to_start_blocks() 
     assert asked == []
 
     say(bus, COMPLETED, {"id": TO_START})
+    allocation(bus, AT_START)
 
     assert payloads(asked) == [{"time": at("06:00")}]
     assert row(bus)["phase"] == "running"
 
 
 def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> None:
+    """The train reached its start block while the scheduler was down."""
     store = Store(evening())
     rows = standing_loaded(store)
+    rows[ALLOCATION] = rows[ALLOCATION] | {"trains": AT_START}
 
     bus = restarted(store, rows)
     asked = collect(bus, CLOCK_WANTED)

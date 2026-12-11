@@ -458,9 +458,9 @@ def recording_run() -> Recorded:
 def loading_run() -> Recorded:
     """A scheduler given a store, as `tests/scheduler/test_loading.py`
     builds one: `evening` loaded with `express_2` standing elsewhere, the
-    request to its start block completed, power on, and the entry at
-    06:02 released. Every topic the test writes is left out, so what is
-    left is the scheduler's."""
+    request to its start block completed and the train there, power on, and
+    the entry at 06:02 released. Every topic the test writes is left out,
+    so what is left is the scheduler's."""
     entry = Entry(test_recording.at("06:02"), "freight_1", ("dn_e",))
     bus = test_loading.standing(test_recording.Store(test_loading.evening(entry)))
     seen = recording(bus)
@@ -468,6 +468,7 @@ def loading_run() -> Recorded:
     test_recording.say(
         bus, "tc49/dispatch/request_completed", {"id": test_loading.TO_START}
     )
+    test_recording.allocation(bus, test_loading.AT_START)
     test_recording.power(bus, "on")
     test_recording.clock(bus, "06:00")
     test_recording.clock(bus, "06:02")

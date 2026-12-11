@@ -137,10 +137,16 @@ It **loads** a timetable and **releases** its entries on the fast clock
   listed in `positioning` ends, and when the timetable starts, before any
   entry is released. At no other time: a train a person turns after the
   load stays turned until the start. The turn adds no entry.
-- It starts when the last of them has ended and power reads `on`, or when a
-  person asks on `tc49/schedule/timetable_start_wanted`: the scheduler
-  publishes `tc49/layout/clock_wanted` with the start time on day 0, and
-  the phase is `running`.
+- It starts when power reads `on`, the last of them has ended, and each
+  train its `trains` names that is on the layout stands in its start block,
+  whichever way it faces: the block the allocation row names for it, with
+  the row's `crossing` not naming it. A train off the layout is not waited
+  for. So a train whose request was rejected or cancelled holds the start
+  until a person drags or places it there. It also starts when a person
+  asks on `tc49/schedule/timetable_start_wanted`, whatever power reads and
+  wherever its trains stand. The scheduler publishes
+  `tc49/layout/clock_wanted` with the start time on day 0, and the phase
+  is `running`.
 - An entry the rule says is due is released: one with `to` as a drag of its
   train to those arrival ends, which chains after the train's latest
   request in flight as a person's drag does, and a turn-round as the
@@ -279,6 +285,9 @@ class Scheduler:
         # Train -> the block it stands in, as the last allocation row read
         # names it. None until one was read.
         self._standing: dict[str, str] | None = None
+        # The trains the last allocation row read names as crossing a
+        # transit out of the block they stand in.
+        self._crossers: frozenset[str] = frozenset()
         # Whether an allocation row's request list was read: the first one
         # says which requests ended while this process was not up.
         self._listed = False
@@ -993,14 +1002,15 @@ class Scheduler:
 
     def _stood(self, payload: Payload) -> None:
         """An allocation row: where each train stands, which a new
-        timetable's `trains` are read off. The first one whose request list
-        can be read also says which requests are in flight, and an entry
-        that is `out` whose request it does not list has ended
-        (`release.listed`)."""
+        timetable's `trains` are read off, and which trains cross a transit.
+        The first one whose request list can be read also says which
+        requests are in flight, and an entry that is `out` whose request it
+        does not list has ended (`release.listed`)."""
         stated = kept_allocation(payload)
         if stated is None:
             return
         self._standing = stated.trains
+        self._crossers = frozenset(stated.crossing)
         requests = listed_requests(payload)
         if requests is not None and not self._listed:
             self._listed = True
@@ -1030,8 +1040,9 @@ class Scheduler:
 
     def _start_wanted(self, payload: Payload) -> None:
         """A `timetable_start_wanted` gesture: a `starting` timetable is
-        started, whatever power reads and whichever requests to start blocks
-        are still out. Dropped in any other phase and with none loaded."""
+        started, whatever power reads, whichever requests to start blocks
+        are still out and wherever its trains stand. Dropped in any other
+        phase and with none loaded."""
         if wanted_start(payload) and release.starts(self._state, asked=True):
             self._start()
 
@@ -1102,10 +1113,10 @@ class Scheduler:
 
     def _settle(self) -> None:
         """What follows every message the scheduler takes, where it was
-        given a store: the release rule is told the trains on the layout and
-        where each stands (`release.located`) and asked what to do, the
-        timetable's document is written where it changed, and the state row
-        is published where it changed (#1352). What the rule answers is
+        given a store: the release rule is told the trains on the layout,
+        where each stands and which cross a transit (`release.located`), and
+        asked what to do, the timetable's document is written where it
+        changed, and the state row is published where it changed (#1352). What the rule answers is
         `untitled` made, the loaded timetable started (`_start`) and its due
         entries released (`_release`), in that order (#1353).
 
@@ -1120,7 +1131,9 @@ class Scheduler:
             on_layout = frozenset(stands)
             if on_layout != self._state.placed:
                 self._state = release.placed(self._state, on_layout)
-            self._state = release.located(self._state, stands)
+            self._state = release.located(
+                self._state, stands, self._standing, self._crossers
+            )
         if release.untitled(self._state):
             self._make(release.UNTITLED)
         if release.starts(self._state):
