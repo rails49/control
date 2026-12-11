@@ -582,26 +582,24 @@ def test_a_load_of_another_railroad_clears_the_settled_readings(
     witness.close()
 
 
-def test_a_speed_a_person_sets_is_said_and_kept_with_the_railroad(
+def test_a_gap_a_person_sets_is_said_and_kept_with_the_railroad(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
-    """`clear` alone, said at once and written beside the railroad's other
-    documents with `caution` and the gap as they were, as `layout` keeps it
-    (#1140)."""
+    """Said at once and written beside the railroad's other documents, as
+    `layout` keeps it (#1140)."""
     store.start()
     witness, heard = watching(broker)
     app.start()
     assert drained(witness, lambda: rows(heard, SETTINGS) != []), "no settings came"
-    witness.publish(SETTINGS_WANTED, {"speeds": {"clear": 125}})
+    witness.publish(SETTINGS_WANTED, {"point_gap": 1.5})
     assert drained(
         witness,
-        lambda: any(row["speeds"]["clear"] == 125 for row in rows(heard, SETTINGS)),
-    ), "the speed was never said"
+        lambda: any(row["point_gap"] == 1.5 for row in rows(heard, SETTINGS)),
+    ), "the gap was never said"
     path = root / "layouts" / f"{RAILROAD_NAME}.settings.yaml"
-    assert until(path.exists), "the speed was never kept"
+    assert until(path.exists), "the gap was never kept"
     assert AssetStore(root).settings(RAILROAD_NAME) == {
-        "point_gap": POINT_GAP_S,
-        "speeds": {"clear": 125.0, "caution": 30.0},
+        "point_gap": 1.5,
         "short_blocks": False,
         "without_sensors": False,
     }
@@ -612,8 +610,7 @@ def test_short_blocks_a_person_sets_is_kept_and_said_by_the_next_simulator(
     broker: Broker, store: Store, root: Path
 ) -> None:
     """Said at once, written to the railroad's `settings.yaml` beside the gap
-    and the speeds as they stood, and read by the next app to start
-    (#1286)."""
+    as it stood, and read by the next app to start (#1286)."""
     store.start()
     first = App(broker, store)
     witness, heard = watching(broker)
@@ -630,7 +627,6 @@ def test_short_blocks_a_person_sets_is_kept_and_said_by_the_next_simulator(
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(RAILROAD_NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": {"clear": 60.0, "caution": 30.0},
             "short_blocks": True,
             "without_sensors": False,
         }
@@ -659,9 +655,9 @@ def test_short_blocks_a_person_sets_is_kept_and_said_by_the_next_simulator(
 def test_without_sensors_a_person_sets_is_kept_and_said_by_the_next_simulator(
     broker: Broker, store: Store, root: Path
 ) -> None:
-    """Said at once, written to the railroad's `settings.yaml` beside the gap,
-    the speeds and `short_blocks` as they stood, and read by the next app to
-    start (#1316)."""
+    """Said at once, written to the railroad's `settings.yaml` beside the gap
+    and `short_blocks` as they stood, and read by the next app to start
+    (#1316)."""
     store.start()
     first = App(broker, store)
     witness, heard = watching(broker)
@@ -680,7 +676,6 @@ def test_without_sensors_a_person_sets_is_kept_and_said_by_the_next_simulator(
         assert until(path.exists), "never kept"
         assert AssetStore(root).settings(RAILROAD_NAME) == {
             "point_gap": POINT_GAP_S,
-            "speeds": {"clear": 60.0, "caution": 30.0},
             "short_blocks": False,
             "without_sensors": True,
         }

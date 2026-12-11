@@ -1,14 +1,13 @@
 """The settings a person sets from the Settings dialog on
-`tc49/layout/settings_wanted`: the railroad's point gap, speeds (#1126,
-#1132), `short_blocks` (#1286) and `without_sensors` (#1316), and the installation's throttle silence (#1132) and sensor silence
+`tc49/layout/settings_wanted`: the railroad's point gap (#1126, #1132),
+`short_blocks` (#1286) and `without_sensors` (#1316), and the installation's throttle silence (#1132) and sensor silence
 (#1149).
 
 `layout` takes the gesture whatever track power and the run are doing, says
 the settings at once on `state/settings`, and hands each to be kept in its
-document: the gap and the speeds with the railroad, the silence with the
-installation. Nothing is rebuilt: the gap is used from the next `align`, the
-silence from the next check of who has gone silent, and the speeds are
-kept and said.
+document: the gap with the railroad, the silence with the installation.
+Nothing is rebuilt: the gap is used from the next `align`, the silence from
+the next check of who has gone silent.
 """
 
 from pathlib import Path
@@ -134,12 +133,12 @@ def test_an_app_built_with_a_kept_gap_starts_at_it() -> None:
     assert payload == {"at": 0.0, **settings_row(3.0)}
 
 
-def test_a_gap_set_says_the_speeds_and_the_throttle_silence_with_it() -> None:
+def test_a_gap_set_says_the_throttle_silence_with_it() -> None:
     """Every field is always on the row, the ones nobody changed at what
-    they were (#1130)."""
+    they were (#1130), and no `speeds` (#1666)."""
     bus, _app, _kept = kept_by_app()
     sets(bus, {"point_gap": 1.5})
-    assert bus.last_values[SETTINGS]["speeds"] == {"clear": 60.0, "caution": 30.0}
+    assert "speeds" not in bus.last_values[SETTINGS]
     assert bus.last_values[SETTINGS]["throttle_silence"] == 5.0
 
 
@@ -149,23 +148,18 @@ def test_a_gap_beside_a_field_the_contract_does_not_read_is_dropped() -> None:
     bus, app, kept = kept_by_app()
     sets(bus, {"point_gap": 1.5, "colour": "red"})
     sets(bus, {"point_gap": 1.5, "throttle_silence": 100})
-    sets(bus, {"point_gap": 1.5, "speeds": {"clear": 501}})
     assert kept == []
     assert app.point_gap == POINT_GAP_S
 
 
-def test_a_gap_beside_good_speeds_and_silence_is_taken_with_them() -> None:
+def test_a_gap_beside_a_good_silence_is_taken_with_it() -> None:
     bus, app, kept = kept_by_app()
-    sets(bus, {"point_gap": 2, "speeds": {"clear": 200}, "throttle_silence": 10})
-    assert kept == [
-        KeptSettings(2.0, {"clear": 200.0, "caution": 30.0}),
-        KeptInstallation(10.0),
-    ]
+    sets(bus, {"point_gap": 2, "throttle_silence": 10})
+    assert kept == [KeptSettings(2.0), KeptInstallation(10.0)]
     assert app.point_gap == 2.0
     assert bus.last_values[SETTINGS] == {
         "at": 0.0,
         "point_gap": 2.0,
-        "speeds": {"clear": 200.0, "caution": 30.0},
         "short_blocks": False,
         "without_sensors": False,
         "throttle_silence": 10.0,
@@ -177,51 +171,26 @@ def test_a_gap_beside_good_speeds_and_silence_is_taken_with_them() -> None:
     }
 
 
-def test_an_app_that_keeps_no_settings_says_the_default_speeds_and_silence() -> None:
+def test_an_app_that_keeps_no_settings_says_no_speeds_and_the_default_silence() -> None:
     """A railroad without a settings document and an installation without
-    one: `clear` 60 km/h, `caution` 30 km/h and five seconds (#1132,
-    rails49/.github#90)."""
+    one: five seconds, and no `speeds` (#1132, #1666)."""
     _bus, _app, _kept = kept_by_app()
     row = _bus.last_values[SETTINGS]
-    assert row["speeds"] == {"clear": 60.0, "caution": 30.0}
+    assert "speeds" not in row
     assert row["throttle_silence"] == 5.0
 
 
-def test_an_app_built_with_kept_speeds_says_them() -> None:
-    clock = Clock()
-    bus = InProcessBus(clock)
-    LayoutInterface(
-        bus, railroad(), stock(), clock, speeds={"clear": 225.0, "caution": 100.0}
-    )
-    bus.drain()
-    assert bus.last_values[SETTINGS]["speeds"] == {"clear": 225.0, "caution": 100.0}
-
-
-def test_a_speed_set_is_kept_with_the_railroad_beside_what_was_not_set() -> None:
-    """`caution` alone: `clear` and the gap stay as they were, and the row
-    says it at once (#1132)."""
+def test_a_gesture_with_speeds_changes_nothing_and_says_no_row() -> None:
+    """`speeds` is no field since #1666: dropped as any unknown field is,
+    the gap beside it included."""
     bus, app, kept = kept_by_app()
-    sets(bus, {"point_gap": 1.5})
     said = heard(bus, SETTINGS)
-    sets(bus, {"speeds": {"caution": 50}})
-    assert kept[-1] == KeptSettings(1.5, {"clear": 60.0, "caution": 50.0})
-    assert said[-1] == (
-        SETTINGS,
-        {
-            "at": 0.0,
-            "point_gap": 1.5,
-            "speeds": {"clear": 60.0, "caution": 50.0},
-            "short_blocks": False,
-            "without_sensors": False,
-            "throttle_silence": 5.0,
-            "sensor_silence": 3.0,
-            "arrival_allowance": 60.0,
-            "confirm_time": 0.3,
-            "clear_hold": 1.0,
-            "scale": "N",
-        },
-    )
-    assert app.point_gap == 1.5
+    bus.drain()
+    before = list(said)
+    sets(bus, {"point_gap": 1.5, "speeds": {"clear": 60, "caution": 30}})
+    assert said == before
+    assert kept == []
+    assert app.point_gap == POINT_GAP_S
 
 
 def test_a_throttle_silence_set_is_kept_with_the_installation() -> None:
@@ -558,16 +527,14 @@ def test_a_throttle_silence_set_is_the_one_trains_are_let_go_of_on() -> None:
 
 
 def test_a_gesture_out_of_range_or_with_an_unknown_field_changes_nothing() -> None:
-    """A silence of a second, a speed of zero, a field the contract does not
-    read: each dropped, nothing said and nothing kept (#1132)."""
+    """A silence of a second, a field the contract does not read: each dropped, nothing said and nothing kept (#1132)."""
     bus, app, kept = kept_by_app()
     said = heard(bus, SETTINGS)
     bus.drain()
     before = list(said)
     for payload in (
         {"throttle_silence": 1},
-        {"speeds": {"clear": 0}},
-        {"speeds": {"caution": 50}, "colour": "red"},
+        {"throttle_silence": 10, "colour": "red"},
     ):
         sets(bus, payload)
     assert said == before
@@ -577,17 +544,17 @@ def test_a_gesture_out_of_range_or_with_an_unknown_field_changes_nothing() -> No
 
 
 def test_short_blocks_set_is_said_at_once_and_kept_with_the_railroad() -> None:
-    """Alone: the gap and the speeds stay as they stood, and the row says it
-    at once (#1286)."""
+    """Alone: the gap stays as it stood, and the row says it at once
+    (#1286)."""
     bus, _app, kept = kept_by_app()
-    sets(bus, {"point_gap": 1.5, "speeds": {"caution": 50}})
+    sets(bus, {"point_gap": 1.5})
     said = heard(bus, SETTINGS)
     sets(bus, {"short_blocks": True})
-    assert kept[-1] == KeptSettings(1.5, {"clear": 60.0, "caution": 50.0}, True)
+    assert kept[-1] == KeptSettings(1.5, True)
     assert said[-1][1]["short_blocks"] is True
     assert said[-1][1]["point_gap"] == 1.5
     sets(bus, {"short_blocks": False})
-    assert kept[-1] == KeptSettings(1.5, {"clear": 60.0, "caution": 50.0}, False)
+    assert kept[-1] == KeptSettings(1.5, False)
     assert bus.last_values[SETTINGS]["short_blocks"] is False
 
 
@@ -624,18 +591,18 @@ def test_short_blocks_that_is_no_bool_changes_nothing(stated: object) -> None:
 
 
 def test_without_sensors_set_is_said_at_once_and_kept_with_the_railroad() -> None:
-    """Alone: the gap, the speeds and `short_blocks` stay as they stood, and
-    the row says it at once (#1316)."""
+    """Alone: the gap and `short_blocks` stay as they stood, and the row
+    says it at once (#1316)."""
     bus, _app, kept = kept_by_app()
-    sets(bus, {"point_gap": 1.5, "speeds": {"caution": 50}, "short_blocks": True})
+    sets(bus, {"point_gap": 1.5, "short_blocks": True})
     said = heard(bus, SETTINGS)
     sets(bus, {"without_sensors": True})
-    assert kept[-1] == KeptSettings(1.5, {"clear": 60.0, "caution": 50.0}, True, True)
+    assert kept[-1] == KeptSettings(1.5, True, True)
     assert said[-1][1]["without_sensors"] is True
     assert said[-1][1]["point_gap"] == 1.5
     assert said[-1][1]["short_blocks"] is True
     sets(bus, {"without_sensors": False})
-    assert kept[-1] == KeptSettings(1.5, {"clear": 60.0, "caution": 50.0}, True, False)
+    assert kept[-1] == KeptSettings(1.5, True, False)
     assert bus.last_values[SETTINGS]["without_sensors"] is False
 
 

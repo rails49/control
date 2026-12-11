@@ -248,12 +248,11 @@ def settings_row(
 ) -> Payload:
     """What `state/settings` says, less its stamp, for an app with this gap,
     these silences, this arrival allowance, this `short_blocks`, this
-    `without_sensors`, this confirm time, this clear hold and this scale, and
-    the speeds nobody has set (#1125, #1130, #1149, #1188, #1286, #1316,
-    rails49/.github#88, rails49/.github#90)."""
+    `without_sensors`, this confirm time, this clear hold and this scale
+    (#1125, #1130, #1149, #1188, #1286, #1316, rails49/.github#88,
+    rails49/.github#90)."""
     return {
         "point_gap": point_gap,
-        "speeds": {"clear": 60.0, "caution": 30.0},
         "short_blocks": short_blocks,
         "without_sensors": without_sensors,
         "throttle_silence": throttle_silence,

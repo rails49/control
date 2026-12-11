@@ -66,7 +66,6 @@ from tc49.lib.payload import (
     said_clock,
     said_point_gap,
     said_short_blocks,
-    said_speeds,
     said_without_sensors,
     set_transits,
     settled_reading,
@@ -411,27 +410,16 @@ def test_a_clock_gesture_that_cannot_be_read_is_dropped() -> None:
 
 
 def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
-    """The point gap, the speeds, the throttle silence or any of them; a
-    field left out keeps its value, and so does a speed left out of
-    `speeds` (#1131)."""
+    """The point gap, the throttle silence or any of them; a field left out
+    keeps its value (#1131)."""
     assert wanted_settings({"point_gap": 1.5}) == SettingsWanted(point_gap=1.5)
     assert wanted_settings({"point_gap": 0}) == SettingsWanted(point_gap=0.0)
-    assert wanted_settings({"speeds": {"clear": 500}}) == SettingsWanted(
-        speeds={"clear": 500.0}
-    )
-    assert wanted_settings({"speeds": {"caution": 0.5}}) == SettingsWanted(
-        speeds={"caution": 0.5}
-    )
     assert wanted_settings({"throttle_silence": 2}) == SettingsWanted(
         throttle_silence=2.0
     )
-    assert wanted_settings(
-        {
-            "point_gap": 5,
-            "speeds": {"clear": 175, "caution": 50},
-            "throttle_silence": 60,
-        }
-    ) == SettingsWanted(5.0, {"clear": 175.0, "caution": 50.0}, 60.0)
+    assert wanted_settings({"point_gap": 5, "throttle_silence": 60}) == SettingsWanted(
+        point_gap=5.0, throttle_silence=60.0
+    )
     assert wanted_settings({"sensor_silence": 2}) == SettingsWanted(sensor_silence=2.0)
     assert wanted_settings({"sensor_silence": 60}) == SettingsWanted(
         sensor_silence=60.0
@@ -467,33 +455,26 @@ def test_a_settings_gesture_reads_as_the_fields_it_sets() -> None:
 
 
 def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
-    """None of the ten fields, an unknown field, or any value out of
+    """None of the nine fields, an unknown field, or any value out of
     range, and the whole gesture goes: a good gap beside a bad silence is
     not half taken (#1131)."""
     refused: list[object] = [
         [1],  # not an object at all
-        {},  # none of the ten
+        {},  # none of the nine
         {"gap": 1},  # an unknown field alone
         {"point_gap": 1, "colour": "red"},  # an unknown field beside a good one
         {"point_gap": -0.5},
         {"point_gap": 5.5},
         {"point_gap": True},
         {"point_gap": None},
-        {"speeds": {}},  # neither speed
-        {"speeds": {"clear": 0}},  # not greater than 0
-        {"speeds": {"clear": 500.1}},  # past the maximum
-        {"speeds": {"caution": float("nan")}},
-        {"speeds": {"caution": "30"}},
-        {"speeds": {"caution": True}},
-        {"speeds": {"clear": 60, "stop": 0}},  # an unknown aspect
-        {"speeds": 60},  # not an object
+        {"speeds": {"clear": 60, "caution": 30}},  # no field since #1666
+        {"point_gap": 1, "speeds": {"clear": 60}},  # beside a good one
         {"throttle_silence": 1},  # shorter than a throttle's heartbeat
         {"throttle_silence": 61},
         {"throttle_silence": float("inf")},
         {"throttle_silence": "5"},
         {"throttle_silence": False},
         {"point_gap": 1, "throttle_silence": 100},  # one bad field fails all
-        {"point_gap": 1, "speeds": {"clear": 501}},
         {"sensor_silence": 1},  # one missed report is not a failure
         {"sensor_silence": 61},
         {"sensor_silence": float("nan")},
@@ -540,24 +521,10 @@ def test_a_settings_gesture_that_cannot_be_read_is_dropped() -> None:
         assert wanted_settings(payload) is None, payload
 
 
-def test_the_settings_row_reads_as_the_speeds_it_says() -> None:
-    """`state/settings` says `clear` and `caution` beside the point gap and
-    the throttle silence, which this reader does not read (#1133)."""
-    row = {"at": 3.0, "point_gap": 0.5, "throttle_silence": 5.0}
-    assert said_speeds({**row, "speeds": {"clear": 60, "caution": 30}}) == {
-        "clear": 60.0,
-        "caution": 30.0,
-    }
-    assert said_speeds({"speeds": {"clear": 500, "caution": 0.01}}) == {
-        "clear": 500.0,
-        "caution": 0.01,
-    }
-
-
 def test_the_settings_row_reads_as_the_short_blocks_it_says() -> None:
     """`true` or `false`, and None for a row without the field or with one
     that is no bool (#1286)."""
-    row = {"at": 3.0, "point_gap": 0.5, "speeds": {"clear": 60, "caution": 30}}
+    row = {"at": 3.0, "point_gap": 0.5}
     assert said_short_blocks({**row, "short_blocks": True}) is True
     assert said_short_blocks({**row, "short_blocks": False}) is False
     refused: list[object] = [
@@ -599,27 +566,6 @@ def test_the_settings_row_reads_as_the_point_gap_it_says() -> None:
     ]
     for payload in refused:
         assert said_point_gap(payload) is None, payload
-
-
-def test_a_settings_row_whose_speeds_do_not_read_says_none() -> None:
-    """Both speeds, each above 0 and at most 500, or the row says no speeds at
-    all: half a pair is not a pair (#1133)."""
-    refused: list[object] = [
-        "not a row",
-        {},  # no speeds
-        {"point_gap": 0.5},
-        {"speeds": None},
-        {"speeds": 60},  # not an object
-        {"speeds": {"clear": 60}},  # one of the two
-        {"speeds": {"clear": 500.1, "caution": 30}},
-        {"speeds": {"clear": 60, "caution": 0}},
-        {"speeds": {"clear": 60, "caution": -30}},
-        {"speeds": {"clear": float("nan"), "caution": 30}},
-        {"speeds": {"clear": "60", "caution": 30}},
-        {"speeds": {"clear": True, "caution": 30}},
-    ]
-    for payload in refused:
-        assert said_speeds(payload) is None, payload
 
 
 def test_the_wanted_supply_reads_as_the_value_it_asks_for() -> None:

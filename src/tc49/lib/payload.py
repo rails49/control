@@ -162,7 +162,6 @@ from tc49.lib.inventory import (
 from tc49.lib.layout import LEADING_ENDS, Point
 from tc49.lib.rejection import Reason
 from tc49.lib.settings import (
-    SPEEDS,
     arrival_allowance,
     clear_hold,
     confirm_time,
@@ -632,17 +631,15 @@ def said_clock(payload: object) -> tuple[int, float] | None:
 @dataclass(frozen=True)
 class SettingsWanted:
     """What a person sets from the Settings dialog (#1126, #1131): the
-    railroad's point gap, in seconds, some or all of its speeds, the
-    installation's throttle silence, sensor silence (#1149) and arrival
+    railroad's point gap, in seconds, the installation's throttle silence, sensor silence (#1149) and arrival
     allowance (#1188), in seconds, and the railroad's `short_blocks`, whether
     a route may use a block shorter than the train (#1286), and
     `without_sensors`, whether the railroad runs without sensors (#1316),
     and the installation's confirm time and clear hold, in seconds
-    (rails49/.github#88), and its scale (rails49/.github#90). None, and a
-    speed left out of `speeds`, leaves that setting as it is."""
+    (rails49/.github#88), and its scale (rails49/.github#90). None leaves
+    that setting as it is."""
 
     point_gap: float | None = None
-    speeds: dict[str, float] | None = None
     throttle_silence: float | None = None
     sensor_silence: float | None = None
     arrival_allowance: float | None = None
@@ -656,7 +653,6 @@ class SettingsWanted:
 _SETTINGS_FIELDS = frozenset(
     {
         "point_gap",
-        "speeds",
         "throttle_silence",
         "sensor_silence",
         "arrival_allowance",
@@ -673,13 +669,12 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
     """The settings a `settings_wanted` gesture asks for, or None where it
     asks for none.
 
-    At least one of `point_gap`, `speeds`, `throttle_silence`,
+    At least one of `point_gap`, `throttle_silence`,
     `sensor_silence`, `arrival_allowance`, `short_blocks`,
     `without_sensors`, `confirm_time`, `clear_hold` and `scale`, nothing
     else, and each given in range (`lib.settings`), `short_blocks` and
     `without_sensors` each `true` or `false`, `scale` one of the eight as a
     string, or the gesture is dropped whole: a good gap beside a bad silence is not half taken.
-    `speeds` names `clear`, `caution` or both and nothing else.
     """
     if not isinstance(payload, dict):
         return None
@@ -690,11 +685,6 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
     if "point_gap" in fields:
         gap = point_gap(fields["point_gap"])
         if gap is None:
-            return None
-    speeds: dict[str, float] | None = None
-    if "speeds" in fields:
-        speeds = _speeds(fields["speeds"])
-        if speeds is None:
             return None
     silence: float | None = None
     if "throttle_silence" in fields:
@@ -738,7 +728,6 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
             return None
     return SettingsWanted(
         gap,
-        speeds,
         silence,
         sensor,
         allowance,
@@ -748,24 +737,6 @@ def wanted_settings(payload: object) -> SettingsWanted | None:
         hold,
         wanted_scale,
     )
-
-
-def _speeds(stated: object) -> dict[str, float] | None:
-    """The speeds a `settings_wanted` gesture sets, or None where they are
-    not speeds: some of `SPEEDS`' names, at least one, each a `speed`, in
-    scale km/h."""
-    if not isinstance(stated, dict):
-        return None
-    named = cast(dict[str, object], stated)
-    if not named or not set(named) <= set(SPEEDS):
-        return None
-    speeds: dict[str, float] = {}
-    for aspect, value in named.items():
-        kmh = speed(value)
-        if kmh is None:
-            return None
-        speeds[aspect] = kmh
-    return speeds
 
 
 def said_short_blocks(payload: object) -> bool | None:
@@ -796,28 +767,6 @@ def _said_on_or_off(payload: object, field: str) -> bool | None:
     if not isinstance(payload, dict):
         return None
     return on_or_off(cast(dict[str, object], payload).get(field))
-
-
-def said_speeds(payload: object) -> dict[str, float] | None:
-    """The speeds `tc49/layout/state/settings` says, `clear` and `caution`,
-    in scale km/h, or None where the row says no such pair: `speeds` missing
-    or not an object, either speed missing, or either not a `speed` (#1133,
-    rails49/.github#90). The row's
-    other fields are not this reader's, so nothing about them is
-    asked."""
-    if not isinstance(payload, dict):
-        return None
-    stated = cast(dict[str, object], payload).get("speeds")
-    if not isinstance(stated, dict):
-        return None
-    named = cast(dict[str, object], stated)
-    speeds: dict[str, float] = {}
-    for aspect in SPEEDS:
-        kmh = speed(named.get(aspect))
-        if kmh is None:
-            return None
-        speeds[aspect] = kmh
-    return speeds
 
 
 @dataclass(frozen=True)

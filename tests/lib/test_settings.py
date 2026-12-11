@@ -8,8 +8,11 @@ from tc49.lib.settings import (
     SCALE,
     SCALE_RATIOS,
     KeptInstallation,
+    KeptSettings,
     kept_installation,
+    kept_settings,
     mm_per_s,
+    said,
     scale,
 )
 
@@ -56,3 +59,19 @@ def test_a_scale_not_one_of_the_eight_is_refused_naming_them() -> None:
         ValueError, match="'scale' is 'HO', not one of Z, N, TT, H0, S, 0, 1, G"
     ):
         kept_installation({"scale": "HO"})
+
+
+def test_a_railroad_document_with_speeds_is_refused_naming_the_field() -> None:
+    """`speeds` is no field of the railroad's settings (#1666)."""
+    with pytest.raises(ValueError, match="'speeds'"):
+        kept_settings({"point_gap": 0.5, "speeds": {"clear": 60, "caution": 30}})
+
+
+def test_a_railroad_document_without_speeds_reads() -> None:
+    assert kept_settings({"point_gap": 1.0, "short_blocks": True}) == KeptSettings(
+        point_gap=1.0, short_blocks=True
+    )
+
+
+def test_the_settings_row_says_no_speeds() -> None:
+    assert "speeds" not in said(KeptSettings(), KeptInstallation())

@@ -1649,24 +1649,18 @@ def test_hand_written_settings_that_are_not_settings_are_a_bad_request(
     assert "point_gap" in body["error"]
 
 
-def test_settings_keep_the_speeds_beside_the_gap(
+def test_settings_with_speeds_are_refused_and_write_nothing(
     tmp_path: Path, backup: Backup
 ) -> None:
-    """`speeds` is optional, and a document without it means the defaults
-    (#1132)."""
+    """`speeds` is no field of the railroad's settings, refused as any other
+    unknown field is (#1666)."""
     store = AssetStore(tmp_path)
-    kept = {"point_gap": 1.5, "speeds": {"clear": 80, "caution": 25}}
+    kept = {"point_gap": 1.5}
     assert handle(store, backup, "PUT", "/settings/shed", kept)[0] == 200
-    assert handle(store, backup, "GET", "/settings/shed", None) == (200, kept)
-    for body in (
-        {"point_gap": 1, "speeds": {"clear": 80}},
-        {"point_gap": 1, "speeds": {"clear": 0, "caution": 25}},
-        {"point_gap": 1, "speeds": {"clear": 500.1, "caution": 25}},
-        {"point_gap": 1, "speeds": {"clear": 80, "caution": 25, "stop": 0}},
-        {"point_gap": 1, "speeds": [80, 25]},
-        {"speeds": {"clear": 80, "caution": 25}},
-    ):
-        assert handle(store, backup, "PUT", "/settings/shed", body)[0] == 400, body
+    body = {"point_gap": 1, "speeds": {"clear": 80, "caution": 25}}
+    status, said = handle(store, backup, "PUT", "/settings/shed", body)
+    assert status == 400
+    assert "speeds" in said["error"]
     assert handle(store, backup, "GET", "/settings/shed", None) == (200, kept)
 
 

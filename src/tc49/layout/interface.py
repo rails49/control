@@ -474,7 +474,6 @@ from tc49.lib.power import TrackPower
 from tc49.lib.roster import FORWARD, KEPT_OFF, LOCOMOTIVE, MOMENTARY, Roster
 from tc49.lib.settings import (
     POINT_GAP_S,
-    SPEEDS,
     KeptInstallation,
     KeptSettings,
     kmh,
@@ -815,7 +814,6 @@ class LayoutInterface:
         reread: Callable[[], Roster | None] | None = None,
         point_gap: float = POINT_GAP_S,
         keep: Callable[[KeptSettings | KeptInstallation], None] | None = None,
-        speeds: Mapping[str, float] = SPEEDS,
         sensor_silence_s: float = SENSOR_SILENCE_S,
         arrival_allowance_s: float = ARRIVAL_ALLOWANCE_S,
         short_blocks: bool = False,
@@ -906,18 +904,12 @@ class LayoutInterface:
         person on `tc49/layout/settings_wanted` (#1126).
 
         `keep`: where a changed setting is kept, handed the railroad's
-        settings as they now stand where a person changed the gap, a speed,
+        settings as they now stand where a person changed the gap,
         `short_blocks` or `without_sensors`, and the installation's where they
         changed either silence, the arrival allowance, the confirm time, the
         clear hold or the scale. `__main__` writes them to the store off the
         loop's thread; None keeps them nowhere, which is the simulator
         binding's and a test's.
-
-        `speeds`: `clear` and `caution`, in scale km/h, the ones
-        the railroad keeps or `lib.settings.SPEEDS` where it keeps none, said on
-        `state/settings` and changed on `settings_wanted` (#1132). This app
-        keeps and says them and reads neither: a train it drives runs at its
-        speed limit (`_limit`, #1659).
 
         `short_blocks`: whether a route may end in or pass through a block
         shorter than the train, the one the railroad keeps or `False` where it
@@ -944,9 +936,7 @@ class LayoutInterface:
             clear_hold_s,
             scale,
         )
-        self._settings = KeptSettings(
-            point_gap, dict(speeds), short_blocks, without_sensors
-        )
+        self._settings = KeptSettings(point_gap, short_blocks, without_sensors)
         self._keep = keep
         # Where each train stands, which is the whole of the near-end check,
         # and which way each one points and which end of it leads, which the
@@ -2639,14 +2629,11 @@ class LayoutInterface:
         """A person set the settings from the Settings dialog (#1126,
         #1132): taken whatever track power and the run are doing, said at
         once on `state/settings` so every open page shows them, and each
-        kept in its document — the gap and the speeds with the railroad, the
-        two silences and the arrival allowance with the installation (#1188).
-        A field left out, and a speed
-        left out of `speeds`, keeps its value. The gap is used from the next
-        `align`, each silence from the next check of who has gone silent, and
-        the confirm time and the clear hold from the next `settle()`;
-        this app keeps and says the speeds and reads neither (#1659). Nothing is
-        rebuilt. A gesture the contract does not read, an unknown
+        kept in its document — the gap with the railroad, the two silences and
+        the arrival allowance with the installation (#1188). A field left out
+        keeps its value. The gap is used from the next `align`, each silence
+        from the next check of who has gone silent, and the confirm time and
+        the clear hold from the next `settle()`. Nothing is rebuilt. A gesture the contract does not read, an unknown
         field or a value out of range, is dropped whole as any
         malformed gesture is (ADR-0034)."""
         wanted = wanted_settings(payload)

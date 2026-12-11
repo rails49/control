@@ -194,9 +194,7 @@ TOPICS: dict[str, Topic] = {
     # The railroad's settings as `layout` holds them, said as a railroad is
     # loaded (#1125), every field always present. `point_gap` is the
     # seconds, 0 to 5, it waits after a point command before the next one or
-    # the move waiting on it; 0 is no wait. `speeds` is the railroad's
-    # `clear` and `caution`, each in scale km/h, greater than 0 and at most
-    # 500 (rails49/.github#90). `short_blocks` is the
+    # the move waiting on it; 0 is no wait. `short_blocks` is the
     # railroad's too, whether a route may end in or pass through a block
     # shorter than the train (#1286), and so is `without_sensors`, whether
     # the railroad runs without sensors (#1316). `throttle_silence` is
@@ -215,7 +213,6 @@ TOPICS: dict[str, Topic] = {
         (
             AT,
             "point_gap",
-            "speeds",
             "short_blocks",
             "without_sensors",
             "throttle_silence",
@@ -227,17 +224,16 @@ TOPICS: dict[str, Topic] = {
         )
     ),
     # A person sets the settings from the Settings dialog: any of the point
-    # gap, the speeds, `short_blocks`, `without_sensors`, the two silences,
+    # gap, `short_blocks`, `without_sensors`, the two silences,
     # the arrival allowance, the confirm time, the clear hold and the scale,
     # at least one, each in the range `state/settings` gives it (#1126,
     # #1131, #1286, #1316, rails49/.github#88, rails49/.github#90). `scale`
-    # is one of the eight as a string; `0` the number is no scale. `speeds` names `clear`, `caution` or both. A field left out keeps its value; an
+    # is one of the eight as a string; `0` the number is no scale. A field left out keeps its value; an
     # unknown field or a value out of range drops the gesture whole. Taken
     # whatever track power and the run are doing, and needs no rebuild.
     "tc49/layout/settings_wanted": Topic(
         (
             "point_gap",
-            "speeds",
             "short_blocks",
             "without_sensors",
             "throttle_silence",
