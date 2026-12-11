@@ -11,7 +11,6 @@ km/h over the 250 km/h assumed at full.
 
 from tests.layout.railroad import (
     POWER_WANTED,
-    SETTINGS_WANTED,
     alive,
     reads,
     runs,
@@ -65,8 +64,9 @@ def test_a_lever_frame_is_reached_at_10_kmh_a_second_up_and_15_down() -> None:
     assert kmh(railroad) == [*UP_TO_30, *DOWN_FROM_30]
 
 
-def test_a_grants_start_goes_up_from_rest_to_the_grants_speed() -> None:
-    """The far signal shows `stop`, so the grant is at `caution`, 30 km/h."""
+def test_a_grants_start_goes_up_from_rest_to_the_limit() -> None:
+    """`a.B` reads `occupied`, so the front is past it and the limit is the
+    train's maximum speed, 30 km/h (#1659)."""
     railroad = Railroad()
 
     railroad.requests("b.A")
@@ -79,14 +79,13 @@ def test_a_grants_start_goes_up_from_rest_to_the_grants_speed() -> None:
     assert kmh(railroad) == UP_TO_30
 
 
-def test_the_caution_drop_goes_down_at_15_kmh_a_second() -> None:
-    """A person lowers `caution` to 20 km/h under a train granted at 30. The
-    drop is from the entry sensor's first `occupied` report."""
-    railroad = Railroad()
+def test_a_lower_limit_at_the_entry_sensor_goes_down_at_15_kmh_a_second() -> None:
+    """`b` gives a stopping speed of 20 km/h and its far signal shows `stop`.
+    The train runs at 30 until the entry sensor's first `occupied` report
+    takes it down to that (#1659)."""
+    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
     railroad.requests("b.A")
     passes(railroad, 3.0)
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
-    railroad.bus.drain()
     assert kmh(railroad) == UP_TO_30
 
     reads(railroad.bus, "b.A", "occupied")

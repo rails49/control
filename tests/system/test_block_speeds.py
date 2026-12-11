@@ -1,0 +1,127 @@
+"""A train `layout` drives runs at the speed limit where its front is, with
+every app that has a say in it on one bus (#1659, GLOSSARY.md, **Speed
+limit**).
+
+`layout`, the scheduler, the dispatcher and the driver on the line of
+`test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. The
+dispatcher's aspects decide which of a block's speeds is the limit: its
+passing speed where the signal at its far end shows `caution` or `clear`,
+and its stopping speed where it shows `stop`. Past a far sensor, until the
+next entry sensor reports, the limit is the train's maximum speed.
+"""
+
+import logging
+
+import pytest
+
+from tests.layout.railroad import braking, levels, reads, settle, speeds
+from tests.system.test_far_sensor_stop import TO_GRANTED_S, Railroad, steps
+
+DISPUTED = "tc49/dispatch/state/disputed"
+
+GRANTED = 0.12
+"""What the train's maximum speed, 30 km/h, writes once reached: 30 over the
+250 km/h assumed at full (rails49/.github#90)."""
+STOPPING_KMH = 20
+STOPPING = 0.08
+"""The stopping speed `b` gives, in scale km/h, and what it writes."""
+FIRST_STEP_DOWN = 0.117
+"""What the first step down from 30 km/h writes, in the turn it is asked:
+half a step under 30 km/h, 29.25."""
+
+
+def kmh(railroad: Railroad) -> float:
+    """The last speed written, in scale km/h."""
+    return round(speeds(railroad.written)[-1][1] * 250, 3)
+
+
+def test_a_train_passes_a_block_at_its_passing_speed_and_enters_the_next_at_its_stopping_speed() -> (
+    None
+):
+    """The train is asked into `c.A`. Its head in `b` locks `c` too, so the
+    signal at `b.B` shows `caution` and the one at `c.B` shows `stop`. The
+    train's maximum speed is 60 km/h, `b` gives a passing speed of 40 and
+    `c` a stopping speed of 20."""
+    railroad = Railroad(
+        fields={"b": {"passing_speed": 40}, "c": {"stopping_speed": STOPPING_KMH}},
+        maximum=60,
+    )
+    railroad.requests("c.A")
+    steps(railroad, 8.0)
+    assert kmh(railroad) == 60.0
+
+    reached: list[float] = []
+    for end in ("b.A", "b.B", "c.A"):
+        railroad.read(end)
+        steps(railroad, 8.0)
+        reached.append(kmh(railroad))
+
+    assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
+    assert reached == [40.0, 60.0, 20.0]
+
+
+def running_into_b() -> Railroad:
+    """The train granted into `b`, whose stopping speed is 20 km/h, and
+    running at its maximum speed of 30: its front is past `a.B`, which read
+    `occupied` when the move was acted on. The steps up to that speed are
+    taken out of `written`."""
+    railroad = Railroad(fields={"b": {"stopping_speed": STOPPING_KMH}})
+    railroad.requests("b.A")
+    steps(railroad, TO_GRANTED_S)
+    del railroad.written[:-1]
+    assert speeds(railroad.written) == [("3", GRANTED)]
+    return railroad
+
+
+def test_the_limit_is_asked_at_the_entry_sensors_first_report_and_kept() -> None:
+    railroad = running_into_b()
+    settled = levels(railroad.bus)
+
+    # The same turn, before the confirm time: the first step down.
+    reads(railroad.bus, "b.A", "occupied")
+    assert speeds(railroad.written) == [("3", GRANTED), ("3", FIRST_STEP_DOWN)]
+
+    # The sensor reads `clear` again before the confirm time: no level stood,
+    # and the train goes on down to the stopping speed of `b` and keeps it.
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.2)
+    reads(railroad.bus, "b.A", "clear")
+    railroad.settle()
+    steps(railroad, 1.0)
+    assert speeds(railroad.written)[-1] == ("3", STOPPING)
+    lowered = [speed for _addr, speed in speeds(railroad.written)]
+    assert lowered == sorted(lowered, reverse=True)
+    assert settled == []
+
+    # `layout` counts the head in from the entry sensor's first report, so
+    # the far sensor brakes the train to rest. The dispatcher heard no level
+    # stand on the entry sensor, so by the order of the move's sensors the
+    # far sensor's reading is not the train: it ends no move, and `b` is
+    # disputed (#1492).
+    railroad.read("b.B")
+    railroad.brakes()
+    assert speeds(railroad.written)[-1] == ("3", 0.0)
+    assert railroad.completed == []
+    assert railroad.bus.last_values[DISPUTED]["blocks"] == ["b"]
+
+
+def test_a_far_occupied_with_no_entry_reading_is_the_arrival_and_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The entry sensor unknown, so the far sensor's reading is the head in
+    (#1492). The front was never known to be in `b`, so the train is braked
+    from the speed it ran at past `a.B`."""
+    railroad = running_into_b()
+    reads(railroad.bus, "b.A", "unknown", "a test")
+    settle(railroad.bus, railroad.app, railroad.clock, after=0.3)
+
+    with caplog.at_level(logging.INFO, logger="tc49.layout.interface"):
+        reads(railroad.bus, "b.B", "occupied")
+        settle(railroad.bus, railroad.app, railroad.clock, after=0.25)
+        assert railroad.completed == []
+        settle(railroad.bus, railroad.app, railroad.clock, after=0.05)
+
+    railroad.brakes()
+    assert speeds(railroad.written) == [("3", GRANTED), *braking("3", GRANTED)]
+    assert caplog.messages == ["freight arrived at b.B with no reading from b.A"]
+    assert len(railroad.completed) == 1
+    assert railroad.moving() is False

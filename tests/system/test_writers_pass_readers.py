@@ -403,7 +403,8 @@ def layout_run() -> Recorded:
     bus.drain()
     align(bus, "crossover", "to_dn")
     move(bus, "single", "crossover", "to_dn", "dn_e")
-    # 150 km/h takes 15 s to reach under momentum (#1472).
+    # `up_w` gives no passing speed and `up_w.B` shows `clear`, so the train
+    # gains speed toward its maximum the whole time (#1472, #1659).
     for _second in range(16):
         report(bus)
         passing(bus, app, clock, 1.0)

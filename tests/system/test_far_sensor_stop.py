@@ -16,9 +16,14 @@ A speed is reached under momentum, in steps (`test_momentum.py`,
 rails49/.github#90): a test here lets the steps pass (`steps`) and reads the
 speed reached. The far sensor's braking is at the final braking rate, 45 km/h
 per second, at every end of this line:
-from the grant's 30 km/h its `0.0` comes 0.7 s after the report (`braking`).
+from 30 km/h its `0.0` comes 0.7 s after the report (`braking`).
+
+The train's maximum speed is 30 km/h unless a test gives another, and no
+block gives a passing or stopping speed unless a test gives one, so the
+train runs at 30 km/h wherever its front is (#1659).
 """
 
+from dataclasses import replace
 from itertools import pairwise
 
 import pytest
@@ -35,9 +40,9 @@ from tc49.lib.roster import FORWARD, Colour, Coupled, Roster, Train
 from tc49.scheduler import Scheduler
 from tests.invariants import checked
 from tests.layout.railroad import (
+    BENCH_MAX_KMH,
     MOVING,
     POWER_WANTED,
-    SETTINGS_WANTED,
     alive,
     brakes,
     braking,
@@ -62,12 +67,21 @@ REQUEST_COMPLETED = "tc49/dispatch/request_completed"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
 
 
-def line() -> Layout:
-    """The line, every block 1000 mm long."""
+Fields = dict[str, dict[str, float]]
+MAXIMUM_KMH = 30.0
+"""The train's maximum speed unless a test gives another, in scale km/h."""
+
+
+def line(fields: Fields | None = None) -> Layout:
+    """The line, every block 1000 mm long, each block with the passing speed
+    and stopping speed `fields` gives it."""
+    given = fields or {}
     return Layout.from_document(
         {
             "layout": "line",
-            "blocks": {block: {"length": 1000} for block in BLOCKS},
+            "blocks": {
+                block: {"length": 1000, **given.get(block, {})} for block in BLOCKS
+            },
             "connections": {
                 "ab": {"transits": {"t": ["a.B", "b.A"]}},
                 "bc": {"transits": {"t": ["b.B", "c.A"]}},
@@ -80,11 +94,17 @@ def line() -> Layout:
 class Railroad:
     """Every app on one bus, `freight` standing in `a` nose to `a.B`, with its
     whole length at that end and the railroad live and in `automatic`. Its
-    one locomotive is coupled `orientation`, `forward` unless given."""
+    one locomotive is coupled `orientation`, `forward` unless given, and has
+    maximum speed `maximum`. The blocks have the speeds `fields` gives."""
 
-    def __init__(self, orientation: str = FORWARD) -> None:
-        layout = line()
-        engine = Coupled(loco("3"), orientation)
+    def __init__(
+        self,
+        orientation: str = FORWARD,
+        fields: Fields | None = None,
+        maximum: float = MAXIMUM_KMH,
+    ) -> None:
+        layout = line(fields)
+        engine = Coupled(replace(loco("3"), max_speed=maximum), orientation)
         roster = Roster("line", {TRAIN: Train((engine,), colour=Colour.ORANGE)})
         self.clock = Clock()
         self.bus = InProcessBus(self.clock)
@@ -222,9 +242,10 @@ def test_a_held_train_with_its_next_move_granted_runs_through_on_the_lever() -> 
 # -- the braking from the far sensor's first report (rails49/.github#88) -------
 
 GRANTED = 0.12
-"""What the dispatcher grants on this line writes once reached: the train's
-far signal shows `stop`, so its move is at `caution`, 30 km/h by default, over
-the 250 km/h assumed at full (rails49/.github#90)."""
+"""What a move on this line writes once its speed is reached: 30 km/h, the
+train's maximum speed and the stopping speed of a block that gives none, so
+its limit wherever its front is, over the 250 km/h assumed at full (#1659,
+rails49/.github#90)."""
 FIRST_STEP = 0.002
 """What the first step of a start writes, in the turn the speed is given: 0.5
 km/h."""
@@ -343,14 +364,18 @@ def test_a_clear_that_stands_for_the_clear_hold_gives_the_speed_back() -> None:
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
 
 
+def at_60() -> Railroad:
+    """The railroad with a train whose maximum speed is 60 km/h and a `b`
+    whose stopping speed is 60, so it runs at 60 wherever its front is."""
+    return Railroad(fields={"b": {"stopping_speed": 60}}, maximum=60)
+
+
 def test_a_clear_that_stands_during_the_braking_gives_the_speed_back() -> None:
-    """From the speed the train has. Granted at 60 km/h, the railroad's
-    `caution` set to that, the braking lasts 1.3 s, and the clear hold that
-    starts 0.2 s after the report ends before it: the speed goes up from
-    there, with no `0.0`."""
-    railroad = Railroad()
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 60}})
-    railroad.bus.drain()
+    """From the speed the train has. At 60 km/h, the stopping speed of `b`
+    and the train's maximum speed, the braking lasts 1.3 s, and the clear
+    hold that starts 0.2 s after the report ends before it: the speed goes
+    up from there, with no `0.0`."""
+    railroad = at_60()
     railroad.requests("b.A")
     railroad.read("b.A")
     railroad.read("a.B", "clear")
@@ -435,30 +460,37 @@ def test_unknown_inside_the_clear_hold_does_not_start_it_again() -> None:
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
 
 
-def test_the_speed_given_back_is_at_caution_where_the_drop_is_due() -> None:
-    """The entry sensor has reported, so the head is in and the far signal
-    shows `stop`: a `caution` a person lowers while the train stands is what
-    it is given."""
-    railroad = running_into_b()
+def test_the_speed_given_back_is_the_blocks_where_the_head_is_in() -> None:
+    """The entry sensor has reported, so the front is in `b`, short of
+    `b.B`, whose signal shows `stop`: the train is given back the 20 km/h
+    stopping speed of `b`, not its maximum speed."""
+    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
+    railroad.requests("b.A")
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    steps(railroad, TO_GRANTED_S)
+    del railroad.written[:-1]
+    assert speeds(railroad.written) == [("3", 0.08)]
     reads(railroad.bus, "b.B", "occupied")
     steps(railroad, 0.2)
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
-    railroad.bus.drain()
 
     reads(railroad.bus, "b.B", "clear")
     steps(railroad, 0.5)
-    assert speeds(railroad.written) == [("3", GRANTED), *BRAKED]
+    assert speeds(railroad.written) == [("3", 0.08), *braking("3", 0.08)]
     steps(railroad, TO_GRANTED_S)
 
-    assert max(speeds(railroad.written)[1 + len(BRAKED) :]) == ("3", 0.08)
-    assert speeds(railroad.written)[-1] == ("3", 0.08)
+    given_back = speeds(railroad.written)[1 + len(braking("3", 0.08)) :]
+    assert max(given_back) == ("3", 0.08)
+    assert given_back[-1] == ("3", 0.08)
 
 
-def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
-    """No report from the entry sensor, so the head does not count as in for
-    the drop. The entry sensor is unknown, so the far sensor's report counts
-    (#1492)."""
-    railroad = Railroad()
+def test_the_speed_given_back_is_the_maximum_where_the_head_is_not_known_in() -> None:
+    """No report from the entry sensor, so the front counts as past `a.B`,
+    which read `occupied` when the move was acted on, and short of `b.A`:
+    no block's limit holds, and the train is given back its maximum speed,
+    not the 20 km/h of `b`. The entry sensor is unknown, so the far sensor's
+    report counts (#1492)."""
+    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
     assert speeds(railroad.written)[-1] == ("3", GRANTED)
@@ -466,8 +498,6 @@ def test_the_speed_given_back_is_the_grants_where_no_drop_is_due() -> None:
     railroad.settle()
     reads(railroad.bus, "b.B", "occupied")
     steps(railroad, 0.2)
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
-    railroad.bus.drain()
 
     reads(railroad.bus, "b.B", "clear")
     steps(railroad, 0.5)
@@ -544,7 +574,7 @@ def test_a_train_a_throttle_holds_is_braked_on_the_first_report_and_waits_for_0(
     is back at `0`. That reading does not stand, and nothing is given back:
     the person drives on. The next one stands, and the move ends at the
     confirm time."""
-    railroad = Railroad()
+    railroad = Railroad(maximum=BENCH_MAX_KMH)
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
     ran = driven_to(railroad)
@@ -585,7 +615,7 @@ def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() ->
     on inside the confirm time. A repeat `occupied` report in the same count
     stops nothing, and neither does the arrival: the one stop was the
     braking's, and the train waits for no further `0`."""
-    railroad = Railroad()
+    railroad = Railroad(maximum=BENCH_MAX_KMH)
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
     ran = driven_to(railroad, 10)
@@ -657,16 +687,17 @@ def test_a_move_back_out_granted_while_the_train_stands_is_acted_on_at_once() ->
 def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_brakes() -> (
     None
 ):
-    """A person drove the train into `b` and let it go running, so it keeps
-    their speed. Its next move is acted on while `c.B`, the far sensor of that
-    move, has an `occupied` count running: it is braked to rest and stands."""
+    """A person drove the train into `b` at its limit, 30 km/h, and let it
+    go running, so it keeps that speed. Its next move is acted on while
+    `c.B`, the far sensor of that move, has an `occupied` count running: it
+    is braked to rest and stands."""
     railroad = Railroad()
     railroad.requests("c.A")
     takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 50)
+    turns(railroad.bus, TRAIN, MAXIMUM_KMH)
     gives(railroad.bus, TRAIN)
     steps(railroad, 5.0)
-    assert speeds(railroad.written)[-1] == ("3", 0.2)
+    assert speeds(railroad.written)[-1] == ("3", GRANTED)
     ran = len(railroad.written)
 
     # Its head in `b` is what grants the move into `c`.
@@ -676,9 +707,9 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_brakes(
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b"]
     passes(railroad, 0.1)
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
-    assert speeds(railroad.written)[ran:] == braking("3", 0.2)[:1]
+    assert speeds(railroad.written)[ran:] == BRAKED[:1]
     steps(railroad, 1.1)
-    assert speeds(railroad.written)[ran:] == braking("3", 0.2)
+    assert speeds(railroad.written)[ran:] == BRAKED
 
     reads(railroad.bus, "c.B", "clear")
     railroad.settle()
@@ -689,13 +720,11 @@ def test_a_released_train_sent_on_towards_a_far_sensor_already_reporting_brakes(
 
 def test_a_move_back_out_held_before_the_train_stood_waits_for_the_arrival() -> None:
     """It was received while the train ran, so it is held for the arrival and
-    the braking's `0.0`. Granted at 60 km/h, the railroad's `caution` set to
-    that, the braking lasts 1.3 s: the far sensor's `occupied` does not
-    stand, the clear hold gives the train its speed back before the braking
-    ends, and it runs on. The held move goes at the next braking's `0.0`."""
-    railroad = Railroad()
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 60}})
-    railroad.bus.drain()
+    the braking's `0.0`. At 60 km/h (`at_60`) the braking lasts 1.3 s: the
+    far sensor's `occupied` does not stand, the clear hold gives the train
+    its speed back before the braking ends, and it runs on. The held move
+    goes at the next braking's `0.0`."""
+    railroad = at_60()
     railroad.requests("b.A")
     railroad.read("b.A")
     railroad.read("a.B", "clear")

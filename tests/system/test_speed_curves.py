@@ -3,8 +3,8 @@ every app that has a say in it on one bus (rails49/.github#90).
 
 `layout`, the scheduler, the dispatcher and the driver on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. The
-curve rows are published here, as `curves` would. On this line the dispatcher
-grants at `caution`, 30 km/h, which is fraction 0.12 on the assumed curve and
+curve rows are published here, as `curves` would. On this line the train runs
+at 30 km/h, its maximum speed, which is fraction 0.12 on the assumed curve and
 0.25 on a straight line to 120 km/h at full.
 """
 
@@ -17,7 +17,6 @@ from tc49.lib.roster import REVERSE, Colour, Coupled, Roster, Train
 from tc49.lib.speed_curve import CURVE, speed_curve
 from tests.curves.test_curves import Store
 from tests.layout.railroad import (
-    SETTINGS_WANTED,
     fitted,
     heard,
     line,
@@ -57,7 +56,7 @@ def test_a_train_run_the_other_way_starts_at_the_same_fraction_negative() -> Non
 
 
 def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
-    railroad = Railroad()
+    railroad = Railroad(fields={"b": {"stopping_speed": 20}})
     railroad.requests("b.A")
     steps(railroad, TO_GRANTED_S)
     del railroad.written[:-1]
@@ -68,10 +67,9 @@ def test_a_curve_row_changes_the_fraction_at_the_next_speed_asked() -> None:
     steps(railroad, 1.0)
     assert speeds(railroad.written) == [("3", 0.12)]
 
-    # The `caution` drop is the next speed asked of the train, and its first
-    # step is on the new curve: 29.25 km/h, then down to 20.
-    railroad.bus.publish(SETTINGS_WANTED, {"speeds": {"caution": 20}})
-    railroad.bus.drain()
+    # The entry report asks the 20 km/h stopping speed of `b`, the next speed
+    # asked of the train, and its first step is on the new curve: 29.25 km/h,
+    # then down to 20.
     reads(railroad.bus, "b.A", "occupied")
     assert speeds(railroad.written) == [
         ("3", 0.12),
