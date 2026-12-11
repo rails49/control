@@ -4,8 +4,8 @@
 On the line of `test_far_sensor_stop.py`: `layout`, the scheduler, the
 dispatcher and the driver, in `automatic`, with `tc49.lib.invariants` held
 throughout. `freight`, one locomotive at address `3`, is asked from `a` to
-`b.A`. Its far signal shows `stop`, so the move is at `caution`, 30 km/h,
-written as 0.12 once reached, and no caution drop applies. `b` is 1000 mm
+`b.A`. It runs at 30 km/h, its maximum speed and its limit wherever its
+front is, written as 0.12 once reached (#1659). `b` is 1000 mm
 long, and its far sensor's report starts the braking to rest, its first step
 27.75 km/h.
 """
