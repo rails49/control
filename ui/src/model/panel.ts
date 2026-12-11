@@ -94,13 +94,15 @@ export interface Ahead {
  *  `layout` last wrote for it in scale km/h, signed positive the way it
  *  faces, its maximum speed in scale km/h, the acceleration and
  *  deceleration in force in scale km/h per second, and the full-power speed
- *  in force in scale km/h (#1576). */
+ *  in force in scale km/h (#1576), and its speed limit in scale km/h
+ *  (GLOSSARY.md, **Speed limit**, #1660). */
 export interface Speeds {
   speed: number;
   maximum: number;
   acceleration: number;
   deceleration: number;
   full_power_speed: number;
+  limit: number;
 }
 
 /** A claim on a leg or a wire and the train holding it: the lock holder for
@@ -1000,17 +1002,17 @@ export class Panel {
         return;
       }
       case "speeds": {
-        // Each train's speed now, maximum speed, rates and full-power speed,
-        // whole from the topic as `state/taken` is (#1565). An entry whose
-        // five values are not all finite numbers is no row, and a payload
-        // whose `speeds` is not a map has none.
+        // Each train's speed now, maximum speed, rates, full-power speed and
+        // speed limit, whole from the topic as `state/taken` is (#1565). An
+        // entry whose six values are not all finite numbers is no row, and a
+        // payload whose `speeds` is not a map has none.
         const { speeds } = event as unknown as { speeds?: unknown };
         const read = new Map<string, Speeds>();
         if (mapping(speeds)) {
           for (const [train, row] of Object.entries(speeds)) {
             if (!mapping(row)) continue;
-            const { speed, maximum, acceleration, deceleration, full_power_speed } = row;
-            const values = [speed, maximum, acceleration, deceleration, full_power_speed];
+            const { speed, maximum, acceleration, deceleration, full_power_speed, limit } = row;
+            const values = [speed, maximum, acceleration, deceleration, full_power_speed, limit];
             if (!values.every((one) => typeof one === "number" && Number.isFinite(one))) {
               continue;
             }
@@ -1020,6 +1022,7 @@ export class Panel {
               acceleration,
               deceleration,
               full_power_speed,
+              limit,
             } as Speeds);
           }
         }
