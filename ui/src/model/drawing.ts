@@ -57,10 +57,14 @@ export interface SymbolSpec {
    * ([ADR-0063](../../../docs/adr/0063-the-desired-half-may-ask-for-what-the-observed-half-cannot-report.md)).
    */
   sensors?: Record<string, string>;
-  /** How far in mm a train may run past the sensor at each end, keyed by the
-   *  end. An end absent is 0 and is written only above 0
-   *  ([DRAWING.md](../../../docs/store/DRAWING.md#stopping-distance)). */
-  stopping?: Record<string, number>;
+  /** A block's passing speed in scale km/h, one for both directions. Absent
+   *  is no limit ([DRAWING.md](../../../docs/store/DRAWING.md)). */
+  passing_speed?: number;
+  /** A block's stopping speed in scale km/h. Absent is 30. */
+  stopping_speed?: number;
+  /** Where a train stopping in the block comes to rest. Absent is `far`, at
+   *  the far sensor. */
+  stop_position?: "far" | "centered";
   /** A portal's pairing label: two portals wearing one label join. */
   label?: string;
   /** What the hardware behind a motorised symbol answers to. */

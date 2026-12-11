@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { isName, lengthTrouble, stoppingTrouble } from "../src/model/rules.js";
+import { isName, lengthTrouble, speedTrouble } from "../src/model/rules.js";
 
 describe("a name a document may be filed under", () => {
   it("is a string with something in it", () => {
@@ -42,15 +42,15 @@ describe("a length", () => {
   });
 });
 
-describe("a stopping distance", () => {
-  it("is nothing to say about a whole number of millimetres from 0 to 1000", () => {
-    for (const mm of [0, 40, 1000]) expect(stoppingTrouble(mm)).toBeNull();
+describe("a block's speed", () => {
+  it("is nothing to say about a number of km/h above 0 and at most 500", () => {
+    for (const kmh of [0.5, 30, 500]) expect(speedTrouble(kmh)).toBeNull();
   });
 
-  it("is refused below 0, above 1000, and between two whole numbers", () => {
-    for (const mm of [-1, 1001, 12.5, Number.NaN]) {
-      expect(stoppingTrouble(mm)).toBe(
-        "a stopping distance is a whole number of millimetres from 0 to 1000",
+  it("is refused at 0, below it, above 500, and where it is no number", () => {
+    for (const kmh of [0, -1, 500.5, Number.NaN]) {
+      expect(speedTrouble(kmh)).toBe(
+        "a speed is a number of km/h above 0 and at most 500",
       );
     }
   });

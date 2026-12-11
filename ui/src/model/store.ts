@@ -86,10 +86,12 @@ export interface Layout {
        *  nothing at all
        *  ([ADR-0022](../../../docs/adr/0022-a-symbol-carries-its-hardware-address.md)). */
       signals?: Record<string, string>;
-      /** How far in mm a train may run past the sensor at each end, keyed by
-       *  the end. Only the ends above 0, and a block with none says nothing
-       *  at all. */
-      stopping?: Record<string, number>;
+      /** The block's passing speed in scale km/h; absent is no limit. */
+      passing_speed?: number;
+      /** The block's stopping speed in scale km/h; absent is 30. */
+      stopping_speed?: number;
+      /** Where a train stopping in the block comes to rest; absent is `far`. */
+      stop_position?: "far" | "centered";
     }
   >;
   connections: Record<

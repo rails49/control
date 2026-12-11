@@ -27,9 +27,10 @@
  * name the hardware watching that end knows its sensor by. Both are typed
  * where the person who knows them is (ADR-0022, ADR-0063). An end left empty
  * carries no signal rather than one with an empty address, and is watched
- * under `<block>.<end>` rather than under nothing. A block is also asked for a
- * stopping distance per end, how far in mm a train may run past the sensor
- * there; an empty field or a 0 is written out of the document.
+ * under `<block>.<end>` rather than under nothing. A block is also asked for
+ * its passing speed, its stopping speed and its stop position, one set for
+ * both directions. An empty speed and the far sensor are what a block that
+ * gives none has, and are written out of the document.
  *
  * **Transit names are not edited here.** A drawing can still write one on a
  * symbol's leg and derivation honours it, but the dialog does not offer it: a
@@ -40,6 +41,7 @@
 
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import { lookTheme, type LookDialog } from "@rails49/look";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
@@ -53,9 +55,12 @@ import {
   symbolTrouble,
   type SymbolSpec,
 } from "../model/drawing.js";
-import { lengthTrouble, stoppingTrouble } from "../model/rules.js";
+import { lengthTrouble, speedTrouble } from "../model/rules.js";
 import { PINS, type Kind } from "../symbols.generated.js";
 import { propertiesStyles } from "./tc-properties.styles.js";
+
+/** A block's two speeds, the keys its spec holds them under. */
+type Speed = "passing_speed" | "stopping_speed";
 
 /** What the dialog hands back: a new name where it changed, the spec, and
  *  for a motorised symbol whether its address is reported (ADR-0097). */
@@ -157,13 +162,13 @@ export class TcProperties extends LitElement {
     return lengthTrouble(this.draft.length ?? 0);
   }
 
-  /** Why the stopping distance written at one end will not do, or `null`:
-   *  an end with nothing written has none to refuse. */
-  private stoppingTroubleAt(end: string): string | null {
-    const mm = this.draft.stopping?.[end];
+  /** Why a block's speed will not do, or `null`: an empty field has none
+   *  to refuse. */
+  private speedTroubleOf(key: Speed): string | null {
+    const kmh = this.draft[key];
     if (this.editing === null || this.draft.kind !== "block") return null;
-    if (mm === undefined) return null;
-    return stoppingTrouble(mm);
+    if (kmh === undefined) return null;
+    return speedTrouble(kmh);
   }
 
   private perKind() {
@@ -224,7 +229,21 @@ export class TcProperties extends LitElement {
       ></sl-input>
       ${PINS.block.map((end) => this.signal(end))}
       ${PINS.block.map((end) => this.sensor(end))}
-      ${PINS.block.map((end) => this.stopping(end))}
+      ${this.speed("passing_speed", "Passing speed", "no limit")}
+      ${this.speed("stopping_speed", "Stopping speed", "30")}
+      <sl-select
+        label="Stop position"
+        hoist
+        .value=${live(this.draft.stop_position ?? "far")}
+        @sl-change=${(event: Event) => {
+          const { value } = event.target as HTMLSelectElement;
+          const { stop_position: _gone, ...rest } = this.draft;
+          this.draft = value === "centered" ? { ...rest, stop_position: "centered" } : rest;
+        }}
+      >
+        <sl-option value="far">At the far sensor</sl-option>
+        <sl-option value="centered">Centered</sl-option>
+      </sl-select>
     `;
   }
 
@@ -274,26 +293,23 @@ export class TcProperties extends LitElement {
     `;
   }
 
-  /** How far a train may run past one end's sensor. Empty is 0, an end that
-   *  stops a train at once, and is written out of the document. */
-  private stopping(end: string) {
-    const trouble = this.stoppingTroubleAt(end);
+  /** A block's passing or stopping speed in scale km/h. Empty is what a
+   *  block that gives none has, shown as the placeholder, and is written out
+   *  of the document. */
+  private speed(key: Speed, label: string, placeholder: string) {
+    const trouble = this.speedTroubleOf(key);
     return html`
       <sl-input
         type="number"
         class=${trouble === null ? "" : "refused"}
-        label="Stopping distance at ${end}"
-        placeholder="0"
-        help-text=${trouble ??
-        "How far in mm a train may run past this end's sensor. Empty or 0 stops a train there at once."}
-        value=${String(this.draft.stopping?.[end] ?? "")}
+        label=${label}
+        placeholder=${placeholder}
+        help-text=${trouble ?? "In scale km/h, one for both directions."}
+        value=${String(this.draft[key] ?? "")}
         @sl-input=${(event: Event) => {
           const { value } = event.target as HTMLInputElement;
-          const { [end]: _gone, ...rest } = this.draft.stopping ?? {};
-          this.draft = {
-            ...this.draft,
-            stopping: value === "" ? rest : { ...rest, [end]: Number(value) },
-          };
+          const { [key]: _gone, ...rest } = this.draft;
+          this.draft = value === "" ? rest : { ...rest, [key]: Number(value) };
         }}
       ></sl-input>
     `;
@@ -310,13 +326,14 @@ export class TcProperties extends LitElement {
 
   private apply(): void {
     if (this.editing === null) return;
-    // A name the drawing will not take, or a length the store will not, leaves
-    // the dialog open holding it, so it can be corrected where it was typed
-    // (ADR-0023).
+    // A name the drawing will not take, or a length or speed the store will
+    // not, leaves the dialog open holding it, so it can be corrected where it
+    // was typed (ADR-0023).
     if (
       this.nameTrouble !== null ||
       this.lengthTrouble !== null ||
-      PINS.block.some((end) => this.stoppingTroubleAt(end) !== null)
+      this.speedTroubleOf("passing_speed") !== null ||
+      this.speedTroubleOf("stopping_speed") !== null
     ) {
       return;
     }
@@ -360,8 +377,7 @@ export function editable(kind: Kind): boolean {
  *  and an empty mapping is a key the file does not need. A cleared address
  *  is no address rather than an empty one — a drawing with none is valid, an
  *  end whose signal field was left empty carries no signal, and an end whose
- *  sensor field was left empty is watched under the default. A stopping
- *  distance of 0, or an empty field, is an end the document does not mention. */
+ *  sensor field was left empty is watched under the default. */
 function tidy(spec: SymbolSpec): SymbolSpec {
   const tidied: SymbolSpec = { ...spec };
   if (!tidied.label) delete tidied.label;
@@ -377,13 +393,6 @@ function tidy(spec: SymbolSpec): SymbolSpec {
     );
     if (Object.keys(kept).length === 0) delete tidied[key];
     else tidied[key] = kept;
-  }
-  if (tidied.stopping) {
-    const kept = Object.fromEntries(
-      Object.entries(tidied.stopping).filter(([, mm]) => mm !== 0),
-    );
-    if (Object.keys(kept).length === 0) delete tidied.stopping;
-    else tidied.stopping = kept;
   }
   return tidied;
 }
