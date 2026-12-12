@@ -386,6 +386,7 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
     settle(bus, app, clock)
     settled = levels(bus)
     reads(bus, "dn_e.B", "occupied")
+    assert speeds(written)[-1:] == [("3", 0.0)]
     runs(bus, app, clock, 0.2)
     written.clear()
     reads(bus, "dn_e.B", "clear")
