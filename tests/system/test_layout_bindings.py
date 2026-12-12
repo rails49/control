@@ -265,13 +265,26 @@ def test_a_move_over_track_that_is_not_there_changes_nothing(
     assert binding.position == {"freight_1": "up_w"}
 
 
+TO_DN_E: Payload = {
+    "train": "freight_1",
+    "connection": "crossover",
+    "transit": "to_dn",
+    "into": "dn_e",
+    "last": True,
+}
+"""A `move` each binding acts on: `freight_1` over the crossover into dn_e."""
+
+
 @pytest.mark.parametrize(
     "payload",
     [
         {},
         {"train": "freight_1"},
-        {"train": 1, "connection": "crossover", "transit": "to_dn", "into": "dn_e"},
+        TO_DN_E | {"train": 1},
+        TO_DN_E | {"last": "true"},
+        {key: value for key, value in TO_DN_E.items() if key != "last"},
     ],
+    ids=["empty", "train-only", "train-a-number", "last-a-string", "no-last"],
 )
 def test_a_move_that_cannot_be_read_changes_nothing(
     build: Build, payload: Payload
