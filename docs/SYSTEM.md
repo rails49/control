@@ -1256,7 +1256,11 @@ again after `layout` took it back gets an `align` of its own
 `move_granted` at `caution` or `clear` it publishes `tc49/layout/move`,
 the grant's train and block with its transit split into `connection` and
 `transit`, and no speed; a grant at `stop` gets none
-([#1664](https://github.com/rails49/control/issues/1664)).
+([#1664](https://github.com/rails49/control/issues/1664)). The `move` says in
+`last` whether that block is the last of the request's route. `layout` ends
+a move in a centered stop only where it is, and a train whose route goes on
+runs to the far sensor of every block
+([#1681](https://github.com/rails49/control/issues/1681)).
 
 **It routes only while power reads `on`**
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).

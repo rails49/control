@@ -840,11 +840,21 @@ what a drop would cost:
   ([ADR-0068](adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/layout/move` — `train`; `connection`; `transit`: bare name, the
   grant's qualified transit split at the first `.`; `into`: the block
-  entered. No speed. The dispatcher publishes one right after each
+  entered; `last`: boolean, whether `into` is the last block of the route of
+  the train's request, so that the request ends with this move
+  ([#1681](https://github.com/rails49/control/issues/1681)). No speed. A frame
+  whose `last` is not a boolean is unreadable and dropped whole, as a frame
+  with no `into` is. The dispatcher publishes one right after each
   `move_granted` whose `aspect` is `caution` or `clear`, with that grant's
   `train` and `into`; a grant made again after `move_withdrawn` gets
-  another, and a grant at `stop` gets none
-  ([#1664](https://github.com/rails49/control/issues/1664)). `layout` runs
+  another, with the same `last`, and a grant at `stop` gets none
+  ([#1664](https://github.com/rails49/control/issues/1664)). `layout` ends a
+  move in a centered stop where `last` is true, the block's stop position is
+  `centered`, the roster names the train and the train is shorter than the
+  block. Every other move takes the far stop and arrives at the far sensor,
+  so a train whose route goes on waits for its way out at the far signal of
+  every block. The simulator reads `last` and does nothing with it: its
+  trains reach the far sensor in every block. `layout` runs
   the train at its speed limit where its front is, from the block's fields and the far
   signal's aspect, and works out which way it goes along the track from the
   geometry and the way round each locomotive stands
@@ -962,10 +972,11 @@ what a drop would cost:
   `layout` brakes the train to `0.0` at the final braking rate
   ([layout/README.md](layout/README.md#the-traction-write)), from the speed
   last written; the far sensor is the one at the end
-  the train leaves the block by. That holds too after a move into a
-  `centered` block by a shorter train has ended with the whole train in,
-  where the person drives the train on to that sensor
-  ([#1663](https://github.com/rails49/control/issues/1663)). While the train brakes, each nonzero frame writes nothing, one of the
+  the train leaves the block by. That holds too after a move with `last`
+  true into a `centered` block by a shorter train has ended with the whole
+  train in, where the person drives the train on to that sensor
+  ([#1663](https://github.com/rails49/control/issues/1663),
+  [#1681](https://github.com/rails49/control/issues/1681)). While the train brakes, each nonzero frame writes nothing, one of the
   other sign included. A
   train that was running at that report then stands until the throttle sends
   `0`: until then
@@ -2245,12 +2256,14 @@ report, to rest at the final braking rate, and `unknown` after it changes neithe
 the time the `occupied` has to stand
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
 [rails49/.github#90](https://github.com/rails49/.github/issues/90)). The
-arrival is at that sensor, bar a move into a block whose stop position is
-`centered` by a train the roster names and that is shorter than the block:
+arrival is at that sensor, bar a move whose `last` is true into a block
+whose stop position is `centered`, by a train the roster names and that is
+shorter than the block:
 that move ends when the entry sensor has settled `occupied` and then
 `clear`, the reading the dispatcher ends its request at, and `layout` stops
 the train with its middle near the block's middle, short of the far sensor
 ([#1663](https://github.com/rails49/control/issues/1663),
+[#1681](https://github.com/rails49/control/issues/1681),
 [layout/README.md](layout/README.md#arrival)).
 
 **`link` is where a broken link becomes observable.** A participant that knows

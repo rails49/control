@@ -449,7 +449,9 @@ adds only a few millimetres to where it rests.
   does not creep: the far sensor brakes it.
 - **The far stop.** It applies to a train this app drives whose front is
   short of the far sensor of the block its move enters while that sensor's
-  signal shows `stop`. With `C` the **creep speed**, 10 km/h, and the **creep
+  signal shows `stop`. A train whose route goes on — its `move` says `last`
+  false — takes it in every block, whatever the block's stop position
+  ([#1681](https://github.com/rails49/control/issues/1681)). With `C` the **creep speed**, 10 km/h, and the **creep
   point** 30 mm on the track before the far sensor (the block's length less
   30 mm past the entry sensor): the train runs at the stopping speed from the
   entry report. At each step, where the distance it needs to slow from the
@@ -480,12 +482,15 @@ then has. Creep speed and creep point are constants in the code,
 `FINAL_BRAKING_KMH_S`; none of the three is a setting or on a topic.
 
 **A centered stop**
-([#1663](https://github.com/rails49/control/issues/1663); GLOSSARY.md,
+([#1663](https://github.com/rails49/control/issues/1663),
+[#1681](https://github.com/rails49/control/issues/1681); GLOSSARY.md,
 **Stop position**). In a block whose stop position is `centered`, a train
-shorter than the block comes to rest with its middle near the block's middle.
+whose request ends there, shorter than the block, comes to rest with its
+middle near the block's middle.
 It applies to a train this app drives whose front is in such a block short of
-its far sensor while that sensor's signal shows `stop`, where the roster
-names the train and its length is below the block's. A train as long as the
+its far sensor while that sensor's signal shows `stop`, where the `move` that
+brought it in says `last` true, the roster names the train and its length is
+below the block's. A move whose `last` is false, a train as long as the
 block or longer, a train the roster does not name, and a block whose stop
 position is `far` take the far stop.
 
@@ -632,15 +637,19 @@ first of:
 | The **far sensor** settles occupied | the arrival, then the crossing is deleted and the origin released |
 | The entry sensor settles clear with `head_in`, and the far sensor is `unknown` | the arrival; the crossing stays for its far sensor |
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
-| The entry sensor settles clear with `head_in`, in a move into a `centered` block by a train shorter than it | the arrival; nothing is written, and the crossing stays |
+| The entry sensor settles clear with `head_in`, in a move with `last` true into a `centered` block by a train shorter than it | the arrival; nothing is written, and the crossing stays |
 
-**A move into a `centered` block by a shorter train arrives with the whole
-train in** ([#1663](https://github.com/rails49/control/issues/1663)). Where
-the block's stop position is `centered` and the roster names the train,
+**A move that ends its train's request, into a `centered` block by a shorter
+train, arrives with the whole train in**
+([#1663](https://github.com/rails49/control/issues/1663), [#1681](https://github.com/rails49/control/issues/1681)). A `move`
+says in `last` whether the block it enters is the last of the route of the
+train's request. Where `last` is true, the block's stop position is
+`centered` and the roster names the train,
 shorter than the block, the move is over when the entry sensor has read
 `occupied` and then `clear`, each having stood: `Facts.whole_in`, the reading
 the dispatcher ends the request at. For every other move the arrival stays at
-the far sensor.
+the far sensor: a train whose route goes on arrives there in every block and
+waits for its way out at the far signal.
 
 - From this arrival the arrival allowance no longer times the move, and the
   train leaves `state/overdue`.
