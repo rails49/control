@@ -1932,8 +1932,8 @@ payload is read defensively, and one that fails the read is dropped.
   A row takes effect on a train at the next speed asked of it, never at a
   step of a change of speed or of a braking under way
   ([layout/README.md](layout/README.md#the-traction-write)). The throttle
-  runs its lever to the train's top speed, the lowest `top` of its
-  locomotives
+  runs its lever to the lower of the train's maximum speed and its top
+  speed, the lowest `top` of its locomotives
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1534](https://github.com/rails49/control/issues/1534)).
   `tc49.lib.speed_curve` reads it.
