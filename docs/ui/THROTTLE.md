@@ -351,12 +351,9 @@ the slider here is at 0 because the panel's throttle no longer drives it.
 
 A move ending moves nothing here. Where `layout` stops a held train at its far
 sensor, the slider shows the speed the person left and the button under it is
-the stop; the train stands until the throttle sends `0` (#1421). The train
-brakes to rest at the final braking rate
-([layout/README.md](../layout/README.md#the-traction-write)), and a slider
-input above 0 moves nothing until it stands. The stop pressed during the
-braking slows the train at its deceleration where that is faster than the
-braking.
+the stop; the train stands until the throttle sends `0` (#1421). `layout`
+writes the train `0.0` at once on the far sensor's first `occupied` report
+([layout/README.md](../layout/README.md#the-traction-write)).
 
 What is on screen is what went on the bus: the slider publishes the value it
 is now showing, and the km/h above it is that value.

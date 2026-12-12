@@ -52,8 +52,9 @@ from the sensor's first `occupied` report.
 _Avoid_: signal stop
 
 **Final braking rate**:
-The fixed rate at which a train's speed falls to rest from a far sensor's
-first `occupied` report, the same at every scale and no setting
+The fixed rate at which the speed of a train `layout` drives falls to rest
+from a far sensor's first `occupied` report, the same at every scale and no
+setting. A train a throttle holds is written `0.0` at once on that report
 ([layout/README.md](docs/layout/README.md#the-traction-write)).
 _Avoid_: emergency braking, stopping rate
 

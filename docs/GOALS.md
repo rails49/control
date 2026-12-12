@@ -316,8 +316,9 @@ that block is named for a person while the others run
 
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal
-with the whole block for a next grant to arrive in. A train `layout` drives or a
-throttle holds is braked hard from the far sensor's first `occupied` report. The
+with the whole block for a next grant to arrive in. A train `layout` drives is
+braked hard from the far sensor's first `occupied` report, and a train a
+throttle holds is stopped at once on that report. The
 arrival is when that reading has stood for the confirm time. A train `layout`
 drives that was braked for a reading that did not stand gets its speed back once
 the sensor has read `clear` for the clear hold. A train a throttle holds gets
@@ -359,7 +360,7 @@ entry sensor's report. No sensor is added, and the far sensor stops the train in
 every case.
 
 A train a throttle holds is shown its speed limit and is not held to it. With no
-further move, the far sensor brakes it hard, as it does a train the app drives.
+further move, the far sensor stops it at once.
 
 A train whose next move goes back out through the end it came in by must not flip
 with its tail on the turnout. `layout` holds that move until the train has been

@@ -969,21 +969,22 @@ what a drop would cost:
   ([rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1564](https://github.com/rails49/control/issues/1564)). On
   the first `occupied` report from the far sensor of a granted move
-  `layout` brakes the train to `0.0` at the final braking rate
-  ([layout/README.md](layout/README.md#the-traction-write)), from the speed
-  last written; the far sensor is the one at the end
+  `layout` writes the train `0.0` at once, in that turn
+  ([layout/README.md](layout/README.md#the-traction-write)); the far sensor
+  is the one at the end
   the train leaves the block by. That holds too after a move with `last`
   true into a `centered` block by a shorter train has ended with the whole
   train in, where the person drives the train on to that sensor
   ([#1663](https://github.com/rails49/control/issues/1663),
-  [#1681](https://github.com/rails49/control/issues/1681)). While the train brakes, each nonzero frame writes nothing, one of the
-  other sign included. A
+  [#1681](https://github.com/rails49/control/issues/1681)). A
   train that was running at that report then stands until the throttle sends
   `0`: until then
   each nonzero frame writes `0.0`, and the frame after the `0` drives the train
-  either way. A `0` sent during the braking ends that wait, and from the
-  braking's next step the speed falls at the higher of the braking's own rate
-  and the train's deceleration. A take, a release, `train_placed` or `train_removed` for the
+  either way. A train taken while `layout` brakes it for its far sensor
+  brakes on: each nonzero frame writes nothing until its `0.0`, one of the
+  other sign included, and after a `0` the speed falls from the braking's
+  next step at the higher of the braking's own rate and the train's
+  deceleration. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
   ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
   sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does
@@ -2065,7 +2066,7 @@ with them, and where it cannot, is in that translator's own repository.
 `align`, `wanted/signal` on each aspect the dispatcher shows, `wanted/track` on
 each press of the power (#287), `wanted/traction` on each `move` it acts on,
 on each change of its speed limit (#1659) and again from the far sensor's first `occupied`
-report, where it brakes the train, its sign composed from the train's facing,
+report, where it brakes or stops the train, its sign composed from the train's facing,
 its leading end and the way round each car is coupled
 ([#296](https://github.com/rails49/control/issues/296)) and its fraction each
 car's own, read off the speed curve for its address
@@ -2074,8 +2075,9 @@ car's own, read off the speed curve for its address
 a speed `layout` gives a train is reached under momentum, at the train's
 acceleration up and its deceleration down. At the far sensor of its move, the
 one at the end it leaves the block by, whichever end it came in at, a train
-with no further move brakes: its speed falls to `0.0` at the final braking
-rate ([layout/README.md](layout/README.md#the-traction-write)). A train at 0 is written
+`layout` drives with no further move brakes: its speed falls to `0.0` at the
+final braking rate ([layout/README.md](layout/README.md#the-traction-write)).
+A train a throttle holds is written `0.0` there at once. A train at 0 is written
 `0.0` at once, and so is every other stop `layout` makes of its own.
 `wanted/function` is written on each `function_wanted` it applies
 ([#849](https://github.com/rails49/control/issues/849)), off for each
@@ -2250,10 +2252,10 @@ writes no row, lists the sensor on `state/unknown_sensors` once `unknown` has
 stood for the confirm time, and stops the train it is driving towards a block
 with both sensors listed
 ([#1151](https://github.com/rails49/control/issues/1151)). A train `layout`
-drives or a throttle holds, with a move outstanding towards a far sensor, is
-braked from that sensor's first `occupied`
-report, to rest at the final braking rate, and `unknown` after it changes neither the braking nor
-the time the `occupied` has to stand
+drives, with a move outstanding towards a far sensor, is braked from that
+sensor's first `occupied` report, to rest at the final braking rate, and a
+train a throttle holds is written `0.0` at once on that report. `unknown`
+after it changes neither the braking nor the time the `occupied` has to stand
 ([rails49/.github#88](https://github.com/rails49/.github/issues/88),
 [rails49/.github#90](https://github.com/rails49/.github/issues/90)). The
 arrival is at that sensor, bar a move whose `last` is true into a block
