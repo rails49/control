@@ -4512,11 +4512,12 @@ class LayoutInterface:
         return crossing
 
     def _arrived_centered(self, block: str, crossing: _Crossing) -> None:
-        """The move into a `centered` block by a train shorter than it over
-        with the whole train in (`_Crossing.centered`, #1663): the entry
-        sensor has read `occupied` and then `clear`, each having stood. The
-        arrival allowance no longer times it and the train leaves
-        `state/overdue`. Nothing is written, whoever drives the train: one
+        """The move that ends its train's request, into a `centered` block by
+        a train shorter than it, over with the whole train in
+        (`_Crossing.centered`, #1663, #1681): the entry sensor has read
+        `occupied` and then `clear`, each having stood. The arrival allowance
+        no longer times it and the train leaves `state/overdue`. Nothing is
+        written, whoever drives the train: one
         this app drives brakes on to its target (`_to_target`), and its far
         sensor still stops it (`_stand`). The crossing stays, so the next
         move out by the far sensor reads that sensor's report as this train

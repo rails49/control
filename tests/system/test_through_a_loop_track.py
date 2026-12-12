@@ -4,11 +4,12 @@ in it, with every app that has a say in it on one bus (#1681).
 `layout`, the scheduler and the dispatcher on a line `a`, `b`, `c`, `d`, in
 `automatic`, with `tc49.lib.invariants` held throughout, in N, on the assumed
 speed curve. Every block is 1600 mm long, with 400 mm between the sensors
-either side of a connection, and `b` is `centered`. One connection holds the
-transit into `b` and the transit out of it. The two exclude each other and
-ask points 1 and 2 for opposite positions, so the dispatcher sends the
-`align` of the transit out only once the train has released the transit in,
-with its tail in `b` (#1430), and three points at a point gap of 1.0 s follow.
+either side of a connection, and `b` is `centered`. `b` is a loop track: one
+connection holds the transit into it and the transit out of it. The two
+exclude each other and ask points 1 and 2 for opposite positions, so the
+dispatcher sends the `align` of the transit out only once the train has
+released the transit in, with its tail in `b` (#1430), and three points at a
+point gap of 1.0 s follow.
 
 `express` is one locomotive 1300 mm long, shorter than `b`. The test counts
 where its front is from the speeds written, a step of `STEP_S` at a time, and
