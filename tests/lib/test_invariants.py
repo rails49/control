@@ -872,7 +872,9 @@ ALIGNED: tuple[str, Payload] = (
 )
 
 
-def moved() -> tuple[str, Payload]:
+def moved(last: bool = True) -> tuple[str, Payload]:
+    """The `move` of `TO_DN`, its request ending in dn_e unless `last` says
+    it goes on (#1681)."""
     return (
         MOVE,
         {
@@ -880,6 +882,7 @@ def moved() -> tuple[str, Payload]:
             "connection": "crossover",
             "transit": "to_dn",
             "into": "dn_e",
+            "last": last,
         },
     )
 
@@ -1737,6 +1740,7 @@ STRAIGHT: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "straight",
         "into": "up_e",
+        "last": True,
     },
 )
 """A further `move` for `single`, over `crossover.straight`, with no `align`
@@ -1961,6 +1965,7 @@ BACK_OUT: Messages = [
             "connection": "crossover",
             "transit": "to_dn",
             "into": "up_w",
+            "last": True,
         },
     ),
 ]
@@ -2835,6 +2840,7 @@ def _carried_into_loop_up() -> Record:
                 "connection": "west_throat",
                 "transit": "from_1",
                 "into": "w_main",
+                "last": False,
             },
         ),
         wrote("3", 0.3),
@@ -2849,6 +2855,7 @@ def _carried_into_loop_up() -> Record:
                 "connection": "west_switch",
                 "transit": "to_up",
                 "into": "loop_up",
+                "last": True,
             },
         ),
         wrote("3", 0.3),
@@ -2944,6 +2951,7 @@ BACK: tuple[str, Payload] = (
         "connection": "crossover",
         "transit": "to_dn",
         "into": "up_w",
+        "last": True,
     },
 )
 """`single` asked back out by the end it came into dn_e at."""
@@ -2975,6 +2983,7 @@ def test_a_move_out_through_the_far_end_is_not_held() -> None:
             "connection": "crossover",
             "transit": "straight",
             "into": "up_e",
+            "last": True,
         },
     )
     at_rest = _heard(*STARTED, wrote("3", 0.0), onward)
@@ -3411,6 +3420,7 @@ def single_moved(transit: str, into: str) -> list[tuple[str, Payload]]:
                 "connection": connection,
                 "transit": name,
                 "into": into,
+                "last": True,
             },
         ),
     ]

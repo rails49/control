@@ -266,7 +266,7 @@ def test_two_ends_coming_due_together_publish_in_the_order_they_arrived() -> Non
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     seen = levels(bus)
 
     reads(bus, "dn_e.A", "occupied")
@@ -372,7 +372,7 @@ def test_a_crossings_far_sensor_says_nothing_of_the_block_behind() -> None:
     reads(bus, "up_w.A", "occupied")
     settle(bus, app, clock)
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     seen = levels(bus)
 
     reads(bus, "dn_e.A", "occupied")

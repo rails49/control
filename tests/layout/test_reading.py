@@ -117,7 +117,7 @@ def test_the_railroad_still_works_behind_a_frame_that_was_dropped(topic: str) ->
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     assert app.position == {"freight_1": "dn_e"}
 
 

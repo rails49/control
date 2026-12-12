@@ -30,7 +30,7 @@ def test_a_train_crosses_when_the_way_has_been_set() -> None:
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
 
     assert app.position == {"freight_1": "dn_e"}
 
@@ -41,7 +41,7 @@ def test_a_restarted_app_takes_where_a_train_stands_from_the_allocation() -> Non
     bus, app, _clock = wired(allocated={"freight_1": "up_w"})
     energised(bus)
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
 
     assert app.position == {"freight_1": "dn_e"}
 
@@ -61,7 +61,7 @@ def test_a_move_delivered_before_its_align_waits_for_it() -> None:
     stand(bus, "freight_1", "up_w")
     written = heard(bus, WANTED_POINT + "/#")
 
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     assert app.position == {"freight_1": "up_w"}
     assert written == []
 
@@ -80,7 +80,7 @@ def test_a_held_move_is_read_again_against_the_railroad_it_lands_on() -> None:
     bus, app = build()
     energised(bus)
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     bus.publish(DEVICE_TRACK, {"power": "off"})
     bus.drain()
     align(bus, "crossover", "to_dn")
@@ -100,6 +100,7 @@ def test_an_align_lets_through_the_move_it_names_and_no_other() -> None:
             "connection": "crossover",
             "transit": "to_dn",
             "into": "dn_e",
+            "last": True,
         },
     )
     bus.drain()
@@ -121,11 +122,11 @@ def test_an_align_authorises_one_crossing_and_the_move_consumes_it() -> None:
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     assert app.position == {"freight_1": "dn_e"}
 
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
 
     assert app.position == {"freight_1": "up_w"}
 
@@ -137,10 +138,10 @@ def test_the_consumed_move_is_held_and_the_next_align_releases_it() -> None:
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
 
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     align(bus, "crossover", "to_dn")
 
     assert app.position == {"freight_1": "dn_e"}
@@ -152,11 +153,11 @@ def test_a_move_released_by_its_align_consumes_it_too() -> None:
     bus, app = build()
     energised(bus)
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     align(bus, "crossover", "to_dn")
     assert app.position == {"freight_1": "dn_e"}
 
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
 
     assert app.position == {"freight_1": "up_w"}

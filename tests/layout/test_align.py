@@ -148,7 +148,7 @@ def test_a_throw_by_hand_lets_no_waiting_move_through() -> None:
     bus, app = build()
     energised(bus)
     stand(bus, "freight_1", "up_w")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     by_hand(
         bus,
         {

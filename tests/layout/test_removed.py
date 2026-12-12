@@ -79,7 +79,7 @@ def test_a_train_with_a_move_in_flight_is_stopped_and_its_move_forgotten() -> No
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     written = told(bus)
 
     removed(bus, "single")
@@ -120,7 +120,7 @@ def test_a_train_with_no_addressed_car_writes_nothing() -> None:
     energised(bus)
     stand(bus, "freight_1", "up_w")
     align(bus, "crossover", "to_dn")
-    move(bus, "freight_1", "crossover", "to_dn", "dn_e")
+    move(bus, "freight_1", "crossover", "to_dn", "dn_e", last=True)
     written = told(bus)
 
     removed(bus, "freight_1")
@@ -137,7 +137,7 @@ def test_another_trains_move_is_left_alone() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     written = told(bus)
 
     removed(bus, "freight_1")

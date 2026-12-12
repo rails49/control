@@ -132,7 +132,7 @@ def moves(binding: Binding, row: Payload) -> None:
 def crosses(binding: Binding, train: str, transit: str, into: str) -> None:
     """The dispatcher's `align` and `move`, as they are sent."""
     align(binding.bus, "crossover", transit)
-    move(binding.bus, train, "crossover", transit, into)
+    move(binding.bus, train, "crossover", transit, into, last=True)
     binding.settle()
 
 

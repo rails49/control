@@ -476,6 +476,7 @@ def crossing_into_up_e(
             "connection": "crossover",
             "transit": "up_straight",
             "into": "up_e",
+            "last": True,
         },
     )
     assert drained(

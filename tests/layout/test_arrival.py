@@ -174,13 +174,13 @@ class Rig:
         """The move into `into`, from the block before it on the line."""
         connection = f"{BLOCKS[BLOCKS.index(into) - 1]}{into}"
         align(self.bus, connection, "t")
-        move(self.bus, self.train, connection, "t", into)
+        move(self.bus, self.train, connection, "t", into, last=True)
 
     def backs(self, into: str = "w") -> None:
         """The move back into `into`, from the block after it on the line."""
         connection = f"{into}{BLOCKS[BLOCKS.index(into) + 1]}"
         align(self.bus, connection, "t")
-        move(self.bus, self.train, connection, "t", into)
+        move(self.bus, self.train, connection, "t", into, last=True)
 
     def read(self, end: str, level: str = "occupied") -> None:
         """A sensor's level, standing."""
@@ -1028,7 +1028,7 @@ def test_a_second_move_naming_another_into_leaves_the_withdrawal_standing() -> N
     rig, every = reversing()
     answered = asks_back(rig)
     align(rig.bus, "wx", "t")
-    move(rig.bus, "single", "wx", "t", "x")
+    move(rig.bus, "single", "wx", "t", "x", last=True)
     assert answered == []
     assert speeds(every) == given()
 
@@ -1507,7 +1507,7 @@ def test_a_drain_lets_a_train_between_its_sensors_run_to_the_far_sensor() -> Non
 def test_a_wrong_report_stops_a_train_between_its_sensors_with_the_tail_out() -> None:
     rig = Rig()
     align_reported(rig)
-    move(rig.bus, "single", "wx", "t", "x")
+    move(rig.bus, "single", "wx", "t", "x", last=True)
     rig.read(ENTRY)
     rig.takes_out()
     lies(rig.bus, "20", "closed")

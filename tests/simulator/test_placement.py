@@ -53,7 +53,14 @@ def tick(sim: Simulator) -> None:
 def move(bus: InProcessBus, train: str, transit: str, into: str) -> None:
     connection, _, name = transit.partition(".")
     bus.publish(
-        MOVE, {"train": train, "connection": connection, "transit": name, "into": into}
+        MOVE,
+        {
+            "train": train,
+            "connection": connection,
+            "transit": name,
+            "into": into,
+            "last": True,
+        },
     )
     bus.drain()
 

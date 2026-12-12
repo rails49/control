@@ -89,7 +89,7 @@ def granted(bus: InProcessBus, train: str) -> None:
     """The dispatcher's grant: `train` from `up_w` across the crossover into
     `dn_e`, which is what a throttle's lever drives within."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e")
+    move(bus, train, "crossover", "to_dn", "dn_e", last=True)
 
 
 def underway(train: str, facing: str, driving: str | None = None) -> Rig:

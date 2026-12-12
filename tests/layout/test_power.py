@@ -136,7 +136,7 @@ def hand_driven(bus: InProcessBus) -> None:
     faces(bus, single="up_w.A-to-B")
     takes(bus, "single")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     turns(bus, "single", 125)
     bus.drain()
 
@@ -619,7 +619,7 @@ def crossing(bus: InProcessBus) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
 
 
 def test_on_after_off_restores_a_crossing_trains_speed() -> None:
@@ -701,7 +701,7 @@ def granted(bus: InProcessBus) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
 
 
 def drained(bus: InProcessBus) -> None:
@@ -765,7 +765,7 @@ def test_a_kept_move_waits_for_an_align_that_also_lands_dead() -> None:
     written = commanded(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     align(bus, "crossover", "to_dn")
     assert app.position == {"single": "up_w"}
 
