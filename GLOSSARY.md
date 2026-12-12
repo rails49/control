@@ -29,10 +29,10 @@ until the train stands.
 _Avoid_: approach speed, caution speed
 
 **Stop position**:
-Where a train stopping in a block comes to rest, given per block: `far`, at
-the far sensor, or `centered`, with the middle of the train at the middle of
-the block. A train as long as the block or longer stops at the far sensor,
-whatever the block gives.
+Where a train whose request ends in a block comes to rest, given per block:
+`far`, at the far sensor, or `centered`, with the middle of the train at the
+middle of the block. A train whose route goes on stops at the far sensor,
+whatever the block gives, and so does a train as long as the block or longer.
 _Avoid_: stop mode, stopping point
 
 **Creep speed**:

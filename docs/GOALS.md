@@ -26,8 +26,8 @@ A block gives three fields, one set for both directions. Its **passing speed**
 is the fastest a train runs in it where the far signal shows `caution` or
 `clear`, and a block that gives none sets no limit. Its **stopping speed** is
 the fastest a train runs in it where the far signal shows `stop`, 30 km/h where
-the block gives none. Its **stop position** is where a train stopping in it
-comes to rest, `far` or `centered`, `far` where the block gives none.
+the block gives none. Its **stop position** is where a train whose request
+ends in it comes to rest, `far` or `centered`, `far` where the block gives none.
 
 A block also says what it is for. Its **role** — `station`, `siding` or
 `through` — is whether a train may be sent there and how long it may then
@@ -348,8 +348,12 @@ slows at their deceleration. It brakes harder only to reach creep speed in time
 or to stop at the block's centre. Stopping at a far sensor, it slows to **creep
 speed** a few centimetres before the sensor, brakes hard from the sensor's first
 `occupied` report, and rests about a centimetre past it. In a `centered` block a
-train shorter than the block rests with its middle at the middle of the block,
-from timing. A train as long as the block or longer stops at the far sensor.
+train whose request ends there, shorter than the block, rests with its middle at
+the middle of the block, from timing. A train as long as the block or longer
+stops at the far sensor. So does a train whose route goes on, in every block,
+whatever the block's stop position: it waits for its way out at the far signal.
+The dispatcher knows the route, so each move says whether the request ends in
+the block it enters.
 Where a train is inside a block is counted from the speeds written since the
 entry sensor's report. No sensor is added, and the far sensor stops the train in
 every case.

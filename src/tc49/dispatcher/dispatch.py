@@ -42,6 +42,16 @@ route that the train still holds waits for its `align` until the train has
 released the last such transit. A move granted again after `layout` took it
 back gets its transit's `align` again, with that grant (#1499).
 
+Each grant at `caution` or `clear` is followed at once by
+`tc49/layout/move` (#1664). It says in `last` whether the block it enters is
+the last of the route of the train's request, so that the request ends with
+that move (`_apply_move`, #1681), and a move granted again after
+`move_withdrawn` carries the same `last`. `layout` ends a move in a centered
+stop only where `last` is true: a centered stop is for a train whose request
+ends in the block, and a train whose route goes on takes the far stop in
+every block, whatever the block's stop position, and waits for its way out at
+the far signal.
+
 While `state/settings` says `without_sensors` the railroad runs without
 sensors (#1314, DISPATCH.md, *Without sensors*): readings are recorded and
 ignored, a launch locks the whole route by the `FullRoute` rule whatever the
