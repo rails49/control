@@ -127,8 +127,10 @@ TOPICS: dict[str, Topic] = {
     # The dispatcher's command that moves a train, published right after
     # each grant at `caution` or `clear`: the grant's train and block, and
     # its qualified transit split into `connection` and the bare `transit`
-    # (#1664). No speed: `layout` works it out (#1659).
-    "tc49/layout/move": Topic(("train", "connection", "transit", "into")),
+    # (#1664). No speed: `layout` works it out (#1659). `last` is a boolean:
+    # whether `into` is the last block of the route of the train's request,
+    # so that the request ends with this move (#1681).
+    "tc49/layout/move": Topic(("train", "connection", "transit", "into", "last")),
     # The dispatcher asking `layout` to take back a train's outstanding move,
     # for a cancel or for an unexplained reading ahead of the train, and
     # `layout`'s answer where nothing has driven the train since it acted on
