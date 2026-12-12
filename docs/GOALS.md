@@ -352,8 +352,8 @@ train whose request ends there, shorter than the block, rests with its middle at
 the middle of the block, from timing. A train as long as the block or longer
 stops at the far sensor. So does a train whose route goes on, in every block,
 whatever the block's stop position: it waits for its way out at the far signal.
-The dispatcher knows the route, so each move says whether the request ends in
-the block it enters.
+The dispatcher says with each move whether the request ends in the block it
+enters.
 Where a train is inside a block is counted from the speeds written since the
 entry sensor's report. No sensor is added, and the far sensor stops the train in
 every case.

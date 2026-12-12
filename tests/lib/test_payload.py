@@ -1068,16 +1068,11 @@ def test_a_payload_commanding_no_move_reads_as_none() -> None:
     """A command is read exactly as an announcement is: `tc49/layout/move`
     names the layout interface because the interface responds to it, and
     anyone at all can publish a frame claiming to be the dispatcher's (BUS.md,
-    rule 4)."""
+    rule 4). A frame with any of the five fields missing commands none,
+    `last` as `into` (#1681)."""
     refused: list[object] = [
         "freight_1 into dn_w",  # not an object at all
-        [
-            "freight_1",
-            "west_ladder",
-            "to_dn",
-            "dn_w",
-            False,
-        ],  # nor a list of its fields
+        ["freight_1", "west_ladder", "to_dn", "dn_w", False],  # nor a list of fields
         *({**MOVE_INTO_DN_W, key: None} for key in MOVE_INTO_DN_W),
         MOVE_INTO_DN_W | {"connection": ["west_ladder"]},
         MOVE_INTO_DN_W | {"transit": 7},
@@ -1094,20 +1089,6 @@ def test_a_command_whose_last_is_not_a_boolean_reads_as_none(last: object) -> No
     """A frame whose `last` is not a boolean is unreadable and dropped whole,
     as a frame with no `into` is (#1681)."""
     assert command(MOVE_INTO_DN_W | {"last": last}) is None
-
-
-def test_a_command_with_no_last_reads_as_none() -> None:
-    assert (
-        command(
-            {
-                "train": "freight_1",
-                "connection": "west_ladder",
-                "transit": "to_dn",
-                "into": "dn_w",
-            }
-        )
-        is None
-    )
 
 
 def test_an_alignment_reads_as_the_transit_it_names_and_the_points_it_carries() -> None:
