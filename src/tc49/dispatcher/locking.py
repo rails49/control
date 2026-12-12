@@ -82,6 +82,9 @@ class ReadOnlyState(Protocol):
     def short_blocks(self) -> bool: ...
 
     @property
+    def requested(self) -> AbstractSet[str]: ...
+
+    @property
     def without_sensors(self) -> bool: ...
 
     def reads_occupied(self, block: str) -> bool: ...
@@ -132,6 +135,18 @@ def congested(state: ReadOnlyState, train: str) -> frozenset[str]:
     return frozenset(blocks)
 
 
+def _parked(state: ReadOnlyState, train: str) -> frozenset[str]:
+    """The blocks where a train other than `train` with no request stands,
+    and the blocks on its occupied list."""
+    return frozenset(
+        resource
+        for other, standing in state.block_of.items()
+        if other != train and other not in state.requested
+        for resource in (standing, *state.occupied.get(other, ()))
+        if resource in state.layout.blocks
+    )
+
+
 def _launchable(
     layout: Layout,
     k: int,
@@ -148,15 +163,35 @@ def _launchable(
     block out of use or disputed, and one every route of which crosses a block
     out of use, is refused `held`, naming the block, the first on the first
     route, and no holder (#1254, #1496).
+
+    The routes come first that cross no block where a train with no request
+    stands, nor a block on its occupied list: such a train moves only when a
+    person gives it a request, so `k` is spent on routes that can run without
+    it. Where none is left, the routes are those through it, and the refusal
+    names it (#1684).
     """
     length = state.roster[req.train]
     busy = congested(state, req.train)
     out = state.out_of_use
     short = state.short_blocks
+    stuck = out | ({origin} & state.disputed_blocks)
+    if origin not in stuck:
+        around = candidates(
+            layout,
+            origin,
+            depart,
+            req.arrivals,
+            length,
+            k,
+            busy,
+            out | _parked(state, req.train),
+            short_blocks=short,
+        )
+        if around:
+            return around
     routes = candidates(
         layout, origin, depart, req.arrivals, length, k, busy, out, short_blocks=short
     )
-    stuck = out | ({origin} & state.disputed_blocks)
     if routes and origin not in stuck:
         return routes
     every = candidates(
