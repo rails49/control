@@ -179,9 +179,12 @@ that ends a braking (`_reverses`). One received while the train stands for its
 far sensor, its braking over, is acted on at once. So is one onward while the
 train brakes, which is given its speed limit from the speed it has.
 
-**A move into a `centered` block by a shorter train arrives with the whole
-train in** (#1663). Where `Layout.stop_position` gives the block `centered`
-and the roster names the train, shorter than the block, the move is over when
+**A move that ends its train's request, into a `centered` block by a shorter
+train, arrives with the whole train in** (#1663, #1681). A `move` says in
+`last` whether the block it enters is the last of the route of the train's
+request, so that the request ends with that move (`Command.last`). Where
+`last` is true, `Layout.stop_position` gives the block `centered` and the
+roster names the train, shorter than the block, the move is over when
 the entry sensor has read `occupied` and then `clear`, each having stood
 (`Facts.whole_in`, `_arrived_centered`). Nothing is written then, whoever
 drives the train: one this app drives brakes on to its target (*A centered
@@ -189,11 +192,14 @@ stop*, below). The arrival allowance no longer times the move, the train
 leaves `state/overdue`, and the moves held for the arrival are put back
 through the rules once its `0.0` is written. The far sensor still stops the
 train: where it reaches that sensor with no further move, as a held train
-driven on does, it is braked from the sensor's first report. A train as long
-as the block or longer, and one the roster does not name, arrive at the far
-sensor. The train stands with its front short of the far sensor, so its next
-move out by that end reads that sensor's report as this train (`_short_of`,
-`_short_of_exit`).
+driven on does, it is braked from the sensor's first report. The train
+stands with its front short of the far sensor, so its next move out by that
+end reads that sensor's report as this train (`_short_of`, `_short_of_exit`).
+Every other move arrives at the far sensor: one whose `last` is false, the
+train's route going on, whatever the block's stop position, one by a train as
+long as the block or longer, and one by a train the roster does not name. A
+train whose route goes on so takes the far stop in every block and waits for
+its way out at the far signal.
 
 **A move's sensors count in the order the train reaches them** (#1492). A
 train carried out of X into Y reaches X's far sensor, then Y's entry sensor,
@@ -328,8 +334,11 @@ above: in N it rests about 11 mm past the sensor's point with the report
 0.5 s late. A train asked `C` or less is not raised to it, and one with no
 entry report has no count and no creep. The far signal leaving `stop` and a
 move onward end a far stop, and a train a throttle holds is written nothing.
-**A centered stop** puts a train shorter than a `centered` block at rest with
-its middle near the block's middle (#1663, GLOSSARY.md, **Stop position**).
+**A centered stop** puts a train whose request ends in a `centered` block,
+shorter than that block, at rest with its middle near the block's middle
+(#1663, #1681, GLOSSARY.md, **Stop position**). It is the stop of a move
+whose `last` is true (`_Crossing.centered`); every other move takes the far
+stop, above.
 Its target is the front (block length + train length) ÷ 2 past the entry
 sensor, by the same count (`stop.target`, `_to_target`). It runs at the
 stopping speed until the distance it needs to stop from the speed last
@@ -747,12 +756,13 @@ class _Crossing(Seen):
     It is brought up to date at each change of the speed held for the train
     (`_count`). No sensor adds to it.
 
-    `centered` is whether the move ends in a centered stop (#1663): the block
-    it enters is `centered` (`Layout.stop_position`) and the roster names the
-    train, shorter than that block. Its arrival is the whole train in
-    (`_arrived_centered`), which leaves the crossing not outstanding and
-    `gives_speed`, the train braking on to its target (`_to_target`). A further
-    move (`_passed`) and any other arrival end it.
+    `centered` is whether the move ends in a centered stop (#1663, #1681):
+    its `move` says the train's request ends in the block it enters
+    (`Command.last`), that block is `centered` (`Layout.stop_position`) and
+    the roster names the train, shorter than that block. Its arrival is the
+    whole train in (`_arrived_centered`), which leaves the crossing not
+    outstanding and `gives_speed`, the train braking on to its target
+    (`_to_target`). A further move (`_passed`) and any other arrival end it.
     """
 
     origin: str
@@ -1748,7 +1758,8 @@ class LayoutInterface:
             head_first=bool(head_first),
             driving=driving,
             reported=reported,
-            centered=self._layout.stops_centered(
+            centered=commanded.last
+            and self._layout.stops_centered(
                 commanded.into, None if made_up is None else made_up.length
             ),
         )
