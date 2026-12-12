@@ -260,6 +260,7 @@ describe("the speed graph", () => {
     await pressed(shell, "button.speed-graph");
     const amount = part(shell, "look-dialog.speed-graph input.acceleration")!.nextElementSibling!;
     expect(amount.textContent!.trim()).toBe("200");
+    expect(sliders(shell)[1]).toBe("100");
     await pressed(shell, "look-dialog.speed-graph .apply");
     expect(fields(shell)).toEqual(["140", "200", "", ""]);
 
