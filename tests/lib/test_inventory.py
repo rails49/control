@@ -192,12 +192,14 @@ def test_the_run_and_a_trains_mode_have_left_the_contract(topic: str) -> None:
 
 def test_a_move_names_the_train_the_transit_and_the_block_and_no_speed() -> None:
     """The dispatcher publishes `move` beside each grant, and `layout` works
-    out every speed itself (#1659, #1664)."""
+    out every speed itself (#1659, #1664). `last` says whether the request
+    ends in the block (#1681)."""
     assert TOPICS["tc49/layout/move"].fields == (
         "train",
         "connection",
         "transit",
         "into",
+        "last",
     )
 
 

@@ -2254,12 +2254,17 @@ class Dispatcher:
             },
         )
         if aspect != Aspect.STOP:
-            self._move(req.train, result.transit, result.into)
+            # The move enters the block after the one the train stood in.
+            last = active.cur_index + 1 == len(active.route.blocks) - 1
+            self._move(req.train, result.transit, result.into, last)
 
-    def _move(self, train: str, transit_id: str, into: str) -> None:
+    def _move(self, train: str, transit_id: str, into: str, last: bool) -> None:
         """The command that moves the train, right after its grant: the
-        grant's train and block, and its transit split into connection and
-        transit. `layout` works out the speed (#1659, #1664)."""
+        grant's train and block, its transit split into connection and
+        transit, and `last`, whether `into` is the last block of the route of
+        the train's request, so that the request ends with this move (#1681).
+        A move granted again after `layout` took it back carries the same
+        `last`. `layout` works out the speed (#1659, #1664)."""
         connection, _, transit = transit_id.partition(".")
         self._bus.publish(
             "tc49/layout/move",
@@ -2268,6 +2273,7 @@ class Dispatcher:
                 "connection": connection,
                 "transit": transit,
                 "into": into,
+                "last": last,
             },
         )
 
