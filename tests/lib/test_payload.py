@@ -1012,44 +1012,55 @@ def test_a_payload_stating_no_pass_reads_as_none(payload: object) -> None:
     assert timed_pass(payload) is None
 
 
+MOVE_INTO_DN_W: dict[str, object] = {
+    "train": "freight_1",
+    "connection": "west_ladder",
+    "transit": "to_dn",
+    "into": "dn_w",
+    "last": False,
+}
+"""A `move` as the dispatcher publishes it, for a request that goes on past
+`dn_w`."""
+
+
 def test_a_command_reads_as_the_train_the_transit_and_the_block_entered() -> None:
     """The command's own shape, which is the grant's with the transit split:
     the connection stands beside a bare transit, and whether the two name
     anything on this railroad is the layout's question and not this one."""
-    assert command(
-        {
-            "train": "freight_1",
-            "connection": "west_ladder",
-            "transit": "to_dn",
-            "into": "dn_w",
-        }
-    ) == Command("freight_1", "west_ladder", "to_dn", "dn_w")
+    assert command(MOVE_INTO_DN_W) == Command(
+        "freight_1", "west_ladder", "to_dn", "dn_w", False
+    )
+
+
+def test_a_command_reads_whether_the_request_ends_in_the_block_entered() -> None:
+    """`last` is whether `into` is the last block of the route of the train's
+    request (#1681)."""
+    ending = command(MOVE_INTO_DN_W | {"last": True})
+    going_on = command(MOVE_INTO_DN_W)
+
+    assert ending is not None and ending.last is True
+    assert going_on is not None and going_on.last is False
 
 
 def test_a_command_names_its_transit_qualified() -> None:
     """The command states the transit bare beside its connection, and the
     layout names it `<connection>.<transit>`: `transit_id` is that name, so a
     binding asking the layout does not put the halves together itself."""
-    read = command(
-        {
-            "train": "freight_1",
-            "connection": "west_ladder",
-            "transit": "to_dn",
-            "into": "dn_w",
-        }
-    )
+    read = command(MOVE_INTO_DN_W)
     assert read is not None
     assert read.transit_id == "west_ladder.to_dn"
 
 
 def test_a_command_has_no_speed() -> None:
     """`layout` works out every speed itself (#1659), so a command carries
-    the four names and nothing else (#1664)."""
+    the four names, whether the request ends there, and nothing else (#1664,
+    #1681)."""
     assert [field.name for field in fields(Command)] == [
         "train",
         "connection",
         "transit",
         "into",
+        "last",
     ]
 
 
@@ -1060,18 +1071,43 @@ def test_a_payload_commanding_no_move_reads_as_none() -> None:
     rule 4)."""
     refused: list[object] = [
         "freight_1 into dn_w",  # not an object at all
-        ["freight_1", "west_ladder", "to_dn", "dn_w"],  # nor a list of its fields
-        {"connection": "west_ladder", "transit": "to_dn", "into": "dn_w"},  # no train
-        {"train": "freight_1", "transit": "to_dn", "into": "dn_w"},  # no connection
-        {"train": "freight_1", "connection": "west_ladder", "into": "dn_w"},
-        {"train": "freight_1", "connection": "west_ladder", "transit": "to_dn"},
-        {"train": None, "connection": "west_ladder", "transit": "to_dn", "into": "d"},
-        {"train": "f", "connection": ["west_ladder"], "transit": "to_dn", "into": "d"},
-        {"train": "f", "connection": "west_ladder", "transit": 7, "into": "dn_w"},
-        {"train": "f", "connection": "west_ladder", "transit": "to_dn", "into": None},
+        [
+            "freight_1",
+            "west_ladder",
+            "to_dn",
+            "dn_w",
+            False,
+        ],  # nor a list of its fields
+        *({**MOVE_INTO_DN_W, key: None} for key in MOVE_INTO_DN_W),
+        MOVE_INTO_DN_W | {"connection": ["west_ladder"]},
+        MOVE_INTO_DN_W | {"transit": 7},
     ]
     for payload in refused:
         assert command(payload) is None, payload
+    for key in MOVE_INTO_DN_W:
+        missing = {name: value for name, value in MOVE_INTO_DN_W.items() if name != key}
+        assert command(missing) is None, missing
+
+
+@pytest.mark.parametrize("last", ["true", "false", "", 1, 0, None])
+def test_a_command_whose_last_is_not_a_boolean_reads_as_none(last: object) -> None:
+    """A frame whose `last` is not a boolean is unreadable and dropped whole,
+    as a frame with no `into` is (#1681)."""
+    assert command(MOVE_INTO_DN_W | {"last": last}) is None
+
+
+def test_a_command_with_no_last_reads_as_none() -> None:
+    assert (
+        command(
+            {
+                "train": "freight_1",
+                "connection": "west_ladder",
+                "transit": "to_dn",
+                "into": "dn_w",
+            }
+        )
+        is None
+    )
 
 
 def test_an_alignment_reads_as_the_transit_it_names_and_the_points_it_carries() -> None:
