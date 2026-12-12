@@ -1,6 +1,6 @@
 /**
- * A locomotive's speed curve as the page reads it, and a train's top speed
- * from its addresses' curves (#1480).
+ * A locomotive's speed curve as the page reads it, and how far a throttle's
+ * lever runs for a train from its addresses' curves (#1480, #1691).
  *
  * `curves` publishes a row on `tc49/curves/state/curve/<addr>` for every
  * addressed locomotive car of the loaded railroad (#1469, #1478). The page
@@ -12,7 +12,8 @@
  * the stock view judges a decoder (rails49/.github#116), and no other
  * field. A train runs at most at the lowest top of its locomotives, which is
  * where `layout` holds it (#1470), so the throttle's lever runs to that in
- * scale km/h. The car editor's decoder section says how far the locomotive
+ * scale km/h, or to the train's maximum speed where that is lower. The car
+ * editor's decoder section says how far the locomotive
  * is measured, and reads its record again when the highest speed measured,
  * the top, the estimate or the count changes (#1481, #1537). A row `curves`
  * cleared, an empty payload, is no row (`curveCleared`).
@@ -24,7 +25,8 @@ import type { Scale } from "./settings.js";
 import type { TraceEvent } from "./trace.js";
 
 /** A train's top speed in scale km/h where none of its addresses has a
- *  curve row and it has no maximum speed, or the scale has not been said. */
+ *  curve row, its maximum speed where it has none, and how far the lever
+ *  runs where the scale has not been said. */
 export const ASSUMED_TOP_KMH = 250;
 
 /** Each scale and the `n` of its ratio 1:n: the page's copy of
@@ -106,11 +108,12 @@ export function curveCleared(event: TraceEvent): string | null {
 }
 
 /**
- * A train's top speed in whole scale km/h: the lowest `top` in `tops`
- * (address → mm/s) of the train's `addresses`, at `scale`, rounded down
- * (`wholeKmh`). Where none of the addresses has a row, `maximum`, the
- * train's maximum speed from `state/speeds`, or `ASSUMED_TOP_KMH` where it
- * has no entry, rounded down. `ASSUMED_TOP_KMH` where `scale` is `null`.
+ * How far a throttle's lever runs for a train, in whole scale km/h: the
+ * lower of `maximum`, the train's maximum speed from `state/speeds`, and the
+ * lowest `top` in `tops` (address → mm/s) of the train's `addresses`, at
+ * `scale`, each rounded down (`wholeKmh`). `ASSUMED_TOP_KMH` stands for the
+ * rows where none of the addresses has one, and for the maximum where the
+ * train has no entry (`null`). `ASSUMED_TOP_KMH` where `scale` is `null`.
  */
 export function topKmh(
   addresses: readonly string[],
@@ -123,6 +126,6 @@ export function topKmh(
     const top = tops.get(addr);
     return top === undefined ? [] : [top];
   });
-  if (known.length === 0) return maximum === null ? ASSUMED_TOP_KMH : Math.floor(maximum);
-  return wholeKmh(Math.min(...known), scale);
+  const lowest = known.length === 0 ? ASSUMED_TOP_KMH : wholeKmh(Math.min(...known), scale);
+  return maximum === null ? lowest : Math.min(lowest, Math.floor(maximum));
 }

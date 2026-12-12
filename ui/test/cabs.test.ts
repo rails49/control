@@ -420,9 +420,9 @@ describe("the train's addresses", () => {
   });
 });
 
-/** How far the lever runs: the lowest top speed of the curve rows for the
- *  train's addresses, in whole km/h at the scale `state/settings` says
- *  (#1480). */
+/** How far the lever runs: the lower of the train's maximum speed and the
+ *  lowest top speed of the curve rows for its addresses, in whole km/h at
+ *  the scale `state/settings` says (#1480, #1691). */
 describe("the train's top speed", () => {
   // 120 km/h in N, as `tc49.lib.settings.mm_per_s` gives it.
   const TOP_120 = 208.33333333333334;
@@ -462,6 +462,31 @@ describe("the train's top speed", () => {
     feed(model, { event: "curve", addr: "47", top: TOP_120 });
     feed(model, { event: "curve", addr: "47", cleared: true });
     expect(drive(model, stock, N)[0]!.top).toBe(250);
+  });
+
+  /** `curves` publishes a row for every addressed locomotive, and its top is
+   *  the assumed 250 km/h until the locomotive is measured at full (#1691). */
+  it("is the train's maximum speed under a curve row whose top is above it", () => {
+    const model = panel();
+    standing(model);
+    feed(
+      model,
+      { event: "curve", addr: "47", top: 434.0277777777777, measured: 119.325, measurements: 16 },
+      {
+        event: "speeds",
+        speeds: {
+          t1: {
+            speed: 0,
+            maximum: 120,
+            acceleration: 16,
+            deceleration: 13,
+            full_power_speed: 60,
+            limit: 30,
+          },
+        },
+      },
+    );
+    expect(drive(model, stock, N)[0]!.top).toBe(120);
   });
 
   it("is 250 again once the panel is reset", () => {
