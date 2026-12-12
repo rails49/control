@@ -145,6 +145,11 @@ row it scores, `occupancy/frames/` beside its archives
 (rails49/occupancy-service#130): they are neither named as moved nor
 committed. The archives beside the folder are backed up (#1476)."""
 
+SKIP_IMAGES = ":(exclude,glob)occupancy/*.r49/images/**"
+"""The pathspec that leaves out an occupancy archive's training images and
+their label files, under `images/` in the archive's folder: they are neither
+named as moved nor committed. The rest of the archive is backed up (#1690)."""
+
 
 NOT_CONFIGURED = "backup has not been configured"
 """What a backup press is refused with in a store that is in no repository
@@ -558,6 +563,7 @@ class Backup:
             ".",
             SKIP_TEMPORARY,
             SKIP_FRAMES,
+            SKIP_IMAGES,
             *skip,
         )
         return documents(said.words) if said.ok else []
@@ -1211,7 +1217,15 @@ class Backup:
             self._commit_said = None
             return Said(True, "nothing has moved since the last backup")
         staged = self._run(
-            self.root, "add", "-A", "--", ".", SKIP_TEMPORARY, SKIP_FRAMES, *skip
+            self.root,
+            "add",
+            "-A",
+            "--",
+            ".",
+            SKIP_TEMPORARY,
+            SKIP_FRAMES,
+            SKIP_IMAGES,
+            *skip,
         )
         if not staged.ok:
             self._commit_said = staged
@@ -1359,6 +1373,7 @@ class Backup:
                 ".",
                 SKIP_TEMPORARY,
                 SKIP_FRAMES,
+                SKIP_IMAGES,
                 f":(exclude){LOADED}",
                 *skip,
             )

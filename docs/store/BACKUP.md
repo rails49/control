@@ -170,7 +170,10 @@ commits it.
 The frames occupancy-service saves under `occupancy/frames/`, one for each
 row it scores, are never named as moved and never committed
 ([#1476](https://github.com/rails49/control/issues/1476)). Its archives
-beside them in `occupancy/` are backed up as any other file is.
+beside them in `occupancy/` are backed up as any other file is, except for
+the files under an archive's `images/`: its training images and their label
+files are never named as moved and never committed
+([#1690](https://github.com/rails49/control/issues/1690)).
 
 **A file over 50 MiB is left out of every backup**
 ([#1545](https://github.com/rails49/control/issues/1545)). GitHub refuses a

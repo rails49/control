@@ -925,6 +925,26 @@ def test_occupancy_services_frames_are_neither_named_nor_committed(
     assert backup.outstanding() == []
 
 
+def test_an_archives_images_are_neither_named_nor_committed(
+    repository: Path,
+) -> None:
+    """An occupancy archive keeps its training images and their label files
+    under `images/` (#1690). The rest of the archive is backed up; the images
+    are not."""
+    archive = repository / "occupancy" / "layout.r49"
+    kept = ["manifest.json", "ref.jpg", "ref.jpg.json", "sensors.json"]
+    for name in [*kept, "images/a.jpg", "images/a.jpg.json"]:
+        (archive / name).parent.mkdir(parents=True, exist_ok=True)
+        (archive / name).write_text("{}")
+    backup = Backup(repository, log=lambda _: None)
+    expected = [f"occupancy/layout.r49/{name}" for name in kept]
+
+    assert backup.outstanding() == expected
+    assert backup.commit().ok
+    assert run_git(repository, "ls-files").splitlines() == expected
+    assert backup.outstanding() == []
+
+
 def test_a_modified_document_is_named_in_full(repository: Path) -> None:
     """The whole path from git to the list a person reads before pressing the
     button: a tracked document that has been edited is ` M` in git's words,
