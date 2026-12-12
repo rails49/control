@@ -149,6 +149,10 @@ const SLIDER_NAMES: Record<Exclude<Motion, "max_speed"> | "asked", string> = {
   full_power: "Full power %",
 };
 
+/** The top of the *Up* and *Down* sliders, below the fields' limit: a rate
+ *  above it opens with its slider at the right end (#1682). */
+const RATE_SLIDER_TOP = 100;
+
 /** The speed graph open from a model's or a car's editor: what each field
  *  holds and reads as empty, how a field is written, whether a value equal
  *  to what it reads as empty is written empty (on a car), the four values
@@ -1352,7 +1356,8 @@ export class TcStock extends LitElement {
   /**
    * The speed graph (#1636, #1646): the graph of the four values the
    * sliders stand at, a slider for the speed asked up to the maximum speed
-   * in force, one for each of the other three up to its field's limit, and
+   * in force, one each for Up and Down up to `RATE_SLIDER_TOP`, one for
+   * full power up to its field's limit, and
    * *Apply* and *Cancel*. The graph redraws as a slider moves.
    */
   private speedGraph() {
@@ -1382,7 +1387,11 @@ export class TcStock extends LitElement {
                   type="range"
                   class=${field.replace("_", "-")}
                   min="1"
-                  max=${field === "asked" ? graphing.values.max_speed : MOTION_TOPS[field]}
+                  max=${field === "asked"
+                    ? graphing.values.max_speed
+                    : field === "full_power"
+                      ? MOTION_TOPS[field]
+                      : RATE_SLIDER_TOP}
                   step="1"
                   .value=${String(field === "asked" ? graphing.asked : graphing.values[field])}
                   @input=${(event: Event) => {

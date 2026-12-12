@@ -244,6 +244,31 @@ describe("the speed graph", () => {
     expect(part(shell, "look-dialog.speed-graph input.max-speed")).toBeNull();
   });
 
+  it("runs Up and Down to 100 and Full power % to 100", async () => {
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    const top = (field: string) =>
+      (part(shell, `look-dialog.speed-graph input.${field}`) as HTMLInputElement).max;
+    expect(SLIDERS.map(top)).toEqual(["140", "100", "100", "100"]);
+  });
+
+  it("shows a rate above 100 and keeps it on Apply unless its slider moves", async () => {
+    store.catalogue["re460"]!.acceleration = 200;
+    const shell = await opened();
+    await chosen(shell, "models", "Re 460");
+    await pressed(shell, "button.speed-graph");
+    const amount = part(shell, "look-dialog.speed-graph input.acceleration")!.nextElementSibling!;
+    expect(amount.textContent!.trim()).toBe("200");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "200", "", ""]);
+
+    await pressed(shell, "button.speed-graph");
+    await slid(shell, "deceleration", "60");
+    await pressed(shell, "look-dialog.speed-graph .apply");
+    expect(fields(shell)).toEqual(["140", "200", "60", ""]);
+  });
+
   it("writes no maximum speed on Apply after the speed asked moves", async () => {
     const shell = await opened();
     await chosen(shell, "models", "Re 460");
