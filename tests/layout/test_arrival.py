@@ -349,7 +349,7 @@ def test_a_throttle_is_stopped_at_the_far_sensor_and_stands_until_it_sends_0() -
     assert rig.wrote() == []
     rig.read(FAR)
     rig.brakes(2.5)
-    assert rig.takes_out() == braked(0.4)
+    assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
     # The `0` finds the train standing and writes nothing.
@@ -936,7 +936,7 @@ def test_a_withdrawal_with_a_throttle_taking_the_train_answers_at_the_far_sensor
     rig.read(FAR)
     rig.brakes(2.5)
 
-    assert rig.takes_out() == braked(0.4)
+    assert rig.takes_out() == stopped()
     assert [payload for _topic, payload in answered] == [THE_MOVE_BACK]
     # The `0` finds the train standing and writes nothing.
     turns(rig.bus, "single", 0.0)
@@ -1433,7 +1433,7 @@ def test_a_take_between_the_sensors_writes_nothing_and_the_arrival_writes_0() ->
     assert rig.wrote() == []
     rig.read(FAR)
     rig.brakes()
-    assert rig.takes_out() == braked()
+    assert rig.takes_out() == stopped()
     turns(rig.bus, "single", 100)
     assert rig.takes_out() == stopped()
     # The `0` finds the train standing and writes nothing.

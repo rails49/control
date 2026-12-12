@@ -436,9 +436,12 @@ def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> No
     assert rig.speed == 80.0
 
 
-def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_brakes_it() -> (
+def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_stops_it() -> (
     None
 ):
+    """The person drives on at 30 km/h after the arrival with the whole
+    train in: the far sensor's first report writes `0.0` in that turn, and no
+    step follows."""
     rig = Rig(stopping_speed=30)
     takes(rig.bus, TRAIN)
     reads(rig.bus, "a.B", "occupied")
@@ -453,11 +456,10 @@ def test_a_held_train_is_written_nothing_at_its_target_and_the_far_sensor_brakes
     assert rig.kmh() == []
 
     reads(rig.bus, "b.B", "occupied")
-    rig.runs(0.7)
+    assert rig.kmh() == [0.0]
 
-    assert rig.kmh() == pytest.approx(
-        [27.75, 23.25, 18.75, 14.25, 9.75, 5.25, 0.75, 0.0]
-    )
+    rig.runs(1.0)
+    assert rig.kmh() == [0.0]
 
 
 # -- the far stop --------------------------------------------------------------

@@ -41,8 +41,6 @@ from tests.layout.railroad import (
     THROTTLE_WANTED,
     align,
     alive,
-    brakes,
-    braking,
     build,
     commanded,
     drains,
@@ -287,8 +285,7 @@ def test_a_lever_with_no_move_outstanding_writes_its_speed_in_manual() -> None:
 
 def arrived() -> Rig:
     """`single` held and run at 100 km/h to its far sensor, where this app
-    brakes it to rest, the move over, and every traction write from the
-    braking's `0.0` on."""
+    stops it, the move over, and every traction write from that `0.0` on."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 100)
     runs(bus, app, clock, 10.0)
@@ -298,18 +295,17 @@ def arrived() -> Rig:
     reads(bus, "dn_e.B", "occupied")
     settle(bus, app, clock)
     alive(bus)
-    brakes(bus, app, clock, 2.5)
-    assert speeds(written) == braking("3", 0.4)
-    del written[:-1]
+    runs(bus, app, clock, 2.5)
+    assert speeds(written) == [("3", 0.0)]
     return bus, app, clock, written
 
 
 def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
-    """The far sensor brakes the throttle's train to `0.0` as one this app
-    drives. The train then stands until its throttle sends `0`, the move
-    ending meanwhile changing nothing: a nonzero frame writes `0.0`, the `0`
-    to the standing train writes nothing, and the frame after it drives with
-    no new grant (#1421)."""
+    """The far sensor stops the throttle's train. The train then stands
+    until its throttle sends `0`, the move ending meanwhile changing
+    nothing: a nonzero frame writes `0.0`, the `0` to the standing train
+    writes nothing, and the frame after it drives with no new grant
+    (#1421)."""
     bus, app, clock, written = arrived()
     turns(bus, "single", 100)
     assert speeds(written) == [("3", 0.0), ("3", 0.0)]
@@ -323,44 +319,66 @@ def test_the_moves_end_stops_the_train_until_the_lever_sends_zero() -> None:
     assert speeds(written)[-1:] == [("3", 0.4)]
 
 
-def test_the_far_sensors_first_occupied_report_brakes_a_held_train_in_that_turn() -> (
+def at_80() -> Rig:
+    """`single` held and run at 80 km/h towards its far sensor, the entry
+    sensor having reported, with no traction write kept."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 80)
+    runs(bus, app, clock, 8.0)
+    assert speeds(written)[-1:] == [("3", 0.32)]
+    reads(bus, "dn_e.A", "occupied")
+    written.clear()
+    return bus, app, clock, written
+
+
+def test_the_far_sensors_first_occupied_report_stops_a_held_train_in_that_turn() -> (
     None
 ):
-    """The braking does not wait for the confirm time (rails49/.github#88)."""
-    bus, app, clock, written = underway("single", "up_w.A-to-B")
-    turns(bus, "single", 100)
-    runs(bus, app, clock, 10.0)
+    """`0.0` in the turn of the report, with no braking and no step after it,
+    and nothing more written by the arrival (rails49/.github#88)."""
+    bus, app, clock, written = at_80()
 
-    reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
+    assert speeds(written) == [("3", 0.0)]
 
-    assert speeds(written)[-2:] == [("3", 0.4), *braking("3", 0.4)[:1]]
-
-
-def test_a_train_braked_on_the_first_report_stands_until_the_lever_sends_zero() -> None:
-    """The wait for a `0` starts with the braking: at the person's 10 km/h
-    it ends 0.2 s after the report, before the confirm time."""
-    bus, app, clock, written = underway("single", "up_w.A-to-B")
-    turns(bus, "single", 10)
     runs(bus, app, clock, 2.0)
-    written.clear()
-    reads(bus, "dn_e.A", "occupied")
+    assert speeds(written) == [("3", 0.0)]
+
+
+def test_a_train_stopped_on_the_first_report_stands_until_the_lever_sends_zero() -> (
+    None
+):
+    """The wait for a `0` starts with the stop, before the confirm time: a
+    lever speed writes `0.0`, and the one after the `0` is written."""
+    bus, app, clock, written = at_80()
     reads(bus, "dn_e.B", "occupied")
-    runs(bus, app, clock, 0.2)
-    for speed in (10, 0, 10):
+    for speed in (80, 0, 10):
         turns(bus, "single", speed)
 
-    assert speeds(written) == [*braking("3", 0.04), ("3", 0.0), ("3", FIRST_STEP)]
+    assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", FIRST_STEP)]
     runs(bus, app, clock, 2.0)
     assert speeds(written)[-1:] == [("3", 0.04)]
+
+
+def test_a_far_sensor_report_out_of_order_writes_nothing_to_a_held_train() -> None:
+    """The far sensor reports before the entry sensor, so the report is not
+    the train (#1492)."""
+    bus, app, clock, written = underway("single", "up_w.A-to-B")
+    turns(bus, "single", 80)
+    runs(bus, app, clock, 8.0)
+    written.clear()
+
+    reads(bus, "dn_e.B", "occupied")
+    runs(bus, app, clock, 0.1)
+
+    assert speeds(written) == []
 
 
 def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> None:
     """The sensor reads `clear` again inside the confirm time. The `clear`
     that stands for the clear hold writes nothing: the train is the person's,
     who drives on after a `0`. The move is still outstanding, so the far
-    sensor brakes the train again. At the person's 10 km/h the first braking
-    ends 0.2 s after the report."""
+    sensor stops the train again."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 10)
     runs(bus, app, clock, 2.0)
@@ -369,11 +387,11 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
     settled = levels(bus)
     reads(bus, "dn_e.B", "occupied")
     runs(bus, app, clock, 0.2)
+    written.clear()
     reads(bus, "dn_e.B", "clear")
     settle(bus, app, clock, after=1.0)
-    assert speeds(written)[-4:] == [("3", 0.04), *braking("3", 0.04)]
+    assert speeds(written) == []
     assert settled == []
-    written.clear()
 
     turns(bus, "single", 0.0)
     turns(bus, "single", 75)
@@ -383,13 +401,12 @@ def test_an_occupied_that_does_not_stand_gives_a_held_train_nothing_back() -> No
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    assert speeds(written)[-1:] == braking("3", 0.3)[:1]
+    assert speeds(written)[-1:] == [("3", 0.0)]
 
 
 def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -> None:
-    """The train is at `0` already, its braking from the person's 10 km/h
-    over 0.2 s after the report, and is written no second `0.0`. The move
-    over, the far sensor stops the person no more."""
+    """The train is at `0` already, stopped at the report, and is written no
+    second `0.0`. The move over, the far sensor stops the person no more."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 10)
     runs(bus, app, clock, 2.0)
@@ -403,7 +420,7 @@ def test_an_occupied_that_stands_ends_a_held_trains_move_at_the_confirm_time() -
 
     settle(bus, app, clock, after=0.05)
     assert settled == [("dn_e.B", "occupied")]
-    assert speeds(written)[-4:] == [("3", 0.04), *braking("3", 0.04)]
+    assert speeds(written)[-2:] == [("3", 0.04), ("3", 0.0)]
     written.clear()
 
     turns(bus, "single", 0.0)
