@@ -1,6 +1,8 @@
 """A train `layout` drives, shorter than a `centered` block, comes to rest
 with its middle near the block's middle, and its move ends when the whole
-train is in (#1663, GLOSSARY.md, **Stop position**).
+train is in (#1663, GLOSSARY.md, **Stop position**), where the move says its
+request ends in the block: `last` true, as every move here is unless a test
+says otherwise. A move with `last` false takes the far stop (#1681).
 
 Run in N on a line of three blocks, `a`, `b` and `c`, each entered at `.A`
 and left at `.B`, `b` `centered`. `express` is one locomotive as long as a
@@ -143,11 +145,11 @@ class Rig:
         )
         self.bus.drain()
 
-    def moves(self, into: str) -> None:
+    def moves(self, into: str, last: bool = True) -> None:
         origin = BLOCKS[BLOCKS.index(into) - 1]
         faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
         align(self.bus, f"{origin}{into}", "t")
-        move(self.bus, TRAIN, f"{origin}{into}", "t", into, last=True)
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into, last=last)
 
     def backs(self) -> None:
         """The move out of `b` by `b.A`, the end it came in at, into `a`."""
@@ -155,11 +157,11 @@ class Rig:
         align(self.bus, "ab", "t")
         move(self.bus, TRAIN, "ab", "t", "a", last=True)
 
-    def at_maximum(self) -> None:
-        """`express` moved into `b` and running at 80 km/h, its front past
-        `a.B`."""
+    def at_maximum(self, last: bool = True) -> None:
+        """`express` moved into `b`, by a move whose `last` is as given, and
+        running at 80 km/h, its front past `a.B`."""
         reads(self.bus, "a.B", "occupied")
-        self.moves("b")
+        self.moves("b", last)
         self.runs(12.0)
         assert self.speed == 80.0
 
@@ -469,6 +471,25 @@ def test_a_train_as_long_as_the_block_or_longer_creeps_to_the_far_sensor(
     km/h per second: 7.75 in the turn of the report, then 4.5 less."""
     rig = stopping(train=train)
     assert rig.kmh()[-1] == 10.0
+    rig.written.clear()
+
+    reads(rig.bus, "b.B", "occupied")
+    rig.runs(0.2)
+
+    assert [speed for _at, speed in rig.written] == [7.75, 3.25, 0.0]
+
+
+def test_a_shorter_train_whose_request_goes_on_creeps_to_the_far_sensor() -> None:
+    """A move with `last` false (#1681). The whole train in ends nothing:
+    the train slows to creep speed, 10 km/h, and is written no `0.0` before
+    the far sensor's report, which brakes it at 45 km/h per second."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum(last=False)
+    rig.enters()
+    rig.whole_in()
+    rig.runs(30.0)
+    assert rig.kmh()[-1] == 10.0
+    assert 0.0 not in rig.kmh()
     rig.written.clear()
 
     reads(rig.bus, "b.B", "occupied")
