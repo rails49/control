@@ -1024,10 +1024,12 @@ class _Going:
     the head is in, is not the train, bar a sensor `state/unknown_sensors`
     lists.
 
-    A move into a `centered` block by a train the roster names, shorter than
-    the block, ends with the whole train in (`centered`, #1663): the train
-    stops short of the far sensor, which is kept, so the next move out by
-    that sensor knows the head is short of it."""
+    A move whose `move` says the train's request ends in the block it
+    enters (`last`), into a `centered` block by a train the roster names,
+    shorter than the block, ends with the whole train in (`centered`, #1663,
+    #1681): the train stops short of the far sensor, which is kept, so the
+    next move out by that sensor knows the head is short of it. Every other
+    move ends at its far sensor."""
 
     far: str  # the sensor it stops at; the one across the block is its entry
     head_in: bool = False  # the entry sensor has settled occupied
@@ -1980,7 +1982,7 @@ class Record:
         a `centered` block is no longer `started`, and its `going` is kept
         until its far sensor settles `occupied` or the next grant, for what
         that grant knows of the head (`_Going.stopped_short`,
-        `_going_into`, #1663)."""
+        `_ends_whole_in`, #1663)."""
         self.going = {
             train: going
             for train, going in self.going.items()
@@ -2205,9 +2207,10 @@ class Record:
         """Whether the train has a move under way, by rule 11: from the grant
         until the far sensor settles occupied, or the entry sensor has settled
         occupied then clear with the far sensor on `state/unknown_sensors`, or
-        the next move, placement or removal (#1169). A move into a `centered`
-        block by a train shorter than it ends when the entry sensor has
-        settled occupied then clear (#1663). A move `layout` had begun
+        the next move, placement or removal (#1169). A move that ends its
+        train's request, into a `centered` block by a train shorter than it,
+        ends when the entry sensor has settled occupied then clear
+        (`_ends_whole_in`, #1663, #1681). A move `layout` had begun
         and took back leaves the train under way to the far sensor of the
         block it is in (#1495)."""
         going = self.going.get(train)
@@ -2297,6 +2300,11 @@ class Record:
         self.granted.pop(commanded.train, None)
         self.halted.discard(commanded.train)
         self.commanded[commanded.train] = commanded
+        going = self.going.get(commanded.train)
+        if going is not None and going.far == self._far(commanded):
+            self.going[commanded.train] = replace(
+                going, centered=self._ends_whole_in(commanded)
+            )
         self.held_back.discard(commanded.train)
         if self._reverses(commanded.train, commanded):
             self.held_back.add(commanded.train)
@@ -2399,8 +2407,8 @@ class Record:
         """A move over `ends` that has come nowhere yet. Its head is known to
         be short of `ends[1]` where the train's move before ends at that
         sensor, which has neither read nor reported `occupied` (#1492). It
-        ends with the whole train in where the block it enters is `centered`
-        and the roster names the train, shorter than that block (#1663)."""
+        ends at its far sensor until its `move` says otherwise
+        (`_ends_whole_in`)."""
         started = self.started.get(train)
         before = self.going.get(train) or (None if started is None else started.going)
         short = (
@@ -2408,12 +2416,16 @@ class Record:
             and before.far == ends[1]
             and not (before.reached or before.far_said)
         )
-        made_up = self.roster.trains.get(train)
-        centered = self.layout.stops_centered(
-            block_of(ends[0]), None if made_up is None else made_up.length
-        )
-        return _Going(
-            opposite_end(ends[0]), exit=ends[1] if short else None, centered=centered
+        return _Going(opposite_end(ends[0]), exit=ends[1] if short else None)
+
+    def _ends_whole_in(self, commanded: Command) -> bool:
+        """Whether this `move` ends with the whole train in: it says the
+        train's request ends in the block it enters (`last`), that block is
+        `centered`, and the roster names the train, shorter than the block
+        (#1663, #1681). Every other move ends at its far sensor."""
+        made_up = self.roster.trains.get(commanded.train)
+        return commanded.last and self.layout.stops_centered(
+            commanded.into, None if made_up is None else made_up.length
         )
 
     def _begun(self, train: str, commanded: Command) -> None:
@@ -2431,7 +2443,10 @@ class Record:
         signs = self.composed(train, ends[1])
         going = self.going.get(train)
         if going is None or going.far != opposite_end(ends[0]):
-            going = self._going_into(train, ends)
+            going = replace(
+                self._going_into(train, ends),
+                centered=self._ends_whole_in(commanded),
+            )
         self.started[train] = _Started(
             commanded.into,
             going,

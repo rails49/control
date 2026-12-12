@@ -1623,6 +1623,39 @@ def test_a_short_train_whole_in_a_centered_block_has_arrived() -> None:
     }
 
 
+def test_a_move_whose_request_goes_on_ends_at_the_far_sensor_of_a_centered_block() -> (
+    None
+):
+    """dn_e is `centered` and `single`, 600 mm, is shorter than it. A move
+    with `last` false goes on to dn_e.B: released with the whole train in and
+    written `0.0` short of that sensor, the train was stopped mid-move. The
+    same trace with `last` true ended with the whole train in (#1681)."""
+    drawn = deepcopy(document())
+    drawn["blocks"]["dn_e"]["stop_position"] = "centered"
+    centered = Layout.from_document(drawn)
+
+    found: dict[bool, list[str]] = {}
+    for last in (False, True):
+        record = Record(centered, HELD, stock())
+        at_rest: Messages = [
+            TO_DN,
+            ALIGNED,
+            moved(last),
+            wrote("3", 0.3),
+            sensor("dn_e.A"),
+            sensor("dn_e.A", False),
+            LET_GO,
+            wrote("3", 0.0),
+        ]
+        found[last] = []
+        for topic, payload in [*at_rest, (QUIET, {})]:
+            seen = View(record.rows, record.layout, record.roster)
+            found[last] += adr_0081_release_in_automatic(record, seen, topic, payload)
+            record.observe(topic, payload)
+
+    assert found == {False: ["single released mid-move and stopped"], True: []}
+
+
 def test_a_train_standing_from_the_start_and_released_is_not_reported() -> None:
     """The far sensor's last report is `occupied` and has not stood when the
     `move` is heard, so `layout` gives the train no speed. Taken and released,
