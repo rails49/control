@@ -300,10 +300,13 @@ asked and to stop. The speed follows `layout`'s rule
 `ui/src/model/momentum.ts`. Under the graph are four sliders with their
 numbers. *Speed asked* runs from 1 to the maximum speed in force and opens
 there; it moves no full-power speed, which stays full power % of the maximum
-speed. *Up*, *Down* and *Full power %* each run from 1 to its field's limit,
-500 or 100. The graph redraws as one moves. **Apply** writes Up, Down and Full
-power into the fields as if typed, with the same limits and the same wait for
-power off, and the view's save writes them when it is left. It never writes
+speed. *Up* and *Down* run from 1 to 100 and *Full power %* from 1 to 100
+([#1682](https://github.com/rails49/control/issues/1682)). A rate above 100,
+up to the field's limit of 500, opens with its slider at the right end, the
+rate in the number beside it and in the graph. The graph redraws as one
+moves. **Apply** writes Up, Down and Full power into the fields as if typed,
+with the same limits and the same wait for power off, and the view's save
+writes them when it is left. It never writes
 the maximum speed. A field whose slider has not moved is left as it was.
 **Cancel** and the dialog's close change nothing.
 
