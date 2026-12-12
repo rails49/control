@@ -359,6 +359,12 @@ topology ordering; #33 made it congestion-aware. The chooser:
    block on the first of them, and the request waits: a request is rejected
    `unreachable` only where no route exists whatever the sensors say
    ([#1152](https://github.com/rails49/control/issues/1152)).
+   Leave out, the same way, any route with a block beyond its origin where a
+   train with no request stands, or that is on such a train's occupied list:
+   that train moves only when a person gives it a request. A train between
+   two of its own requests is not left out for; it moves on by itself. Where
+   that leaves none, the routes through it are tried, and the refusal names
+   the train ([#1684](https://github.com/rails49/control/issues/1684)).
 4. Order by transit count — which under the simulator is travel time, since
    every transit costs the same fixed delays regardless of length.
 5. Break ties on congestion: the number of route blocks beyond the origin that

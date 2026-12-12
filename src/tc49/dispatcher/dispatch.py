@@ -274,6 +274,10 @@ class State:
     # are set (#1425). No row means none. An aspect's depth counts only
     # through them (`locked_ahead`), and a move is granted only over one.
     set: frozenset[str] = frozenset()
+    # The trains with a request, waiting or running: written by the launch
+    # pass before it offers the first. Route selection steers around a train
+    # with none, which moves only when a person gives it one (#1684).
+    requested: frozenset[str] = frozenset()
 
     @property
     def locks(self) -> Mapping[str, str]:
@@ -2073,6 +2077,7 @@ class Dispatcher:
         # Letting a later request overtake a refused one would run a train's
         # work out of order and from the wrong origin.
         waiting: set[str] = set(state.active)
+        state.requested = frozenset(req.train for req in self._requests)
         for req in self.pending:
             if req.train in waiting or req not in self._requests:
                 # The second: a request chained after one this sweep has just
