@@ -89,7 +89,7 @@ def granted(driving: str = MANUAL) -> InProcessBus:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     return bus
 
 
@@ -101,7 +101,7 @@ def test_a_granted_move_nothing_drove_is_withdrawn_and_answered() -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
     written = told(bus)
 
@@ -153,7 +153,7 @@ def test_a_throttle_before_the_move_was_acted_on_does_not_count() -> None:
     turns(bus, "single", 0.0)
     runs(bus, app, clock, 1.0)
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
     written = told(bus)
 
@@ -169,7 +169,7 @@ def test_a_move_held_for_its_align_is_withdrawn_and_never_acted_on() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
 
     withdraws(bus, "single")
@@ -193,7 +193,7 @@ def test_a_withdrawal_before_the_move_is_answered_and_the_move_dropped() -> None
 
     withdraws(bus, "single")
     written = told(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
 
     assert len(answered) == 1
     assert speeds(written) == []
@@ -210,7 +210,7 @@ def test_a_placement_clears_a_withdrawal_waiting_for_its_move() -> None:
     stand(bus, "single", "up_w")
     written = told(bus)
 
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 7.5)
 
     assert speeds(written)[-1] == ("3", 0.12)
@@ -236,7 +236,7 @@ def test_a_withdrawal_naming_a_move_already_carried_out_is_not_answered() -> Non
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     takes(bus, "single")
     turns(bus, "single", 100)
     reads(bus, "dn_e.A", "occupied")
@@ -258,7 +258,7 @@ def arrived(bus: InProcessBus, app: LayoutInterface, clock: Clock) -> None:
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     takes(bus, "single")
     turns(bus, "single", 100)
     reads(bus, "dn_e.A", "occupied")
@@ -282,7 +282,7 @@ def test_a_withdrawal_of_the_way_back_over_a_transit_just_crossed_is_answered() 
 
     withdraws(bus, "single", TO_DN, "up_w")
     written = told(bus)
-    move(bus, "single", "crossover", "to_dn", "up_w")
+    move(bus, "single", "crossover", "to_dn", "up_w", last=True)
 
     assert asked(answered) == [("single", TO_DN, "up_w")]
     assert speeds(written) == []
@@ -294,7 +294,7 @@ def test_a_withdrawal_into_another_block_leaves_a_held_move_held() -> None:
     energised(bus)
     stand(bus, "single", "up_w")
     faces(bus, single="up_w.A-to-B")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
 
     withdraws(bus, "single", TO_DN, "up_w")
@@ -338,7 +338,7 @@ def test_a_train_running_when_its_move_was_acted_on_is_not_withdrawn() -> None:
     bus, _app, _clock = wired(driving=MANUAL)
     running(bus)
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
     written = told(bus)
 
@@ -351,7 +351,7 @@ def test_a_train_running_when_its_move_was_acted_on_is_not_withdrawn() -> None:
 def test_a_running_train_s_move_held_for_its_align_is_not_withdrawn() -> None:
     bus, app, _clock = wired(driving=MANUAL)
     running(bus)
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     answered = answers(bus)
 
     withdraws(bus, "single")
@@ -368,7 +368,7 @@ def test_a_running_train_s_withdrawal_before_its_move_is_not_answered() -> None:
     answered = answers(bus)
 
     withdraws(bus, "single")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
 
     assert answered == []
     assert app.position == {"single": "dn_e"}

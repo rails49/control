@@ -123,7 +123,7 @@ class Rig:
         origin = BLOCKS[BLOCKS.index(into) - 1]
         faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
         align(self.bus, f"{origin}{into}", "t")
-        move(self.bus, TRAIN, f"{origin}{into}", "t", into)
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into, last=True)
 
     def reads(self, end: str, level: str = "occupied") -> None:
         """One report from a sensor."""
@@ -415,7 +415,7 @@ def test_a_move_back_out_is_held_to_the_blocks_limit_until_its_exit_sensor() -> 
 
     faces(rig.bus, **{TRAIN: "b.A-to-B"})
     align(rig.bus, "ab", "t")
-    move(rig.bus, TRAIN, "ab", "t", "a")
+    move(rig.bus, TRAIN, "ab", "t", "a", last=True)
     rig.runs(4.0)
     assert rig.kmh()[-1] == -25.0
 
@@ -499,12 +499,19 @@ def test_a_change_of_aspect_leaves_a_braking_for_the_far_sensor_as_it_is() -> No
 
 def started(**stated: float) -> list[float]:
     """What the first 3 s of a start out of `a` write, for a move that
-    states `stated` beside its four names."""
+    states `stated` beside its five fields."""
     rig = Rig()
     align(rig.bus, "ab", "t")
     rig.bus.publish(
         MOVE,
-        {"train": TRAIN, "connection": "ab", "transit": "t", "into": "b", **stated},
+        {
+            "train": TRAIN,
+            "connection": "ab",
+            "transit": "t",
+            "into": "b",
+            "last": True,
+            **stated,
+        },
     )
     rig.bus.drain()
     rig.runs(3.0)

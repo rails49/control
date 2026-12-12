@@ -416,7 +416,7 @@ def layout_run() -> Recorded:
     )
     bus.drain()
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     # `up_w` gives no passing speed and `up_w.B` shows `clear`, so the train
     # gains speed toward its maximum the whole time (#1472, #1659).
     for _second in range(16):

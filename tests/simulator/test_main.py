@@ -295,6 +295,7 @@ def test_it_carries_a_train_across_a_transit_it_finds_on_the_broker(
             "connection": "west_ladder",
             "transit": "to_dn",
             "into": "dn_w",
+            "last": True,
         },
     )
 
@@ -562,6 +563,7 @@ def test_a_load_of_another_railroad_clears_the_settled_readings(
             "connection": "west_ladder",
             "transit": "to_dn",
             "into": "dn_w",
+            "last": True,
         },
     )
     far = f"{SETTLED_SENSOR}/dn_w.B"

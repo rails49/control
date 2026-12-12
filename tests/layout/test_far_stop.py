@@ -121,7 +121,7 @@ class Rig:
         origin = BLOCKS[BLOCKS.index(into) - 1]
         faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
         align(self.bus, f"{origin}{into}", "t")
-        move(self.bus, TRAIN, f"{origin}{into}", "t", into)
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into, last=True)
 
     def at_maximum(self) -> None:
         """`express` moved into `b` and running at 80 km/h, its front past

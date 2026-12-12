@@ -74,7 +74,7 @@ def test_a_move_signs_a_forward_car_by_its_facing_and_leading_end(
 ) -> None:
     """30 km/h, the stopping speed of `up_w`, of the 250 assumed at full."""
     bus, app, clock, written = placed("single", facing, leading)
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 3.0)
 
     assert speeds(written)[-1:] == [("3", sign * 0.12)]
@@ -87,7 +87,7 @@ def test_a_move_signs_a_top_and_tail_set_opposite(
     """Car 8 is coupled `forward` and car 4 `reverse`: car 4 gets the other
     sign in each combination."""
     bus, app, clock, written = placed("topped", facing, leading)
-    move(bus, "topped", "crossover", "to_dn", "dn_e")
+    move(bus, "topped", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 3.0)
 
     assert speeds(written)[-2:] == [("8", sign * 0.12), ("4", -sign * 0.12)]
@@ -101,7 +101,7 @@ def test_each_car_reads_one_curve_whichever_way_it_runs(
     bus, app, clock, written = placed("topped", facing, leading)
     fitted(bus, "8", line(120))
     fitted(bus, "4", line(150))
-    move(bus, "topped", "crossover", "to_dn", "dn_e")
+    move(bus, "topped", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 3.0)
 
     assert speeds(written)[-2:] == [("8", sign * 0.25), ("4", -sign * 0.2)]
@@ -112,7 +112,7 @@ def test_a_train_with_a_facing_and_no_leading_end_has_its_move_held() -> None:
     here: its move waits for a row that states both."""
     bus, app, clock, written = placed("single", NOSE_FIRST, "head")
     leads(bus, {"single": NOSE_FIRST}, {})
-    move(bus, "single", "crossover", "to_dn", "dn_e")
+    move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
     runs(bus, app, clock, 1.0)
 
     assert speeds(written) == []

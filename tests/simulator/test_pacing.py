@@ -80,7 +80,13 @@ def move(bus: InProcessBus, train: str, transit: str, into: str) -> None:
     connection, _, name = transit.partition(".")
     bus.publish(
         "tc49/layout/move",
-        {"train": train, "connection": connection, "transit": name, "into": into},
+        {
+            "train": train,
+            "connection": connection,
+            "transit": name,
+            "into": into,
+            "last": True,
+        },
     )
     bus.drain()
 

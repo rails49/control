@@ -99,7 +99,7 @@ def granted(bus: InProcessBus, train: str) -> None:
     blocks, and the head coming in changes no speed (#1659). A train released
     running keeps a person's speed below that."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e")
+    move(bus, train, "crossover", "to_dn", "dn_e", last=True)
 
 
 def test_a_take_publishes_the_map_with_the_train_and_its_throttle() -> None:

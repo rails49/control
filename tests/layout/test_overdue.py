@@ -176,7 +176,7 @@ class Rig:
         self.bus.drain()
         if reported:
             lies(self.bus, "12", "closed")
-        move(self.bus, self.train, connection, "t", into)
+        move(self.bus, self.train, connection, "t", into, last=True)
 
     def onward(self) -> None:
         """The train granted on from `x` into `y`."""

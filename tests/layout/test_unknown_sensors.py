@@ -102,7 +102,7 @@ def crossing(
     faces(bus, **{train: "up_w.A-to-B"})
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, train, "crossover", "straight", "up_e")
+    move(bus, train, "crossover", "straight", "up_e", last=True)
     for _second in range(13):
         runs(bus, app, clock, 1.0)
         report(bus)
@@ -379,7 +379,7 @@ def test_a_move_acted_on_with_both_sensors_unknown_writes_no_speed() -> None:
     blinded(bus, app, clock)
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, "single", "crossover", "straight", "up_e")
+    move(bus, "single", "crossover", "straight", "up_e", last=True)
     assert written == []
     assert app.position["single"] == "up_e"
 
@@ -478,7 +478,7 @@ def test_a_move_acted_on_while_unknown_is_given_its_speed_on_the_return() -> Non
     blinded(bus, app, clock)
     align(bus, "crossover", "straight")
     written = commanded(bus)
-    move(bus, "single", "crossover", "straight", "up_e")
+    move(bus, "single", "crossover", "straight", "up_e", last=True)
     comes_back(bus, app, clock, ENTRY, "clear")
     runs(bus, app, clock, TO_GRANTED_S)
     assert speeds(written)[-1] == ("3", GRANTED)

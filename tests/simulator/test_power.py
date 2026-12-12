@@ -97,6 +97,7 @@ def move(bus: InProcessBus) -> None:
             "connection": "west_ladder",
             "transit": "to_dn",
             "into": "dn_w",
+            "last": True,
         },
     )
     bus.drain()

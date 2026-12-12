@@ -63,7 +63,7 @@ def crosses(wired: Wired, train: str = "single") -> None:
     """The move into `dn_e`, acted on."""
     bus = wired[0]
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e")
+    move(bus, train, "crossover", "to_dn", "dn_e", last=True)
 
 
 def running(train: str = "single", driving: str = AUTOMATIC) -> Wired:
@@ -389,7 +389,7 @@ def test_a_train_entering_by_b_is_timed_to_the_blocks_a_end() -> None:
     stand(bus, "single", "dn_e")
     faces(bus, single="dn_e.B-to-A")
     align(bus, "crossover", "to_dn")
-    move(bus, "single", "crossover", "to_dn", "up_w")
+    move(bus, "single", "crossover", "to_dn", "up_w", last=True)
     steady(wired)
     seen = heard(bus, PASS_TIMED)
 

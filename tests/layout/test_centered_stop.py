@@ -147,13 +147,13 @@ class Rig:
         origin = BLOCKS[BLOCKS.index(into) - 1]
         faces(self.bus, **{TRAIN: f"{origin}.A-to-B"})
         align(self.bus, f"{origin}{into}", "t")
-        move(self.bus, TRAIN, f"{origin}{into}", "t", into)
+        move(self.bus, TRAIN, f"{origin}{into}", "t", into, last=True)
 
     def backs(self) -> None:
         """The move out of `b` by `b.A`, the end it came in at, into `a`."""
         faces(self.bus, **{TRAIN: "b.B-to-A"})
         align(self.bus, "ab", "t")
-        move(self.bus, TRAIN, "ab", "t", "a")
+        move(self.bus, TRAIN, "ab", "t", "a", last=True)
 
     def at_maximum(self) -> None:
         """`express` moved into `b` and running at 80 km/h, its front past

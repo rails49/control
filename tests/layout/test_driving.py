@@ -46,7 +46,7 @@ def granted(bus: InProcessBus, train: str) -> None:
     runs at 30 km/h, the stopping speed of a block that gives none, in both
     blocks, and the head coming in changes no speed (#1659)."""
     align(bus, "crossover", "to_dn")
-    move(bus, train, "crossover", "to_dn", "dn_e")
+    move(bus, train, "crossover", "to_dn", "dn_e", last=True)
 
 
 def test_a_switch_is_stated_on_the_row() -> None:

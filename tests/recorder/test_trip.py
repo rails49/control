@@ -74,7 +74,7 @@ RECORDING = [
     frame(
         "40.400",
         "tc49/layout/move",
-        {"train": "t1", "connection": "c", "transit": "x", "into": "b"},
+        {"train": "t1", "connection": "c", "transit": "x", "into": "b", "last": True},
     ),
     frame(
         "41.000",

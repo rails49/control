@@ -77,6 +77,7 @@ def build(
             "connection": "west_ladder",
             "transit": "to_dn",
             "into": "dn_w",
+            "last": True,
         },
     )
     return bus, simulator, said

@@ -24,6 +24,7 @@ HONEST: Payload = {
     "connection": "west_ladder",
     "transit": "to_dn",
     "into": "dn_w",
+    "last": True,
 }
 """One command as the dispatcher publishes it: freight_1 stands in `yard_w`, and
 `west_ladder.to_dn` joins `yard_w.B` to `dn_w.A`."""
@@ -104,6 +105,7 @@ def test_a_placement_that_cannot_be_read_moves_no_steel() -> None:
             "connection": "crossover",
             "transit": "up_to_dn",
             "into": "dn_e",
+            "last": True,
         },
     )
     tick(sim)
