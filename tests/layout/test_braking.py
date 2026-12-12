@@ -1,5 +1,6 @@
-"""A train with no further move brakes to rest at the final braking rate from
-its far sensor's first `occupied` report: the cases the system tests are too
+"""A train `layout` drives with no further move brakes to rest at the final
+braking rate from its far sensor's first `occupied` report, and one a
+throttle holds is written `0.0` at once: the cases the system tests are too
 coarse for (`tests/system/test_far_sensor_stop.py`, rails49/.github#90).
 
 Run on the line of `test_arrival.py`, a train standing in `w` with its nose to
@@ -65,20 +66,19 @@ def running(rig: Rig) -> Rig:
     return rig
 
 
-def braking(driving: str = AUTOMATIC) -> Rig:
+def braking(taken: bool = False) -> Rig:
     """A train into `x` at 30 km/h whose far sensor has just reported: the
-    first step of its braking written and taken out. In `manual` a throttle
-    holds it, the lever at 30."""
-    rig = Rig(driving, far_clear=False)
+    first step of its braking written and taken out. Where `taken`, a
+    throttle takes it after the report, the braking under way."""
+    rig = Rig(far_clear=False)
     rig.crosses("x")
-    if driving == MANUAL:
-        takes(rig.bus, rig.train)
-        turns(rig.bus, rig.train, KMH)
     running(rig)
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     assert kmh(rig) == approx(BRAKED[:1])
     rig.takes_out()
+    if taken:
+        takes(rig.bus, rig.train)
     return rig
 
 
@@ -180,11 +180,23 @@ def test_a_train_entering_by_b_brakes_the_same_from_the_report_of_a() -> None:
 # -- a held train ----------------------------------------------------------------
 
 
-def test_a_held_train_brakes_the_same_and_stands_until_its_throttle_sends_0() -> None:
-    """Its lever asked 30, so once braked its nonzero frames write `0.0`
-    until it sends `0` (#1421)."""
-    rig = braking(MANUAL)
-    brakes_on(rig)
+def test_a_held_train_is_stopped_at_once_and_stands_until_its_throttle_sends_0() -> (
+    None
+):
+    """Its lever asked 30, so the far sensor's report writes `0.0` with no
+    braking, and its nonzero frames write `0.0` until it sends `0`
+    (#1421)."""
+    rig = Rig(MANUAL, far_clear=False)
+    rig.crosses("x")
+    takes(rig.bus, rig.train)
+    turns(rig.bus, rig.train, KMH)
+    running(rig)
+    reads(rig.bus, ENTRY, "occupied")
+
+    reads(rig.bus, FAR, "occupied")
+    assert kmh(rig) == [0.0]
+    rig.runs(1.0)
+    assert kmh(rig) == [0.0]
     rig.takes_out()
 
     turns(rig.bus, rig.train, KMH)
@@ -204,9 +216,9 @@ def test_a_held_train_brakes_the_same_and_stands_until_its_throttle_sends_0() ->
 def test_a_levers_0_leaves_a_braking_that_falls_faster_than_the_train_as_it_is() -> (
     None
 ):
-    """The bench train's deceleration is 15 km/h per second, below the final
-    braking rate."""
-    rig = braking(MANUAL)
+    """A throttle takes the train as it brakes. The bench train's
+    deceleration is 15 km/h per second, below the final braking rate."""
+    rig = braking(taken=True)
 
     turns(rig.bus, rig.train, 0)
 
@@ -216,23 +228,22 @@ def test_a_levers_0_leaves_a_braking_that_falls_faster_than_the_train_as_it_is()
 def test_a_levers_0_during_a_braking_falls_at_the_trains_deceleration_above_it() -> (
     None
 ):
-    """A train whose locomotive states 60 down: from the step after its
-    throttle's `0` the speed falls at 60 km/h per second, 6 km/h a step."""
+    """A throttle takes the train as it brakes, and its locomotive states 60
+    down: from the step after the throttle's `0` the speed falls at 60 km/h
+    per second, 6 km/h a step."""
     rig = Rig(
-        MANUAL,
         train="rated",
         far_clear=False,
         roster=rated_roster(car("3", up=30, down=60, maximum=80, full_power=25)),
     )
     rig.crosses("x")
-    takes(rig.bus, rig.train)
-    turns(rig.bus, rig.train, KMH)
     rig.runs(5.0)
     assert kmh(rig)[-1] == KMH
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
     assert kmh(rig)[-1] == pytest.approx(27.75, abs=ROUNDED)
     rig.takes_out()
+    takes(rig.bus, rig.train)
 
     turns(rig.bus, rig.train, 0)
     rig.runs(1.0)
@@ -316,14 +327,8 @@ def test_a_curve_row_that_comes_during_a_braking_moves_no_step_of_it() -> None:
 
 
 def test_a_release_in_automatic_writes_nothing_to_a_train_braking() -> None:
-    rig = Rig(far_clear=False)
-    takes(rig.bus, rig.train)
-    rig.crosses("x")
-    turns(rig.bus, rig.train, KMH)
-    running(rig)
-    reads(rig.bus, ENTRY, "occupied")
-    reads(rig.bus, FAR, "occupied")
-    rig.takes_out()
+    """Taken by a throttle as it brakes, and released."""
+    rig = braking(taken=True)
 
     gives(rig.bus, rig.train)
 
@@ -472,8 +477,10 @@ def test_a_running_train_sent_on_towards_a_far_sensor_already_reporting_brakes()
 
 def held_back(driving: str = AUTOMATIC) -> Rig:
     """A train braking in `x` after its arrival there, and a move back into
-    `w` held for the `0.0` its braking ends with."""
-    rig = braking(driving)
+    `w` held for the `0.0` its braking ends with. In `manual` a throttle
+    holds it, taken as it brakes."""
+    rig = braking(taken=driving == MANUAL)
+    switches(rig.bus, driving)
     settle(rig.bus, rig.app, rig.clock, after=0.3)
     faces(rig.bus, **{rig.train: "x.B-to-A"})
     rig.backs("w")

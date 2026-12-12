@@ -191,12 +191,9 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_too() -> None:
     rig.takes_out()
 
     reads(rig.bus, FAR, "occupied")
-    rig.brakes(2.5)
+    assert rig.takes_out() == stopped()
 
-    # The arrival, inside the braking, writes no second `0.0`.
-    written = rig.takes_out()
-    assert written[-1:] == stopped()
-    assert written.count(("3", 0.0)) == 1
+    # The arrival writes no second `0.0`.
     passes(rig, 0.3)
     assert rig.wrote() == []
 

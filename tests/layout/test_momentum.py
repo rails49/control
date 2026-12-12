@@ -246,9 +246,8 @@ def test_a_higher_speed_asked_on_the_way_down_is_stepped_to_at_the_rate_up() -> 
 def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0() -> (
     None
 ):
-    """The far sensor brakes it at the final braking rate, 45 km/h per
-    second, above the 15 it slowed at. Its lever is at `0` already, so the
-    next frame after the braking drives it (#1421)."""
+    """The far sensor stops it at once. Its lever is at `0` already, so the
+    next frame drives it (#1421)."""
     rig = Rig(MANUAL)
     takes(rig.bus, rig.train)
     rig.crosses()
@@ -261,12 +260,12 @@ def test_a_held_train_slowing_to_its_levers_0_at_its_far_sensor_waits_for_no_0()
 
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
-    assert kmh(rig) == [14.0]
+    assert kmh(rig) == [0.0]
     passes(rig, 0.4)
-    assert kmh(rig) == [14.0, 9.5, 5.0, 0.5, 0.0]
+    assert kmh(rig) == [0.0]
 
     turns(rig.bus, rig.train, 10)
-    assert kmh(rig) == [14.0, 9.5, 5.0, 0.5, 0.0, 0.5]
+    assert kmh(rig) == [0.0, 0.5]
 
 
 # -- a start from standstill goes to the lowest speed measured -----------------

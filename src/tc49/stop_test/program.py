@@ -327,8 +327,7 @@ class StopTest:
     def _on_traction(self, topic: str, payload: Payload) -> None:
         """The first speed other than `0.0` is kept: its sign is the way the
         locomotive's decoder runs. After it, the first `0.0` is taken as the
-        train standing at the far sensor: at once, or at the end of its
-        braking."""
+        train standing at the far sensor, which writes it at once."""
         under = self._under
         speed = desired_speed(payload)
         if under is None or under.phase is not _Phase.DRIVEN or speed is None:

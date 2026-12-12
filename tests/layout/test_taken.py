@@ -275,19 +275,18 @@ def test_a_train_taken_mid_transit_is_still_stopped_on_arrival() -> None:
 
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
-    brakes(bus, app, clock, 2.0)
+    runs(bus, app, clock, 2.0)
 
-    assert speeds(written) == braking("3", 0.3)
+    assert speeds(written) == [("3", 0.0)]
 
 
 def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed() -> (
     None
 ):
-    """Braked to rest from its far sensor's first `occupied` report while a
-    throttle held it, it is this app's from the release and stands on: it is
-    given its speed limit when the sensor has read `clear` for the clear
-    hold (rails49/.github#88). At the person's 10 km/h the braking ends 0.2 s
-    after the report, before the reading has stood."""
+    """Stopped by its far sensor's first `occupied` report while a throttle
+    held it, it is this app's from the release and stands on: it is given
+    its speed limit when the sensor has read `clear` for the clear hold
+    (rails49/.github#88)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -300,7 +299,7 @@ def test_a_train_released_while_it_stands_for_its_far_sensor_is_given_no_speed()
     reads(bus, "dn_e.A", "occupied")
     reads(bus, "dn_e.B", "occupied")
     runs(bus, app, clock, 0.2)
-    assert speeds(written)[-4:] == [("3", 0.04), *braking("3", 0.04)]
+    assert speeds(written)[-2:] == [("3", 0.04), ("3", 0.0)]
     written.clear()
     clock.now = 0.0
 
@@ -319,8 +318,9 @@ def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once()
     None
 ):
     """The far sensor's `occupied` count already runs when the move of a
-    train a person is running is acted on: its braking starts in that turn,
-    and it stands until its throttle sends `0`, as on a first report."""
+    train a person is running is acted on: it is written `0.0` in that turn,
+    with no step after it, and it stands until its throttle sends `0`, as on
+    a first report."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -334,10 +334,10 @@ def test_a_held_trains_move_acted_on_while_the_far_count_runs_stops_it_at_once()
     written.clear()
 
     granted(bus, "single")
-    assert speeds(written) == braking("3", 0.4)[:1]
+    assert speeds(written) == [("3", 0.0)]
     alive(bus)
-    brakes(bus, app, clock, 2.5)
-    assert speeds(written) == braking("3", 0.4)
+    runs(bus, app, clock, 2.5)
+    assert speeds(written) == [("3", 0.0)]
     written.clear()
 
     for speed in (100, 0, 100):

@@ -89,5 +89,5 @@ def test_a_held_train_whose_lever_changes_between_the_reports_publishes_none() -
         steps(railroad, 2.0)
     reads(railroad.bus, "b.B", "occupied")
 
-    assert speeds(railroad.written)[-2:] == [("3", GRANTED), *BRAKED[:1]]
+    assert speeds(railroad.written)[-2:] == [("3", GRANTED), ("3", 0.0)]
     assert seen == []

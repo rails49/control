@@ -566,11 +566,11 @@ def driven_to(railroad: Railroad, kmh: float = 50) -> int:
     return len(railroad.written)
 
 
-def test_a_train_a_throttle_holds_is_braked_on_the_first_report_and_waits_for_0() -> (
+def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0() -> (
     None
 ):
     """A person drives the train into `b` at 50 km/h. The far sensor's first
-    `occupied` report brakes it to rest, 1.1 s, and it stands until the lever
+    `occupied` report writes it `0.0` at once, and it stands until the lever
     is back at `0`. That reading does not stand, and nothing is given back:
     the person drives on. The next one stands, and the move ends at the
     confirm time."""
@@ -583,38 +583,39 @@ def test_a_train_a_throttle_holds_is_braked_on_the_first_report_and_waits_for_0(
     assert len(railroad.written) == ran
 
     reads(railroad.bus, "b.B", "occupied")
+    assert speeds(railroad.written)[ran:] == [("3", 0.0)]
     turns(railroad.bus, TRAIN, 50)
     passes(railroad, 0.2)
     reads(railroad.bus, "b.B", "clear")
     steps(railroad, 1.0)
     alive(railroad.bus)
-    assert speeds(railroad.written)[ran:] == braking("3", 0.2)
+    assert speeds(railroad.written)[ran:] == [("3", 0.0), ("3", 0.0)]
     turns(railroad.bus, TRAIN, 50)
     assert speeds(railroad.written)[-1] == ("3", 0.0)
-    assert railroad.stops() == 2
+    assert railroad.stops() == 3
     assert railroad.completed == []
     assert railroad.moving() is True
 
     # The `0` finds the train standing and writes nothing.
     turns(railroad.bus, TRAIN, 0.0)
-    assert railroad.stops() == 2
+    assert railroad.stops() == 3
     ran = driven_to(railroad)
     reads(railroad.bus, "b.B", "occupied")
-    assert speeds(railroad.written)[ran:] == braking("3", 0.2)[:1]
+    assert speeds(railroad.written)[ran:] == [("3", 0.0)]
 
     passes(railroad, 0.3)
     assert len(railroad.completed) == 1
     assert railroad.moving() is False
     steps(railroad, 1.1)
-    assert railroad.stops() == 3
+    assert railroad.stops() == 4
 
 
 def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() -> None:
-    """The person drives into `b` at 10 km/h, so the braking ends 0.2 s after
-    the far sensor's first report, and returns the lever to `0` and drives
-    on inside the confirm time. A repeat `occupied` report in the same count
-    stops nothing, and neither does the arrival: the one stop was the
-    braking's, and the train waits for no further `0`."""
+    """The person drives into `b` at 10 km/h, is stopped at the far sensor's
+    first report, and returns the lever to `0` and drives on inside the
+    confirm time. A repeat `occupied` report in the same count stops
+    nothing, and neither does the arrival: the one stop was the first
+    report's, and the train waits for no further `0`."""
     railroad = Railroad(maximum=BENCH_MAX_KMH)
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)
@@ -622,16 +623,13 @@ def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() ->
     railroad.read("b.A")
     railroad.read("a.B", "clear")
 
-    # The braking, a `0` that finds the train standing and writes nothing,
-    # and the first step of the speed the person drives on at.
+    # The stop, a `0` that finds the train standing and writes nothing, and
+    # the first step of the speed the person drives on at.
     reads(railroad.bus, "b.B", "occupied")
     steps(railroad, 0.2)
     turns(railroad.bus, TRAIN, 0.0)
     turns(railroad.bus, TRAIN, 50)
-    assert speeds(railroad.written)[ran:] == [
-        *braking("3", 0.04),
-        ("3", FIRST_STEP),
-    ]
+    assert speeds(railroad.written)[ran:] == [("3", 0.0), ("3", FIRST_STEP)]
 
     reads(railroad.bus, "b.B", "occupied")
     turns(railroad.bus, TRAIN, 62.5)
@@ -782,27 +780,19 @@ def test_a_further_occupied_report_brakes_again_from_the_speed_it_has() -> None:
 
 
 def held_and_braking() -> tuple[Railroad, int]:
-    """A person drives the train into `b` at 30 km/h, and the far sensor's
-    first `occupied` report has started its braking. Beside it, how many
-    speeds were written by then, the first braking step the last."""
-    railroad = Railroad()
-    railroad.requests("b.A")
-    takes(railroad.bus, TRAIN)
-    turns(railroad.bus, TRAIN, 30)
-    steps(railroad, TO_GRANTED_S)
-    alive(railroad.bus)
-    assert speeds(railroad.written)[-1] == ("3", GRANTED)
-    railroad.read("b.A")
-    railroad.read("a.B", "clear")
-    alive(railroad.bus)
-    ran = len(railroad.written)
-
+    """The train run into `b` at 30 km/h, the far sensor's first `occupied`
+    report having started its braking, and a throttle taking it then. Beside
+    it, how many speeds were written by then, the first braking step the
+    last."""
+    railroad = running_into_b()
     reads(railroad.bus, "b.B", "occupied")
-    assert speeds(railroad.written)[ran:] == BRAKED[:1]
-    return railroad, ran + 1
+    assert speeds(railroad.written) == [("3", GRANTED), *BRAKED[:1]]
+    takes(railroad.bus, TRAIN)
+    alive(railroad.bus)
+    return railroad, 2
 
 
-def test_a_held_train_brakes_and_then_stands_until_its_throttle_sends_0() -> None:
+def test_a_train_taken_as_it_brakes_brakes_on_and_its_lever_drives_after() -> None:
     railroad, ran = held_and_braking()
 
     # A lever frame during the braking writes nothing, either way.
@@ -820,18 +810,13 @@ def test_a_held_train_brakes_and_then_stands_until_its_throttle_sends_0() -> Non
     assert railroad.stops() == 1
     assert len(railroad.completed) == 1
 
-    # After it the train stands until the `0`: each nonzero frame writes `0.0`.
-    turns(railroad.bus, TRAIN, 30)
-    turns(railroad.bus, TRAIN, -10)
-    assert speeds(railroad.written)[-2:] == [("3", 0.0), ("3", 0.0)]
-    assert railroad.stops() == 3
-    turns(railroad.bus, TRAIN, 0.0)
+    # The take ended any wait for a `0`, so the next frame drives it.
     turns(railroad.bus, TRAIN, 30)
     assert speeds(railroad.written)[-1] == ("3", FIRST_STEP)
-    assert railroad.stops() == 3
+    assert railroad.stops() == 1
 
 
-def test_a_0_sent_during_the_braking_ends_the_wait() -> None:
+def test_a_0_sent_during_the_braking_leaves_it_as_it_is() -> None:
     """The train's deceleration, 15 km/h per second, is below the final
     braking rate, so the braking goes on as it was. The train waits for no
     further `0` after it."""
@@ -851,7 +836,9 @@ def test_a_0_sent_during_the_braking_ends_the_wait() -> None:
     assert railroad.stops() == 1
 
 
-def test_a_held_train_released_as_it_brakes_brakes_on_until_its_move_ends() -> None:
+def test_a_train_taken_and_released_as_it_brakes_brakes_on_until_its_move_ends() -> (
+    None
+):
     """Released in `automatic` with its move outstanding, the train is written
     nothing and its braking goes on."""
     railroad, ran = held_and_braking()
@@ -865,7 +852,9 @@ def test_a_held_train_released_as_it_brakes_brakes_on_until_its_move_ends() -> N
     assert railroad.stops() == 1
 
 
-def test_a_held_train_released_as_it_brakes_after_its_arrival_stops_at_once() -> None:
+def test_a_train_taken_and_released_as_it_brakes_after_its_arrival_stops_at_once() -> (
+    None
+):
     """Its move has ended, so it has none outstanding and a release writes it
     `0.0` (ADR-0081)."""
     railroad, _ran = held_and_braking()

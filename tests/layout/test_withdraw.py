@@ -43,6 +43,7 @@ from tests.layout.test_arrival import (
     crossing,
     given,
     onward,
+    stopped,
 )
 
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
@@ -449,7 +450,7 @@ def test_a_move_taken_back_from_a_throttle_leaves_the_speed_the_person_s() -> No
     assert rig.wrote() == []
     rig.read(FAR)
     rig.brakes(2.5)
-    assert rig.wrote() == braked(0.4)
+    assert rig.wrote() == stopped()
 
 
 def test_a_move_in_manual_nobody_drives_is_taken_back() -> None:

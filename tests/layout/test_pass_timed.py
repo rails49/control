@@ -480,18 +480,17 @@ def test_a_far_sensor_a_train_runs_on_past_reports_again_and_says_no_more() -> N
 
 
 def test_a_braking_between_the_two_reports_publishes_nothing() -> None:
-    """A train a throttle holds brakes for `x.B`, for 0.7 s from 30 km/h. The
-    move into `y` is acted on while it brakes, which leaves the braking as it
-    is, and both sensors of `y` report before it ends: the speed fell between
-    the two."""
-    rig = Rig(MANUAL)
-    takes(rig.bus, rig.train)
+    """A train brakes for `x.B`, for 0.7 s from 30 km/h, and a throttle
+    takes it as it brakes. The move into `y` is acted on while it brakes,
+    which leaves the braking as it is, and both sensors of `y` report before
+    it ends: the speed fell between the two."""
+    rig = Rig()
     rig.crosses("x")
-    turns(rig.bus, rig.train, STOPPING)
     rig.runs(STARTED_S)
     reads(rig.bus, "x.A", "occupied")
     seen = heard(rig.bus, PASS_TIMED)
     reads(rig.bus, "x.B", "occupied")
+    takes(rig.bus, rig.train)
     faces(rig.bus, **{rig.train: "x.A-to-B"})
     rig.crosses("y")
     assert rig.app.position == {rig.train: "y"}
