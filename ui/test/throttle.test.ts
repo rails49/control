@@ -947,9 +947,9 @@ describe("the speeds", () => {
     }
   });
 
-  /** With no curve row the guess is the train's maximum speed, 250 km/h
-   *  where `state/speeds` has no entry for it (#1633). */
-  it("assumes the train's maximum speed as its top until a curve row measures it", async () => {
+  /** The top is the train's maximum speed, 250 km/h where `state/speeds`
+   *  has no entry for it, and a curve row's top where that is lower (#1633). */
+  it("runs to the train's maximum speed, and to a curve row's top below it", async () => {
     const shell = await driving();
     await held(shell);
     await said(shell, SETTINGS, { scale: "N" });
@@ -963,8 +963,13 @@ describe("the speeds", () => {
     expect(reads(shell, ".right .assumed")).toBe("assumed");
 
     await said(shell, curve("12"), { addr: "12", top: TOP_120, measured: 50 });
-    expect(top(lever(shell)!)).toBe(120);
+    expect(top(lever(shell)!)).toBe(65);
     expect(part(shell, ".assumed")).toBeNull();
+
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, maximum: 140 } },
+    });
+    expect(top(lever(shell)!)).toBe(120);
   });
 
   /** `goods` is addresses 12 and 47. A row with no `measured` gives a top

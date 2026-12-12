@@ -89,10 +89,11 @@ export interface Cab {
    *  `state/functions` has it. Empty where its cars declare none, which is
    *  most of the stock a railroad owns. */
   functions: readonly CabFunction[];
-  /** Its top speed in whole scale km/h, which the lever runs to: the lowest
-   *  of its addresses' curve rows (`topKmh`, #1480). */
+  /** How far the lever runs, in whole scale km/h: the lower of its maximum
+   *  speed and the lowest top of its addresses' curve rows (`topKmh`, #1480,
+   *  #1691). */
   top: number;
-  /** Whether that top speed is a guess: none of its addresses has a curve
+  /** Whether its speed curve is a guess: none of its addresses has a curve
    *  row that says it was measured (#1569). */
   assumed: boolean;
   /** Its speed limit in scale km/h, as its row on `state/speeds` says,
@@ -116,8 +117,8 @@ export interface Driving {
   aspects: ReadonlyMap<EndRef, Aspect>;
   ahead: ReadonlyMap<string, readonly Ahead[]>;
   stock: Record<string, TrainDoc>;
-  /** train → its row on `state/speeds`, whose maximum speed is the top
-   *  speed where no curve row gives one (#1633). */
+  /** train → its row on `state/speeds`, whose maximum speed the lever runs
+   *  to where no curve row's top is lower (#1633, #1691). */
   speeds: ReadonlyMap<string, Speeds>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;

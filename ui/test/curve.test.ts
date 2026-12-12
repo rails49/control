@@ -136,8 +136,10 @@ describe("topKmh", () => {
     expect(topKmh(["13"], tops, "N", null)).toBe(250);
   });
 
-  it("is a measured top unchanged by the maximum speed, even above it", () => {
-    expect(topKmh(["11"], tops, "N", 65)).toBe(150);
+  it("is the lower of the maximum speed and the lowest row's top", () => {
+    expect(topKmh(["11"], tops, "N", 65)).toBe(65);
+    expect(topKmh(["11"], tops, "N", 200)).toBe(150);
+    expect(topKmh(["11", "12"], tops, "N", 130.7)).toBe(120);
   });
 
   it("is the assumed 250 km/h where the scale is not said", () => {
