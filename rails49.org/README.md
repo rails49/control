@@ -73,3 +73,5 @@ reads as configuration and does not serve: it sends `/install` to the
 
 MIT; see [LICENSE](LICENSE). It sits at the root, outside `site/`, so it is not
 served.
+
+CI test for #1701.
