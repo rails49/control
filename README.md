@@ -32,3 +32,4 @@ AGPL-3.0-only.
 [`CLAUDE.md`](CLAUDE.md) holds the rules every folder shares, including the
 gate. The shared words are in [`GLOSSARY.md`](GLOSSARY.md), the decisions in
 [`docs/adr/`](docs/adr).
+
