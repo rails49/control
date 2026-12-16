@@ -209,6 +209,9 @@ src/tc49/
                               rates, speed curves, the steps of a change of
                               speed, the far and centered stops, the
                               traction writes and how far each train has run
+                forced_stops.py  ForcedStops — the trains standing until
+                              their throttle sends `0`, and the list on
+                              `state/forced_stops`
                 __main__.py   `python -m tc49.layout --broker … --store …
                               [--saved …]`, the command line a container
                               runs: the
