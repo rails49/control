@@ -13,7 +13,8 @@ tree, with its version at the merge base with origin/main. It prints each file
 whose code differs, each that was added or deleted, and each path that is not
 there. In Python, a string that is a statement of its own counts as a docstring,
 wherever it stands. In TypeScript, the text of a template literal is code, with
-any comment in it.
+any comment in it. The parser refuses some valid TypeScript, such as
+`f<typeof import("x")>()`, and a changed file that holds it fails.
 """
 
 import ast
@@ -42,6 +43,16 @@ def python(source: bytes) -> str:
     return ast.dump(_Undocumented().visit(ast.parse(source)))
 
 
+# A newline after the keyword ends these, also one inside a comment.
+ENDED_BY_NEWLINE = {
+    "return_statement",
+    "throw_statement",
+    "break_statement",
+    "continue_statement",
+    "yield_expression",
+}
+
+
 def typescript(source: bytes) -> str:
     """The syntax tree without comments, as text to compare. Raises SyntaxError
     on a source that does not parse."""
@@ -49,7 +60,12 @@ def typescript(source: bytes) -> str:
     def dump(node: Node) -> str:
         if not node.children:
             return repr((node.type, node.text))
-        kept = (dump(child) for child in node.children if child.type != "comment")
+        kept = (
+            dump(child)
+            for child in node.children
+            if child.type != "comment"
+            or (node.type in ENDED_BY_NEWLINE and b"\n" in (child.text or b""))
+        )
         return f"({node.type} {' '.join(kept)})"
 
     root = TYPESCRIPT.parse(source).root_node

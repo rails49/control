@@ -31,8 +31,8 @@ review each compare the old file with the new one:
 - Before any other comment goes, look for its fact in the code and the folder's
   docs. If it is in neither and a caller or a later change needs it, keep it in
   one line, or move it to the docs if it spans modules.
-- Check each comment that stays or is rewritten against the code. List each
-  contradiction in the pull request. Correct the comment or the doc, and leave
-  the code.
+- Check each comment that stays or is rewritten against the code, and each
+  number it cites against the ADR or issue. List each contradiction in the pull
+  request. Correct the comment or the doc, and leave the code.
 - Keep comments that tools read, such as `type: ignore` and `noqa`.
-- For Python, `uv run scripts/comments_only.py <path>...` passes.
+- For Python and TypeScript, `uv run scripts/comments_only.py <path>...` passes.

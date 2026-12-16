@@ -175,3 +175,13 @@ def test_typescript_that_does_not_parse_fails(tmp_path: Path) -> None:
     repo = typescript(tmp_path)
     (repo / "a/pane.ts").write_text(TS_BEFORE + "export const = ;\n")
     assert check(repo, ["a"]) == ["a/pane.ts: does not parse"]
+
+
+def test_a_comment_whose_newline_ends_a_return_is_code(tmp_path: Path) -> None:
+    repo = typescript(tmp_path)
+    source = repo / "a/pane.ts"
+    source.write_text("function f() {\n  return /*\n  */ 1\n}\n")
+    git(repo, "commit", "-q", "-a", "-m", "a return")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    source.write_text("function f() {\n  return 1\n}\n")
+    assert check(repo, ["a"]) == ["a/pane.ts: the code differs"]
