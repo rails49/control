@@ -483,7 +483,8 @@ what is at stake; the browser's own words on a close are the browser's.
 **An outage is not an unload.** From the moment the page loses the broker until
 the next railroad row, the railroad is unreported (`readings.js`, `bus.ts`). The
 editor, the edits, the undo history and the answer to the last Apply stay.
-Nothing is asked of the face, an open Apply warning closes, and Apply is dead.
+No script is asked for, an open Apply warning closes, and Apply is dead. The log
+is still read.
 
 **Apply says what it does before it does it.** The translator exits on a text
 that differs from the one it is running, which cuts track power and stands the
