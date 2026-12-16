@@ -463,8 +463,9 @@ question ([#292](https://github.com/rails49/control/issues/292)).
 
 **The slider goes to 0, sending nothing**, when the train is released by
 anybody, when a train is taken, when the run takes the train off the layout,
-when a train comes to a stand with its brake held, and when `state/power` reads
-`off`. The reverser keeps its position through
+when a train comes to a stand with its brake held, when a forced stop ends
+without *Reset*, as where a person places the train, and when `state/power`
+reads `off`. The reverser keeps its position through
 all of these except a take. A train released in `automatic` mid-move keeps the
 person's speed until the move ends, `layout`'s decision and not this view's;
 the slider here is at 0 because the panel's throttle no longer drives it.
@@ -474,7 +475,7 @@ hand had hold of. A drag of the slider ends. A held brake ends without a
 frame. A momentary function held is let go of with its usual `on: false`.
 While the overlay shows, the panel sends no `throttle_wanted` but *Reset*'s;
 `throttle_alive` goes on, so the train is not released for silence. The slider
-keeps the person's value.
+keeps the person's value until the forced stop ends.
 
 **Reset** is one press with no confirmation. It sends what the stop sends,
 `throttle_wanted` with speed `0` and `at_once: true`, and puts the slider to 0.
@@ -827,7 +828,8 @@ of after publishes nothing and leaves the slider where it was, whether the row
 or the speed is heard first, and owes no frame after a lost link; a drag
 publishes nothing more, and a momentary function sends one `on: false`; *Reset*
 publishes one `0` with `at_once: true`, puts the slider to 0 and leaves the
-reverser; and the overlay stays until the row clears.
+reverser; the overlay stays until the row clears; and a row that clears as the
+train is placed, with no *Reset*, puts the slider to 0 and publishes nothing.
 `ui/test/forced-stop.test.ts` mounts the overlay alone: the sentence for each
 reason, the alert, the focus, and *Reset* disabled with the reason where
 nothing can be sent.
