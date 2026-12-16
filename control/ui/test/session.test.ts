@@ -275,10 +275,13 @@ describe("a railroad press made while the broker has gone", () => {
  */
 describe("a brake let go of while the broker has gone", () => {
   const TAKEN = "tc49/layout/state/taken";
+  const FORCED_STOPS = "tc49/layout/state/forced_stops";
 
-  /** Joined, with `taken` as `state/taken`, and the broker gone. */
+  /** Joined, with `taken` as `state/taken` and no forced stop, and the broker
+   *  gone. */
   function lost(taken: (session: Session) => Record<string, string>): Stood {
     const stood = joined();
+    stood.broker.says(FORCED_STOPS, { trains: [] });
     stood.broker.says(TAKEN, { taken: taken(stood.session) });
     stood.broker.closes();
     return stood;
@@ -356,6 +359,30 @@ describe("a brake let go of while the broker has gone", () => {
     stood.broker.says(TAKEN, { taken: { goods: stood.session.throttleFor(0) } });
 
     expect(written(stood)).toEqual([]);
+  });
+
+  /** Its `0` would end the stop before a person has pressed *Reset*
+   *  (#1973). */
+  it("is dropped where state/forced_stops lists the train", () => {
+    const stood = braked();
+    stood.broker.retains(FORCED_STOPS, {
+      trains: [{ train: "goods", reason: "far_sensor", at: "a" }],
+    });
+    stood.broker.opens();
+    stood.broker.says(FORCED_STOPS, { trains: [] });
+
+    expect(written(stood)).toEqual([]);
+  });
+
+  it("waits for state/forced_stops, after state/taken", () => {
+    const stood = braked();
+    stood.broker.retained.delete(FORCED_STOPS);
+    stood.broker.opens();
+    expect(written(stood)).toEqual([]);
+
+    stood.broker.says(FORCED_STOPS, { trains: [] });
+
+    expect(written(stood)).toEqual([ending(stood)]);
   });
 
   it("is kept through a second loss before state/taken is heard", () => {
