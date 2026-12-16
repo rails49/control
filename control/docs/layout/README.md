@@ -225,8 +225,10 @@ reported point has a `device/point` saying the position the `align` asked
 for, so a point that fails to throw holds the train at its signal rather than
 sending it the wrong way. From when the move is acted on until its entry
 sensor has read occupied then clear, the train then being past the points, a reported point saying another
-position stops the train, as an arrival does; a throttle may drive it on. What the
-block left reads does not come into it. A throw by hand waits for nothing
+position stops the train, as an arrival does. A throttle whose train was asked
+a speed sends `0` first (*Who drives* below), and may then drive it on over the
+point. What the block left reads does not come into it. A throw by hand waits
+for nothing
 ([ADR-0097](../adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
 
 **The near-end check.** A `move` is acted on only if that train is standing at
@@ -793,8 +795,9 @@ is outstanding and `driving`, the far sensor's first `occupied` report writes
 nothing and changes nothing about the move; a reading that does not stand is
 no arrival. A train whose crossing is outstanding and whose train a throttle
 holds is written `0.0` at once in that turn, and stands for its far sensor. A
-train nobody drives is written nothing. A held train that was running also
-stands until its throttle sends `0` (*Who drives* below).
+train nobody drives is written nothing. A held train whose speed asked is not
+`0` is listed on `tc49/layout/state/forced_stops`, and stands until its
+throttle sends `0` (*Who drives* below).
 
 A train stands for its far sensor where a throttle holds it and that sensor
 reported `occupied`, or where it was stopped as its head came in (*A move's
@@ -1050,11 +1053,7 @@ driving still throws its points, meets the near-end check and is recorded as
 crossing, and nothing goes out on the grant. The facing refusal has nothing to
 refuse there, since no sign is composed. On the first `occupied` report from the
 move's far sensor this app writes a held train `0.0` at once, in that turn,
-and a train nobody drove is told nothing. A held train that
-was running at that report then stands
-until its throttle sends `0`: until then each nonzero lever frame writes `0.0`,
-and the frame after the `0` drives the train either way. A train a throttle
-takes as it brakes for the target of a centered stop brakes on: each nonzero
+and a train nobody drove is told nothing. A train a throttle takes as it brakes for the target of a centered stop brakes on: each nonzero
 lever frame writes nothing until its `0.0`, one of the other sign included,
 and a `0` sent during the braking ends the wait for a `0`. From the braking's
 next step the speed then falls at the higher of the braking's rate and the
@@ -1062,15 +1061,39 @@ train's deceleration, so the train stops no later than the lever's `0` asks,
 and no later than the braking would have. This app gives a held
 train nothing back. Where the reading does not stand, the move stays outstanding
 and the person drives on. Where it stands, the move ends at the confirm time and
-the wait for a `0` carries on. A take, a release, `train_placed` or
-`train_removed` for the train, and `state/power` reading `off`, end the wait
-without a `0`, since the throttle page puts its slider at 0 after each of them
-and sends nothing. A train whose last speed written was `0.0` when it reached
-the far sensor is not held
-([#1421](https://github.com/rails49/control/issues/1421)). Leaving the block is
-the person's responsibility: nothing stops a held train at its block's ends,
+the wait for a `0` carries on. Leaving the block is the person's responsibility: nothing stops a held train at its block's ends,
 and one that leaves is a reading no move explains, which is named for a person
 while the others run ([#1154](https://github.com/rails49/control/issues/1154)).
+
+**A forced stop waits for the throttle's `0`**
+([#1421](https://github.com/rails49/control/issues/1421),
+[#1972](https://github.com/rails49/rails49/issues/1972), GLOSSARY.md, **Forced
+stop**). Where this app stops a train a throttle holds whose speed asked is not
+`0`, the train is listed on `tc49/layout/state/forced_stops` as
+`{train, reason, at}`:
+
+| `reason` | Where | `at` |
+| --- | --- | --- |
+| `far_sensor` | at the first `occupied` report from the far sensor of its move's block, or at the arrival where that report did not stop it | the block |
+| `occupied` | as its head comes into a block whose far sensor already reads `occupied` | the block |
+| `point` | at a reported point of its move saying another position than its `align` asked | the point's address |
+| `turned` | at a facing row that changes its leading end | the block it stands in |
+
+The row goes out before the train's `0.0`. The train then stands until its
+throttle sends `0`: until then each nonzero lever frame writes `0.0`, and the
+frame after the `0` drives the train either way, over the point that stopped it
+too. The same report from that point stops nothing a second time. A second
+cause during the wait leaves the reason and `at` as they are. A take, a release,
+a silent throttle's included, `train_placed` or `train_removed` for the train,
+and `state/power` reading `off`, end the wait without a `0`, since the throttle
+page puts its slider at 0 after each of them and sends nothing. The train leaves
+the row where its wait ends. The row is published only where the list changed.
+
+The speed asked is the lever's, so a train whose brake is held with the lever up
+is listed. A train whose lever is at `0`, standing or still slowing to it, is
+stopped, waits for nothing and is not listed. A lever refused as a reversal
+(below) is not listed, also where the leading end then changes, nor is a train
+no throttle holds.
 
 **The lever** is `tc49/layout/throttle_wanted`, a speed in scale km/h signed
 for the train — positive is the way the train faces — and the `throttle`
@@ -1084,10 +1107,9 @@ the train moves the way it faces, whichever way round the locomotives are wired
 and however many of them there are. Where a facing row changes the leading end
 of a train a throttle holds and the last speed its lever asked is not `0`, this
 app writes `0.0` to each addressed car in that turn and ends the change of speed
-under way. The train then stands until its throttle sends `0`, in the wait a
-train stopped at its far sensor has, and the frame after the `0` drives it
-signed with the leading end held then. The same events end the wait without a
-`0`. A train whose lever was refused as a reversal (below) and has not sent
+under way. This is a forced stop (above), and the frame after the `0` drives
+the train signed with the leading end held then. A train whose lever was
+refused as a reversal (below) and has not sent
 `0` since is written nothing and waits for that `0` the same way. Nothing is
 written for a train whose lever is at `0`, for one no throttle holds, or for one
 under a move this app drives: a move is signed once, and the scheduler changes
@@ -1102,7 +1124,7 @@ makes of its own: `0.0` to each addressed car in that turn, in either driving
 mode. It ends the change of speed under way, a braking for a centered stop's
 target included, drops the sign held against a reversing lever
 ([ADR-0088](../adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md))
-and ends the wait for a `0` after a far-sensor stop. With another speed, the
+and ends a wait for a `0`. With another speed, the
 speed is written in one write and held, with no steps, where the lever would
 not be refused: a frame of the other sign on a running train still writes
 `0.0`, as below, and a nonzero frame to a train braking for its target or

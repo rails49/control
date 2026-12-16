@@ -1045,16 +1045,20 @@ what a drop would cost:
   train in, where the person drives the train on to that sensor
   ([#1663](https://github.com/rails49/control/issues/1663),
   [#1681](https://github.com/rails49/control/issues/1681)). A
-  train that was running at that report then stands until the throttle sends
-  `0`: until then
-  each nonzero frame writes `0.0`, and the frame after the `0` drives the train
-  either way. A train taken while `layout` brakes it for the target of a
+  train `layout` stops while its speed asked is not 0, at that report, at its
+  head coming into a block whose far sensor already reads `occupied`, at a
+  point of its move reporting another position than the one asked, or at a
+  changed leading end, is listed on `state/forced_stops` and stands until the
+  throttle sends `0`: until then each nonzero frame writes `0.0`, and the frame
+  after the `0` drives the train either way, over that point too. A train taken
+  while `layout` brakes it for the target of a
   centered stop brakes on: each nonzero frame writes nothing until its `0.0`, one of the
   other sign included, and after a `0` the speed falls from the braking's
   next step at the higher of the braking's own rate and the train's
   deceleration. A take, a release, `train_placed` or `train_removed` for the
   train, and `state/power` reading `off` end the wait without a `0`
-  ([#1421](https://github.com/rails49/control/issues/1421)). A frame whose
+  ([#1421](https://github.com/rails49/control/issues/1421),
+  [#1972](https://github.com/rails49/rails49/issues/1972)). A frame whose
   sign is opposite to the last nonzero speed `layout` wrote for the train writes `0.0` instead, at once, and so does
   every later frame of that sign until the throttle sends `0` or `layout`
   stops the train itself. A train slowing to the lever's `0` is still running
