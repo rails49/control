@@ -293,6 +293,22 @@ def test_a_train_whose_throttle_has_sent_no_speed_since_the_take_is_not_listed(
     assert rig.listed() == []
 
 
+@pytest.mark.parametrize("taken", [taken_over, taken_again])
+def test_a_train_turned_before_its_throttle_has_sent_a_speed_is_not_listed(
+    taken: Callable[[], Rig],
+) -> None:
+    """Stopped too, and the first lever frame drives it, signed with the
+    leading end held then."""
+    rig = taken()
+
+    turned(rig)
+    turns(rig.bus, "single", 50)
+
+    addr, speed = STARTED
+    assert rig.said == [STOPPED, (addr, -speed)]
+    assert rig.listed() == []
+
+
 @pytest.mark.parametrize(
     ("cause", "stop"),
     [
