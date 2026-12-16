@@ -2967,13 +2967,15 @@ describe("a forced stop", () => {
     finger("pointerdown", 100, track.querySelector(".thumb")!);
     await stops(shell, STOPPED);
     finger("pointermove", 60);
+    await settled(shell);
+    expect(standing(track)).toBe(50);
     await stops(shell);
     finger("pointermove", 40);
     finger("pointerup", 40);
     await settled(shell);
 
     expect(written().length).toBe(before);
-    expect(standing(track)).toBe(50);
+    expect(standing(track)).toBe(0);
   });
 
   it("lets go of a momentary function, once", async () => {
@@ -3025,6 +3027,19 @@ describe("a forced stop", () => {
     const before = written().length;
     await key(shell, "ArrowUp");
     expect(written().slice(before)).toEqual([frame(1)]);
+  });
+
+  it("goes with the slider at 0 and no frame as the train is placed with no Reset", async () => {
+    const { shell, before } = await ready();
+    await stops(shell, STOPPED);
+    await running(shell, 0);
+    await said(shell, "tc49/dispatch/train_placed", { train: "goods", block: "a" });
+    await stops(shell);
+
+    expect(overlay(shell)).toBeNull();
+    expect(standing(lever(shell)!)).toBe(0);
+    expect(reverser(shell)).toBe("reverse");
+    expect(written().length).toBe(before);
   });
 
   it("is gone with the slider at 0 once the power reads off and the row clears", async () => {

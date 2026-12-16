@@ -257,6 +257,9 @@ export class TcDriving extends LitElement {
       this.reverse = false;
       return;
     }
+    // The forced stop over, by *Reset* or not: the train stands with no speed
+    // asked of it.
+    if (was?.stopped && !cab?.stopped) this.slider = 0;
     // Braked to a stand: `layout` asks 0 of the train now, and so does the
     // slider, a finger still on it having let go.
     if (this.braked !== null && was?.speed !== 0 && cab?.speed === 0) {
