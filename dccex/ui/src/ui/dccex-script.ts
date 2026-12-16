@@ -75,8 +75,9 @@ export class DccexScript extends LitElement {
    *  open. */
   railroad: string | null = null;
 
-  /** What that script opened as, and after an Apply the text applied. `null`
-   *  where no railroad is open, and until the face has answered. */
+  /** What that script opened as, and after an Apply that landed the text
+   *  applied. `null` where no railroad is open, and until the face has
+   *  answered. */
   opened: Opened | null = null;
 
   /** What is in the editor. Nothing else holds a copy until Apply. */
@@ -183,8 +184,7 @@ export class DccexScript extends LitElement {
   }
 
   /** An empty place, which `updated` puts the editor in. Lit does not draw the
-   *  editor: a redraw would lose its selection and undo history (ADR-0019
-   *  d.1). */
+   *  editor: a redraw would lose its selection and undo history. */
   #editing(): TemplateResult | typeof nothing {
     if (this.opened === null || this.opened.text === null) {
       return nothing;
@@ -272,7 +272,8 @@ export class DccexScript extends LitElement {
     if (loaded === this.railroad) {
       return;
     }
-    // An Apply in flight has sent the edits, so they keep nothing open.
+    // An Apply in flight does not keep the railroad open: edits typed since the
+    // press, and a text the face refuses, are lost.
     if (
       this.opened !== null &&
       unapplied(this.edited, this.opened.text) &&
