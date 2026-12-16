@@ -11,7 +11,10 @@
  * Pressing that train's picture opens the selector over the whole panel
  * ([#967](https://github.com/rails49/control/issues/967)), and it stays open
  * until it is closed or `state/taken` names the panel's throttle for the
- * train last chosen in it — never on the press itself.
+ * train last chosen in it — never on the press itself. While
+ * `state/forced_stops` lists the panel's train, `tc-forced-stop` covers the
+ * panel and what is behind it is inert
+ * ([#1973](https://github.com/rails49/rails49/issues/1973)).
  *
  * How many panels stand side by side, and how wide each is, is `panels` by
  * the view's own width and not the window's: one exactly the view's width on
@@ -42,9 +45,11 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { panelHeight, panels, type Cab } from "../model/throttle.js";
+import { driveRefusal, panelHeight, panels, type Cab } from "../model/throttle.js";
 import type { Power } from "../model/trace.js";
 import "./tc-driving.js";
+import type { TcDriving } from "./tc-driving.js";
+import "./tc-forced-stop.js";
 import "./tc-train-picker.js";
 import type { TakeWanted } from "./tc-train-picker.js";
 import { throttleStyles } from "./tc-throttle.styles.js";
@@ -186,16 +191,19 @@ export class TcThrottle extends LitElement {
   }
 
   /** One throttle: its train's driving controls, with the selector over
-   *  them while it is open, or the selector alone while it holds none.
+   *  them while it is open, or the selector alone while it holds none. A
+   *  forced stop of its train covers both, and they are inert.
    *  `width` is 0 before the view has been measured, and the panel then
    *  takes the width it is given. A take chosen in the selector is noted on
    *  its way to the app, so the selector closes once it is answered. */
   private panel(slot: number, width: number, height: number) {
     const throttle = this.throttleFor(slot);
     const cab = this.held(slot);
+    const stop = cab?.stopped ?? null;
     const size = `${width > 0 ? `width: ${width}px; ` : ""}height: ${height}px`;
     const selector = (over: boolean) => html`<tc-train-picker
       class=${over ? "over" : ""}
+      ?inert=${stop !== null}
       .cabs=${this.cabs}
       .throttle=${throttle}
       .power=${this.power}
@@ -208,6 +216,7 @@ export class TcThrottle extends LitElement {
       ${cab === undefined
         ? selector(false)
         : html`<tc-driving
+              ?inert=${stop !== null}
               .cab=${cab}
               .throttle=${throttle}
               .power=${this.power}
@@ -217,8 +226,28 @@ export class TcThrottle extends LitElement {
               .clock=${this.clock}
               @selector-wanted=${() => this.opening(slot, true)}
             ></tc-driving>
-            ${this.open.has(slot) ? selector(true) : nothing}`}
+            ${this.open.has(slot) ? selector(true) : nothing}
+            ${stop === null
+              ? nothing
+              : html`<tc-forced-stop
+                  .stop=${stop}
+                  .refusal=${driveRefusal(this.linked, this.power)}
+                  .focusing=${this.current && !this.holdingBeside(slot)}
+                  @reset-wanted=${() => this.driver(slot)?.reset()}
+                ></tc-forced-stop>`}`}
     </section>`;
+  }
+
+  /** Slot `slot`'s driving controls, as last drawn. */
+  private driver(slot: number): TcDriving | null {
+    return this.renderRoot.querySelector(`.panel[data-slot="${slot}"] tc-driving`);
+  }
+
+  /** Whether a button is held on a panel other than slot `slot`'s. Its hold
+   *  ends as it loses the focus, so *Reset* must not take that: a brake let go
+   *  of would set the train under it running again (#1973). */
+  private holdingBeside(slot: number): boolean {
+    return this.slots.some((one) => one !== slot && this.driver(one)?.holding);
   }
 
   /** The cab of the train `state/taken` names slot `slot`'s throttle for,

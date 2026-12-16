@@ -223,6 +223,11 @@ export class TcDriving extends LitElement {
   /** The train whose brake is held now, `null` while it is not. */
   @state() private braked: string | null = null;
 
+  /** Where the slider stood before the braked train came to a stand and put it
+   *  to 0, until the next frame; `null` otherwise. A forced stop heard after
+   *  the train's speed puts the slider back there (#1973). */
+  private stood: number | null = null;
+
   /** The root this panel was drawn in, where an off it says as it is removed
    *  still reaches the page: the panel itself is no longer in it then. */
   private home: Node | null = null;
@@ -233,6 +238,7 @@ export class TcDriving extends LitElement {
     // The picture no longer wanted: no retry waits, and the next time it is
     // wanted it is asked for afresh.
     if (this.watched === null) this.unwatch();
+    if (this.cab?.stopped) this.halting();
     // The track is off: nothing is moving, so neither is the slider.
     if (changed.has("power") && this.power === "off") this.slider = 0;
     // The button is dead now, and hears no pointer or key come up.
@@ -254,6 +260,7 @@ export class TcDriving extends LitElement {
     // Braked to a stand: `layout` asks 0 of the train now, and so does the
     // slider, a finger still on it having let go.
     if (this.braked !== null && was?.speed !== 0 && cab?.speed === 0) {
+      this.stood = this.slider;
       this.slider = 0;
       this.drag = null;
     }
@@ -294,16 +301,29 @@ export class TcDriving extends LitElement {
   }
 
   /** Whether a gesture can be sent at all: a session that is answering, over
-   *  rails a train may move on. The view says which is missing, and every
-   *  control that would write is dead while it is (ui/THROTTLE.md). */
+   *  rails a train may move on, and no forced stop on the train. Every
+   *  control that would write is dead while it is not (ui/THROTTLE.md). */
   private get live(): boolean {
-    return this.still === null;
+    return this.still === null && !this.cab?.stopped;
   }
 
   /** Why nothing can be driven, or `null` where something can
    *  (`model/throttle.ts`). */
   private get still(): string | null {
     return driveRefusal(this.linked, this.power);
+  }
+
+  /** Whether the brake or a momentary function's button is held now. */
+  get holding(): boolean {
+    return this.braked !== null || this.held.size > 0;
+  }
+
+  /** *Reset* pressed on the forced stop over this panel: the slider to 0 and
+   *  the stop button's frame, the reverser left as it is (#1973). */
+  reset(): void {
+    if (this.cab === null || this.still !== null) return;
+    this.slider = 0;
+    this.ask(this.cab.train, { atOnce: true });
   }
 
   private cabinet(cab: Cab) {
@@ -338,7 +358,9 @@ export class TcDriving extends LitElement {
           ${this.functions(cab)}
         </div>
         <div class="right">${this.driving(cab)}</div>
-        ${still === null ? nothing : html`<p class="still">${still}</p>`}
+        ${still === null || cab.stopped !== null
+          ? nothing
+          : html`<p class="still">${still}</p>`}
       </section>
     `;
   }
@@ -561,7 +583,7 @@ export class TcDriving extends LitElement {
           label: one.name,
           pressed: one.on,
           disabled: !this.live,
-          hold: () => this.holding(cab.train, one.name),
+          hold: () => this.sounding(cab.train, one.name),
           letGo: () => this.letting(cab.train, one.name),
         })
       : html`
@@ -645,8 +667,9 @@ export class TcDriving extends LitElement {
    * same on every slider input while it is held, and one with `braking`
    * false as the hold ends. It ends as a momentary function's does, and as
    * the rails go dead or the train starts to shunt, the brake being dead
-   * while it shunts (#1917). Where the braked train comes to a stand the
-   * slider goes to 0 and sends nothing.
+   * while it shunts (#1917). A forced stop ends it with no frame (#1973).
+   * Where the braked train comes to a stand the slider goes to 0 and sends
+   * nothing.
    *
    * The other button is the reverser where the train stands and the slider is at
    * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
@@ -806,6 +829,7 @@ export class TcDriving extends LitElement {
   /** One `throttle_wanted` with the slider's value, signed by the reverser,
    *  and `shunting` while the train's row says it shunts. */
   private ask(train: string, extras: ThrottleExtras): void {
+    this.stood = null;
     this.say<ThrottleWanted>("throttle-wanted", {
       train,
       speed: this.reverse && this.slider !== 0 ? -this.slider : this.slider,
@@ -867,7 +891,7 @@ export class TcDriving extends LitElement {
 
   /** A momentary function's button held: one `function_wanted` for on, and
    *  the hold remembered so that only its end asks for off. */
-  private holding(train: string, name: string): void {
+  private sounding(train: string, name: string): void {
     if (!this.live || this.cab?.train !== train || this.held.has(name)) return;
     this.held.set(name, train);
     this.switching(train, name, true);
@@ -894,7 +918,23 @@ export class TcDriving extends LitElement {
    *  go of one. */
   private lettingAll(): void {
     this.unbraking();
+    this.lettingFunctions();
+  }
+
+  private lettingFunctions(): void {
     for (const [name, train] of [...this.held]) this.letting(train, name);
+  }
+
+  /** The train under a forced stop: what a hand had hold of is let go of. The
+   *  brake ends with no frame, since its `0` would end the stop before a
+   *  person has pressed *Reset*, and the slider keeps the person's value
+   *  (#1973). */
+  private halting(): void {
+    if (this.braked !== null && this.stood !== null) this.slider = this.stood;
+    this.stood = null;
+    this.braked = null;
+    this.drag = null;
+    this.lettingFunctions();
   }
 
   /** An event for the page. A panel being removed is out of the page

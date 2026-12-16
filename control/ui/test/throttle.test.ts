@@ -27,8 +27,10 @@ import { Session } from "../src/model/session.js";
 import type { Cab } from "../src/model/throttle.js";
 import type { TcClock } from "../src/ui/tc-clock.js";
 import type { TcDriving } from "../src/ui/tc-driving.js";
+import type { TcForcedStop } from "../src/ui/tc-forced-stop.js";
 import type { TcTrainPicker } from "../src/ui/tc-train-picker.js";
 import {
+  mounted,
   serving,
   settled,
   shows,
@@ -40,6 +42,7 @@ import {
   brokering,
   DERIVES,
   joined,
+  loads,
   said,
   STOCK,
   stored,
@@ -325,6 +328,26 @@ const BOTH = {
   locks: { a: "goods", b: "shunter" },
   requests: [],
 };
+
+/** `goods` stopped at the far sensor of `a`, as `state/forced_stops` lists
+ *  it. */
+const STOPPED = { train: "goods", reason: "far_sensor", at: "a" };
+const FORCED_STOPS = "tc49/layout/state/forced_stops";
+
+/** `layout`'s list of forced stops. */
+async function stops(shell: TcApp, ...trains: object[]): Promise<void> {
+  await said(shell, FORCED_STOPS, { trains });
+}
+
+/** The forced stop's overlay, `null` while none shows. */
+function overlay(shell: TcApp): TcForcedStop | null {
+  return part<TcForcedStop>(shell, "tc-forced-stop");
+}
+
+/** An overlay's *Reset*. */
+function resetOf(shown: TcForcedStop): HTMLElement & { disabled: boolean } {
+  return shown.renderRoot.querySelector("sl-button")!;
+}
 
 /** The body of a rule of the driving controls' sheet, by its selector. */
 function rule(selector: string): string {
@@ -2746,6 +2769,299 @@ describe("the shunting switch", () => {
   });
 });
 
+/**
+ * A forced stop (GLOSSARY.md, **Forced stop**, #1973): the overlay while
+ * `state/forced_stops` lists the panel's train, the panel dead behind it, and
+ * *Reset*. The overlay's own words and focus are `forced-stop.test.ts`'s.
+ */
+describe("a forced stop", () => {
+  const FUNCTION_WANTED = "tc49/layout/function_wanted";
+
+  /** `goods` held at Reverse with the slider at 50 and running, and how many
+   *  frames had gone out by then. */
+  async function ready(): Promise<{ shell: TcApp; before: number }> {
+    const shell = await driving();
+    await stops(shell);
+    await held(shell);
+    await reversed(shell);
+    await moved(shell, 50);
+    await running(shell, -41.6);
+    return { shell, before: written().length };
+  }
+
+  /** The frame the panel sends for `goods` with `rest` beside its speed. */
+  function frame(speed: number, rest: object = {}): unknown {
+    return {
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed, throttle: mine(), ...rest },
+    };
+  }
+
+  /** *Reset* pressed. */
+  async function resetting(shell: TcApp): Promise<void> {
+    resetOf(overlay(shell)!).click();
+    await settled(shell);
+  }
+
+  it.each([
+    ["far_sensor", "a", "Ran to the end of a"],
+    ["occupied", "b", "b is occupied"],
+    ["point", "17", "Point 17 is in the wrong position"],
+    ["turned", "a", "The train was turned around while running"],
+  ])("covers the panel and says why for %s", async (reason, at, words) => {
+    const { shell } = await ready();
+    expect(overlay(shell)).toBeNull();
+    await stops(shell, { train: "goods", reason, at });
+    expect(overlay(shell)!.renderRoot.textContent).toContain("Forced stop");
+    expect(overlay(shell)!.renderRoot.textContent).toContain(words);
+  });
+
+  it("shows nothing for a train no panel holds", async () => {
+    const shell = await driving();
+    await said(shell, ALLOCATION, BOTH);
+    await held(shell);
+    await stops(shell, { ...STOPPED, train: "shunter" });
+    expect(overlay(shell)).toBeNull();
+    expect(columns(shell)[0]!.inert).toBe(false);
+  });
+
+  it("shows on a page that joins with the row listing its train", async () => {
+    const shell = await mounted("throttle");
+    const broker = Broker.last!;
+    broker.retains(ALLOCATION, PICTURE);
+    broker.retains(POWER, { power: "on" });
+    broker.retains(FORCED_STOPS, { trains: [STOPPED] });
+    broker.retains(TAKEN, { taken: { goods: throttling(shell).throttleFor(0) } });
+    await loads(shell, "toy");
+    expect(overlay(shell)!.renderRoot.textContent).toContain("Ran to the end of a");
+  });
+
+  it.each([
+    ["no list", { trains: "goods" }],
+    ["an entry that is no object", { trains: [null] }],
+    ["an entry with no train", { trains: [{ ...STOPPED, train: "" }] }],
+    ["an entry with no place", { trains: [{ train: "goods", reason: "occupied" }] }],
+    ["a reason not in the contract", { trains: [{ ...STOPPED, reason: "tired" }] }],
+  ])("keeps the last row over one that cannot be read: %s", async (_, row) => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    await said(shell, FORCED_STOPS, row);
+    expect(overlay(shell)!.renderRoot.textContent).toContain("Ran to the end of a");
+  });
+
+  it("makes the panel's controls inert, and publishes nothing where one is pressed", async () => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    const before = written().length;
+    expect(columns(shell)[0]!.inert).toBe(true);
+    expect(overlay(shell)!.closest("[inert]")).toBeNull();
+
+    for (const one of parts<HTMLElement>(shell, "button:not(.view)")) {
+      pointer(one, "pointerdown");
+      pointer(one, "pointerup");
+      struck(one, "keydown", " ");
+      struck(one, "keyup", " ");
+      one.click();
+    }
+    await key(shell, "ArrowUp");
+    await moved(shell, 20);
+    await pressedAt(shell, lever(shell)!, 100);
+
+    expect(written().length).toBe(before);
+    expect(standing(lever(shell)!)).toBe(50);
+    expect(reverser(shell)).toBe("reverse");
+  });
+
+  it("covers an open selector, inert too, and closes the question it was asking", async () => {
+    const { shell } = await ready();
+    await said(shell, ALLOCATION, BOTH);
+    await said(shell, TAKEN, { taken: { goods: mine(), shunter: "another-page" } });
+    await choosing(shell);
+    await taking(shell, "shunter");
+    expect(asked(shell, "confirmed")).not.toBeNull();
+
+    await stops(shell, STOPPED);
+
+    expect(overlay(shell)).not.toBeNull();
+    expect(picker(shell)!.inert).toBe(true);
+    expect(asked(shell, "confirmed")).toBeNull();
+
+    await stops(shell);
+    expect(picker(shell)!.inert).toBe(false);
+  });
+
+  /** `layout` publishes the row before the train's `0.0`, and MQTT keeps no
+   *  order across topics: the page may hear either first, or both before it
+   *  draws again. */
+  it.each<[string, (shell: TcApp) => Promise<void>]>([
+    [
+      "the row first",
+      async (shell) => {
+        await stops(shell, STOPPED);
+        await running(shell, 0);
+      },
+    ],
+    [
+      "the speed first",
+      async (shell) => {
+        await running(shell, 0);
+        await stops(shell, STOPPED);
+      },
+    ],
+    [
+      "both at once",
+      async (shell) => {
+        Broker.last!.says(SPEEDS, { speeds: { goods: { ...RUNNING.speeds.goods, speed: 0 } } });
+        Broker.last!.says(FORCED_STOPS, { trains: [STOPPED] });
+        await settled(shell);
+      },
+    ],
+  ])("ends a held brake with no frame and keeps the slider, %s", async (_, comes) => {
+    const { shell, before } = await ready();
+    const brake = part(shell, "button.brake")!;
+    pointer(brake, "pointerdown");
+    await comes(shell);
+    expect(brake.getAttribute("aria-pressed")).toBe("false");
+    pointer(brake, "pointerup");
+    await settled(shell);
+
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+    expect(standing(lever(shell)!)).toBe(50);
+  });
+
+  /** A brake let go of after the train stood has said `0`, and the slider
+   *  shows it. */
+  it("leaves the slider at 0 where the brake was let go of before the row came", async () => {
+    const { shell } = await ready();
+    const brake = part(shell, "button.brake")!;
+    pointer(brake, "pointerdown");
+    await running(shell, 0);
+    pointer(brake, "pointerup");
+    await stops(shell, STOPPED);
+    expect(standing(lever(shell)!)).toBe(0);
+  });
+
+  it("owes no frame for the brake it ended once a lost link is back", async () => {
+    const { shell, before } = await ready();
+    pointer(part(shell, "button.brake")!, "pointerdown");
+    await stops(shell, STOPPED);
+    Broker.last!.closes();
+    await settled(shell);
+    expect(overlay(shell)).toBeNull();
+    Broker.last!.opens();
+    await settled(shell);
+
+    expect(overlay(shell)).not.toBeNull();
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+  });
+
+  it("ends a drag of the slider", async () => {
+    const { shell, before } = await ready();
+    const track = lever(shell)!;
+    track.getBoundingClientRect = () =>
+      ({ height: TRACK_HEIGHT, top: 0, bottom: TRACK_HEIGHT }) as DOMRect;
+    const finger = (type: string, clientY: number, on: Element = track) =>
+      on.dispatchEvent(new PointerEvent(type, { clientY, pointerId: 2, bubbles: true }));
+
+    finger("pointerdown", 100, track.querySelector(".thumb")!);
+    await stops(shell, STOPPED);
+    finger("pointermove", 60);
+    await stops(shell);
+    finger("pointermove", 40);
+    finger("pointerup", 40);
+    await settled(shell);
+
+    expect(written().length).toBe(before);
+    expect(standing(track)).toBe(50);
+  });
+
+  it("lets go of a momentary function, once", async () => {
+    serving({
+      drawings: ["toy"],
+      rosterOf: () => ({
+        ...STOCK,
+        goods: { ...STOCK.goods, functions: [{ name: "horn", mode: "momentary" }] },
+      }),
+      read: stored,
+      review: () => Promise.resolve(DERIVES),
+    });
+    const { shell, before } = await ready();
+    const horn = part(shell, "button.function:not(.shunting)")!;
+    pointer(horn, "pointerdown");
+    await stops(shell, STOPPED);
+    pointer(horn, "pointerup");
+
+    const horned = (on: boolean) => ({
+      topic: FUNCTION_WANTED,
+      payload: { train: "goods", throttle: mine(), function: "horn", on },
+    });
+    expect(written().slice(before)).toEqual([horned(true), horned(false)]);
+  });
+
+  it("sends the stop button's frame on Reset, puts the slider to 0 and leaves the reverser", async () => {
+    const { shell, before } = await ready();
+    await stops(shell, STOPPED);
+    await running(shell, 0);
+    await resetting(shell);
+
+    expect(written().slice(before)).toEqual([frame(0, { at_once: true })]);
+    expect(standing(lever(shell)!)).toBe(0);
+    expect(reverser(shell)).toBe("reverse");
+  });
+
+  it("stays after Reset until the row clears, and the panel is then live", async () => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    await running(shell, 0);
+    await resetting(shell);
+    expect(overlay(shell)).not.toBeNull();
+
+    await stops(shell);
+    expect(overlay(shell)).toBeNull();
+    expect(columns(shell)[0]!.inert).toBe(false);
+    await pressed(shell, "button.go.reverser");
+    expect(reverser(shell)).toBe("forward");
+    const before = written().length;
+    await key(shell, "ArrowUp");
+    expect(written().slice(before)).toEqual([frame(1)]);
+  });
+
+  it("is gone with the slider at 0 once the power reads off and the row clears", async () => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    await stops(shell);
+    await said(shell, POWER, { power: "off" });
+    expect(overlay(shell)).toBeNull();
+    expect(standing(lever(shell)!)).toBe(0);
+  });
+
+  it("has Reset dead and says why where nothing can be sent", async () => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    const before = written().length;
+    await said(shell, POWER, { power: "draining" });
+    expect(resetOf(overlay(shell)!).disabled).toBe(true);
+    expect(overlay(shell)!.renderRoot.textContent).toContain("the railroad is draining");
+    expect(part(shell, ".still")).toBeNull();
+
+    await said(shell, POWER, { power: "on" });
+    throttling(shell).linked = false;
+    await settled(shell);
+    expect(resetOf(overlay(shell)!).disabled).toBe(true);
+    expect(overlay(shell)!.renderRoot.textContent).toContain("no broker answering");
+    await resetting(shell);
+    expect(written().length).toBe(before);
+  });
+
+  it("is an alert with the focus on Reset", async () => {
+    const { shell } = await ready();
+    await stops(shell, STOPPED);
+    const shown = overlay(shell)!;
+    expect(shown.renderRoot.querySelector('[role="alert"]')).not.toBeNull();
+    expect(shown.shadowRoot!.activeElement).toBe(resetOf(shown));
+  });
+});
+
 describe("with the rails dead", () => {
   /** The view is disabled with the reason shown whenever `state/power` is not
    *  `on`, and a drain asks a person to switch it back on (ADR-0078). */
@@ -2956,6 +3272,47 @@ describe("a row of throttles", () => {
     await wide(shell, width);
     return shell;
   }
+
+  /** `goods` held by the first panel and `shunter` by the second. */
+  async function two(): Promise<TcApp> {
+    const shell = await laid(758);
+    const first = await takeIn(shell, 0, "goods");
+    const second = await takeIn(shell, 1, "shunter");
+    await said(shell, TAKEN, { taken: { goods: first, shunter: second } });
+    expect(shown(shell)).toEqual(["goods", "shunter"]);
+    return shell;
+  }
+
+  it("shows a forced stop on the panel of its train and no other", async () => {
+    const shell = await two();
+    await stops(shell, { ...STOPPED, train: "shunter" });
+
+    const [first, second] = panels(shell);
+    expect(first!.querySelector("tc-forced-stop")).toBeNull();
+    expect(first!.querySelector<HTMLElement>("tc-driving")!.inert).toBe(false);
+    expect(second!.querySelector("tc-forced-stop")).not.toBeNull();
+    expect(second!.querySelector<HTMLElement>("tc-driving")!.inert).toBe(true);
+  });
+
+  /** A hold ends as its button loses the focus, so *Reset* waits for it. */
+  it("ends no hold on another panel as a forced stop comes", async () => {
+    const shell = await two();
+    const brake = columns(shell)[0]!.renderRoot.querySelector<HTMLElement>("button.brake")!;
+    brake.focus();
+    pointer(brake, "pointerdown");
+    await settled(shell);
+    const before = written().length;
+
+    await stops(shell, { ...STOPPED, train: "shunter" });
+    expect(written().length).toBe(before);
+    expect(brake.getAttribute("aria-pressed")).toBe("true");
+    const overlaid = overlay(shell)!;
+    expect(columns(shell)[0]!.shadowRoot!.activeElement).toBe(brake);
+
+    pointer(brake, "pointerup");
+    await running(shell, -12);
+    expect(overlaid.shadowRoot!.activeElement).toBe(resetOf(overlaid));
+  });
 
   it("at 758 px is two pickers, each taking under its own throttle id", async () => {
     const shell = await laid(758);
