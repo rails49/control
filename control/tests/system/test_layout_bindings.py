@@ -171,9 +171,6 @@ def test_it_comes_up_saying_no_train_is_overdue(build: Build) -> None:
 
 
 def test_it_comes_up_saying_no_train_is_in_a_forced_stop(build: Build) -> None:
-    """Said from the constructor, so a client that joins is served a value
-    (ADR-0032): no throttle holds a train yet, and the simulator stops none
-    under one (#1971)."""
     assert build().bus.last_values[FORCED_STOPS]["trains"] == []
 
 

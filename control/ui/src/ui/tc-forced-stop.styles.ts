@@ -1,11 +1,5 @@
 import { css } from "lit";
 
-/**
- * The forced stop's overlay (`tc-forced-stop`): the whole of the throttle
- * panel it stands in, the panel behind dimmed by the page's colour laid over
- * it, and in the middle *FORCED STOP*, the reason and *Reset*, as wide as the
- * panel less a margin (ui/THROTTLE.md).
- */
 export const forcedStopStyles = css`
   :host {
     position: absolute;
@@ -46,7 +40,6 @@ export const forcedStopStyles = css`
     overflow-wrap: anywhere;
   }
 
-  /* Why Reset is dead, as the driving controls say it. */
   .still {
     padding: 12px 14px;
     border: 1px solid var(--wrong);
@@ -57,10 +50,9 @@ export const forcedStopStyles = css`
   }
 
   sl-button {
-    touch-action: manipulation; /* no double-tap zoom (#1443) */
+    touch-action: manipulation; /* no double-tap zoom */
   }
 
-  /* The button grows with its words. */
   .reset {
     display: block;
     padding: 12px 0;

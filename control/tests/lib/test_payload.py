@@ -923,8 +923,6 @@ def test_the_overdue_row_reads_as_the_trains_it_lists() -> None:
 
 
 def test_the_forced_stops_row_reads_as_each_train_with_its_reason_and_place() -> None:
-    """A consumer may branch on the reason, so one it does not know is the
-    whole row dropped, as an entry missing a field is (#1971)."""
     assert forced_stops({"at": 1.0, "trains": []}) == {}
     entries = [
         {"train": "express_2", "reason": "far_sensor", "at": "up_e"},

@@ -149,8 +149,9 @@ OWNED = (
 railroad it is standing in for, the supply each answered press set, the
 fast clock, the railroad's settings (#1133), the sensors that are not reporting, which here is none
 (#1148), the trains stopped for not arriving, again none (#1189), the trains
-stopped under a throttle, none either (#1971), the transits whose points are
-set (#1425), and the settled reading of each sensor under `settled/` (#1170) (ADR-0060)."""
+stopped under a throttle, none either, the transits whose points are set
+(#1425), and the settled reading of each sensor under `settled/` (#1170)
+(ADR-0060)."""
 
 
 def to_stderr(line: str) -> None:

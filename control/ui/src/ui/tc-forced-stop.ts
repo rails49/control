@@ -1,13 +1,7 @@
 /**
  * A forced stop, laid over the throttle panel whose train it stopped
- * (GLOSSARY.md, **Forced stop**, ui/THROTTLE.md,
- * [#1973](https://github.com/rails49/rails49/issues/1973)): *FORCED STOP*, why,
- * and *Reset*. It is announced as an alert and *Reset* takes the focus.
- *
- * It is given what it says and reads no bus. `tc-throttle` shows it while
- * `state/forced_stops` lists the panel's train, and makes the panel behind it
- * inert. *Reset* is one event, `reset-wanted`, and the overlay stays until
- * the row no longer lists the train.
+ * (ui/THROTTLE.md). It is given what it says and reads no bus. *Reset* is one
+ * event, `reset-wanted`.
  */
 
 import "@shoelace-style/shoelace/dist/components/button/button.js";
@@ -18,8 +12,7 @@ import { customElement, property, query } from "lit/decorators.js";
 import type { ForcedStop, ForcedStopReason } from "../model/panel.js";
 import { forcedStopStyles } from "./tc-forced-stop.styles.js";
 
-/** Each reason as a person reads it, given the block or the point's
- *  address. */
+/** Each reason as a person reads it. */
 const WHY: Record<ForcedStopReason, (at: string) => string> = {
   far_sensor: (at) => `Ran to the end of ${at}`,
   occupied: (at) => `${at} is occupied`,
@@ -31,18 +24,15 @@ const WHY: Record<ForcedStopReason, (at: string) => string> = {
 export class TcForcedStop extends LitElement {
   static override styles = forcedStopStyles;
 
-  /** Why the train was stopped, and the block or the point it was at. */
   @property({ attribute: false }) stop!: ForcedStop;
 
   /** Why nothing can be sent (`driveRefusal`), `null` where something can.
    *  *Reset* is dead while it is said. */
   @property() refusal: string | null = null;
 
-  /** Whether *Reset* may take the focus. It does so once: as it appears, or
-   *  when it first can. */
+  /** Whether *Reset* may take the focus, which it does once. */
   @property({ attribute: false }) focusing = true;
 
-  /** Whether *Reset* has taken the focus. */
   private focused = false;
 
   @query("sl-button") private button!: SlButton;

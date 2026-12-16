@@ -148,7 +148,7 @@ changed: this binding keeps the arrival allowance and times no move
 
 FORCED_STOPS = "tc49/layout/state/forced_stops"
 """The trains stopped under a throttle, said empty at each build and never
-changed: this binding holds no throttle (#1971)."""
+changed: this binding holds no throttle."""
 
 SET = "tc49/layout/state/set"
 """The transits whose points are set, said empty at each build: this binding
@@ -344,7 +344,7 @@ class Simulator:
         bus.publish(UNKNOWN_SENSORS, {"sensors": []})
         # No train is overdue, said for the same reason (#1189).
         bus.publish(OVERDUE, {"trains": []})
-        # No train is in a forced stop, said for the same reason (#1971).
+        # No train is in a forced stop, said for the same reason.
         bus.publish(FORCED_STOPS, {"trains": []})
         # No transit is set until an `align` names one (#1425).
         bus.publish(SET, {"transits": []})

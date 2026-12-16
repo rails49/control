@@ -1244,9 +1244,6 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
 def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
-    """A train another railroad left in a forced stop says nothing here, so the
-    row is cleared with the others this app owns and the next build says it
-    empty (#1971, ADR-0060)."""
     assert FORCED_STOPS in OWNED
     drawn(root, "facing-pair")
     store.start()

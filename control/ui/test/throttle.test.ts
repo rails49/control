@@ -329,22 +329,17 @@ const BOTH = {
   requests: [],
 };
 
-/** `goods` stopped at the far sensor of `a`, as `state/forced_stops` lists
- *  it. */
 const STOPPED = { train: "goods", reason: "far_sensor", at: "a" };
 const FORCED_STOPS = "tc49/layout/state/forced_stops";
 
-/** `layout`'s list of forced stops. */
 async function stops(shell: TcApp, ...trains: object[]): Promise<void> {
   await said(shell, FORCED_STOPS, { trains });
 }
 
-/** The forced stop's overlay, `null` while none shows. */
 function overlay(shell: TcApp): TcForcedStop | null {
   return part<TcForcedStop>(shell, "tc-forced-stop");
 }
 
-/** An overlay's *Reset*. */
 function resetOf(shown: TcForcedStop): HTMLElement & { disabled: boolean } {
   return shown.renderRoot.querySelector("sl-button")!;
 }
@@ -2770,16 +2765,10 @@ describe("the shunting switch", () => {
   });
 });
 
-/**
- * A forced stop (GLOSSARY.md, **Forced stop**, #1973): the overlay while
- * `state/forced_stops` lists the panel's train, the panel dead behind it, and
- * *Reset*. The overlay's own words and focus are `forced-stop.test.ts`'s.
- */
+/** The overlay's own words and focus are `forced-stop.test.ts`'s. */
 describe("a forced stop", () => {
   const FUNCTION_WANTED = "tc49/layout/function_wanted";
 
-  /** `goods` held at Reverse with the slider at 50 and running, and how many
-   *  frames had gone out by then. */
   async function ready(): Promise<{ shell: TcApp; before: number }> {
     const shell = await driving();
     await stops(shell);
@@ -2798,7 +2787,6 @@ describe("a forced stop", () => {
     };
   }
 
-  /** *Reset* pressed. */
   async function resetting(shell: TcApp): Promise<void> {
     resetOf(overlay(shell)!).click();
     await settled(shell);
@@ -2930,8 +2918,6 @@ describe("a forced stop", () => {
     expect(standing(lever(shell)!)).toBe(50);
   });
 
-  /** A brake let go of after the train stood has said `0`, and the slider
-   *  shows it. */
   it("leaves the slider at 0 where the brake was let go of before the row came", async () => {
     const { shell } = await ready();
     const brake = part(shell, "button.brake")!;
@@ -3289,7 +3275,6 @@ describe("a row of throttles", () => {
     return shell;
   }
 
-  /** `goods` held by the first panel and `shunter` by the second. */
   async function two(): Promise<TcApp> {
     const shell = await laid(758);
     const first = await takeIn(shell, 0, "goods");

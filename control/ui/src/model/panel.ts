@@ -313,8 +313,6 @@ function readOverdue(trains: unknown): Overdue[] | null {
   return read;
 }
 
-/** Why `layout` stopped a train a throttle holds (BUS.md,
- *  `state/forced_stops`). */
 export type ForcedStopReason = "far_sensor" | "occupied" | "point" | "turned";
 
 const FORCED_STOP_REASONS: ReadonlySet<unknown> = new Set<ForcedStopReason>([
@@ -324,7 +322,6 @@ const FORCED_STOP_REASONS: ReadonlySet<unknown> = new Set<ForcedStopReason>([
   "turned",
 ]);
 
-/** One train's forced stop (GLOSSARY.md, **Forced stop**). */
 export interface ForcedStop {
   reason: ForcedStopReason;
   /** The block it was stopped in, or the point's address for `point`. */
@@ -332,8 +329,7 @@ export interface ForcedStop {
 }
 
 /** What `state/forced_stops` lists, by train, or `null` for a row that cannot
- *  be read. All of it or none, as `readOverdue` reads its row and as
- *  `lib/payload.py` reads this one. */
+ *  be read: all of it or none, as `readOverdue` reads its row. */
 function readForcedStops(trains: unknown): Map<string, ForcedStop> | null {
   if (!Array.isArray(trains)) return null;
   const read = new Map<string, ForcedStop>();
@@ -619,8 +615,6 @@ export class Panel {
    *  the row (#1192). Read and never derived: the allowance is `layout`'s to
    *  time. */
   private overdueRows: Overdue[] = [];
-  /** The trains `layout` last said it stopped under their throttles, by train,
-   *  whole from the row (#1973). Read and never derived. */
   private forcedRows: ReadonlyMap<string, ForcedStop> = new Map();
   /** The railroad's driving mode, as `layout` last said on `state/driving`,
    *  `null` before it has said anything
@@ -1097,8 +1091,6 @@ export class Panel {
         return;
       }
       case "forced_stops": {
-        // The trains stopped under their throttles, whole from the topic, read
-        // as `overdue` is (#1973).
         const read = readForcedStops(event["trains"]);
         if (read !== null) this.forcedRows = read;
         return;
@@ -1667,11 +1659,7 @@ export class Panel {
     return this.running;
   }
 
-  /**
-   * Each train's forced stop, as `layout` last said on `state/forced_stops`.
-   * A train the map does not name is not stopped, and none is before the row
-   * is heard (#1973).
-   */
+  /** Each train's forced stop, as `layout` last said on `state/forced_stops`. */
   forcedStops(): ReadonlyMap<string, ForcedStop> {
     return this.forcedRows;
   }
