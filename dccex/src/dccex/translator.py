@@ -240,7 +240,9 @@ class Event:
 
     def reported(self, row: str, address: str | None = None) -> object | None:
         """What the station last said about one thing, or None where it has not
-        said. Raises on a row that is not in `REPORTED_EVENT`.
+        said. Raises on a row that is not in `REPORTED_EVENT`. Reports are
+        cleared when the link goes down or the station restarts, and a district
+        then reads `unknown`.
 
         `power` is by track, with no address for the line that names none, and
         `district` by letter. `point` is by the station's turnout id, which is
@@ -458,7 +460,6 @@ class DccEx:
         self._cv_ended(sent, {"failed": "the station refused the command"})
 
     def _cv_overdue(self) -> None:
-        """Fail the outstanding command where its reply is overdue."""
         sent = self._cv_sent
         if sent is None or self._now() - sent.at < self._cv_limit_s:
             return
@@ -468,7 +469,6 @@ class DccEx:
         )
 
     def _cv_ended(self, sent: Sent, said: Payload) -> None:
-        """Answer the outstanding command and send the next."""
         self._cv_sent = None
         self._cv_answer(sent.request, said)
         self._cv_next()
@@ -609,7 +609,8 @@ class DccEx:
         self._on_clock(CLOCK, self._bus.last_values.get(CLOCK, {}))
 
     def _applied(self) -> list[Wanted]:
-        """Every desired value but the power, in the order first heard."""
+        """Every desired value but the power, in the order first heard. A
+        connect leaves the power as the station has it (ADR-0013 d.6)."""
         return [w for w in self._wanted.values() if w.row != WANTED_TRACK]
 
     # -- the script: the railroad's own commands -----------------------------
@@ -635,8 +636,9 @@ class DccEx:
 
     def load(self, text: str | None) -> None:
         """Run `text` and hold the handlers it registers. None is a railroad
-        with no script. A text that raises is logged and said on the link row,
-        and leaves no script loaded."""
+        with no script and loads an empty one, so power ON is allowed. A text
+        that raises is logged and said on the link row, and leaves no script
+        loaded."""
         if text is None:
             self._script, self._text, self._refused = script.Script(), None, None
             self._trouble = None
@@ -786,7 +788,6 @@ class DccEx:
         return spoke
 
     async def _listen(self, reader: asyncio.StreamReader) -> None:
-        """Read the station until it stops talking to us."""
         buffered = b""
         try:
             while True:
@@ -912,6 +913,8 @@ class DccEx:
         if isinstance(told, replies.Power):
             self._reported_by(script.ROW_POWER, told.track, ON if told.on else OFF)
         elif isinstance(told, replies.Turnout):
+            # Not published on `device/point`: the station fakes its answer to
+            # a throw (ADR-0030).
             self._reported_by(
                 script.ROW_POINT,
                 told.point,
@@ -938,7 +941,6 @@ class DccEx:
         return [address for row, address in self._reported if row == script.DISTRICT]
 
     def _unread(self, districts: list[str]) -> None:
-        """Report each district `unknown`."""
         for district in districts:
             self._reported_by(script.DISTRICT, district, UNREAD)
 
@@ -983,7 +985,8 @@ class DccEx:
 
     def _observed(self) -> str:
         """The power the station reports: `on` where at least one district is
-        powered and not tripped, `off` where it has said nothing."""
+        powered and not tripped, `off` where it has said nothing. An emergency
+        stop lock leaves the rails live, so it does not count here."""
         if not self._answered:
             return OFF
         named = set(self._tracks) | self._tripped | self._alerted
@@ -1100,7 +1103,6 @@ CV_READ_FAILED = {
     replies.NO_CURRENT: "the programming track cannot measure current",
     replies.NO_TRACK: "the station has no programming track",
 }
-"""By the value the reply carried."""
 
 CV_WRITE_FAILED = (
     "the write was not acknowledged: no acknowledgement from the locomotive,"

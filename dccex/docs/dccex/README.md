@@ -31,15 +31,18 @@ throttles share the same command station. This app is one client of that port
 beside the others, and every client is a peer — nothing in the firmware ranks
 them.
 
-*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/alive_confirmed`,
-`tc49/layout/state/clock` and `tc49/layout/cv_asked`. *Publishes*
+*Subscribes* `tc49/layout/state/wanted/#`, `tc49/layout/state/railroad`,
+`tc49/layout/alive_confirmed`, `tc49/layout/state/clock` and
+`tc49/layout/cv_asked`. *Publishes*
 `tc49/layout/state/device/track`, `tc49/layout/cv_answered` and
 `tc49/layout/state/device/link/<id>`, where the id is the one this app is
 started with — `dccex`, the package's
 name, where it is given no other. The id is whatever the publisher calls
 itself, a value and not a contract: it appears in no drawing, no configuration
 and no list of ours (control ADR-0059). A script posts on
-`tc49/ui/state/text/<name>` ([below](#what-a-script-is-written-with)).
+`tc49/ui/state/text/<name>` and reports on
+`tc49/layout/state/device/point/<address>`
+([below](#what-a-script-is-written-with)).
 
 **It acts on every address it hears**, and there is no ownership table
 anywhere. An address names no system — it is the string the drawing carries
