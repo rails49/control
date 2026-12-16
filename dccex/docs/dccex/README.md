@@ -829,7 +829,10 @@ already runs on the loop thread and that write is where it belongs. Under
 `python -m dccex` the drain is a coroutine beside `run()`, and the MQTT client's
 network thread only appends to the queue that drain empties. The coroutine waits
 for the queue on a worker thread (`MqttBus.wait`) and drains on the loop thread
-when it returns. Putting this app on
+when it returns. The store is asked on a worker thread too
+(`following()`), so a store that does not answer does not stop the poll or the
+drain. Its answer is taken on the loop thread, because one binding of the bus
+is single-threaded (`bus.bus`). Putting this app on
 a daemon thread under a synchronous owner would mean marshalling with
 `call_soon_threadsafe` — a cross-thread write where none exists today.
 

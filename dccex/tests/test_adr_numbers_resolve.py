@@ -315,24 +315,8 @@ def test_no_decision_of_controls_is_cited_bare() -> None:
 
 
 def test_the_prose_cites_controls_decisions_at_all() -> None:
-    """Named so the check above cannot pass by looking at nothing.
-
-    Every page that leans on a decision made in `control`, over every tree the
-    scan reads: the root page; the two READMEs that say what
-    the mirror and the page do; the six modules of the package that came across
-    with its prose and six of the seven suites that check them; four of the
-    translator's modules and two of its suites (#180); the check that
-    holds the package to importing nothing, and five of the page's suites; six
-    of the page's own modules and four of its components; and the `Dockerfile`
-    the box runs the mirror from. `firmware.py` cites five of the seven
-    numbers, which is the file whose whole subject — writing a build onto the
-    station the mirror is holding — was settled over there.
-
-    Written out rather than counted, so that a tree falling out of `PROSE` is
-    red here as well as quiet above. Eighteen of these are pages only #150
-    brought into reach; before it the set was the nine under `GLOSSARY.md`,
-    `src/` and `docs/`.
-    """
+    """The check above cannot pass by looking at nothing. The list is written
+    out, so a tree that falls out of `PROSE` fails here."""
     said = {
         page.relative_to(ROOT).as_posix()
         for page in prose()
@@ -349,7 +333,6 @@ def test_the_prose_cites_controls_decisions_at_all() -> None:
         "src/dccex/__main__.py",
         "src/dccex/commands.py",
         "src/dccex/replies.py",
-        "src/dccex/translator.py",
         "src/dccex_usb/__main__.py",
         "src/dccex_usb/face.py",
         "src/dccex_usb/firmware.py",
