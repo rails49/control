@@ -607,9 +607,6 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0
 
 
 def test_a_held_train_that_ran_into_its_far_sensor_is_listed_until_a_0() -> None:
-    """It ran to the end of its last block, so `state/forced_stops` lists it
-    past the arrival, until its throttle sends `0` (#1972). It then drives
-    again."""
     railroad = Railroad(maximum=BENCH_MAX_KMH)
     railroad.requests("b.A")
     takes(railroad.bus, TRAIN)

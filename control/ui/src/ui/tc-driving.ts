@@ -223,9 +223,8 @@ export class TcDriving extends LitElement {
   /** The train whose brake is held now, `null` while it is not. */
   @state() private braked: string | null = null;
 
-  /** Where the slider stood before the braked train came to a stand and put it
-   *  to 0, until the next frame; `null` otherwise. A forced stop heard after
-   *  the train's speed puts the slider back there (#1973). */
+  /** Where the slider stood before a braked train's stand put it to 0, until
+   *  the next frame. A forced stop heard after the speed puts it back there. */
   private sliderBeforeStand: number | null = null;
 
   /** The root this panel was drawn in, where an off it says as it is removed
@@ -316,8 +315,8 @@ export class TcDriving extends LitElement {
     return driveRefusal(this.linked, this.power);
   }
 
-  /** *Reset* pressed on the forced stop over this panel: the slider to 0 and
-   *  the stop button's frame, the reverser left as it is (#1973). */
+  /** *Reset* pressed: the slider to 0 and the stop button's frame, the
+   *  reverser left as it is. */
   reset(): void {
     if (this.cab === null || this.still !== null) return;
     this.slider = 0;
@@ -665,9 +664,8 @@ export class TcDriving extends LitElement {
    * same on every slider input while it is held, and one with `braking`
    * false as the hold ends. It ends as a momentary function's does, and as
    * the rails go dead or the train starts to shunt, the brake being dead
-   * while it shunts (#1917). A forced stop ends it with no frame (#1973).
-   * Where the braked train comes to a stand the slider goes to 0 and sends
-   * nothing.
+   * while it shunts (#1917). A forced stop ends it with no frame. Where the
+   * braked train comes to a stand the slider goes to 0 and sends nothing.
    *
    * The other button is the reverser where the train stands and the slider is at
    * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
@@ -927,9 +925,8 @@ export class TcDriving extends LitElement {
     for (const [name, train] of [...this.held]) this.letting(train, name);
   }
 
-  /** The train under a forced stop: what a hand had hold of is let go of. The
-   *  brake ends with no frame, and the slider keeps the person's value
-   *  (#1973). */
+  /** A forced stop lets go of what a hand had hold of. The brake ends with no
+   *  frame, and the slider keeps the person's value. */
   private letGoAtForcedStop(): void {
     if (this.braked !== null && this.sliderBeforeStand !== null) {
       this.slider = this.sliderBeforeStand;
@@ -941,8 +938,8 @@ export class TcDriving extends LitElement {
     this.sayHolding();
   }
 
-  /** `holding-changed`, to the panel: whether the brake or a momentary
-   *  function's button is held now. Said as each hold starts and ends. */
+  /** Say `holding-changed`: whether the brake or a momentary function's
+   *  button is held. */
   private sayHolding(): void {
     this.say<boolean>("holding-changed", this.braked !== null || this.held.size > 0);
   }

@@ -151,7 +151,7 @@ def test_the_railroad_comes_up_off_before_anything_else() -> None:
     off, then what the app believes about it, then who drives: people, with
     no train in a throttle (ADR-0079), no function on (#849), the railroad's
     settings (#1125), every sensor unknown (#1148, #1151), no train
-    overdue (#1189), none in a forced stop (#1971), no transit set (#1425)
+    overdue (#1189), none in a forced stop, no transit set (#1425)
     and no train placed (#1565)."""
     clock = Clock()
     bus = InProcessBus(clock)

@@ -1,4 +1,4 @@
-"""The trains stopped under a throttle, on `state/forced_stops` (#1972).
+"""The trains stopped under a throttle, on `state/forced_stops`.
 
 A train a throttle holds whose speed asked is not 0 is listed as `layout` stops
 it: at its far sensor, at a head coming in with that sensor `occupied` already,
@@ -92,12 +92,10 @@ class Rig:
         self.said.clear()
 
     def listed(self) -> object:
-        """What the retained row lists."""
         return self.bus.last_values[FORCED_STOPS]["trains"]
 
 
 def driven(kmh: float = 50) -> Rig:
-    """`single` held and run up to `kmh` on its move, nothing said kept."""
     rig = Rig()
     takes(rig.bus, "single")
     rig.moves()
@@ -162,7 +160,6 @@ def test_a_wrong_point_report_lists_the_train_with_the_points_address() -> None:
 
 
 def test_a_changed_leading_end_lists_the_train_with_the_block_it_stands_in() -> None:
-    """No move was granted, so the train stands in `up_w`."""
     rig = Rig()
     takes(rig.bus, "single")
     turns(rig.bus, "single", 50)
@@ -175,7 +172,7 @@ def test_a_changed_leading_end_lists_the_train_with_the_block_it_stands_in() -> 
 
 
 def test_a_braked_train_with_the_slider_up_is_listed_at_its_far_sensor() -> None:
-    """The speed asked is the slider's (#1913)."""
+    """The speed asked is the slider's."""
     rig = driven()
     reads(rig.bus, ENTRY, "occupied")
     turns(rig.bus, "single", 50, braking=True)
@@ -187,9 +184,6 @@ def test_a_braked_train_with_the_slider_up_is_listed_at_its_far_sensor() -> None
 
 
 def test_a_wrong_point_report_holds_the_train_until_its_throttle_sends_0() -> None:
-    """Each nonzero frame writes `0.0` and leaves the train listed. The frame
-    after the `0` drives it, over the point too, and the same report again
-    stops nothing."""
     rig = driven()
     lies(rig.bus, "12", "closed")
     rig.clear()
@@ -214,13 +208,11 @@ def test_a_wrong_point_report_holds_the_train_until_its_throttle_sends_0() -> No
 
 
 def far(rig: Rig) -> None:
-    """The train at its far sensor."""
     reads(rig.bus, ENTRY, "occupied")
     reads(rig.bus, FAR, "occupied")
 
 
 def blocked(rig: Rig) -> None:
-    """The train's head in with its far sensor `occupied` already."""
     reads(rig.bus, FAR, "occupied")
     reads(rig.bus, ENTRY, "occupied")
 
@@ -230,7 +222,6 @@ def wrong_point(rig: Rig) -> None:
 
 
 def turned(rig: Rig) -> None:
-    """The train's leading end changed."""
     leads(rig.bus, {"single": "dn_e.B-to-A"}, {"single": "rear"})
 
 
@@ -242,7 +233,6 @@ CAUSES = [far, blocked, wrong_point, turned]
 def test_a_train_whose_lever_is_at_0_is_not_listed(
     cause: Callable[[Rig], None], coasted: float
 ) -> None:
-    """Slowing to the `0` or standing at it."""
     rig = driven()
     turns(rig.bus, "single", 0)
     rig.runs(coasted)
@@ -256,7 +246,6 @@ def test_a_train_whose_lever_is_at_0_is_not_listed(
 
 
 def taken_over() -> Rig:
-    """`single` taken while `layout` drives it on its move."""
     rig = Rig()
     rig.moves()
     rig.runs(5.0)
@@ -266,8 +255,6 @@ def taken_over() -> Rig:
 
 
 def taken_again() -> Rig:
-    """`single` run up by its throttle, released and taken again, running on
-    throughout."""
     rig = driven()
     gives(rig.bus, "single")
     takes(rig.bus, "single")
@@ -280,8 +267,6 @@ def taken_again() -> Rig:
 def test_a_train_whose_throttle_has_sent_no_speed_since_the_take_is_not_listed(
     cause: Callable[[Rig], None], taken: Callable[[], Rig]
 ) -> None:
-    """The panel's slider is at 0. The train is stopped, and the first lever
-    frame drives it."""
     rig = taken()
 
     cause(rig)
@@ -297,8 +282,6 @@ def test_a_train_whose_throttle_has_sent_no_speed_since_the_take_is_not_listed(
 def test_a_train_turned_before_its_throttle_has_sent_a_speed_is_not_listed(
     taken: Callable[[], Rig],
 ) -> None:
-    """Stopped too, and the first lever frame drives it, signed with the
-    leading end held then."""
     rig = taken()
 
     turned(rig)
@@ -331,8 +314,6 @@ def test_a_train_whose_throttle_has_sent_a_speed_since_the_take_is_listed(
 
 @pytest.mark.parametrize("cause", [None, *CAUSES])
 def test_a_refused_reversal_is_not_listed(cause: Callable[[Rig], None] | None) -> None:
-    """Nor where another cause comes after it, a changed leading end, which
-    puts the train in the wait, among them."""
     rig = driven()
 
     turns(rig.bus, "single", -50)
@@ -363,8 +344,6 @@ def test_a_refused_reversal_then_a_changed_leading_end_waits_unlisted() -> None:
 def test_a_train_no_throttle_holds_is_not_listed(
     cause: Callable[[Rig], None], driving: str
 ) -> None:
-    """One `layout` drives in `automatic`, and one nobody drives in
-    `manual`."""
     rig = Rig()
     switches(rig.bus, driving)
     rig.moves()
@@ -399,8 +378,6 @@ def release_and_take(rig: Rig) -> None:
 
 
 def take_of_another(rig: Rig) -> None:
-    """The throttle takes a second train, which releases the first
-    (ADR-0089)."""
     takes(rig.bus, "topped")
 
 
@@ -438,7 +415,6 @@ def power_off(rig: Rig) -> None:
     ],
 )
 def test_the_end_of_the_wait_takes_the_train_off(ends: Callable[[Rig], None]) -> None:
-    """Published once, in the turn the wait ends."""
     rig = driven()
     far(rig)
     assert rig.listed() == [entry("far_sensor", "dn_e")]
@@ -450,7 +426,6 @@ def test_the_end_of_the_wait_takes_the_train_off(ends: Callable[[Rig], None]) ->
 
 
 def test_the_arrival_leaves_the_train_listed() -> None:
-    """The wait for a `0` carries on past it (#1421)."""
     rig = driven()
     far(rig)
     rig.clear()
@@ -465,7 +440,6 @@ def test_the_arrival_leaves_the_train_listed() -> None:
 
 
 def test_a_second_cause_leaves_the_first_reason() -> None:
-    """The second stop is written as ever, and no row."""
     rig = driven()
     wrong_point(rig)
     rig.clear()
@@ -478,7 +452,6 @@ def test_a_second_cause_leaves_the_first_reason() -> None:
 
 
 def test_two_trains_are_sorted_and_leave_one_at_a_time() -> None:
-    """`topped` is held by a second throttle, and stopped first."""
     rig = driven()
     stand(rig.bus, "topped", "up_e")
     facing = {"single": "dn_e.A-to-B", "topped": "up_e.A-to-B"}

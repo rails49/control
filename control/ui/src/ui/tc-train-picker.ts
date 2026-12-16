@@ -79,8 +79,8 @@ export class TcTrainPicker extends LitElement {
     return driveRefusal(this.linked, this.power);
   }
 
-  /** A forced stop covers the panel: the question is closed, its dialog being
-   *  the page's and not the panel's (#1973). */
+  /** A forced stop closes the question: its dialog is the page's, not the
+   *  panel's. */
   override willUpdate(): void {
     if (this.mine?.stopped) this.asking = null;
   }

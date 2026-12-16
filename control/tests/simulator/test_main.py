@@ -506,8 +506,6 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
 def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
     broker: Broker, store: Store, app: App, root: Path
 ) -> None:
-    """Cleared with the other rows it owns, and said empty by the next build,
-    as `layout` says it: this binding holds no throttle (#1971, ADR-0060)."""
     assert FORCED_STOPS in OWNED
     drawn(root, "facing-pair")
     store.start()

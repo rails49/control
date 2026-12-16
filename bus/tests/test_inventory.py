@@ -241,8 +241,6 @@ def test_the_trains_layout_stopped_for_not_arriving_are_state_no_page_writes() -
 
 
 def test_the_trains_stopped_under_a_throttle_are_state_no_page_writes() -> None:
-    """Which trains are in a forced stop is what the binding running says, and
-    a page only reads it (#1971)."""
     assert is_state_topic(FORCED_STOPS)
     assert TOPICS[FORCED_STOPS].fields == (AT, "trains")
     assert FORCED_STOPS not in INBOUND

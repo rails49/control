@@ -11,10 +11,7 @@
  * Pressing that train's picture opens the selector over the whole panel
  * ([#967](https://github.com/rails49/control/issues/967)), and it stays open
  * until it is closed or `state/taken` names the panel's throttle for the
- * train last chosen in it — never on the press itself. While
- * `state/forced_stops` lists the panel's train, `tc-forced-stop` covers the
- * panel and what is behind it is inert
- * ([#1973](https://github.com/rails49/rails49/issues/1973)).
+ * train last chosen in it — never on the press itself.
  *
  * How many panels stand side by side, and how wide each is, is `panels` by
  * the view's own width and not the window's: one exactly the view's width on
@@ -170,7 +167,6 @@ export class TcThrottle extends LitElement {
     }
   }
 
-  /** Note whether a button is held on slot `slot`'s panel. */
   private holds(slot: number, holding: boolean): void {
     if (holding === this.holding.has(slot)) return;
     const slots = new Set(this.holding);
@@ -208,8 +204,7 @@ export class TcThrottle extends LitElement {
   }
 
   /** One throttle: its train's driving controls, with the selector over
-   *  them while it is open, or the selector alone while it holds none. A
-   *  forced stop of its train covers both, and they are inert.
+   *  them while it is open, or the selector alone while it holds none.
    *  `width` is 0 before the view has been measured, and the panel then
    *  takes the width it is given. A take chosen in the selector is noted on
    *  its way to the app, so the selector closes once it is answered. */
@@ -257,13 +252,12 @@ export class TcThrottle extends LitElement {
     </section>`;
   }
 
-  /** Slot `slot`'s driving controls, as last drawn. */
   private driver(slot: number): TcDriving | null {
     return this.renderRoot.querySelector(`.panel[data-slot="${slot}"] tc-driving`);
   }
 
-  /** Whether a button is held on a panel other than slot `slot`'s. Its hold
-   *  ends as it loses the focus, so *Reset* waits for it (#1973). */
+  /** A hold on another panel ends when it loses the focus, so *Reset* waits
+   *  for it. */
   private holdingBeside(slot: number): boolean {
     return [...this.holding].some((one) => one !== slot);
   }

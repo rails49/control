@@ -114,9 +114,7 @@ export interface Cab {
   /** The shunting speed in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row. */
   shuntingSpeed: number | null;
-  /** Why `layout` stopped it under its throttle, as `state/forced_stops`
-   *  says, `null` where the row does not list it (GLOSSARY.md, **Forced
-   *  stop**, #1973). */
+  /** Its forced stop, `null` where `state/forced_stops` does not list it. */
   stopped: ForcedStop | null;
 }
 

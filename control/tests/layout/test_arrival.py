@@ -1508,7 +1508,7 @@ def test_a_take_between_the_sensors_writes_nothing_and_the_arrival_writes_0() ->
     rig.read(FAR)
     rig.arrives()
     assert rig.takes_out() == stopped()
-    # The throttle had sent no speed, so the train waits for no `0` (#1972).
+    # The throttle had sent no speed, so the train waits for no `0`.
     turns(rig.bus, "single", 100)
     assert rig.wrote() == given(STARTED)
     assert rig.reaches(10.0) == given(0.4)

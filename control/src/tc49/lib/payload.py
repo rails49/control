@@ -996,26 +996,22 @@ def overdue(payload: object) -> frozenset[str] | None:
 
 
 FORCED_STOP_REASONS = ("far_sensor", "occupied", "point", "turned")
-"""Why `layout` stopped a train under a throttle (BUS.md)."""
 
 
 @dataclass(frozen=True)
 class ForcedStop:
-    """Why `layout` stopped a train under a throttle, one of
-    `FORCED_STOP_REASONS`, and where: a block, or a point's address for
-    `point`."""
+    """`at` is a block, or a point's address for `point`."""
 
     reason: str
     at: str
 
 
 def forced_stops(payload: object) -> dict[str, ForcedStop] | None:
-    """Each train `state/forced_stops` lists, with why and where it was
-    stopped, or None for a row that cannot be read, which is dropped and leaves
-    the last value standing (BUS.md).
+    """Each train `state/forced_stops` lists, or None for a row that cannot be
+    read, which is dropped and leaves the last value standing (BUS.md).
 
     All of it or none, as `overdue` is: one entry that lacks one of its three
-    strings or has another reason drops the row (#1971).
+    strings or has another reason drops the row.
     """
     if not isinstance(payload, dict):
         return None

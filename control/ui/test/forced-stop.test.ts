@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
 
-/**
- * The forced stop's overlay on its own (ui/THROTTLE.md, #1973): the reason it
- * is given in words, *Reset*, and what it does where nothing can be sent.
- * Where the throttle view shows it is `throttle.test.ts`'s.
- */
+/** The overlay on its own. Where the throttle view shows it is `throttle.test.ts`'s. */
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -28,7 +24,6 @@ async function mounted(given: Partial<TcForcedStop> = {}): Promise<TcForcedStop>
   return overlay;
 }
 
-/** The overlay drawn, its button too, and the focus moved. */
 async function drawn(overlay: TcForcedStop): Promise<void> {
   await overlay.updateComplete;
   await new Promise((done) => setTimeout(done));
@@ -38,12 +33,10 @@ function reset(overlay: TcForcedStop): HTMLElement & { disabled: boolean } {
   return overlay.renderRoot.querySelector("sl-button")!;
 }
 
-/** Whether *Reset* has the focus. */
 function focused(overlay: TcForcedStop): boolean {
   return document.activeElement === overlay && overlay.shadowRoot!.activeElement === reset(overlay);
 }
 
-/** How many times *Reset* is heard pressed from here on. */
 function presses(overlay: TcForcedStop): () => number {
   let count = 0;
   overlay.addEventListener("reset-wanted", () => (count += 1));
@@ -99,7 +92,6 @@ describe("the forced stop's overlay", () => {
     expect(overlay.renderRoot.querySelector(".still")).toBeNull();
   });
 
-  /** A page that joins may hear of the stop before it hears of the power. */
   it("takes the focus once Reset can be pressed, where it could not at first", async () => {
     const overlay = await mounted({ refusal: DARK });
     expect(focused(overlay)).toBe(false);
