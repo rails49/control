@@ -6,7 +6,8 @@ dispatcher sends the `move` only once the transit is on `state/set`, the
 point saying the position its `align` asked for (#1425), so `layout` holds
 the `move` for no report (#1432). From the move until the entry sensor has
 read occupied then clear, the train being past the points, a report of the
-other position stops the train, as an arrival does (#1110, #1169).
+other position stops the train, as an arrival does (#1110, #1169). One a
+throttle holds then waits for its `0` (`test_forced_stops.py`).
 
 The bench railroad's `to_dn` throws `12` and `13`; here `12` is reported.
 """
@@ -156,8 +157,9 @@ def test_a_wrong_report_after_the_arrival_still_stops_the_train() -> None:
 
 
 def test_a_repeated_wrong_report_does_not_stop_the_train_again() -> None:
-    """A throttle may drive the train on (ADR-0081): nothing holds it
-    against one, so the same report heard again writes nothing."""
+    """The train was running as the throttle took it, so it waits for the
+    throttle's `0` (#1972). The throttle may then drive it on (ADR-0081), and
+    the same report heard again writes nothing."""
     bus, app, clock = ready()
     lies(bus, "12", "thrown")
     move(bus, "single", "crossover", "to_dn", "dn_e", last=True)
@@ -167,6 +169,7 @@ def test_a_repeated_wrong_report_does_not_stop_the_train_again() -> None:
     faces(bus, single="dn_e.A-to-B")
     lies(bus, "12", "closed")
     written = commanded(bus)
+    turns(bus, "single", 0)
     turns(bus, "single", 75)
     runs(bus, app, clock, 7.5)
     lies(bus, "12", "closed")

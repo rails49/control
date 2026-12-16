@@ -65,7 +65,8 @@ transit, before the grant over it (#1430). Every point is written each time
 going out (#1127). The `move` is not held for those writes, their gap or a
 reported point's report (#1432). A reported point saying another position
 than its `align` asked while the train may still be over it stops the train
-(ADR-0097).
+(ADR-0097), and one a throttle holds then waits for its `0` (*Who drives*,
+below).
 
 **Which transits are set** is said on `state/set` (#1425). The record and the
 rule are `Points`' (`points.py`); this app feeds it and publishes
@@ -170,7 +171,8 @@ the turn `state/settled/sensor` says the level (`_arrival`, #1687); the
 sensor's first report writes it nothing and changes nothing about its move,
 and a reading that does not stand is no arrival. A train a throttle holds is
 written `0.0` at once on the first report (`_stand`, `_stop`), stands, and is
-given nothing back: the person drives on (#1689).
+given nothing back: the person drives on (#1689), after a `0` where a speed was
+asked of it (*Who drives*, below).
 A further `move` carries it through with no
 stop (`_passed`), and one going back out by the end it came in at waits for the
 arrival, so it does not flip with its tail on the turnout (`_reverses`). One
@@ -417,14 +419,20 @@ reaches the wheels under momentum, its `0` included, bar a frame with
 `at_once`, the throttle's stop button: its `0` is written at once as this
 app's own stops are, and another speed in one write (#1851). The far
 sensor's first `occupied` report writes a held train `0.0` at once; a train
-this app drives is written `0.0` at the arrival. A held train whose lever asked a speed at
-that report stands until its throttle sends `0`: until then every nonzero
-frame from that throttle writes `0.0`. A train a throttle takes as it brakes
+this app drives is written `0.0` at the arrival. A held train whose speed
+asked is not 0 as this app stops it, at that report, at its head coming in
+with the far sensor `occupied` already, at a wrong point report or at a
+changed leading end, is in a forced stop (GLOSSARY.md, **Forced stop**). It
+is listed on `state/forced_stops` with the reason, the row published before
+the `0.0` (`_force_stop`, #1972), and stands until its throttle sends `0`:
+until then every nonzero frame from that throttle writes `0.0`.
+A train a throttle takes as it brakes
 for the target of a centered stop brakes on, and a nonzero frame from its
 throttle writes nothing until its `0.0`. A `0` sent during that braking has
 the speed fall at the train's deceleration where that is the higher. A take,
 a release, a placement, a removal and `state/power` reading `off` end the
-wait for a `0` without one (#1421). A lever
+wait for a `0` without one (#1421), and the train leaves the row where its
+wait ends (`_end_wait`). A lever
 reversing a running train writes `0.0` until its throttle sends `0`
 (ADR-0084). A throttle this app has not heard for `THROTTLE_SILENCE_S` by
 default, an installation setting its own (`installation.yaml`, #1132), lets go
@@ -522,6 +530,7 @@ from tc49.lib.layout import (
 from tc49.lib.loading import BUILT
 from tc49.lib.payload import (
     Command,
+    ForcedStop,
     Ordering,
     Withdrawal,
     alignment,
@@ -1007,9 +1016,12 @@ class LayoutInterface:
             self._ahead,
             self._put_back,
         )
-        # The held trains stopped running at their far sensor, each standing
-        # until its throttle sends `0` (#1421).
-        self._wait_for_zero: set[str] = set()
+        # The held trains standing until their throttle sends `0` (#1421), each
+        # with its forced stop, or None for one a refused reversal stopped,
+        # which is not listed; and `state/forced_stops` as it was last
+        # published (#1972).
+        self._wait_for_zero: dict[str, ForcedStop | None] = {}
+        self._forced_said: dict[str, ForcedStop] = {}
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -1813,8 +1825,11 @@ class LayoutInterface:
         asked of the point stops that train, as an arrival does: `0.0` where
         this app or a throttle drives it, and the grant implying nothing more,
         so no `on` or switch to `automatic` drives it on over the point. A
-        throttle may (ADR-0081): nothing holds the train against one, and the
-        same report heard again stops nothing. The points are checked until
+        train a throttle holds whose speed asked is not 0 is listed with the
+        point's address and waits for its throttle's `0` (`_force_stop`,
+        #1972). After the `0` the throttle may drive it on over the point
+        (ADR-0081): the same report heard again stops nothing. The points are
+        checked until
         the entry sensor has read occupied then clear, the train then being
         past them, whatever the block it left says. After that a report stops
         nothing (#1169).
@@ -1835,7 +1850,7 @@ class LayoutInterface:
                 ):
                     continue
                 if crossing.driving or crossing.train in self._taken:
-                    self._stop(crossing.train)
+                    self._force_stop(crossing.train, "point", addr)
                 self._crossing[block] = replace(crossing, gives_speed=False)
         self._publish_set()
 
@@ -1962,6 +1977,47 @@ class LayoutInterface:
         (`Momentum.stop`)."""
         if self._momentum.stop(train):
             self._to_put_back.append(train)
+
+    def _force_stop(self, train: str, reason: str, at: str) -> None:
+        """`_stop`, which for a train a throttle holds whose speed asked is
+        not 0 is a forced stop (GLOSSARY.md, **Forced stop**, #1972): the
+        train is listed on `state/forced_stops` with `reason` and `at`
+        (BUS.md), the row published before the `0.0`, and stands until its
+        throttle sends `0` (`_on_throttle_wanted`, #1421). A held brake does
+        not change the speed asked (`Momentum.asked`). A train in that wait is
+        asked 0, so a second cause leaves its entry as it is."""
+        if train in self._taken and self._momentum.asked(train) != 0.0:
+            self._wait_for_zero[train] = ForcedStop(reason, at)
+            self._publish_forced_stops()
+        self._stop(train)
+
+    def _end_wait(self, train: str) -> None:
+        """The train's wait for its throttle's `0` ended, if it was in one,
+        and the train off `state/forced_stops` (#1972)."""
+        self._wait_for_zero.pop(train, None)
+        self._publish_forced_stops()
+
+    def _publish_forced_stops(self) -> None:
+        """`state/forced_stops`, sorted by train, where the list differs from
+        the one last published (#1972). The constructor's empty row is the
+        first."""
+        listed = {
+            train: stop
+            for train, stop in self._wait_for_zero.items()
+            if stop is not None
+        }
+        if listed == self._forced_said:
+            return
+        self._forced_said = listed
+        self._bus.publish(
+            FORCED_STOPS,
+            {
+                "trains": [
+                    {"train": train, "reason": stop.reason, "at": stop.at}
+                    for train, stop in sorted(listed.items())
+                ]
+            },
+        )
 
     def _give(self, block: str, crossing: _Crossing) -> None:
         """The train crossing into `block` given its speed limit where its
@@ -2362,7 +2418,7 @@ class LayoutInterface:
         running there stands until the throttle sends `0` (`_stand`). A
         braking for the target of a centered stop under way when the take
         comes goes on to its `0.0`. A take is a new start from 0 on the page,
-        so it ends that wait for the train it takes.
+        so it ends that wait for the train it takes (`_end_wait`).
 
         `throttle: null` releases the train whoever holds it, which is the
         force release a panel makes (`_let_go`).
@@ -2397,7 +2453,7 @@ class LayoutInterface:
             if throttle == wanted.throttle:
                 self._let_go(train)
         self._taken[wanted.train] = wanted.throttle
-        self._wait_for_zero.discard(wanted.train)
+        self._end_wait(wanted.train)
         self._overdue.pop(wanted.train, None)
         self._publish_taken()
         flight = self._outstanding(wanted.train)
@@ -2495,7 +2551,7 @@ class LayoutInterface:
         """
         if self._taken.pop(train, None) is None:
             return
-        self._wait_for_zero.discard(train)
+        self._end_wait(train)
         self._momentum.release_brake(train)
         self._momentum.shunt(train, False)
         self._publish_taken()
@@ -2601,7 +2657,7 @@ class LayoutInterface:
         `0.0` to every addressed car in this turn, in either driving mode: it
         ends any change of speed under way, a braking for a target included,
         drops the sign held against a reversing lever and ends the wait for a
-        `0` after a far-sensor stop. Another speed is written in one write
+        `0`. Another speed is written in one write
         and held (`Momentum.at_once`), after the same refusals as a speed
         under momentum. Its `braking` is not read.
 
@@ -2670,23 +2726,27 @@ class LayoutInterface:
         stops no later than the lever's `0` asks, and no later than the
         braking would have.
 
-        **A train stopped running at its far sensor stands until its throttle
-        sends `0`** (#1421). From the stop, every nonzero frame
+        **A train in a forced stop stands until its throttle sends `0`**
+        (#1421, #1972): one stopped with a speed asked of it, at its far
+        sensor, at a head coming in with that sensor `occupied` already, at a
+        wrong point report or at a changed leading end (`_force_stop`). From
+        the stop, every nonzero frame
         writes `0.0` to each car, at once, as a reversing lever does, and the
         `0` is applied as any `0` is. The frame after it drives the train
         either way. A take, a
         release, a placement, a removal and `state/power` reading `off` end
         the wait without a `0`: the page shows the slider at 0 after each and
-        sends nothing. A train the far sensor found with its lever at `0`,
+        sends nothing. The train is off `state/forced_stops` where the wait
+        ends (`_end_wait`). A train stopped with its lever at `0`,
         standing or still slowing to it, is not held.
 
         **A train whose leading end changes under a running lever stands
         until its throttle sends `0`** (#1514). A Turn around or a Front at
         other end made on the panel changes the sign the lever's frames are
         written with, so the facing row that carries it stops the train and
-        puts it in the same wait as the far sensor's (`_on_facing`). A train a
-        refused reversal stopped, its lever not yet at `0`, is put in that wait
-        too. The frame after the `0` drives the train either way, signed with
+        puts it in that wait (`_on_facing`). A train a
+        refused reversal stopped, its lever not yet at `0`, is put in the wait
+        too, and not listed. The frame after the `0` drives the train either way, signed with
         the leading end held then.
 
         A nonzero speed written here leaves the train standing for its far
@@ -2707,7 +2767,7 @@ class LayoutInterface:
         speed = turned.speed if self._head_first(train, True) else -turned.speed
         self._momentum.shunt(train, turned.shunting)
         if turned.at_once and speed == 0.0:
-            self._wait_for_zero.discard(train)
+            self._end_wait(train)
             self._stop(train)
             return
         if self._momentum.braking(train) is not None:
@@ -2717,7 +2777,7 @@ class LayoutInterface:
         if train in self._wait_for_zero and speed != 0.0:
             self._momentum.refuse(train)
             return
-        self._wait_for_zero.discard(train)
+        self._end_wait(train)
         if self._momentum.reverses(train, speed):
             self._momentum.refuse(train)
             return
@@ -3003,7 +3063,7 @@ class LayoutInterface:
         if placed.train not in self._roster.trains:
             self._learn()
         self._position[placed.train] = placed.block
-        self._wait_for_zero.discard(placed.train)
+        self._end_wait(placed.train)
         self._forget(placed.train)
         if placed.train not in self._taken and self._momentum.running(placed.train):
             self._stop(placed.train)
@@ -3030,7 +3090,7 @@ class LayoutInterface:
         if train is None:
             return
         self._position.pop(train, None)
-        self._wait_for_zero.discard(train)
+        self._end_wait(train)
         self._forget(train)
         self._stop(train)
         self._publish_overdue()
@@ -3086,11 +3146,11 @@ class LayoutInterface:
         value gives a train another leading end than the one held, and a
         throttle holds the train with a speed other than 0 asked of it, each
         addressed car is written `0.0` in this turn and the change of speed
-        under way ends (`_stop`). The train then waits for its throttle's `0`
-        as one stopped at its far sensor does (`_on_throttle_wanted`, #1421).
+        under way ends. The train is listed with the block it stands in and
+        waits for its throttle's `0` (`_force_stop`, #1972).
         A train its lever's reversal stopped (ADR-0084), its lever not yet
-        sent `0`, is written nothing and waits for that `0` the same way: the
-        other sign the row gives its lever does not drive it.
+        sent `0`, is written nothing, is not listed and waits for that `0` the
+        same way: the other sign the row gives its lever does not drive it.
         Nothing is written for a train whose lever is at `0`, standing or
         slowing to it, for one no throttle holds, or for one that runs under
         a move this app drives: a move is signed once, and the scheduler's turn
@@ -3115,10 +3175,9 @@ class LayoutInterface:
             if train not in self._taken:
                 continue
             if self._momentum.asked(train) != 0.0:
-                self._wait_for_zero.add(train)
-                self._stop(train)
+                self._force_stop(train, "turned", self._position[train])
             elif self._momentum.refused(train):
-                self._wait_for_zero.add(train)  # a lever refused as a reversal
+                self._wait_for_zero[train] = None  # a lever refused as a reversal
         # Every move held for a facing meets every rule again, this value
         # included: one whose train was taken off or placed elsewhere
         # meanwhile fails the near-end check and is dropped, and one this
@@ -3480,12 +3539,12 @@ class LayoutInterface:
     def _stand(self, end: str) -> None:
         """An `occupied` report in order from `end` whose count runs, where it
         is the far sensor of an outstanding crossing whose train a throttle
-        holds: the train is written `0.0` at once (`_stop`), a braking under
+        holds: the train is written `0.0` at once, a braking under
         way included, and stands (`_Crossing.standing`). A report after a
         `clear` that stood finds the train standing no longer and stops it
-        again. A train whose lever asked a speed also stands until its
-        throttle sends `0` (`_on_throttle_wanted`, #1421); one slowing to its
-        lever's `0` waits for none (`Momentum.asked`). A train that stands already,
+        again. A train whose lever asked a speed is listed with the block and
+        stands until its throttle sends `0` (`_force_stop`, #1421); one
+        slowing to its lever's `0` waits for none (`Momentum.asked`). A train that stands already,
         which a train its throttle drove on still does, is written nothing.
 
         The far sensor of a move that arrived in a centered stop with the
@@ -3503,9 +3562,7 @@ class LayoutInterface:
             or crossing.train not in self._taken
         ):
             return
-        if self._momentum.asked(crossing.train) != 0.0:
-            self._wait_for_zero.add(crossing.train)
-        self._stop(crossing.train)
+        self._force_stop(crossing.train, "far_sensor", block)
         self._crossing[block] = replace(crossing, standing=True)
 
     def _stands_at(self, end: str) -> bool:
@@ -3601,8 +3658,9 @@ class LayoutInterface:
         with only a report from the entry sensor, which is no arrival
         (`_read_crossing`). For a train this app drives, the level read is
         the one that has stood: an `occupied` count that runs stops nothing.
-        For a held train it is the last level reported (`_reads_occupied`). A held train whose lever asked a speed also
-        stands until its throttle sends `0`, as at the far sensor (`_stand`).
+        For a held train it is the last level reported (`_reads_occupied`). A held train whose lever asked a speed is
+        listed with the block and stands until its throttle sends `0`
+        (`_force_stop`).
         The sensor reading `clear` for the clear hold gives a train this app
         drives its speed back (`_stood_clear`)."""
         crossing = self._crossing.get(block)
@@ -3620,9 +3678,7 @@ class LayoutInterface:
             or not occupied
         ):
             return
-        if held and self._momentum.asked(crossing.train) != 0.0:
-            self._wait_for_zero.add(crossing.train)
-        self._stop(crossing.train)
+        self._force_stop(crossing.train, "occupied", block)
         self._crossing[block] = replace(crossing, standing=True)
 
     def _entered(self, end: str) -> None:
@@ -4043,11 +4099,9 @@ class LayoutInterface:
         `occupied` report (`_stand`): it is written nothing here, nor where
         its throttle has driven it on since. A held
         train whose lever asked a speed there, or asks one here with no such
-        report, stands until its throttle sends `0`: every nonzero frame from it writes
-        `0.0`, and the frame after the `0` drives the train either way
-        (`_on_throttle_wanted`, #1421). A take, a release, a placement, a
-        removal and `state/power` reading `off` end that wait without a `0`.
-        The wait carries on past the arrival.
+        report, is listed with the block, as at the far sensor's first report,
+        and stands until its throttle sends `0` (`_force_stop`, #1421). The
+        wait carries on past the arrival.
         A train nobody was driving was never told to run and is told nothing.
         Either way the move gives no speed any more (`gives_speed`).
         What a held move does next is `_put_back`'s, once the crossing is
@@ -4056,12 +4110,7 @@ class LayoutInterface:
         if not crossing.standing and (
             crossing.driving or crossing.train in self._taken
         ):
-            if (
-                crossing.train in self._taken
-                and self._momentum.asked(crossing.train) != 0.0
-            ):
-                self._wait_for_zero.add(crossing.train)
-            self._stop(crossing.train)
+            self._force_stop(crossing.train, "far_sensor", block)
         crossing = replace(
             crossing,
             gives_speed=False,
@@ -4188,7 +4237,9 @@ class LayoutInterface:
 
         `off` counts as a change of the speed on every address written
         (`Momentum.changes`), whatever turned it off: a train stands while the supply
-        is off, so no pass under way is timed across it (`_timed`).
+        is off, so no pass under way is timed across it (`_timed`). It ends
+        every wait for a throttle's `0`, which empties `state/forced_stops`
+        (#1972).
         """
         stated = self._track_power.stated(self._folded())
         if stated != self._power:
@@ -4196,6 +4247,7 @@ class LayoutInterface:
             self._time_from_power(stated)
             if stated == OFF:
                 self._wait_for_zero.clear()
+                self._publish_forced_stops()
                 self._momentum.supply_off()
             self._bus.publish(POWER, {"power": stated})
             if stated == ON:
