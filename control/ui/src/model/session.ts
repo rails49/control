@@ -1171,8 +1171,7 @@ export class Session {
    *  `braking` false. Sent once the row names the same railroad again,
    *  `state/taken` names the same throttle for the train and
    *  `state/forced_stops` does not list the train. Dropped where either of
-   *  the first two names another or none, and where the last lists the train:
-   *  the `0` would end the stop before a person has pressed *Reset*
+   *  the first two names another or none, and where the last lists the train
    *  (#1973). */
   private unbrake(): void {
     if (!this.connected || (this.session === null && !this.nameless)) return;
