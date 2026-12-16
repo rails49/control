@@ -39,6 +39,7 @@ from tc49.scheduler import Scheduler
 from tests.invariants import checked
 from tests.layout.railroad import (
     BENCH_MAX_KMH,
+    FORCED_STOPS,
     MOVING,
     POWER_WANTED,
     alive,
@@ -603,6 +604,35 @@ def test_a_train_a_throttle_holds_is_stopped_on_the_first_report_and_waits_for_0
     assert railroad.moving() is False
     steps(railroad, 1.1)
     assert railroad.stops() == 4
+
+
+def test_a_held_train_that_ran_into_its_far_sensor_is_listed_until_a_0() -> None:
+    """It ran to the end of its last block, so `state/forced_stops` lists it
+    past the arrival, until its throttle sends `0` (#1972). It then drives
+    again."""
+    railroad = Railroad(maximum=BENCH_MAX_KMH)
+    railroad.requests("b.A")
+    takes(railroad.bus, TRAIN)
+    driven_to(railroad)
+    railroad.read("b.A")
+    railroad.read("a.B", "clear")
+    alive(railroad.bus)
+    rows = heard(railroad.bus, FORCED_STOPS)
+    railroad.bus.drain()
+    assert [row["trains"] for _topic, row in rows] == [[]]
+
+    reads(railroad.bus, "b.B", "occupied")
+    railroad.arrives()
+    assert len(railroad.completed) == 1
+    turns(railroad.bus, TRAIN, 50)
+    assert speeds(railroad.written)[-1] == STOPPED
+    listed = [{"train": TRAIN, "reason": "far_sensor", "at": "b"}]
+    assert [row["trains"] for _topic, row in rows] == [[], listed]
+
+    turns(railroad.bus, TRAIN, 0, at_once=True)
+    assert [row["trains"] for _topic, row in rows] == [[], listed, []]
+    driven_to(railroad)
+    assert len(rows) == 3
 
 
 def test_a_held_train_the_person_drove_on_is_stopped_once_at_its_far_sensor() -> None:
