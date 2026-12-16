@@ -501,6 +501,7 @@ from bus.inventory import (
     split_device,
 )
 
+from tc49.layout.forced_stops import ForcedStops
 from tc49.layout.momentum import Ahead, Momentum, addressed, target
 from tc49.layout.points import Points
 from tc49.lib import settings
@@ -530,7 +531,6 @@ from tc49.lib.layout import (
 from tc49.lib.loading import BUILT
 from tc49.lib.payload import (
     Command,
-    ForcedStop,
     Ordering,
     Withdrawal,
     alignment,
@@ -1016,12 +1016,9 @@ class LayoutInterface:
             self._ahead,
             self._put_back,
         )
-        # The held trains standing until their throttle sends `0` (#1421), each
-        # with its forced stop, or None for one a refused reversal stopped,
-        # which is not listed; and `state/forced_stops` as it was last
-        # published (#1972).
-        self._wait_for_zero: dict[str, ForcedStop | None] = {}
-        self._forced_said: dict[str, ForcedStop] = {}
+        # The held trains standing until their throttle sends `0`, and the list
+        # on `state/forced_stops` (#1421, #1972).
+        self._forced = ForcedStops()
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -1987,37 +1984,23 @@ class LayoutInterface:
         not change the speed asked (`Momentum.asked`). A train in that wait is
         asked 0, so a second cause leaves its entry as it is."""
         if train in self._taken and self._momentum.asked(train) != 0.0:
-            self._wait_for_zero[train] = ForcedStop(reason, at)
+            self._forced.force(train, reason, at)
             self._publish_forced_stops()
         self._stop(train)
 
     def _end_wait(self, train: str) -> None:
         """The train's wait for its throttle's `0` ended, if it was in one,
         and the train off `state/forced_stops` (#1972)."""
-        self._wait_for_zero.pop(train, None)
+        self._forced.end(train)
         self._publish_forced_stops()
 
     def _publish_forced_stops(self) -> None:
         """`state/forced_stops`, sorted by train, where the list differs from
         the one last published (#1972). The constructor's empty row is the
         first."""
-        listed = {
-            train: stop
-            for train, stop in self._wait_for_zero.items()
-            if stop is not None
-        }
-        if listed == self._forced_said:
-            return
-        self._forced_said = listed
-        self._bus.publish(
-            FORCED_STOPS,
-            {
-                "trains": [
-                    {"train": train, "reason": stop.reason, "at": stop.at}
-                    for train, stop in sorted(listed.items())
-                ]
-            },
-        )
+        listed = self._forced.changed()
+        if listed is not None:
+            self._bus.publish(FORCED_STOPS, {"trains": listed})
 
     def _give(self, block: str, crossing: _Crossing) -> None:
         """The train crossing into `block` given its speed limit where its
@@ -2774,7 +2757,7 @@ class LayoutInterface:
             if speed == 0.0:
                 self._momentum.lever_zero(train)
             return
-        if train in self._wait_for_zero and speed != 0.0:
+        if self._forced.waits(train) and speed != 0.0:
             self._momentum.refuse(train)
             return
         self._end_wait(train)
@@ -3177,7 +3160,7 @@ class LayoutInterface:
             if self._momentum.asked(train) != 0.0:
                 self._force_stop(train, "turned", self._position[train])
             elif self._momentum.refused(train):
-                self._wait_for_zero[train] = None  # a lever refused as a reversal
+                self._forced.wait_unlisted(train)
         # Every move held for a facing meets every rule again, this value
         # included: one whose train was taken off or placed elsewhere
         # meanwhile fails the near-end check and is dropped, and one this
@@ -4246,7 +4229,7 @@ class LayoutInterface:
             self._power = stated
             self._time_from_power(stated)
             if stated == OFF:
-                self._wait_for_zero.clear()
+                self._forced.end_all()
                 self._publish_forced_stops()
                 self._momentum.supply_off()
             self._bus.publish(POWER, {"power": stated})
