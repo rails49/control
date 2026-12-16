@@ -247,11 +247,8 @@ railroad is in one driving mode, `manual` or `automatic`, stated on
 it in this view too ([PANEL.md](PANEL.md)). A take of a train another throttle holds is
 dropped. The speed is applied from the throttle holding the train at any time,
 granted move or not, while the rails are live. After a forced stop the train
-stands until its throttle sends `0`, which is *Reset*; until then every
-nonzero frame writes `0.0` (#1421). `layout` makes one as a held train that is
-asked a speed reaches the far sensor of its move's block, comes into a block
-whose far sensor already reads `occupied`, has a point of its move report the
-wrong position, or is turned around. A frame reversing a running train writes `0.0` until the throttle sends `0` or `layout` stops the
+stands until its throttle sends `0`, which is *Reset*
+([layout/README.md](../layout/README.md#who-drives-and-a-persons-throttle)). A frame reversing a running train writes `0.0` until the throttle sends `0` or `layout` stops the
 train itself (ADR-0084, ADR-0088). A train no
 throttle holds stands at its signal in `manual` and is driven at its speed
 limit in `automatic`. So a release writes `0.0` in `manual`; in `automatic`
@@ -481,10 +478,9 @@ keeps the person's value until the forced stop ends.
 `throttle_wanted` with speed `0` and `at_once: true`, and puts the slider to 0.
 The reverser stays where it is. The overlay goes when the row no longer lists
 the train, not on the press. The train then stands until the person raises the
-slider, and the reverser can be flipped to back it off the sensor. The row
-also drops the train at a take, at a release, as a person places it or takes
-it off, and as `state/power` reads `off`. After a wrong point report a person
-may drive on over the point: the same report again stops nothing.
+slider, and the reverser can be flipped to back it off the sensor. What else
+takes the train off the row is in
+[layout/README.md](../layout/README.md#who-drives-and-a-persons-throttle).
 
 A move ending moves nothing else here. `layout`
 writes the train `0.0` at once on the far sensor's first `occupied` report

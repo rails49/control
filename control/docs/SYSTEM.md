@@ -1841,13 +1841,10 @@ granted move or not
 ([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
 a lever is applied from the throttle holding the train while `state/power`
 reads `on` or `draining`, and the first `occupied` report from the move's far
-sensor writes `0.0`. A
-train `layout` stops while a speed is asked of it, there, at its head coming
-into a block whose far sensor already reads `occupied`, at a wrong point report
-or at a changed leading end, is listed on `state/forced_stops` and stands until
-the throttle sends `0`: until then each nonzero lever frame writes `0.0`. A take, a release, a placement or a
-removal of the train, and `state/power` reading `off`, end the wait without a
-`0` ([#1421](https://github.com/rails49/control/issues/1421),
+sensor writes `0.0`. For a train whose throttle asks it a speed that is a
+forced stop: the train is listed on `state/forced_stops` and stands until the
+throttle sends `0`
+([layout/README.md](layout/README.md#who-drives-and-a-persons-throttle),
 [#1972](https://github.com/rails49/rails49/issues/1972)). A lever
 reversing a running train writes `0.0` until the throttle sends `0` or `layout` stops the train itself
 ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
