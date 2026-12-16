@@ -1,7 +1,7 @@
 """Tests of scripts/r49_pin.py.
 
 Run from the repository root:
-    uv run --no-project --with pytest pytest -p no:cacheprovider scripts
+    uv run --no-project --with pytest pytest -p no:cacheprovider scripts/test_r49_pin.py
 """
 
 import subprocess

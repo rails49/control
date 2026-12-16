@@ -61,15 +61,17 @@ R49_PIN = "r49.toml"
 # each folder.
 RECORD = "gate-passes.json"
 KEPT = 8
+# What scripts/comments_only.py depends on, as its header names it.
+PARSERS = "--with tree-sitter==0.27.0 --with tree-sitter-typescript==0.23.2"
 # The root checks: the root scripts' tests, ruff, Black and Pyright, the
 # import check and the control check. The root gate runs them first; CI runs them with --root in its
 # `select` job.
 ROOT_TESTS = (
-    "uv run --no-project --with pytest pytest -p no:cacheprovider -q scripts"
+    f"uv run --no-project --with pytest {PARSERS} pytest -p no:cacheprovider -q scripts"
     " && uv run --no-project --with ruff ruff check -q --line-length 100"
     " --config 'src = [\"scripts\"]' scripts"
     " && uv run --no-project --with black black --check -q --line-length 100 scripts"
-    " && uv run --no-project --with pytest --with pyright pyright scripts"
+    f" && uv run --no-project --with pytest --with pyright {PARSERS} pyright scripts"
     " && uv run scripts/imports.py"
     " && uv run scripts/controls.py"
 )
