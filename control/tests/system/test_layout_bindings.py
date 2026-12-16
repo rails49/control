@@ -4,9 +4,10 @@
 bus is not to tell which is running (ADR-0030, ADR-0070). Every case here runs
 against both, and reads what both expose: where each train stands
 (`position`), and what each says on `state/railroad`, `state/power`,
-`state/unknown_sensors`, `state/overdue` and `state/settings`. What
-only one binding does — the layout's fold, align hold and traction writes, the
-simulator's sensor timing — stays in that binding's own suite.
+`state/unknown_sensors`, `state/overdue`, `state/forced_stops` and
+`state/settings`. What only one binding does — the layout's fold, align hold
+and traction writes, the simulator's sensor timing — stays in that binding's
+own suite.
 
 Both run on the bench railroad `tests/layout/railroad.py` draws. The layout is
 given a station that reports the supply it is told to have, live under `on`
@@ -28,6 +29,7 @@ from tc49.lib.settings import KeptSettings
 from tc49.simulator import Simulator
 from tests.layout.railroad import (
     DEVICE_TRACK,
+    FORCED_STOPS,
     MOVE,
     MOVING,
     OVERDUE,
@@ -166,6 +168,13 @@ def test_it_comes_up_saying_no_train_is_overdue(build: Build) -> None:
     (ADR-0032): no move has been timed yet, and the simulator times none
     (#1189)."""
     assert build().bus.last_values[OVERDUE]["trains"] == []
+
+
+def test_it_comes_up_saying_no_train_is_in_a_forced_stop(build: Build) -> None:
+    """Said from the constructor, so a client that joins is served a value
+    (ADR-0032): no throttle holds a train yet, and the simulator stops none
+    under one (#1971)."""
+    assert build().bus.last_values[FORCED_STOPS]["trains"] == []
 
 
 # -- the near-end check and the rails ----------------------------------------

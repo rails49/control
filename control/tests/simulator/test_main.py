@@ -61,6 +61,7 @@ SETTINGS_WANTED = "tc49/layout/settings_wanted"
 RAILROAD_WANTED = "tc49/layout/railroad_wanted"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
 OVERDUE = "tc49/layout/state/overdue"
+FORCED_STOPS = "tc49/layout/state/forced_stops"
 SET = "tc49/layout/state/set"
 END = "up_w.A"
 SETTLED = f"{SETTLED_SENSOR}/{END}"
@@ -499,6 +500,29 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
         and len(rows(heard, OVERDUE)) >= 2,
     ), "the next build never said the row"
     assert rows(heard, OVERDUE)[-1]["trains"] == []
+    witness.close()
+
+
+def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
+    broker: Broker, store: Store, app: App, root: Path
+) -> None:
+    """Cleared with the other rows it owns, and said empty by the next build,
+    as `layout` says it: this binding holds no throttle (#1971, ADR-0060)."""
+    assert FORCED_STOPS in OWNED
+    drawn(root, "facing-pair")
+    store.start()
+    witness, heard = watching(broker)
+    app.start()
+    assert drained(witness, lambda: rows(heard, FORCED_STOPS) != []), "no row came"
+    assert rows(heard, FORCED_STOPS)[-1]["trains"] == []
+
+    witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
+    assert drained(
+        witness,
+        lambda: rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+        and len(rows(heard, FORCED_STOPS)) >= 2,
+    ), "the next build never said the row"
+    assert rows(heard, FORCED_STOPS)[-1]["trains"] == []
     witness.close()
 
 

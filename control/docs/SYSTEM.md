@@ -1613,8 +1613,9 @@ simulator nothing answers a CV request, and an action fails after 15 s.
 `tc49/layout/sensor`, `tc49/layout/state/device/#` and `tc49/layout/cv_wanted`
 (`layout` only). *Publishes* `state/railroad`,
 `state/settled/sensor/<block>.<end>`, `move_withdrawn`, `state/power`,
-`state/unknown_sensors`, `state/overdue`, `pass_timed`, `cv_asked` and
-`cv_answered` (`layout` only) and the desired half of the device vocabulary
+`state/unknown_sensors`, `state/overdue`, `state/forced_stops`, `pass_timed`,
+`cv_asked` and `cv_answered` (`layout` only) and the desired half of the
+device vocabulary
 ([BUS.md](../../bus/docs/BUS.md#device-vocabulary)).
 
 That is the **role's** footprint, and its two bindings meet all of it. The

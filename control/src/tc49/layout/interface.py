@@ -597,6 +597,7 @@ FUNCTIONS = "tc49/layout/state/functions"
 SETTINGS = "tc49/layout/state/settings"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+FORCED_STOPS = "tc49/layout/state/forced_stops"
 SET = "tc49/layout/state/set"
 SPEEDS_NOW = "tc49/layout/state/speeds"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
@@ -1188,6 +1189,8 @@ class LayoutInterface:
         # No train is overdue: no move has been timed yet, and every build
         # starts on a broker the load cleared of the last one's row (#1189).
         bus.publish(OVERDUE, {"trains": []})
+        # No train is in a forced stop: no throttle holds one yet (#1971).
+        bus.publish(FORCED_STOPS, {"trains": []})
         # No transit is set until an `align` names one (#1425).
         bus.publish(SET, {"transits": []})
         # Each train placed, standing (#1565).

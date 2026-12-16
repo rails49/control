@@ -68,6 +68,7 @@ from tc49.lib.payload import (
     desired_position,
     desired_speed,
     driving,
+    forced_stops,
     grant,
     granted_aspect,
     kept_allocation,
@@ -259,6 +260,11 @@ TABLE: tuple[Rule, ...] = (
         "tc49/layout/state/overdue",
         "overdue",
         lambda f: overdue(f) is not None,
+    ),
+    Rule(
+        "tc49/layout/state/forced_stops",
+        "forced_stops",
+        lambda f: forced_stops(f) is not None,
     ),
     Rule(
         "tc49/layout/state/set",
