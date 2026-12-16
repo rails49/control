@@ -360,7 +360,6 @@ def test_the_prose_cites_controls_decisions_at_all() -> None:
         "ui/src/script.ts",
         "ui/src/ui/dccex-app.ts",
         "ui/src/ui/dccex-releases.ts",
-        "ui/src/ui/dccex-script.ts",
     }
 
 

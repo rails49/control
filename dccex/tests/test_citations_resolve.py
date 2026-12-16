@@ -245,7 +245,6 @@ def test_the_prose_cites_adr_0002_at_all() -> None:
         "ui/src/ui/dccex-app.ts",
         "ui/src/ui/dccex-journal.ts",
         "ui/src/ui/dccex-releases.ts",
-        "ui/src/ui/dccex-script.ts",
         "ui/test/journal.test.ts",
     }
     assert {name for name, text in read if LINKED.search(text)} == {
