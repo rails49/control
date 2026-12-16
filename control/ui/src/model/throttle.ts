@@ -24,6 +24,7 @@ import {
   endOf,
   type Ahead,
   type EndRef,
+  type ForcedStop,
   type Placed,
   type Speeds,
 } from "./panel.js";
@@ -113,6 +114,10 @@ export interface Cab {
   /** The shunting speed in scale km/h, as its row on `state/speeds` says,
    *  `null` where it has no row. */
   shuntingSpeed: number | null;
+  /** Why `layout` stopped it under its throttle, as `state/forced_stops`
+   *  says, `null` where the row does not list it (GLOSSARY.md, **Forced
+   *  stop**, #1973). */
+  stopped: ForcedStop | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -134,6 +139,8 @@ export interface Driving {
   /** train → its row on `state/speeds`, whose throttle maximum the lever
    *  runs to where no curve row's top is lower (#1633, #1691, #1852). */
   speeds: ReadonlyMap<string, Speeds>;
+  /** train → its forced stop (`state/forced_stops`). */
+  stops: ReadonlyMap<string, ForcedStop>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
   /** address → the highest speed in mm/s its curve row says was measured,
@@ -166,6 +173,7 @@ export function cabs(driving: Driving): Cab[] {
     aspects,
     ahead,
     speeds,
+    stops,
     stock,
     tops,
     measured,
@@ -197,6 +205,7 @@ export function cabs(driving: Driving): Cab[] {
         limit: row?.limit ?? null,
         shunting: row?.shunting ?? false,
         shuntingSpeed: row?.shunting_speed ?? null,
+        stopped: stops.get(train) ?? null,
       };
     });
 }

@@ -85,6 +85,7 @@ function drive(
     aspects: model.aspects(),
     ahead: model.ahead(),
     speeds: model.speeds(),
+    stops: model.forcedStops(),
     stock,
     tops: decoders.tops(),
     measured: decoders.measured(),

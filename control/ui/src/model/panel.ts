@@ -313,6 +313,46 @@ function readOverdue(trains: unknown): Overdue[] | null {
   return read;
 }
 
+/** Why `layout` stopped a train a throttle holds (BUS.md,
+ *  `state/forced_stops`). */
+export type ForcedStopReason = "far_sensor" | "occupied" | "point" | "turned";
+
+const FORCED_STOP_REASONS: ReadonlySet<unknown> = new Set<ForcedStopReason>([
+  "far_sensor",
+  "occupied",
+  "point",
+  "turned",
+]);
+
+/** One train's forced stop (GLOSSARY.md, **Forced stop**). */
+export interface ForcedStop {
+  reason: ForcedStopReason;
+  /** The block it was stopped in, or the point's address for `point`. */
+  at: string;
+}
+
+/** What `state/forced_stops` lists, by train, or `null` for a row that cannot
+ *  be read. All of it or none, as `readOverdue` reads its row and as
+ *  `lib/payload.py` reads this one. */
+function readForcedStops(trains: unknown): Map<string, ForcedStop> | null {
+  if (!Array.isArray(trains)) return null;
+  const read = new Map<string, ForcedStop>();
+  for (const entry of trains as unknown[]) {
+    const { train, reason, at } = (entry ?? {}) as Record<string, unknown>;
+    if (
+      typeof train !== "string" ||
+      train === "" ||
+      typeof at !== "string" ||
+      at === "" ||
+      !FORCED_STOP_REASONS.has(reason)
+    ) {
+      return null;
+    }
+    read.set(train, { reason: reason as ForcedStopReason, at });
+  }
+  return read;
+}
+
 /**
  * What a run paints over the drawing: everything the canvas draws in run mode
  * and nothing it works out for itself (ui/PANEL.md, #168).
@@ -579,6 +619,9 @@ export class Panel {
    *  the row (#1192). Read and never derived: the allowance is `layout`'s to
    *  time. */
   private overdueRows: Overdue[] = [];
+  /** The trains `layout` last said it stopped under their throttles, by train,
+   *  whole from the row (#1973). Read and never derived. */
+  private forcedRows: ReadonlyMap<string, ForcedStop> = new Map();
   /** The railroad's driving mode, as `layout` last said on `state/driving`,
    *  `null` before it has said anything
    *  ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)). */
@@ -709,6 +752,7 @@ export class Panel {
     this.brokenRules = [];
     this.unknownRows = [];
     this.overdueRows = [];
+    this.forcedRows = new Map();
     this.drivingWord = null;
     this.powerWord = null;
     this.faultWord = null;
@@ -1050,6 +1094,13 @@ export class Panel {
         // read is dropped and the last value stands (BUS.md).
         const read = readOverdue(event["trains"]);
         if (read !== null) this.overdueRows = read;
+        return;
+      }
+      case "forced_stops": {
+        // The trains stopped under their throttles, whole from the topic, read
+        // as `overdue` is (#1973).
+        const read = readForcedStops(event["trains"]);
+        if (read !== null) this.forcedRows = read;
         return;
       }
       case "aspects": {
@@ -1614,6 +1665,15 @@ export class Panel {
    */
   speeds(): ReadonlyMap<string, Speeds> {
     return this.running;
+  }
+
+  /**
+   * Each train's forced stop, as `layout` last said on `state/forced_stops`.
+   * A train the map does not name is not stopped, and none is before the row
+   * is heard (#1973).
+   */
+  forcedStops(): ReadonlyMap<string, ForcedStop> {
+    return this.forcedRows;
   }
 
   /**
