@@ -995,6 +995,44 @@ def overdue(payload: object) -> frozenset[str] | None:
     return _all_or_none(payload, "trains", lambda entry: _name(_field(entry, "train")))
 
 
+FORCED_STOP_REASONS = ("far_sensor", "occupied", "point", "turned")
+"""Why `layout` stopped a train under a throttle (BUS.md)."""
+
+
+@dataclass(frozen=True)
+class ForcedStop:
+    """Why `layout` stopped a train under a throttle, one of
+    `FORCED_STOP_REASONS`, and where: a block, or a point's address for
+    `point`."""
+
+    reason: str
+    at: str
+
+
+def forced_stops(payload: object) -> dict[str, ForcedStop] | None:
+    """Each train `state/forced_stops` lists, with why and where it was
+    stopped, or None for a row that cannot be read, which is dropped and leaves
+    the last value standing (BUS.md).
+
+    All of it or none, as `overdue` is: one entry that lacks one of its three
+    strings or has another reason drops the row (#1971).
+    """
+    if not isinstance(payload, dict):
+        return None
+    entries = cast(dict[str, object], payload).get("trains")
+    if not isinstance(entries, list):
+        return None
+    listed: dict[str, ForcedStop] = {}
+    for entry in cast(list[object], entries):
+        train, reason, at = (
+            _name(_field(entry, key)) for key in ("train", "reason", "at")
+        )
+        if train is None or at is None or reason not in FORCED_STOP_REASONS:
+            return None
+        listed[train] = ForcedStop(reason, at)
+    return listed
+
+
 def set_transits(payload: object) -> frozenset[str] | None:
     """The transits `state/set` lists, or None for a row that cannot be read,
     which is dropped and leaves the last value standing (BUS.md).

@@ -19,6 +19,7 @@ from tc49.lib.payload import (
     ClockSet,
     Command,
     EntryWanted,
+    ForcedStop,
     Gesture,
     Grant,
     KeptAllocation,
@@ -43,6 +44,7 @@ from tc49.lib.payload import (
     desired_speed,
     detected,
     driving,
+    forced_stops,
     gesture,
     grant,
     granted_aspect,
@@ -918,6 +920,43 @@ def test_the_overdue_row_reads_as_the_trains_it_lists() -> None:
     ]
     for payload in refused:
         assert overdue(payload) is None, payload
+
+
+def test_the_forced_stops_row_reads_as_each_train_with_its_reason_and_place() -> None:
+    """A consumer may branch on the reason, so one it does not know is the
+    whole row dropped, as an entry missing a field is (#1971)."""
+    assert forced_stops({"at": 1.0, "trains": []}) == {}
+    entries = [
+        {"train": "express_2", "reason": "far_sensor", "at": "up_e"},
+        {"train": "freight_1", "reason": "occupied", "at": "dn_e"},
+        {"train": "goods", "reason": "point", "at": "12"},
+        {"train": "local", "reason": "turned", "at": "yard_w"},
+    ]
+    assert forced_stops({"at": 1.0, "trains": entries}) == {
+        "express_2": ForcedStop("far_sensor", "up_e"),
+        "freight_1": ForcedStop("occupied", "dn_e"),
+        "goods": ForcedStop("point", "12"),
+        "local": ForcedStop("turned", "yard_w"),
+    }
+    entry = entries[0]
+    refused: list[object] = [
+        None,
+        {},
+        {"trains": None},
+        {"trains": "express_2"},
+        {"trains": ["express_2"]},
+        {"trains": [{"reason": "far_sensor", "at": "up_e"}]},
+        {"trains": [{"train": "express_2", "at": "up_e"}]},
+        {"trains": [{"train": "express_2", "reason": "far_sensor"}]},
+        {"trains": [{**entry, "train": ""}]},
+        {"trains": [{**entry, "at": ""}]},
+        {"trains": [{**entry, "at": 12}]},
+        {"trains": [{**entry, "reason": "braked"}]},
+        {"trains": [{**entry, "reason": ["far_sensor"]}]},
+        {"trains": [entry, {**entry, "train": "goods", "reason": "braked"}]},
+    ]
+    for payload in refused:
+        assert forced_stops(payload) is None, payload
 
 
 def test_the_set_row_reads_as_the_transits_it_lists() -> None:
