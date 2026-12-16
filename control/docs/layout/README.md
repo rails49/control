@@ -1091,9 +1091,12 @@ the row where its wait ends. The row is published only where the list changed.
 
 The speed asked is the lever's, so a train whose brake is held with the lever up
 is listed. A train whose lever is at `0`, standing or still slowing to it, is
-stopped, waits for nothing and is not listed. A lever refused as a reversal
-(below) is not listed, also where the leading end then changes, nor is a train
-no throttle holds.
+stopped, waits for nothing and is not listed. The same holds for a train still
+running at the speed it had when its throttle took it, with no speed sent by
+that throttle since: the throttle page's slider is at 0. `turned` is the
+exception and lists that train too. A lever refused as a reversal (below) is not
+listed, also where the leading end then changes, nor is a train no throttle
+holds.
 
 **The lever** is `tc49/layout/throttle_wanted`, a speed in scale km/h signed
 for the train — positive is the way the train faces — and the `throttle`
