@@ -38,6 +38,7 @@ from tc49.layout.interface import (
     DRIVING,
     DRIVING_WANTED,
     FACING,
+    FORCED_STOPS,
     MOVE,
     OVERDUE,
     PLACED,
@@ -1237,6 +1238,32 @@ def test_a_load_clears_the_overdue_trains_and_the_next_build_says_none(
         ),
     ), "the next build never said the row"
     assert rows(heard, OVERDUE)[-1]["trains"] == []
+    witness.close()
+
+
+def test_a_load_clears_the_forced_stops_and_the_next_build_says_none(
+    broker: Broker, store: Store, app: App, root: Path
+) -> None:
+    """A train another railroad left in a forced stop says nothing here, so the
+    row is cleared with the others this app owns and the next build says it
+    empty (#1971, ADR-0060)."""
+    assert FORCED_STOPS in OWNED
+    drawn(root, "facing-pair")
+    store.start()
+    witness, heard = watching(broker)
+    app.start()
+    assert drained(witness, lambda: rows(heard, FORCED_STOPS) != []), "no row came"
+    assert rows(heard, FORCED_STOPS)[-1]["trains"] == []
+
+    witness.publish(RAILROAD_WANTED, {"railroad": "facing-pair"})
+    assert drained(
+        witness,
+        lambda: (
+            rows(heard, RAILROAD)[-1].get("name") == "facing-pair"
+            and len(rows(heard, FORCED_STOPS)) >= 2
+        ),
+    ), "the next build never said the row"
+    assert rows(heard, FORCED_STOPS)[-1]["trains"] == []
     witness.close()
 
 

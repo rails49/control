@@ -33,6 +33,7 @@ from tests.layout.railroad import (
     DEVICE_LINK,
     DEVICE_TRACK,
     DRIVING,
+    FORCED_STOPS,
     FUNCTIONS,
     OVERDUE,
     POWER,
@@ -150,8 +151,8 @@ def test_the_railroad_comes_up_off_before_anything_else() -> None:
     off, then what the app believes about it, then who drives: people, with
     no train in a throttle (ADR-0079), no function on (#849), the railroad's
     settings (#1125), every sensor unknown (#1148, #1151), no train
-    overdue (#1189), no transit set (#1425) and no train placed
-    (#1565)."""
+    overdue (#1189), none in a forced stop (#1971), no transit set (#1425)
+    and no train placed (#1565)."""
     clock = Clock()
     bus = InProcessBus(clock)
     seen = heard(bus, "tc49/#")
@@ -168,6 +169,7 @@ def test_the_railroad_comes_up_off_before_anything_else() -> None:
         (SETTINGS, {"at": 0.0, **settings_row()}),
         (UNKNOWN_SENSORS, {"at": 0.0, "sensors": unheard()}),
         (OVERDUE, {"at": 0.0, "trains": []}),
+        (FORCED_STOPS, {"at": 0.0, "trains": []}),
         (SET, {"at": 0.0, "transits": []}),
         (SPEEDS, {"at": 0.0, "speeds": {}}),
     ]

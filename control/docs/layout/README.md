@@ -47,6 +47,7 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/state/power`, `tc49/layout/state/driving`,
 `tc49/layout/state/taken`, `tc49/layout/state/functions`,
 `tc49/layout/state/unknown_sensors`, `tc49/layout/state/overdue`,
+`tc49/layout/state/forced_stops`,
 `tc49/layout/state/settled/sensor/<block>.<end>`, `tc49/layout/pass_timed`,
 `tc49/layout/cv_asked` and `tc49/layout/cv_answered`.
 
