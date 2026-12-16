@@ -1,7 +1,7 @@
 """Tests of scripts/model.py. None reaches GitHub.
 
 Run from the repository root:
-    uv run --no-project --with pytest pytest -p no:cacheprovider scripts
+    uv run --no-project --with pytest pytest -p no:cacheprovider scripts/test_model.py
 """
 
 import hashlib

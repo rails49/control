@@ -1,7 +1,7 @@
 """Tests of scripts/gate.py.
 
 Run from the repository root:
-    uv run --no-project --with pytest pytest -p no:cacheprovider scripts
+    uv run --no-project --with pytest pytest -p no:cacheprovider scripts/test_gate.py
 """
 
 import re

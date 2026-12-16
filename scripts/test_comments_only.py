@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from comments_only import check
 
 BEFORE = '''"""A module."""
@@ -78,7 +80,7 @@ def test_an_added_and_a_deleted_file_fail(tmp_path: Path) -> None:
     assert check(repo, ["a"]) == ["a/four.py: added", "a/one.py: deleted", "a/three.py: added"]
 
 
-def test_only_python_files_under_the_paths_are_compared(tmp_path: Path) -> None:
+def test_only_source_files_under_the_paths_are_compared(tmp_path: Path) -> None:
     repo = branch(tmp_path)
     (repo / "a/two.py").write_text("LIMIT = 4\n")
     (repo / "a/notes.md").write_text("Notes.\n")
@@ -100,3 +102,76 @@ def test_a_file_whose_name_is_not_ascii_is_compared(tmp_path: Path) -> None:
     (repo / "a/größe.py").write_text(BEFORE)
     git(repo, "add", "a/größe.py")
     assert check(repo, ["a"]) == ["a/größe.py: added"]
+
+
+TS_BEFORE = """/** A pane. */
+import { css, html } from "lit";
+
+// How many.
+export const LIMIT = 3;
+
+export const STYLE = css`
+  /* The edge. */
+  p { color: red; }
+`;
+
+export function drawn(n: number) {
+  /** The text. */
+  return html`<p>${n /* counted */} of ${LIMIT}</p>`; // for now
+}
+"""
+
+TS_TRIMMED = """import { css, html } from "lit";
+
+export const LIMIT = 3;
+
+export const STYLE = css`
+  /* The edge. */
+  p { color: red; }
+`;
+
+/** Draws `n` of the limit. */
+export function drawn(n: number) {
+  return html`<p>${n} of ${LIMIT}</p>`;
+}
+"""
+
+
+def typescript(tmp_path: Path) -> Path:
+    """A checkout whose origin/main holds TS_BEFORE as a/pane.ts."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a/pane.ts").write_text(TS_BEFORE)
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "before")
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return tmp_path
+
+
+def test_a_change_to_typescript_comments_passes(tmp_path: Path) -> None:
+    repo = typescript(tmp_path)
+    (repo / "a/pane.ts").write_text(TS_TRIMMED)
+    assert check(repo, ["a"]) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("LIMIT = 3", "LIMIT = 4"),
+        ("n: number", "n: string"),
+        (" of ", " out of "),
+        ("/* The edge. */", ""),
+        ('"lit"', '"lit/html.js"'),
+    ],
+)
+def test_a_change_to_typescript_code_fails(tmp_path: Path, old: str, new: str) -> None:
+    repo = typescript(tmp_path)
+    assert old in TS_TRIMMED
+    (repo / "a/pane.ts").write_text(TS_TRIMMED.replace(old, new))
+    assert check(repo, ["a"]) == ["a/pane.ts: the code differs"]
+
+
+def test_typescript_that_does_not_parse_fails(tmp_path: Path) -> None:
+    repo = typescript(tmp_path)
+    (repo / "a/pane.ts").write_text(TS_BEFORE + "export const = ;\n")
+    assert check(repo, ["a"]) == ["a/pane.ts: does not parse"]
