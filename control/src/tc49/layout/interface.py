@@ -1019,6 +1019,10 @@ class LayoutInterface:
         # The held trains standing until their throttle sends `0`, and the list
         # on `state/forced_stops` (#1421, #1972).
         self._forced = ForcedStops()
+        # The held trains whose throttle has asked a speed other than 0 since
+        # it took them. One that is not among them runs at the speed it had at
+        # the take, with its lever at 0.
+        self._levered: set[str] = set()
         # The bit on each `wanted/function` row this app knows of, by address
         # and function number: its own writes and the rows a bus that
         # outlived it hands back, which is what `state/functions` is made of.
@@ -1976,17 +1980,21 @@ class LayoutInterface:
             self._to_put_back.append(train)
 
     def _force_stop(self, train: str, reason: str, at: str) -> None:
-        """`_stop`, which for a train a throttle holds whose speed asked is
-        not 0 is a forced stop (GLOSSARY.md, **Forced stop**, #1972): the
-        train is listed on `state/forced_stops` with `reason` and `at`
-        (BUS.md), the row published before the `0.0`, and stands until its
-        throttle sends `0` (`_on_throttle_wanted`, #1421). A held brake does
-        not change the speed asked (`Momentum.asked`). A train in that wait is
-        asked 0, so a second cause leaves its entry as it is."""
-        if train in self._taken and self._momentum.asked(train) != 0.0:
-            self._forced.force(train, reason, at)
-            self._publish_forced_stops()
+        """`_stop`, which is a forced stop (`_list_forced`) for a train whose
+        throttle asks it a speed other than 0: the speed asked is the lever's
+        (`_levered`), whether the brake is held or not (`Momentum.asked`). A
+        train that waits for a `0` is asked 0, so a second cause leaves its
+        entry as it is."""
+        if train in self._levered and self._momentum.asked(train) != 0.0:
+            self._list_forced(train, reason, at)
         self._stop(train)
+
+    def _list_forced(self, train: str, reason: str, at: str) -> None:
+        """The train listed on `state/forced_stops` with `reason` and `at`, to
+        stand until its throttle sends `0` (`_on_throttle_wanted`). Called
+        before its `0.0` is written."""
+        self._forced.force(train, reason, at)
+        self._publish_forced_stops()
 
     def _end_wait(self, train: str) -> None:
         """The train's wait for its throttle's `0` ended, if it was in one,
@@ -2397,8 +2405,7 @@ class LayoutInterface:
         the person's first movement of the lever changes it: writing zero
         would stop a running train the instant somebody selected it (#207).
         What changes is the far sensor's stop: its first `occupied` report
-        writes the train `0.0` at once rather than at the arrival, and a train
-        running there stands until the throttle sends `0` (`_stand`). A
+        writes the train `0.0` at once rather than at the arrival (`_stand`). A
         braking for the target of a centered stop under way when the take
         comes goes on to its `0.0`. A take is a new start from 0 on the page,
         so it ends that wait for the train it takes (`_end_wait`).
@@ -2534,6 +2541,7 @@ class LayoutInterface:
         """
         if self._taken.pop(train, None) is None:
             return
+        self._levered.discard(train)
         self._end_wait(train)
         self._momentum.release_brake(train)
         self._momentum.shunt(train, False)
@@ -2768,8 +2776,10 @@ class LayoutInterface:
             self._momentum.at_once(train, speed)
         else:
             self._momentum.lever(train, speed, brake=turned.braking)
-        if speed != 0.0 and self._momentum.under_way(train):
-            self._driven.add(train)
+        if speed != 0.0:
+            self._levered.add(train)
+            if self._momentum.under_way(train):
+                self._driven.add(train)
 
     # -- a train's functions ------------------------------------------------
 
@@ -3158,7 +3168,8 @@ class LayoutInterface:
             if train not in self._taken:
                 continue
             if self._momentum.asked(train) != 0.0:
-                self._force_stop(train, "turned", self._position[train])
+                self._list_forced(train, "turned", self._position[train])
+                self._stop(train)
             elif self._momentum.refused(train):
                 self._forced.wait_unlisted(train)
         # Every move held for a facing meets every rule again, this value

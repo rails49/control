@@ -255,6 +255,64 @@ def test_a_train_whose_lever_is_at_0_is_not_listed(
     assert rig.listed() == []
 
 
+def taken_over() -> Rig:
+    """`single` taken while `layout` drives it on its move."""
+    rig = Rig()
+    rig.moves()
+    rig.runs(5.0)
+    takes(rig.bus, "single")
+    rig.clear()
+    return rig
+
+
+def taken_again() -> Rig:
+    """`single` run up by its throttle, released and taken again, running on
+    throughout."""
+    rig = driven()
+    gives(rig.bus, "single")
+    takes(rig.bus, "single")
+    rig.clear()
+    return rig
+
+
+@pytest.mark.parametrize("cause", [far, blocked, wrong_point])
+@pytest.mark.parametrize("taken", [taken_over, taken_again])
+def test_a_train_whose_throttle_has_sent_no_speed_since_the_take_is_not_listed(
+    cause: Callable[[Rig], None], taken: Callable[[], Rig]
+) -> None:
+    """The panel's slider is at 0. The train is stopped, and the first lever
+    frame drives it."""
+    rig = taken()
+
+    cause(rig)
+    assert rig.said[-1] == STOPPED
+    rig.clear()
+    turns(rig.bus, "single", 50)
+
+    assert rig.said == [STARTED]
+    assert rig.listed() == []
+
+
+@pytest.mark.parametrize(
+    ("cause", "stop"),
+    [
+        (far, entry("far_sensor", "dn_e")),
+        (blocked, entry("occupied", "dn_e")),
+        (wrong_point, entry("point", "12")),
+    ],
+)
+@pytest.mark.parametrize("taken", [taken_over, taken_again])
+def test_a_train_whose_throttle_has_sent_a_speed_since_the_take_is_listed(
+    cause: Callable[[Rig], None], stop: Payload, taken: Callable[[], Rig]
+) -> None:
+    rig = taken()
+    turns(rig.bus, "single", 50)
+
+    cause(rig)
+
+    assert rig.said[-2:] == [[stop], STOPPED]
+
+
 @pytest.mark.parametrize("cause", [None, *CAUSES])
 def test_a_refused_reversal_is_not_listed(cause: Callable[[Rig], None] | None) -> None:
     """Nor where another cause comes after it, a changed leading end, which
