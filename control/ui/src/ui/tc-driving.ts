@@ -316,11 +316,6 @@ export class TcDriving extends LitElement {
     return driveRefusal(this.linked, this.power);
   }
 
-  /** Whether the brake or a momentary function's button is held now. */
-  get holding(): boolean {
-    return this.braked !== null || this.held.size > 0;
-  }
-
   /** *Reset* pressed on the forced stop over this panel: the slider to 0 and
    *  the stop button's frame, the reverser left as it is (#1973). */
   reset(): void {
@@ -869,6 +864,7 @@ export class TcDriving extends LitElement {
     if (!this.live || this.cab?.shunting || this.braked !== null) return;
     this.braked = train;
     this.ask(train, { braking: true });
+    this.sayHolding();
   }
 
   /** The brake let go of: one frame with `braking` false, once for each hold
@@ -878,6 +874,7 @@ export class TcDriving extends LitElement {
     if (train === null) return;
     this.braked = null;
     this.ask(train, { braking: false });
+    this.sayHolding();
   }
 
   /** A function pressed: one `function_wanted` asking for the opposite of
@@ -898,6 +895,7 @@ export class TcDriving extends LitElement {
     if (!this.live || this.cab?.train !== train || this.held.has(name)) return;
     this.held.set(name, train);
     this.switching(train, name, true);
+    this.sayHolding();
   }
 
   /** A momentary function's button let go of: one `function_wanted` for off,
@@ -915,6 +913,7 @@ export class TcDriving extends LitElement {
       function: name,
       on: false,
     });
+    this.sayHolding();
   }
 
   /** Every hold on the panel let go of, the brake's too, as `letting` lets
@@ -938,6 +937,13 @@ export class TcDriving extends LitElement {
     this.braked = null;
     this.drag = null;
     this.lettingFunctions();
+    this.sayHolding();
+  }
+
+  /** `holding-changed`, to the panel: whether the brake or a momentary
+   *  function's button is held now. Said as each hold starts and ends. */
+  private sayHolding(): void {
+    this.say<boolean>("holding-changed", this.braked !== null || this.held.size > 0);
   }
 
   /** An event for the page. A panel being removed is out of the page

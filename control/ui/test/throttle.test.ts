@@ -3326,7 +3326,20 @@ describe("a row of throttles", () => {
     expect(columns(shell)[0]!.shadowRoot!.activeElement).toBe(brake);
 
     pointer(brake, "pointerup");
-    await running(shell, -12);
+    await settled(shell);
+    expect(overlaid.shadowRoot!.activeElement).toBe(resetOf(overlaid));
+  });
+
+  it("gives Reset the focus as the panel with the hold loses its train", async () => {
+    const shell = await two();
+    const brake = columns(shell)[0]!.renderRoot.querySelector<HTMLElement>("button.brake")!;
+    brake.focus();
+    pointer(brake, "pointerdown");
+    await stops(shell, { ...STOPPED, train: "shunter" });
+    const overlaid = overlay(shell)!;
+
+    await said(shell, TAKEN, { taken: { shunter: throttling(shell).throttleFor(1) } });
+
     expect(overlaid.shadowRoot!.activeElement).toBe(resetOf(overlaid));
   });
 

@@ -623,7 +623,8 @@ owning its own train's slider and reverser — with the clock in
 is `ui/src/ui/tc-forced-stop.ts` while the train is under a forced stop: it is
 given the reason with its block or point, why nothing can be sent, and whether
 it may take the focus, and sends `reset-wanted` to the panel, which has the
-driving controls send the frame. The app
+driving controls send the frame. The driving controls send `holding-changed`
+to the panel as a hold on them starts or ends. The app
 hands the view the session's `throttleFor`, and each panel hands its id to
 what it holds. The picture sends `selector-wanted` and the close button
 `selector-closed`, both to the panel and neither to the app; the panel notes

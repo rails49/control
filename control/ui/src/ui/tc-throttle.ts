@@ -109,6 +109,10 @@ export class TcThrottle extends LitElement {
    *  the selector open. */
   private chosen = new Map<number, string>();
 
+  /** The slots whose panel has its brake or a momentary function's button
+   *  held, as `holding-changed` last said. */
+  @state() private holding: ReadonlySet<number> = new Set();
+
   private watch = new ResizeObserver((entries) => {
     for (const entry of entries) {
       this.width = entry.contentRect.width;
@@ -150,7 +154,8 @@ export class TcThrottle extends LitElement {
 
   /** Close each selector whose choice `state/taken` now names its panel's
    *  throttle for, and forget the open ones whose panel holds no train: the
-   *  selector is shown in place there anyway. */
+   *  selector is shown in place there anyway. A panel with no train has no
+   *  button held either. */
   private settle(): void {
     const open = new Set(this.open);
     for (const [slot, train] of this.chosen) {
@@ -160,6 +165,18 @@ export class TcThrottle extends LitElement {
     }
     for (const slot of open) if (this.held(slot) === undefined) open.delete(slot);
     if (open.size !== this.open.size) this.open = open;
+    for (const slot of this.holding) {
+      if (this.held(slot) === undefined) this.holds(slot, false);
+    }
+  }
+
+  /** Note whether a button is held on slot `slot`'s panel. */
+  private holds(slot: number, holding: boolean): void {
+    if (holding === this.holding.has(slot)) return;
+    const slots = new Set(this.holding);
+    if (holding) slots.add(slot);
+    else slots.delete(slot);
+    this.holding = slots;
   }
 
   /** Open or close slot `slot`'s selector. */
@@ -225,6 +242,8 @@ export class TcThrottle extends LitElement {
               .railroad=${this.railroad}
               .clock=${this.clock}
               @selector-wanted=${() => this.opening(slot, true)}
+              @holding-changed=${(event: CustomEvent<boolean>) =>
+                this.holds(slot, event.detail)}
             ></tc-driving>
             ${this.open.has(slot) ? selector(true) : nothing}
             ${stop === null
@@ -244,10 +263,9 @@ export class TcThrottle extends LitElement {
   }
 
   /** Whether a button is held on a panel other than slot `slot`'s. Its hold
-   *  ends as it loses the focus, so *Reset* must not take that: a brake let go
-   *  of would set the train under it running again (#1973). */
+   *  ends as it loses the focus, so *Reset* waits for it (#1973). */
   private holdingBeside(slot: number): boolean {
-    return this.slots.some((one) => one !== slot && this.driver(one)?.holding);
+    return [...this.holding].some((one) => one !== slot);
   }
 
   /** The cab of the train `state/taken` names slot `slot`'s throttle for,
