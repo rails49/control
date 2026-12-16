@@ -542,6 +542,7 @@ describe("Ordering", () => {
       "driving",
       "exhausted",
       "facing",
+      "forced_stops",
       "functions",
       "makes",
       "moving",

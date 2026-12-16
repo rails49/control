@@ -60,6 +60,7 @@ FUNCTION_WANTED = "tc49/layout/function_wanted"
 FUNCTIONS = "tc49/layout/state/functions"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
 OVERDUE = "tc49/layout/state/overdue"
+FORCED_STOPS = "tc49/layout/state/forced_stops"
 SET = "tc49/layout/state/set"
 SPEEDS = "tc49/layout/state/speeds"
 BLOCK_LENGTHS = "tc49/occupancy/state/block_lengths"
@@ -237,6 +238,14 @@ def test_the_trains_layout_stopped_for_not_arriving_are_state_no_page_writes() -
     assert is_state_topic(OVERDUE)
     assert TOPICS[OVERDUE].fields == (AT, "trains")
     assert OVERDUE not in INBOUND
+
+
+def test_the_trains_stopped_under_a_throttle_are_state_no_page_writes() -> None:
+    """Which trains are in a forced stop is what the binding running says, and
+    a page only reads it (#1971)."""
+    assert is_state_topic(FORCED_STOPS)
+    assert TOPICS[FORCED_STOPS].fields == (AT, "trains")
+    assert FORCED_STOPS not in INBOUND
 
 
 def test_the_transits_whose_points_are_set_are_state_no_page_writes() -> None:

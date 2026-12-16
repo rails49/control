@@ -344,6 +344,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/sensor` | event | any | what one sensor reads, from whatever watches it, at least once a second ([#1147](https://github.com/rails49/control/issues/1147)) |
 | `tc49/layout/state/unknown_sensors` | state | layout, simulator | the sensors that are not reporting ([#1148](https://github.com/rails49/control/issues/1148)) |
 | `tc49/layout/state/overdue` | state | layout, simulator | the trains `layout` stopped because a move did not arrive within the arrival allowance ([#1189](https://github.com/rails49/control/issues/1189)) |
+| `tc49/layout/state/forced_stops` | state | layout, simulator | the trains `layout` stopped under a throttle that asked them a speed ([#1971](https://github.com/rails49/rails49/issues/1971)) |
 | `tc49/layout/state/set` | state | layout, simulator | the transits whose points are set ([#1425](https://github.com/rails49/control/issues/1425)) |
 | `tc49/layout/state/settled/sensor/<block>.<end>` | state | layout, simulator | the level one sensor has read for long enough, `occupied` for the confirm time and `clear` for the clear hold ([#1168](https://github.com/rails49/control/issues/1168), [#1170](https://github.com/rails49/control/issues/1170), [rails49/.github#88](https://github.com/rails49/.github/issues/88)) |
 | `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([control's control's ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
@@ -703,6 +704,34 @@ what a drop would cost:
   ([#1192](https://github.com/rails49/control/issues/1192)). A consumer with no row yet treats no train as
   overdue, and a payload that cannot be read is dropped and the last value
   stands ([#1189](https://github.com/rails49/control/issues/1189)).
+- `tc49/layout/state/forced_stops` — `trains`: a list sorted by `train`, each
+  `{train, reason, at}`, all three non-empty strings. `train` is a train a
+  throttle holds that `layout` stopped while its throttle asked it a speed
+  other than 0 ([GLOSSARY.md](../../control/GLOSSARY.md), **Forced stop**).
+  `reason` is an enum, which a consumer may branch on, and `at` goes with it:
+  - `far_sensor`: the train reached the far sensor of its move's block. `at`
+    is the block.
+  - `occupied`: its head came into a block whose far sensor already read
+    `occupied`. `at` is the block.
+  - `point`: a point of its move reported another position than the one asked.
+    `at` is the point's address.
+  - `turned`: its leading end changed. `at` is the block the train stands in,
+    as `layout` holds its position.
+
+  Published from the constructor as `trains: []`, so a client that joins is
+  served a value
+  ([control's control's ADR-0032](../../control/docs/adr/0032-a-joining-client-is-served-the-runs-retained-state.md)),
+  and whenever the list changes. The constructor runs at each build, after a
+  load has cleared the row with the others the binding owns, as for
+  `state/overdue`. `layout` publishes the row before it writes the train's
+  `0.0`. A train leaves the list when its wait for a `0` ends: at the
+  throttle's `0`, a take, a release (a silent throttle's included),
+  `train_placed`, `train_removed`, and `state/power` reading `off`. `layout`
+  lists the trains; the simulator, in its place, publishes the row empty and
+  never changes it. Its one consumer is the throttle view. A consumer with no
+  row yet treats no train as stopped, and a payload that cannot be read is
+  dropped and the last value stands
+  ([#1971](https://github.com/rails49/rails49/issues/1971)).
 - `tc49/layout/state/set` — `transits`: a sorted list of transit ids
   (`<connection>.<transit>`), the transits whose points are **set**: every
   point the transit needs written at the position it needs, past its point gap

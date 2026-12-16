@@ -551,6 +551,7 @@ export const STATE_NAMES: ReadonlySet<string> = new Set([
   "settings",
   "unknown_sensors",
   "overdue",
+  "forced_stops",
   "set",
   "speeds",
   "block_lengths",

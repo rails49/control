@@ -601,6 +601,12 @@ throttle takes it, or it is placed or removed. Its route and locks stay held, an
 nothing retries ([BUS.md](../bus/docs/BUS.md)).
 _Avoid_: late, stalled (one cause), timed out, expired
 
+**Forced stop**:
+`layout` stopping a train a throttle holds that was asked a speed. The train then
+stands until its throttle resets it ([THROTTLE.md](docs/ui/THROTTLE.md)).
+_Avoid_: emergency stop (track power cut for the whole railroad), emergency
+brake, overrun
+
 **Cancellation**:
 A request ended without the train arriving, because a person cancelled it,
 placed the train somewhere, or turned **without sensors** on or off, which ends
