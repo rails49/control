@@ -225,10 +225,9 @@ reported point has a `device/point` saying the position the `align` asked
 for, so a point that fails to throw holds the train at its signal rather than
 sending it the wrong way. From when the move is acted on until its entry
 sensor has read occupied then clear, the train then being past the points, a reported point saying another
-position stops the train, as an arrival does. A throttle whose train was asked
-a speed sends `0` first (*Who drives* below), and may then drive it on over the
-point. What the block left reads does not come into it. A throw by hand waits
-for nothing
+position stops the train, as an arrival does. For a held train whose throttle
+asks it a speed this is a forced stop (*Who drives* below). What the block left
+reads does not come into it. A throw by hand waits for nothing
 ([ADR-0097](../adr/0097-a-reported-point-lies-where-device-point-says-and-a-train-waits-for-it.md)).
 
 **The near-end check.** A `move` is acted on only if that train is standing at
@@ -795,9 +794,8 @@ is outstanding and `driving`, the far sensor's first `occupied` report writes
 nothing and changes nothing about the move; a reading that does not stand is
 no arrival. A train whose crossing is outstanding and whose train a throttle
 holds is written `0.0` at once in that turn, and stands for its far sensor. A
-train nobody drives is written nothing. A held train whose speed asked is not
-`0` is listed on `tc49/layout/state/forced_stops`, and stands until its
-throttle sends `0` (*Who drives* below).
+train nobody drives is written nothing. For a held train whose throttle asks it
+a speed this is a forced stop (*Who drives* below).
 
 A train stands for its far sensor where a throttle holds it and that sensor
 reported `occupied`, or where it was stopped as its head came in (*A move's
@@ -1069,15 +1067,15 @@ while the others run ([#1154](https://github.com/rails49/control/issues/1154)).
 ([#1421](https://github.com/rails49/control/issues/1421),
 [#1972](https://github.com/rails49/rails49/issues/1972), GLOSSARY.md, **Forced
 stop**). Where this app stops a train a throttle holds whose speed asked is not
-`0`, the train is listed on `tc49/layout/state/forced_stops` as
-`{train, reason, at}`:
+`0`, the train is listed on `tc49/layout/state/forced_stops`
+([BUS.md](../../../bus/docs/BUS.md)) with the reason:
 
-| `reason` | Where | `at` |
-| --- | --- | --- |
-| `far_sensor` | at the first `occupied` report from the far sensor of its move's block, or at the arrival where that report did not stop it | the block |
-| `occupied` | as its head comes into a block whose far sensor already reads `occupied` | the block |
-| `point` | at a reported point of its move saying another position than its `align` asked | the point's address |
-| `turned` | at a facing row that changes its leading end | the block it stands in |
+| `reason` | Where this app stops the train |
+| --- | --- |
+| `far_sensor` | at the first `occupied` report from the far sensor of its move's block, or at the arrival where that report did not stop it |
+| `occupied` | as its head comes into a block whose far sensor already reads `occupied` |
+| `point` | at a reported point of its move saying another position than its `align` asked |
+| `turned` | at a facing row that changes its leading end |
 
 The row goes out before the train's `0.0`. The train then stands until its
 throttle sends `0`: until then each nonzero lever frame writes `0.0`, and the
