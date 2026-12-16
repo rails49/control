@@ -45,6 +45,7 @@ import { decoderStyles } from "../src/ui/tc-decoder.styles.js";
 import { decoderSetupStyles } from "../src/ui/tc-decoder-setup.styles.js";
 import { drivingStyles } from "../src/ui/tc-driving.styles.js";
 import { editorStyles } from "../src/ui/tc-editor.styles.js";
+import { forcedStopStyles } from "../src/ui/tc-forced-stop.styles.js";
 import { menuStyles } from "../src/ui/tc-menu.styles.js";
 import { paletteStyles } from "../src/ui/tc-palette.styles.js";
 import { panelStyles } from "../src/ui/tc-panel.styles.js";
@@ -69,6 +70,7 @@ const sheets: Record<string, CSSResult> = {
   drivingStyles,
   editorStyles,
   exportStyles,
+  forcedStopStyles,
   menuStyles,
   paletteStyles,
   panelStyles,
