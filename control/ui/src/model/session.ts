@@ -342,6 +342,8 @@ export class Session {
   /** Whether the panel model has read `state/taken` since this connection or
    *  the model began. Until then no holder means not heard yet. */
   private takenHeard = false;
+  /** The same of `state/forced_stops`. */
+  private stopsHeard = false;
   /** The railroad ON is waiting to see built, and the stamp of the row last
    *  heard when its save landed — `saving` while the save is still out —
    *  `null` while ON waits for nothing (ADR-0085, decision 2). */
@@ -478,6 +480,7 @@ export class Session {
       this.review = review;
       this.sensors.clear();
       this.takenHeard = false;
+      this.stopsHeard = false;
       for (const event of this.held ?? []) this.applied(event);
       this.held = null;
     } else if (review !== this.review) {
@@ -519,6 +522,7 @@ export class Session {
       this.lengths = new Map();
       this.allocated = false;
       this.takenHeard = false;
+      this.stopsHeard = false;
       this.connected = true;
       this.trouble = null;
       // Armed here and not where the railroad is named: the broker replays
@@ -779,6 +783,7 @@ export class Session {
   private applied(event: TraceEvent): void {
     this.panel!.apply(event);
     if (event.event === "taken") this.takenHeard = true;
+    if (event.event === "forced_stops") this.stopsHeard = true;
   }
 
   // --- the presses ----------------------------------------------------------
@@ -1163,16 +1168,23 @@ export class Session {
 
   /** Each brake let go of while the broker had gone, released: one
    *  `throttle_wanted` with speed 0, where the new panel's slider stands, and
-   *  `braking` false. Sent once the row names the same railroad again and
-   *  `state/taken` names the same throttle for the train. Dropped where
-   *  either names another or none. */
+   *  `braking` false. Sent once the row names the same railroad again,
+   *  `state/taken` names the same throttle for the train and
+   *  `state/forced_stops` does not list the train. Dropped where either of
+   *  the first two names another or none, and where the last lists the train:
+   *  the `0` would end the stop before a person has pressed *Reset*
+   *  (#1973). */
   private unbrake(): void {
     if (!this.connected || (this.session === null && !this.nameless)) return;
     for (const [train, { throttle, railroad }] of this.unbraked) {
       const same = this.session === railroad;
-      if (same && !this.takenHeard) continue;
+      if (same && !(this.takenHeard && this.stopsHeard)) continue;
       this.unbraked.delete(train);
-      if (same && this.panel?.taken().get(train) === throttle) {
+      if (
+        same &&
+        this.panel?.taken().get(train) === throttle &&
+        !this.panel.forcedStops().has(train)
+      ) {
         this.send(throttleWanted(train, 0, throttle, { braking: false }));
       }
     }

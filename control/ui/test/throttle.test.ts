@@ -2344,6 +2344,7 @@ describe("the brake", () => {
    *  button, and how many frames had gone out by then. */
   async function ready(): Promise<{ shell: TcApp; brake: Element; before: number }> {
     const shell = await driving();
+    await stops(shell);
     await held(shell);
     await reversed(shell);
     await moved(shell, 50);
