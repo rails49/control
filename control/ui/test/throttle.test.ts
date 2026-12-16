@@ -1390,6 +1390,7 @@ describe("the blocks", () => {
       limit: null,
       shunting: false,
       shuntingSpeed: null,
+      stopped: null,
       ...cab,
     };
     controls.throttle = "here";
