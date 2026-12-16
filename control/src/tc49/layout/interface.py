@@ -1972,21 +1972,17 @@ class LayoutInterface:
             self._to_put_back.append(train)
 
     def _force_stop(self, train: str, reason: str, at: str) -> None:
-        """`_stop`, which is a forced stop (`_list_forced`) for a train whose
-        throttle asks it a speed other than 0: the speed asked is the lever's
-        (`_levered`), whether the brake is held or not (`Momentum.asked`). A
-        train that waits for a `0` is asked 0, so a second cause leaves its
-        entry as it is."""
+        """`_stop`, which is a forced stop for a train whose throttle asks it a
+        speed other than 0: the speed asked is the lever's (`_levered`),
+        whether the brake is held or not (`Momentum.asked`). The train is
+        listed on `state/forced_stops` with `reason` and `at` before its `0.0`
+        is written, and stands until its throttle sends `0`
+        (`_on_throttle_wanted`). A train that waits for a `0` is asked 0, so a
+        second cause leaves its entry as it is."""
         if train in self._levered and self._momentum.asked(train) != 0.0:
-            self._list_forced(train, reason, at)
+            self._forced.force(train, reason, at)
+            self._publish_forced_stops()
         self._stop(train)
-
-    def _list_forced(self, train: str, reason: str, at: str) -> None:
-        """The train listed on `state/forced_stops` with `reason` and `at`, to
-        stand until its throttle sends `0` (`_on_throttle_wanted`). Called
-        before its `0.0` is written."""
-        self._forced.force(train, reason, at)
-        self._publish_forced_stops()
 
     def _end_wait(self, train: str) -> None:
         """The train's wait for its throttle's `0` ended, if it was in one,
@@ -3123,9 +3119,9 @@ class LayoutInterface:
         value gives a train another leading end than the one held, and a
         throttle holds the train with a speed other than 0 asked of it, each
         addressed car is written `0.0` in this turn and the change of speed
-        under way ends (`_stop`). The train is listed with the block it stands
-        in and waits for its throttle's `0` (`_list_forced`, #1972), also where
-        that speed is the one it had when the throttle took it.
+        under way ends. Where the speed is the lever's, the train is listed
+        with the block it stands in and waits for its throttle's `0`
+        (`_force_stop`, #1972).
         A train its lever's reversal stopped (ADR-0084), its lever not yet
         sent `0`, is written nothing, is not listed and waits for that `0` the
         same way: the other sign the row gives its lever does not drive it.
@@ -3153,8 +3149,7 @@ class LayoutInterface:
             if train not in self._taken:
                 continue
             if self._momentum.asked(train) != 0.0:
-                self._list_forced(train, "turned", self._position[train])
-                self._stop(train)
+                self._force_stop(train, "turned", self._position[train])
             elif self._momentum.refused(train):
                 self._forced.wait_unlisted(train)
         # Every move held for a facing meets every rule again, this value
