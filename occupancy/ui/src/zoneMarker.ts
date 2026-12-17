@@ -3,9 +3,9 @@ import type { SVGTemplateResult, CSSResult } from 'lit';
 import type { Point } from '@rails49/r49';
 
 /**
- * Exclusion zone rendering for SVG (#1889): a closed polygon with a dark
- * wash, and under the zone tool a dot at each point. The zone being drawn
- * is blue, like the line a track chain traces.
+ * Exclusion zone rendering for SVG: a closed polygon whose wash fades the
+ * photo, or is outlined under the zone tool. The zone being drawn is blue,
+ * like the line a track chain traces.
  *
  * A module rather than a custom element, like the other markers. Its exports
  * must be used together: `zoneMarkerStyles` in the host's `static styles`,
@@ -26,7 +26,11 @@ export const zoneMarkerStyles: CSSResult = css`
     --zone-ink: #60a5fa;
   }
 
-  .zone polygon,
+  .zone polygon {
+    fill: rgba(255, 255, 255, 0.8);
+  }
+
+  .zone.outlined polygon,
   .zone-pending polygon {
     fill: rgba(15, 23, 42, 0.4);
     stroke: var(--zone-ink);
@@ -47,9 +51,9 @@ export interface ZoneSymbolSize {
   readonly dotPx: number;
 }
 
-/** One zone, and with `points` a dot at each of its points. */
-export function renderZone(zone: readonly Point[], size: ZoneSymbolSize, points: boolean): SVGTemplateResult {
-  return svg`<g class="zone">${polygon(zone, size, points)}</g>`;
+/** One zone: a white wash, or with `outlined` an outline, a dark wash and a dot at each of its points. */
+export function renderZone(zone: readonly Point[], size: ZoneSymbolSize, outlined: boolean): SVGTemplateResult {
+  return svg`<g class=${outlined ? 'zone outlined' : 'zone'}>${polygon(zone, size, outlined)}</g>`;
 }
 
 /** The zone being drawn, with a dot at each of its points. */

@@ -558,9 +558,9 @@ coordinates.
 | `stretch` | `Stretch \| null` | A classifier finding's stretch of track ([#440]): `{ points, ink }`, drawn over the tracks and under the cars as a line a gauge wide. The editor passes the current finding's; `null` otherwise |
 | `checkedPoints` | `readonly Point[]` | The current image's checked points ([#441]), each a tick in a disc over the sensors. The editor passes them while a findings file is open, and none otherwise |
 | `ruler` | `RulerDrawing \| null` | The ruler's marks, its legs and the label of its total ([#415], [#416]). `null` under another tool and in the live view |
-| `zones` | `readonly ExclusionZone[]` | The layout's exclusion zones ([#1889]), each a closed polygon with a dark wash, drawn under the tracks. Per layout, so the same on every image. Empty in the live view |
+| `zones` | `readonly ExclusionZone[]` | The layout's exclusion zones ([#1889]), each a closed polygon with a white wash that fades the photo, drawn under the tracks. Per layout, so the same on every image. Empty in the live view |
 | `pendingZone` | `readonly Point[] \| null` | The points of the zone being drawn, blue, with a dot at each. The editor leaves that zone out of `zones` |
-| `zonePoints` | `boolean` | Whether zones show a dot at each point. The editor sets it while the zone tool is chosen |
+| `zonePoints` | `boolean` | Whether zones show a slate outline, a dark wash and a dot at each point, in place of the white wash. The editor sets it while the zone tool is chosen |
 | `blocks` | `readonly BlockDrawing[]` | The blocks Setup draws ([#1897]), each a band over its track with its label, red and dashed where it has no length. Empty in Label, Review and the live view |
 | `pendingBlock` | `Point \| null` | The block tool's first end, a dot |
 | `highlight` | `ViewerHighlight \| null` | The objects a reveal is pointing at — `{ cars, sensors, calibration, trackClicks, blocks }`, ids for the first two, **indices** for the third, pixels for the fourth and names for the fifth ([#1948]). Already resolved by `rr-editor-view`; the viewer draws it and decides nothing. `null` in the live view |
@@ -976,10 +976,10 @@ An exclusion zone's SVG ([#1889]). The exports must be used together.
 
 | Export | Type | Description |
 |---|---|---|
-| `renderZone(points, size, dots)` | `(Point[], ZoneSymbolSize, boolean) => SVGTemplateResult` | The closed polygon, and with `dots` a dot at each point |
+| `renderZone(points, size, outlined)` | `(Point[], ZoneSymbolSize, boolean) => SVGTemplateResult` | The closed polygon with a white wash and no outline, or with `outlined` an outline, a dark wash and a dot at each point |
 | `renderPendingZone(points, size)` | `(Point[], ZoneSymbolSize) => SVGTemplateResult` | The zone being drawn, blue, with a dot at each point |
 | `ZoneSymbolSize` | `{ strokePx, dotPx }` | Screen-constant sizes, in image pixels |
-| `zoneMarkerStyles` | `CSSResult` | The slate ink over a dark wash, blue for the zone being drawn |
+| `zoneMarkerStyles` | `CSSResult` | The white wash, the slate ink over a dark wash for an outlined zone, and blue for the zone being drawn |
 
 ### `checkedMarker.ts`
 
