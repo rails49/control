@@ -284,10 +284,10 @@ for ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A disputed
 block does not count as locked ahead, since no train is sent into it. A train
 that is refused its next move shows `stop`.
 
-Each sweep that grants serves the started trains' next moves first, then the
+Each sweep that grants serves the active trains' next moves first, then the
 waiting requests in list order, then the second blocks of trains whose move
 runs. A train refused its second block asks again at each sweep while its move
-runs, so it is given the block at the reading that frees it. Started trains
+runs, so it is given the block at the reading that frees it. Active trains
 are served by **priority**, then in the order their requests were admitted. A
 second block once locked is kept
 ([#2093](https://github.com/rails49/rails49/issues/2093)).

@@ -97,8 +97,8 @@ Transits do not appear: by Lemma 1 they are never held across a wait, so they
 cannot participate in a circular wait. Transit conflicts are enforced as
 admissibility at the grant itself, not here.
 
-That admissibility is no longer *instantaneous*. A grant reaches one increment
-past what the train needs ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
+That admissibility is no longer *instantaneous*. While its move runs, a train
+is given one increment past what it needs ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
 so a transit is held while the train sits in the block before it, and a
 conflicting transit at that connection is refused for as long as the train
 takes to get there. This costs throughput, not safety: the refused train waits

@@ -159,6 +159,7 @@ views they build for `safe()` come from these questions.
 class LockingStrategy(Protocol):
     def launch(self, req: Request, origin: str, depart: str, state: State) -> Launched | Refused | None: ...
     def grant(self, train: str, state: State) -> Move | Refused: ...
+    def reach_ahead(self, train: str, state: State) -> list[str]: ...
 ```
 
 `launch` is handed the origin and the departure end to route from rather than
@@ -168,21 +169,24 @@ dispatcher's answer, not the strategy's (DISPATCH.md, requests).
 locked; `Refused` carries the reason and one `{resource, holder}` obstacle
 per blocked candidate, the payload of `grant_refused`. `None` from `launch`
 means no candidate route exists (the request is rejected `unreachable`).
-Strategies write nothing: they are handed a `ReadOnlyState`, which `State`
-satisfies and through which `state.locks` cannot be written, and return what
-to lock. The dispatcher hands that to `committing` or `granting` and
-publishes the lock ledger from the effects, so `table.py` is the only code
+`reach_ahead` answers, for a train with a move outstanding, the transit and
+block to lock past the block that move enters, or `[]`; the dispatcher locks
+them with `locking`. Strategies write nothing: they are handed a
+`ReadOnlyState`, which `State` satisfies and through which `state.locks`
+cannot be written, and return what to lock. The dispatcher hands that to
+`committing` or `granting` and publishes the lock ledger from the effects, so `table.py` is the only code
 that changes the table, and `broken` checks the table after every event
 ([ADR-0076](../adr/0076-a-broken-lock-table-holds-the-run.md)).
 
 Two adapters, both real from day one:
 
 - **`FullRoute`** — the baseline. `launch` locks every block and transit of the
-  route or returns `None`; `grant` walks the already-locked route with no check.
+  route or returns `None`; `grant` walks the already-locked route with no check;
+  `reach_ahead` returns `[]`.
   Trivially deadlock-free, low throughput, and the yardstick for makespan.
 - **`Incremental`** — `launch` tries up to `k` candidate routes and takes the
   first whose post-launch state is safe; `grant` gates the next
-  transit-plus-block on the same check.
+  transit-plus-block on the same check, and `reach_ahead` the one after it.
 
 `LockingStrategy`, `FullRoute` and `Incremental` are the dispatcher's public
 names alongside `Dispatcher` itself, because the strategy is chosen by

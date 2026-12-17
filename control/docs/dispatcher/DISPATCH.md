@@ -88,9 +88,10 @@ depth, so a train with a disputed block two ahead is granted at `caution`.
 A move is granted only over a transit on `state/set`. A train whose next
 transit is locked and not yet set waits for it with no `grant_refused`, and
 the row that lists the transit sweeps (ADR-0047). Where the grant would lock
-the transit newly, as when the increment ahead was refused at the previous
-grant, it locks the transit and its block alone, which sends their `align`,
-and the move and the increment ahead follow the row that lists it. A launch
+the transit newly, as when the train was not given it as its second block
+while its previous move ran, it locks the transit and its block alone, which
+sends their `align`. The move follows in the sweep of the row that lists the
+transit, and the second block is asked for in that sweep. A launch
 locks its first increment the same way, and its first move follows in the
 same sweep only where the transit is already set. So the grant's aspect is
 always the one `state/aspects` shows at the end the train leaves by.
@@ -458,7 +459,7 @@ panel shows is what the dispatcher does next.
 higher priority**, lowest number highest and a train with none after every
 train that has one
 ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
-Priority also orders the started trains for their next moves and their second
+Priority also orders the active trains for their next moves and their second
 blocks (*Time model*), and a person's reorder overrides it in the list
 ([#2093](https://github.com/rails49/rails49/issues/2093)).
 
@@ -689,16 +690,16 @@ occupies whatever its tail has not been seen to leave, turnouts included
 **Grant order** — a sweep that grants runs three passes, in this order
 ([#2093](https://github.com/rails49/rails49/issues/2093)):
 
-1. **Next moves.** Each started train with no move outstanding is offered its
+1. **Next moves.** Each active train with no move outstanding is offered its
    next move, without its second block.
 2. **Launches.** The waiting requests in list order, the queue discipline
    above.
-3. **Second blocks.** Each started train with a move outstanding, and nothing
+3. **Second blocks.** Each active train with a move outstanding, and nothing
    locked beyond the block that move enters, asks for the transit and block
    after it (*Locking*). A move granted in this sweep counts, in pass 1 or at
    a launch. A second block not given publishes nothing.
 
-In passes 1 and 3 the started trains go by priority, the highest first, then
+In passes 1 and 3 the active trains go by priority, the highest first, then
 by the order their requests were admitted, then by train id. A train with no
 priority comes after every train that has one, and the priority is the one the
 request took at admission. The list's order does not change. Pass 3 passes
@@ -719,13 +720,13 @@ Serving moves before launches favours makespan and mirrors the progress argument
 [SAFETY.md](SAFETY.md): advancing the first train of the witness ordering is
 always safe, while launching adds a resource holder. Second blocks come last:
 a train without one still moves, at `caution`, while a train without its next
-move, or a request that could start, stands. A running train therefore
-sometimes brakes because a train started ahead of it.
+move, or a request that could start, stands. A train whose move runs
+therefore sometimes brakes because a train started ahead of it.
 
 **Handoff follows the reading that releases.** A lock a move held is released by the
 reading that shows the train off it, and the sweep that reading
-triggers is where the waiting train is granted, and where a running train is
-given a second block it was refused — a convoy flows as each tail clears the block
+triggers is where the waiting train is granted, and where a train whose move
+runs is given a second block it was refused — a convoy flows as each tail clears the block
 behind it, the backward-propagating start wave real trains have. Minimum
 latency is the travel time of the route's transits; the degenerate request's
 launch-and-complete is the zero-transit case.
