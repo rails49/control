@@ -187,7 +187,8 @@ def test_a_roster_is_written_and_read_back(tmp_path: Path, backup: Backup) -> No
                 "length": 722,
                 "functions": [{"name": "lights", "mode": "latching"}],
                 "camera": False,
-                "locomotive": "arnold-ce68",
+                "photo": "arnold-ce68",
+                "locomotive": True,
                 "addresses": ["3"],
                 "colour": "orange",
             }
@@ -331,7 +332,8 @@ def test_a_roster_with_a_camera_car_is_written_and_read_back(
         "length": 722,
         "functions": [{"name": "lights", "mode": "latching"}],
         "camera": True,
-        "locomotive": "arnold-ce68",
+        "photo": "arnold-ce68",
+        "locomotive": True,
         "addresses": ["3"],
         "colour": "orange",
     }
@@ -404,7 +406,8 @@ def test_the_run_views_answer_is_the_trains_below_the_document(
         "length": 900,
         "functions": [],
         "camera": False,
-        "locomotive": None,
+        "photo": "bench-900",
+        "locomotive": False,
         "addresses": [],
         "colour": "olive",
     }
@@ -469,7 +472,8 @@ def test_a_trains_functions_are_served_with_it(tmp_path: Path, backup: Backup) -
             {"name": "vacuum", "mode": "latching"},
         ],
         "camera": False,
-        "locomotive": "re460",
+        "photo": "re460",
+        "locomotive": True,
         "addresses": [],
         "colour": "orange",
     }
@@ -553,11 +557,11 @@ def test_a_car_with_functions_of_its_own_serves_their_modes(
     ]
 
 
-def test_a_trains_first_locomotive_is_served_by_its_model(
+def test_a_train_is_served_with_the_model_whose_photo_it_shows(
     tmp_path: Path, backup: Backup
 ) -> None:
-    """What the throttle draws a train as: the model of its first locomotive,
-    head first, and `null` for a train with none (ui/THROTTLE.md)."""
+    """The model of its first locomotive, head first, and of its first car for
+    a train of wagons only (#2082)."""
     catalogued(tmp_path)
     store = AssetStore(tmp_path)
     doc = {
@@ -568,17 +572,23 @@ def test_a_trains_first_locomotive_is_served_by_its_model(
                 "cars": [{"model": "bench-600"}, {"car": "krokodil_a"}],
                 "colour": "orange",
             },
-            "wagons": {"cars": [{"model": "bench-600"}], "colour": "orange"},
+            "wagons": {
+                "cars": [{"model": "bench-600"}, {"model": "bench-900"}],
+                "colour": "orange",
+            },
         },
     }
     assert handle(store, backup, "PUT", "/rosters/oval", doc)[0] == 200
     trains = handle(store, backup, "GET", "/rosters/oval/trains", None)[1]["trains"]
-    assert trains["ore"]["locomotive"] == "arnold-ce68"
-    assert trains["wagons"]["locomotive"] is None
+    assert trains["ore"]["photo"] == "arnold-ce68"
+    assert trains["ore"]["locomotive"] is True
+    assert trains["wagons"]["photo"] == "bench-600"
+    assert trains["wagons"]["locomotive"] is False
     assert set(trains["ore"]) == {
         "length",
         "functions",
         "camera",
+        "photo",
         "locomotive",
         "addresses",
         "colour",

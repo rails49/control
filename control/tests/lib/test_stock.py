@@ -747,10 +747,10 @@ def test_a_trains_kind_ignores_the_locomotives() -> None:
     assert stock.trains["light_1"].kind == "light engine"
 
 
-def test_a_trains_locomotive_is_its_first_locomotives_model_head_first() -> None:
-    """What the throttle draws a train as (#852). A car's kind is its own
-    where it states one, so a car saying `locomotive` on a model of another
-    kind leads the train it is in."""
+def test_a_trains_photo_is_its_first_locomotives_or_its_first_cars() -> None:
+    """A car's kind is its own where it states one, so a car saying
+    `locomotive` on a model of another kind is a locomotive (#852), and one
+    saying another kind on a locomotive's model is none."""
     stock = roster(
         {
             "re460_1": {"model": "sbb-re460"},
@@ -759,6 +759,8 @@ def test_a_trains_locomotive_is_its_first_locomotives_model_head_first() -> None
             "hbis_1": {"model": "hbis"},
             "railcar_1": {"model": "hbis", "kind": "locomotive"},
             "railcar_2": {"model": "hbis", "kind": "locomotive"},
+            "hbis_2": {"model": "hbis"},
+            "dummy_1": {"model": "sbb-re460", "kind": "special"},
         },
         {
             "ic_721": {
@@ -773,11 +775,20 @@ def test_a_trains_locomotive_is_its_first_locomotives_model_head_first() -> None
                 "cars": [{"model": "sbb-ic2000"}, {"car": "hbis_1"}],
                 "colour": "orange",
             },
+            "display_1": {
+                "cars": [{"car": "hbis_2"}, {"car": "dummy_1"}],
+                "colour": "orange",
+            },
         },
     )
-    assert stock.trains["ic_721"].locomotive == "sbb-re460"
-    assert stock.trains["push_1"].locomotive == "hbis"
-    assert stock.trains["wagons_1"].locomotive is None
+    assert stock.trains["ic_721"].photo == "sbb-re460"
+    assert stock.trains["push_1"].photo == "hbis"
+    assert stock.trains["wagons_1"].photo == "sbb-ic2000"
+    assert stock.trains["display_1"].photo == "hbis"
+    assert stock.trains["ic_721"].locomotive
+    assert stock.trains["push_1"].locomotive
+    assert not stock.trains["wagons_1"].locomotive
+    assert not stock.trains["display_1"].locomotive
 
 
 def test_a_trains_locomotives_are_its_addressed_locomotives_head_first() -> None:
