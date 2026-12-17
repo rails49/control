@@ -888,8 +888,9 @@ export class RREditorView extends LitElement {
    * swallows it.
    */
   private readonly _onKeyDown = (event: KeyboardEvent) => {
+    if (isInsideOpenDialog(event)) return;
     const session = this.session;
-    if (session?.tool === 'ruler' && !isTypingTarget(event) && !isInsideOpenDialog(event)) {
+    if (session?.tool === 'ruler' && !isTypingTarget(event)) {
       if (event.key === 'Backspace') {
         session.removeLastMark();
         return;
@@ -899,7 +900,7 @@ export class RREditorView extends LitElement {
         return;
       }
     }
-    if (event.key !== 'Escape' || isInsideOpenDialog(event)) return;
+    if (event.key !== 'Escape') return;
     if (this.session?.chain || this.session?.blockStart) this.session.endChain();
     else if (this._zoom !== null && !isTypingTarget(event)) this._fitZoom();
   };

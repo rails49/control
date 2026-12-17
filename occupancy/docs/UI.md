@@ -1378,6 +1378,9 @@ caught none of the six. Two more things follow, and both are load-bearing:
   a `MouseEvent` carrying a `pointerId`. The stub proves the viewer converts through the transform
   it is given, not that the transform is right — which is why the arithmetic lives in
   `geometry.ts`.
+* **jsdom has no `CloseWatcher`.** Without it Shoelace's dialog stops the Escape that closes it; with
+  it the key goes on to `window`. A test of Escape in a dialog runs both ways, the second with a
+  stubbed `CloseWatcher` (`tests/rr-editor-view.test.ts`).
 * The drag tests dispatch `rr-pointer-*` events shaped the way `rr-viewer` emits them, so they
   cover the editor's half of a gesture — the click threshold, the sticky drag flag, and closing a
   drag whose end never arrives — and **not** pointer capture, which is the browser's and the

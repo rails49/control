@@ -11,20 +11,17 @@
  */
 
 /**
- * True when a keystroke is being typed into a field, so the browser's own
- * behaviour must win over any shortcut.
+ * True when a keystroke is being typed into a field. A checkbox is not one.
  *
- * Reads `composedPath()[0]`, not `event.target`: Shoelace inputs are custom
- * elements, so the event is retargeted to the host and the focused input element
- * sits inside its shadow root. Checking `target` would see `<sl-input>`, decide
- * it is not editable, and hijack Cmd+Z in the middle of typing a layout name —
- * or swallow a typed `c` into the findings queue's shortcut.
+ * Reads `composedPath()[0]`, not `event.target`: the event is retargeted to the
+ * Shoelace host, and the focused input sits in its shadow root.
  */
 export function isTypingTarget(event: KeyboardEvent): boolean {
   const node = event.composedPath()[0] as HTMLElement | undefined;
   if (!node || typeof node.tagName !== 'string') return false;
   const tag = node.tagName.toLowerCase();
-  return tag === 'input' || tag === 'textarea' || tag === 'select' || node.isContentEditable === true;
+  if (tag === 'input') return (node as HTMLInputElement).type !== 'checkbox';
+  return tag === 'textarea' || tag === 'select' || node.isContentEditable === true;
 }
 
 /**

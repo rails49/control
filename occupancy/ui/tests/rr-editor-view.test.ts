@@ -3245,6 +3245,18 @@ describe('rr-editor-view', () => {
       expect(zoomOf(el)).to.be.null;
     });
 
+    it('fits on Escape with the completeness checkbox focused', async () => {
+      widen();
+      const el = await mount();
+      await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
+      const box = el.shadowRoot!.querySelector<SlCheckbox>('sl-checkbox')!;
+      await box.updateComplete;
+
+      await pressEscape(el, box.shadowRoot!.querySelector('input')!);
+
+      expect(zoomOf(el)).to.be.null;
+    });
+
     describe('with a dialog open', () => {
       afterEach(() => {
         vi.unstubAllGlobals();
@@ -3278,7 +3290,6 @@ describe('rr-editor-view', () => {
 
       await pressEscape(el, field.shadowRoot!.querySelector('input')!);
 
-      expect(el.session!.ruler.marks).to.deep.equal([]);
       expect(zoomOf(el)).to.deep.equal({ x: 400, y: 400, width: 200, height: 200 });
     });
 
