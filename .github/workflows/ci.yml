@@ -124,6 +124,10 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile --dir ui
         working-directory: control
+      # The gate installs chromium; the runner also needs its system packages.
+      - name: chromium's system packages
+        run: ui/node_modules/.bin/playwright install-deps chromium
+        working-directory: control
       # The broker the MQTT binding's suite runs against (#369). Under `CI`
       # the `broker` fixture fails rather than skips when it is missing (#423).
       # One install that hangs is cut off (#947). The packages come from a

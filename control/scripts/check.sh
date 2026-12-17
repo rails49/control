@@ -7,7 +7,8 @@
 #   pyright        strict, over src and tests
 #   pytest         the Python suite, one worker per CPU, but for the tests
 #                  that read GitHub: the `daily` workflow runs those
-#   tsc, vitest    the ui, which carries its own toolchain
+#   tsc, vitest    the ui, which carries its own toolchain; vitest runs
+#                  `*.browser.test.ts` in headless chromium
 #   vite           the ui's production build
 #   look-check     the ui styles none of look's chrome
 #
@@ -48,6 +49,7 @@ run() {
 # Every run installs, so tsc and look-check see look as it is (the root
 # docs/PINS.md, A sibling folder).
 run "ui install" pnpm --dir ui install --frozen-lockfile
+run chromium ui/node_modules/.bin/playwright install chromium
 run ruff uv run --locked ruff check .
 run black uv run --locked black --check .
 run pyright uv run --locked pyright

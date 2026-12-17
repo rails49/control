@@ -10,6 +10,7 @@ __pycache__/
 .hypothesis/
 node_modules/
 ui/dist/
+ui/.vitest/
 .pnpm-store/
 bench/loaded.yaml
 .claude/worktrees/
