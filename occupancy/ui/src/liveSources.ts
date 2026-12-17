@@ -1,13 +1,4 @@
-/**
- * Where the live view's frames and its answers come from (#330).
- *
- * The loop in `rr-live-view` asks a **frame source** for a frame and then asks a
- * **result source** for that frame's L0 and L1. The occupancy service is both
- * (`occupancyService.ts`): it answers `latest` with a frame and its results
- * together, so the same object is handed in as `frames` and as `results`, and a
- * frame may carry data that only its own source reads, which is why
- * {@link SourceFrame} is a floor and not a ceiling. Tests hand in stand-ins.
- */
+/** The live view's sources (`docs/UI.md` § Frames and results come from sources). */
 
 import type { Detection, Frame } from './detection.js';
 import type { ReferencePoint, Sensor, Track } from '@rails49/r49';
@@ -15,167 +6,92 @@ import type { LiveDetails } from './liveContract.js';
 import type { SensorState } from './occupancy.js';
 
 /**
- * What an occupancy service sent beyond L0 and L1, for `rr-service-details`
- * (#332): `LIVE.md`'s optional fields, with each sensor's patch as an object
- * URL. The source owns those URLs and releases them when its next answer
- * arrives.
+ * What an occupancy service sent beyond L0 and L1: `LIVE.md`'s optional fields,
+ * with each sensor's patch as an object URL. The source owns the URLs, and
+ * releases them when its next answer arrives and when it stops.
  */
 export interface ServiceDetails extends Omit<LiveDetails, 'patches'> {
-  /** Sensor id to its patch's object URL. Absent where the service sent no `patches`. */
+  /** By sensor id. Absent where the service sent no `patches`. */
   readonly patches?: ReadonlyMap<string, string>;
 }
 
-/**
- * One frame, with the intrinsic size it decoded at.
- *
- * An implementation may carry more on its frames — a service's frame arrives
- * with its results attached (#331) — and only that source reads the extra.
- */
+/** One turn of the loop. `width` and `height` are the size the picture decoded at, in its own pixels. */
 export interface SourceFrame {
-  /** The decoded picture. */
+  /**
+   * Not to be read on a turn that is not {@link fresh}: it is then the picture
+   * already shown, or an empty image before the first.
+   */
   readonly source: CanvasImageSource;
-  /** The width it decoded at, in its own pixels. */
   readonly width: number;
-  /** The height it decoded at, in its own pixels. */
   readonly height: number;
   /**
-   * What `rr-viewer` shows through `src` (#331). Absent on a turn that
-   * carried no new picture. The source owns the URL and releases it; the view
-   * only shows it.
+   * The object URL `rr-viewer` shows. Absent on a turn with no new picture. The
+   * source owns it and releases it.
    */
   readonly src?: string;
   /**
-   * Whether this turn carried a picture the view has not shown.
-   *
-   * Absent is `true` — a frame the source just read. `false` is a turn that
-   * carried no new frame: an occupancy service with nothing to send or a
-   * request of its that failed (#331). The view keeps the picture already on screen,
-   * stops counting the turn toward the rate, and takes the answers that came
-   * with it — which is how every sensor reads `unknown` and the rate reads 0
-   * while the source is quiet, instead of the last good answers staying frozen
-   * on screen.
-   *
-   * Nothing may read pixels from a turn that is not fresh. `source` is then
-   * whatever picture is still up, or an empty image where there has never been
-   * one.
+   * False on a turn with no new picture: the view keeps the one on screen and
+   * takes the answers that came with the turn. Absent means true.
    */
   readonly fresh?: boolean;
 }
 
-/**
- * Where frames come from.
- *
- * `next()` is the loop's pacing as well as its input — it resolves when there is
- * something to run on, so a source that is not ready yet holds the loop rather
- * than spinning it.
- */
 export interface FrameSource {
-  /** Acquire whatever the frames come from. */
   start(): Promise<void>;
-  /** Release it. A `next()` already being waited for resolves `null`. */
+  /** A `next()` already waited for resolves `null`. */
   stop(): void;
   /**
-   * The next turn to run, once there is one.
-   *
-   * `null` after {@link stop}, which is what ends the loop — the one way out, so
-   * a stopped source cannot leave the view running on frames nobody owns.
-   *
-   * A source with no picture to give may resolve a turn that is not fresh
-   * rather than holding the loop ({@link SourceFrame.fresh}): the view can
-   * only report that it is getting nothing on a turn it takes.
+   * The next turn, or `null` after {@link stop}, which ends the loop. It paces
+   * the loop: a source with nothing new waits, or gives a turn that is not
+   * {@link SourceFrame.fresh}.
    */
   next(): Promise<SourceFrame | null>;
 }
 
-/**
- * L0 and L1 for one frame.
- *
- * `sensorStates` holds **every** sensor of the source's layout, always, so the
- * view never builds an `unknown` of its own.
- */
 export interface FrameResult {
-  /**
-   * L0 for this frame, or absent where the source publishes no L0 at all.
-   *
-   * Empty, never stale, when a model looked and found nothing. Absent is the
-   * other fact: nothing counted cars for this frame — an occupancy service that
-   * has no DPT produces no boxes to publish (#331) — so no boxes are drawn.
-   */
+  /** L0. Empty when a model found nothing, and absent when the source has no L0 to give. */
   readonly detections?: readonly Detection[];
-  /** L1 for the same frame, keyed by sensor id — one entry per sensor. */
+  /** L1 by sensor id, with an entry for every sensor of the source's layout. */
   readonly sensorStates: ReadonlyMap<string, SensorState>;
-  /**
-   * What to tell the user about this answer, or absent when there is
-   * nothing to say.
-   *
-   * Distinct from {@link ResultSource.open}'s message, which is why the source
-   * cannot answer at all. This one comes and goes with the answers: a service
-   * with no frames says why, and a request that failed says that it did (#331).
-   */
+  /** What to tell the user until the next answer. Absent when there is nothing to say. */
   readonly notice?: string;
-  /**
-   * What a service sent for this answer beyond L0 and L1 (#332). Absent from
-   * a service's failed answer.
-   */
+  /** Absent from a failed answer. */
   readonly details?: ServiceDetails;
 }
 
 /**
- * The layout a result source answers against (#331).
- *
- * An occupancy service holds its own manifest, read from the service and not
- * from anything this page has open, and it is the sensors in *that* manifest
- * that its answers are keyed on and whose positions are drawn. So an unsaved
- * edit in the editor cannot move what the live view draws.
+ * The layout a source's answers are about: the service's own, not that of the
+ * archive open in the editor. Positions are in {@link resolution} pixels.
  */
 export interface SourceLayout {
-  /** The sensors answered, in {@link resolution} pixels. */
   readonly sensors: readonly Sensor[];
-  /** The frame those sensors and the detections are expressed in. */
   readonly resolution: Frame;
-  /** Dots per track, or `null` where the layout resolves none. */
+  /** Null where the layout is not calibrated. */
   readonly dpt: number | null;
-  /** The layout's tracks, which the view draws while Details is open (#332). */
   readonly tracks: readonly Track[];
-  /** The layout's calibration points, which the view draws while Details is open (#409). */
   readonly calibrationPoints: readonly ReferencePoint[];
 }
 
-/**
- * Where a frame's answers come from.
- *
- * `resultFor` never rejects. A frame that fails is one frame, and the loop must
- * keep running and report `unknown` for it rather than freezing the last
- * answer on screen.
- */
 export interface ResultSource {
   /**
-   * Prepare to answer.
-   *
-   * @returns why it cannot, as the message to show, or `null` when it can.
+   * Resolves to why the source cannot answer, as the message to show, or `null`
+   * when it can. After a {@link close} it starts a new session.
    */
   open(): Promise<string | null>;
-  /** Release the connection. */
   close(): void;
-  /** L0 and L1 for one frame. Never rejects. */
+  /** Never rejects: for a frame that fails, every sensor reads `unknown`. */
   resultFor(frame: SourceFrame): Promise<FrameResult>;
   /**
-   * The layout these answers are about, or `null`/absent before the source
-   * has one. Nothing stands in for it: no sensors drawn and DPT `null` (#353).
-   *
-   * A getter, read by the view on every frame rather than once at `open()`:
-   * a service re-reads its manifest whenever its event stream reconnects, and a
-   * sensor that moved has to reach the viewer with the state keyed on it (#331).
+   * Null or absent before the source has one, and then nothing is drawn in its
+   * place. Read again with every frame: a service re-reads its manifest when its
+   * event stream reconnects.
    */
   readonly layout?: SourceLayout | null;
-  /**
-   * Ask for each sensor's patch from the next request on, or stop asking
-   * (#332). Only a service has patches to send.
-   */
+  /** Whether to ask for each sensor's patch, from the next request on. */
   setPatches?(on: boolean): void;
 }
 
-/** The pair `rr-live-view` runs on: an occupancy service fills both with the same object. */
+/** An occupancy service is both, as one object. */
 export interface LiveSources {
   readonly frames: FrameSource;
   readonly results: ResultSource;

@@ -1,22 +1,8 @@
 /**
- * An occupancy service as the live view's source (#331).
- *
- * One object is both the `FrameSource` and the `ResultSource`: the service
- * answers `latest` with a frame and that frame's L1 together, so L1 on screen
- * always belongs to the picture under it.
- *
- * `next()` and `resultFor` never reject. A request that fails becomes one
- * answer in which every sensor reads `unknown` under the notice "Cannot reach
- * the occupancy service", and the object asks again (#341).
- *
- * The resolution and DPT come from the service's manifest, read from
- * `<base>/archive/manifest.json` at `open()`, and the sensors from
- * `<base>/archive/sensors.json`, none where it answers 404. Both are validated
- * by `R49Archive`, and re-read on every reconnect of `events`
- * (occupancy-service#7 drops every event client after a save). An unsaved edit
- * in the editor does not change what the live view draws.
- *
- * Paths, parts and fields are `liveContract.ts`'s.
+ * An occupancy service as the live view's source (`docs/UI.md` § An occupancy
+ * service is found at `/live` and read in one place). `next()` and `resultFor`
+ * never reject: a request that fails becomes an answer in which every sensor
+ * reads `unknown`.
  */
 
 import { R49Archive, getDPT, memoryFiles } from '@rails49/r49';
@@ -43,71 +29,65 @@ import {
 } from './liveContract.js';
 import type { LiveAnswer, LiveDetails, LivePayload, LiveSensorState } from './liveContract.js';
 
-/** How long to wait after a failed `latest` before asking again. */
+/** The pause before asking again after a failed `latest`. */
 const FAILED_RETRY_MS = 1000;
 
 /**
- * How long to wait before reopening an `events` connection that closed for
- * good. `EventSource` retries a dropped connection itself, but not one that got
- * a non-200 answer, which is what a restarting service gives.
+ * The pause before reopening an `events` connection that closed for good.
+ * `EventSource` retries a dropped connection itself, but not one that got a
+ * non-200 answer.
  */
 const EVENTS_RETRY_MS = 5000;
 
-/** `EventSource.CLOSED`, which a fake in a test need not carry as a static. */
+/** `EventSource.CLOSED`, which a test's fake may lack. */
 const EVENTSOURCE_CLOSED = 2;
 
-/** The notice while the service answers with no frame. Each sensor carries the service's reason. */
 const NO_PICTURE = 'No picture from the camera';
 
-/** The notice while the service's answer cannot be read. */
 const NO_SERVICE = 'Cannot reach the occupancy service';
 
 /**
- * The occupancy service at `base` as one source for the live view.
- *
- * @param base where the service answers, on this origin. `LIVE_BASE` in the
- *             page; tests pass their own.
+ * The service at `base`, on this origin. One object is both sources, since the
+ * service answers a frame and that frame's L1 together.
  */
 export function occupancyService(base: string = LIVE_BASE): FrameSource & ResultSource {
   /** Between `start()` or `open()` and `stop()` or `close()`. */
   let running = false;
-  /** The service's own manifest, held and re-read; `null` until one validates. */
+  /** The service's own, or null until a manifest validates. */
   let layout: SourceLayout | null = null;
-  /** The last `frame_id` seen, sent back as `after` unchanged. */
+  /** The `frame_id` of the last frame decoded, sent back as `after`. */
   let lastId: string | null = null;
-  /** The object URL the view is showing, which the next frame releases. */
+  /** The object URL on screen, released when the next frame has decoded. */
   let shown: string | null = null;
-  /** Whether to ask for patches, from the next request on (#332). */
+  /** Whether to ask for patches. */
   let patches = false;
-  /** The patch URLs of the last answer, which the next answer releases. */
+  /** The last answer's, released with the next answer. */
   let patchUrls: string[] = [];
-  /** The last decoded picture, kept so a turn with no new frame can hand it over again. */
+  /** The last frame decoded, given again on a turn with no new one. */
   let picture: SourceFrame | null = null;
-  /** The answers that came with the frame `next()` just handed over. */
+  /** The answers that came with the turn `next()` just gave. */
   let pending: FrameResult | null = null;
-  /** The request in flight, so leaving the view aborts it. */
+  /** The `latest` request, which leaving the view aborts. */
   let inFlight: AbortController | null = null;
-  /** How long to wait before the next ask, in ms. Set after a failure. */
+  /** In ms, before the next ask. Set after a failure. */
   let pause = 0;
   let events: EventSource | null = null;
   let reopening: ReturnType<typeof setTimeout> | null = null;
-  /** How many times `events` has connected. */
+  /** How many times `events` has connected in this session. */
   let connects = 0;
 
   const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-  /** Release an object URL, if there is one. */
   function release(url: string | null) {
     if (url !== null) URL.revokeObjectURL(url);
   }
 
-  /** Release the last answer's patch URLs. */
   function releasePatches() {
     for (const url of patchUrls) URL.revokeObjectURL(url);
     patchUrls = [];
   }
 
-  /** One answer's details, with its patches as object URLs in place of the last answer's. */
+  /** Makes object URLs of the patches, and releases the last answer's. */
   function detailsOf(live: LiveDetails): ServiceDetails {
     releasePatches();
     const { patches: parts, ...fields } = live;
@@ -121,7 +101,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     return { ...fields, patches: urls };
   }
 
-  /** Read the service's manifest and sensors, and hold what the view draws from them. */
+  /** Reads the service's manifest and sensors into `layout`. A 404 for the sensors file is no sensors. */
   async function readManifest(): Promise<void> {
     const response = await fetch(manifestUrl(base));
     if (!response.ok) throw new Error(`the manifest answered ${response.status}`);
@@ -140,12 +120,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     };
   }
 
-  /**
-   * One `latest` answer, or why there is none.
-   *
-   * The timeout aborts this request's own controller, as `stop()` does;
-   * `timedOut` tells the two apart.
-   */
+  /** One `latest` answer, or why there is none. */
   async function ask(): Promise<{ answer: LiveAnswer } | { failed: string }> {
     const controller = new AbortController();
     inFlight = controller;
@@ -159,7 +134,6 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       return { answer: await readLatest(response) };
     } catch (err) {
       if (timedOut) return { failed: `no answer in ${LATEST_TIMEOUT_MS / 1000} s` };
-      // Aborted by `stop()`. The caller checks `running` before using this.
       if (!running) return { failed: 'the view was left' };
       return { failed: errorText(err) };
     } finally {
@@ -168,20 +142,14 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     }
   }
 
-  /**
-   * Decode a frame and make it the picture on screen.
-   *
-   * `next()` resolves only after this, so a slow device holds the loop. The
-   * previous URL is released here.
-   */
+  /** Makes `blob` the picture on screen. `next()` waits for this, so a slow device holds the loop. */
   async function decode(blob: Blob): Promise<SourceFrame> {
     const url = URL.createObjectURL(blob);
     try {
       const image = new Image();
       image.src = url;
       await image.decode();
-      // Left the view while this was decoding. `shutdown()` did not know this
-      // URL, so the catch below releases it.
+      // `shutdown()` did not know this URL. The catch below releases it.
       if (!running) throw new Error('the view was left while a frame was decoding');
       release(shown);
       shown = url;
@@ -198,11 +166,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     }
   }
 
-  /**
-   * The picture already on screen, marked not fresh, for a turn with no new
-   * frame. With nothing shown yet it is an empty image, which nothing reads.
-   * See {@link SourceFrame.fresh}.
-   */
+  /** The picture on screen, or an empty image before the first, marked not fresh. */
   function samePicture(): SourceFrame {
     if (picture !== null) {
       return { source: picture.source, width: picture.width, height: picture.height, fresh: false };
@@ -210,7 +174,6 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     return { source: new Image(), width: 0, height: 0, fresh: false };
   }
 
-  /** Every sensor in the held manifest `unknown` because the service cannot be read. */
   function unreachable(): FrameResult {
     const states = new Map<string, SensorState>();
     for (const sensor of layout?.sensors ?? []) {
@@ -219,7 +182,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     return { sensorStates: states, notice: NO_SERVICE };
   }
 
-  /** Log a failed turn, answer it with `unreachable()`, and ask again after a pause. */
+  /** Logs a failed turn and answers it. The next ask comes after a pause. */
   function failed(detail: string): SourceFrame {
     console.error(`Cannot read the occupancy service at ${base}: ${detail}`);
     pause = FAILED_RETRY_MS;
@@ -228,12 +191,10 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     return samePicture();
   }
 
-  /** One sensor's state, as the service sent it. */
   function stateOf(entry: LiveSensorState): SensorState {
     switch (entry.state) {
       case 'occupied':
-        // No `detection`: a classifier reports no box (ADR 0022), and the boxes
-        // in `l0` may belong to an earlier frame.
+        // No `detection`: the boxes in `l0` may belong to an earlier frame.
         return { state: 'occupied', confidence: entry.confidence };
       case 'clear':
         return { state: 'clear' };
@@ -243,9 +204,8 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
   }
 
   /**
-   * The answers for one served frame, keyed on the held manifest. A sensor the
-   * service did not report reads `unknown` (`not-reported`). A sensor the
-   * manifest lacks is not drawn, so it gets no state.
+   * L0 and L1, keyed on the held layout. A sensor the service did not report is
+   * `not-reported`, and one the layout lacks is left out.
    */
   function answersFor(payload: LivePayload): FrameResult {
     const states = new Map<string, SensorState>();
@@ -256,15 +216,15 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
 
     const l0 = payload.l0;
     if (l0 === undefined) {
-      // No L0, which differs from an empty L0: no boxes and no car count.
       return { sensorStates: states };
     }
     return { detections: l0.detections, sensorStates: states };
   }
 
   /**
-   * Hold one connection to `events`. No message is read from it: L1 on screen
-   * comes only from `latest`. Each reconnect re-reads the manifest.
+   * Holds one connection to `events` and reads no message from it: L1 on screen
+   * comes only from `latest`. A reconnect re-reads the manifest, since the
+   * service drops every event client after a save.
    */
   function connect() {
     if (!running || events !== null) return;
@@ -272,8 +232,8 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     events = stream;
     stream.onopen = () => {
       connects++;
-      // The first connect follows the read in `open()`. It reads again only if
-      // that read failed, as it does while a service is starting up.
+      // The first connect follows the read in `open()`, and reads again only
+      // where that one failed.
       if (connects > 1 || layout === null) void refresh();
     };
     stream.onerror = () => {
@@ -288,7 +248,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     };
   }
 
-  /** Re-read the manifest, keeping the held one where the read fails. */
+  /** Keeps the held layout where the read fails. */
   async function refresh() {
     try {
       await readManifest();
@@ -297,7 +257,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     }
   }
 
-  /** Everything this holds, released. Safe to call twice, and without an `open()`. */
+  /** Safe to call twice, and without an `open()`. The layout stays held. */
   function shutdown() {
     running = false;
     inFlight?.abort();
@@ -345,7 +305,6 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       patches = on;
     },
 
-    // The view calls this even where `open()` never ran (#341).
     close() {
       shutdown();
     },
@@ -366,9 +325,8 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
         const { payload, frame, details } = result.answer;
 
         if (frame === null) {
-          // The service has no frame. `LIVE.md` has it wait about 1 s before
-          // answering so, which paces this loop. The picture stays with no
-          // boxes, and each sensor carries the service's reason.
+          // `LIVE.md` has the service wait about 1 s before this answer, which
+          // paces the loop.
           pending = {
             sensorStates: answersFor(payload).sensorStates,
             notice: NO_PICTURE,
@@ -377,10 +335,9 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
           return samePicture();
         }
 
-        // A frame is new when its id differs from the last, not when it is
-        // greater, so a restarted service that numbers from scratch recovers.
-        // A repeated id is not a new frame; `after` held the request for about
-        // 1 s, so ask again.
+        // New when the id differs, not when it is greater: a restarted service
+        // numbers from scratch. On a repeated id, `after` held the request for
+        // about 1 s, so ask again.
         if (payload.frame_id === lastId) continue;
 
         let decoded: SourceFrame;
@@ -398,7 +355,6 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
       return null;
     },
 
-    /** The answers that came with the frame `next()` just handed over. */
     async resultFor(): Promise<FrameResult> {
       return pending ?? unreachable();
     },
