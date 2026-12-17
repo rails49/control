@@ -1934,12 +1934,19 @@ payload is read defensively, and one that fails the read is dropped.
   running a route occupies all of it, origin first, after what it held before
   off the route, and is recorded in its origin and not crossing
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
-  `{id, train, depart, dest, after, route, refused, cancelling}` in **list order**, the order the
+  `{id, train, depart, dest, after, route, standing, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   `after` *optional* — present where the request follows an earlier one,
   as on `request_submitted`; `route` *optional* — present once the route is
-  committed, which is when the request has started; `depart` is `null` on a
+  committed, which is when the request has started; `standing` *optional* —
+  present where `route` is and absent where it is not: the index in `route`
+  of the block the request's train is recorded in, the block `trains` names
+  for it. `route` alternates block and transit from index 0, so `standing` is
+  even. It moves when `trains` moves: with a move outstanding it names the
+  block the move leaves until the train's head is in the entered block, and
+  the entered block from then on
+  ([#2100](https://github.com/rails49/rails49/issues/2100)); `depart` is `null` on a
   request with `after` until the one it follows has arrived;
   `refused` *optional* — `{reason, obstacles}` as the latest `grant_refused`
   for the request carried them, at a launch or for the next move of one
@@ -1949,7 +1956,7 @@ payload is read defensively, and one that fails the read is dropped.
   request leaves the list. Both are here so a page that connects after the
   event shows what one open at the time did
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
-  reader ignores them. Kept through a rebuild under the
+  reader ignores them and `standing`. Kept through a rebuild under the
   same railroad name, then republished by the new build: each train is placed
   again where its block still exists, whatever its length, and the run comes up
   held. Cleared when another railroad is loaded
