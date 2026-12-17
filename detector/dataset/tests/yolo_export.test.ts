@@ -128,13 +128,15 @@ describe('export:yolo', () => {
   it('blacks out an exclusion zone in the tiles, and counts the cars left out and shortened for it', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
     const corpus = path.join(tmp, 'corpus');
-    // The left part of the frame, to x = 24. One car is wholly in it; CAR, from x = 10 to 50, is not.
+    // The left part of the frame, to x = 24. One car is wholly in it; the other has 66 px outside it,
+    // more than the car width of 51.7 px.
     const left = { points: [{ x: -1, y: -1 }, { x: 24, y: -1 }, { x: 24, y: 49 }, { x: -1, y: 49 }] };
+    const long: CarLabel = { ...CAR, p1: { x: 90, y: 24 } };
     const inZone: CarLabel = { ...CAR, id: 'car-2', p0: { x: 6, y: 24 }, p1: { x: 20, y: 24 } };
     await writeArchive(
       path.join(corpus, 'example', 'west.r49'),
       'west-id',
-      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [CAR, inZone] }],
+      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [long, inZone] }],
       () => jpeg(200),
       [left]
     );
@@ -142,7 +144,7 @@ describe('export:yolo', () => {
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--in', corpus, '--out', out);
     expect(stdout).toContain('Exported 1 images (1 car labels) from 1 archives.');
-    expect(stdout).toContain('  1 cars left out: wholly in an exclusion zone');
+    expect(stdout).toContain('  1 cars left out: no part outside the exclusion zones is as long as a car is wide');
     expect(stdout).toContain('  1 cars shortened: partly in an exclusion zone');
 
     const lines = (await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).trim().split('\n');
@@ -152,7 +154,8 @@ describe('export:yolo', () => {
     const { width, height, cars } = frames[0];
     expect(cars).toHaveLength(1);
     expect(cars[0].p0.x).toBeCloseTo((24 * width) / FRAME.width, 0);
-    expect(cars[0].p1.x).toBeCloseTo((50 * width) / FRAME.width, 0);
+    // The archive's native DPT is 24.74.
+    expect(cars[0].p1.x).toBeCloseTo((90 * frames[0].dpt) / 24.74, 1);
     const { data, info } = await sharp(path.join(out, 'images', 'west__images-a__0_0.jpg'))
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -160,6 +163,36 @@ describe('export:yolo', () => {
     // JPEG blurs the edge, so each pixel is read well inside its half.
     expect(red(width * 0.1, height / 2)).toBeLessThan(20);
     expect(red(width * 0.9, height / 2)).toBeGreaterThan(180);
+  }, 30_000);
+
+  it('blacks out the box of a part shorter than a car is wide, and gives it no label', async () => {
+    tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
+    const corpus = path.join(tmp, 'corpus');
+    // The zone ends at x = 24, so the car's part outside it runs from there to x = 40.
+    const left = { points: [{ x: -1, y: -1 }, { x: 24, y: -1 }, { x: 24, y: 49 }, { x: -1, y: 49 }] };
+    const short: CarLabel = { ...CAR, p1: { x: 40, y: 24 } };
+    await writeArchive(
+      path.join(corpus, 'example', 'west.r49'),
+      'west-id',
+      [{ path: 'ref.jpg' }, { path: 'images/a.jpg', labels: [short] }],
+      () => jpeg(200),
+      [left]
+    );
+
+    const out = path.join(tmp, 'yolo');
+    await exportYolo('--in', corpus, '--out', out);
+
+    expect(await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).toBe('');
+    const { frames } = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
+    const { width, height, cars } = frames[0];
+    expect(cars).toEqual([]);
+    const { data, info } = await sharp(path.join(out, 'images', 'west__images-a__0_0.jpg'))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const red = (x: number, y: number) => data[(Math.round(y) * info.width + Math.round(x)) * info.channels]!;
+    // The middle of the part, then the background past its end.
+    expect(red(width * 0.5, height / 2)).toBeLessThan(20);
+    expect(red(width * 0.85, height / 2)).toBeGreaterThan(180);
   }, 30_000);
 
   it('leaves a car wholly outside the image out of tiles.json, and counts it', async () => {

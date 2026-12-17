@@ -36,7 +36,7 @@ export async function decodeResampled(bytes: Uint8Array, size: Frame): Promise<R
  * `zones`. Pixel `(x, y)` covers `[x, x + 1) × [y, y + 1)`, so its centre is at
  * `(x + 0.5, y + 0.5)`.
  *
- * @param zones The exclusion zones in the image's own pixels, the plan's `zones`.
+ * @param zones Areas in the image's own pixels, the plan's `blackedOut`.
  */
 export function blackOut(image: RawImage, zones: readonly ExclusionZone[]): void {
   const { data, width, height, channels } = image;
