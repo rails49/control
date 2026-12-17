@@ -201,6 +201,23 @@ def gesture(payload: object) -> Gesture | None:
     return Gesture(train, tuple(cast(list[str], ends)))
 
 
+def requested_vias(payload: dict[str, object]) -> tuple[tuple[str, ...], ...] | None:
+    """A request's `via`, in route order, each via its ends; `()` where it is
+    absent. None where it is not a list of non-empty lists of strings."""
+    stated = payload.get("via", [])
+    if not isinstance(stated, list):
+        return None
+    vias: list[tuple[str, ...]] = []
+    for item in cast(list[object], stated):
+        if not isinstance(item, list) or not item:
+            return None
+        ends = cast(list[object], item)
+        if not all(isinstance(end, str) for end in ends):
+            return None
+        vias.append(tuple(cast(list[str], ends)))
+    return tuple(vias)
+
+
 def named_train(payload: object) -> str | None:
     """The train a payload naming one and nothing else states, or None where
     it names none.

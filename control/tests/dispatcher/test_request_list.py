@@ -279,6 +279,7 @@ def test_a_chained_request_waits_listed_with_no_departure_end() -> None:
         "train": "freight_1",
         "depart": None,
         "dest": ["yard_e.A"],
+        "via": [],
         "after": "freight_1-1",
     }
 
