@@ -5,9 +5,10 @@
 A frame that cannot be read, or that the layout contradicts, is dropped: an
 exception here would stop the app that runs the railroad.
 
-Below, a report is one message from a sensor. Its level has stood once every
-report has said it for the confirm time or the clear hold. A report is in order
-where the train can have made it, by the order it reaches its move's sensors."""
+Below, a report is one message from a sensor. Its level has stood once no
+report has said the other level for the confirm time or the clear hold. A report
+is in order where the train can have made it, by the order it reaches its move's
+sensors."""
 
 import logging
 from collections.abc import Callable, Mapping
@@ -200,7 +201,7 @@ class _Crossing(Seen):
     # not have to stand, and it is never taken back.
     entry_said: bool = False
     # Stopped for its far sensor, so `_give` asks no speed. A lever that drives
-    # the train on leaves it, so that sensor does not stop the train twice.
+    # the train on does not clear it, so that sensor does not stop it twice.
     standing: bool = False
     # When the arrival allowance last started, None while it does not run.
     timed: float | None = None
@@ -282,7 +283,8 @@ class LayoutInterface:
         `reread`: the store's roster read again, None where it cannot be read.
         The bus loop waits on it, so it makes one attempt.
 
-        `keep`: called with each settings document a person changed.
+        `keep`: called with each settings document a person changed. The bus
+        loop calls it, so it must not wait on the store.
 
         `short_blocks`, `without_sensors`: said on `state/settings` for the
         dispatcher, and not used here."""
@@ -324,8 +326,8 @@ class LayoutInterface:
             self._put_back,
         )
         self._forced = ForcedStops()
-        # The held trains whose throttle has sent a nonzero speed since the
-        # take. The slider of the others is at 0.
+        # The held trains whose throttle has had a nonzero speed accepted since
+        # the take. Stopping any other is no forced stop.
         self._levered: set[str] = set()
         # The value of each `wanted/function` row known, by address and number.
         self._lit: dict[tuple[str, str], bool] = {}
@@ -367,7 +369,7 @@ class LayoutInterface:
         # The reports of `unknown` that have not stood yet.
         self._going_unknown: dict[str, _Count] = {}
         self._last_report: dict[str, float] = {}
-        # The trains whose waiting moves the next `settle` puts back.
+        # The trains whose waiting moves `settle` puts back.
         self._to_put_back: list[str] = []
         # Train to the block it was entering and the reason for a person.
         self._overdue: dict[str, tuple[str, str]] = {}
@@ -425,7 +427,7 @@ class LayoutInterface:
         self._subscribe(CURVE + "/+", self._on_curve)
         self._subscribe(BLOCK_LENGTHS, self._on_block_lengths)
 
-    # -- live state, for the tests ------------------------------------------
+    # -- live state ---------------------------------------------------------
 
     @property
     def point_gap(self) -> float:
@@ -434,7 +436,7 @@ class LayoutInterface:
 
     @property
     def position(self) -> dict[str, str]:
-        """The block this app believes each train stands in."""
+        """The block each train stands in, or is crossing into."""
         return dict(self._position)
 
     # -- the confirm time and the clear hold ----------------------------------
@@ -451,8 +453,7 @@ class LayoutInterface:
             for end, count in self._counts.items()
             if (at := count.since + self._stands_for(count.level)) <= self._clock.now
         ]
-        # The sort is stable: levels due together keep the order they were
-        # reported in.
+        # The sort is stable, so levels due together keep their order.
         due.sort(key=lambda settled: settled[0])
         for _at, end, level in due:
             del self._counts[end]
@@ -475,8 +476,8 @@ class LayoutInterface:
 
     def due(self) -> float | None:
         """The run clock at which `settle` next has a level to act on or a
-        train's speed to look at, None with neither. It is in the past after a
-        late call. The silences, the arrival allowance and the point gap are left
+        train's speed to look at, None with neither. It may be in the past
+        after a late call. The silences, the arrival allowance and the point gap are left
         out: they wait for the next period."""
         ends = [
             count.since + self._stands_for(count.level)
@@ -628,8 +629,8 @@ class LayoutInterface:
         back through every rule here, as the railroad may have changed meanwhile.
         `docs/layout/README.md`, *The three command rules* and *Two refusals*.
 
-        A move this app does not drive is recorded like any other: the points and
-        the arrival are the same."""
+        A move this app does not drive is recorded like any other, for its arrival
+        and for this app to take up later."""
         transit = commanded.transit_id
         ends = transit_ends(self._layout, commanded.into, transit)
         if ends is None:
@@ -665,7 +666,8 @@ class LayoutInterface:
         else:
             self._driven.discard(commanded.train)
         # The crossing that brought the train here says whether it passed
-        # `near`. With none, as for a train placed here, the sensor does.
+        # `near`, where that is its far sensor. Otherwise, as for a train placed
+        # here, the sensor does.
         before = self._crossing.get(block_of(near))
         if (
             before is not None
@@ -1042,7 +1044,7 @@ class LayoutInterface:
         return self._driving == AUTOMATIC and train not in self._taken
 
     def _on_driving_wanted(self, topic: str, payload: Payload) -> None:
-        """To `manual` writes nothing: a train under way finishes its move, as one
+        """To `manual` writes no speed: a train under way finishes its move, as one
         stopped between two blocks would strand where no sensor sees it."""
         wanted = wanted_driving(payload)
         if wanted is None or wanted == self._driving:
@@ -1183,8 +1185,9 @@ class LayoutInterface:
         self._bus.publish(TAKEN, {"taken": dict(self._taken)})
 
     def _outstanding(self, train: str) -> tuple[str, _Crossing] | None:
-        """The train's outstanding move, with the block it enters. Only the last
-        crossing can be: an earlier one is kept for its far sensor."""
+        """The train's last crossing, with the block it enters, where its move is
+        outstanding. In `manual` an earlier one may be outstanding too: the train
+        stops at that far sensor where nobody drives it on."""
         found: tuple[str, _Crossing] | None = None
         for block, crossing in self._crossing.items():
             if crossing.train == train:
@@ -1640,7 +1643,7 @@ class LayoutInterface:
 
     def _keep_target(self, end: str, tail: bool) -> None:
         """A `clear` from the entry sensor of a move that ends in a centered stop:
-        the count now is the train's length, and gives the target. Without `tail`
+        the run past it is the train's length, and gives the target. Without `tail`
         the sensor did not read `occupied` before, so nothing was measured."""
         block = block_of(end)
         crossing = self._crossing.get(block)
@@ -1875,6 +1878,7 @@ class LayoutInterface:
             return
         if end == crossing.far and crossing.tail_in and crossing.outstanding:
             self._arrival(block, crossing)
+            # Put back by `settle`, once the list that says why is published.
             self._to_put_back.append(crossing.train)
         elif crossing.driving and self._blind(crossing):
             self._stop(crossing.train)
@@ -1974,7 +1978,6 @@ class LayoutInterface:
             )
 
     def _settled(self, end: str, level: str) -> None:
-        """Act on a level that has stood."""
         self._level[end] = level
         self._publish_settled(end, level)
         crossing = self._crossing.get(block_of(end))
@@ -2058,7 +2061,8 @@ class LayoutInterface:
 
     def _arrived_centered(self, block: str, crossing: _Crossing) -> None:
         """End the move with the whole train in, and begin its centered stop. The
-        crossing stays, as the train has not reached its far sensor."""
+        crossing stays, as the train has not reached its far sensor, and keeps
+        `gives_speed` for the run to the target."""
         self._crossing[block] = replace(crossing, outstanding=False)
         self._overdue.pop(crossing.train, None)
         self._momentum.to_target(crossing.train)
