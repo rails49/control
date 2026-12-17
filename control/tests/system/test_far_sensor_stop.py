@@ -801,7 +801,7 @@ def test_a_train_taken_and_released_as_the_far_count_runs_stops_at_the_arrival()
     None
 ):
     """Released in `automatic` with its move outstanding, the train is written
-    nothing and runs on; the arrival stops it (ADR-0081)."""
+    nothing and runs on; the arrival stops it (ADR-0101)."""
     railroad = running_into_b()
     reads(railroad.bus, "b.B", "occupied")
     takes(railroad.bus, TRAIN)

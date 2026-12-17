@@ -983,7 +983,7 @@ what a drop would cost:
   `state/power` reads `on` or `draining`; dropped at `off`, for a train
   `layout` holds no facing or no position for, and from any other throttle
   ([control's control's ADR-0079](../../control/docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-  [control's control's ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+  [control's control's ADR-0101](../../control/docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
   Which locomotive the speed reaches, and which way round it stands, is
   `layout`'s, which reads the roster: a train led by its rear is written the
   reverse speed. `tc49.lib.payload.wanted_throttle` reads
@@ -1180,8 +1180,7 @@ what a drop would cost:
   drives is
   ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)).
   In `automatic` otherwise, `0.0`
-  ([control's control's ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
-  [control's control's ADR-0083](../../control/docs/adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
+  ([control's control's ADR-0101](../../control/docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
   The id names the throttle that holds a train, not who sent a frame: any
   client may send any of these rows.
 - `tc49/layout/throttle_alive` — browser-writable — `throttle`: the id. A

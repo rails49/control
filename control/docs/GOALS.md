@@ -315,7 +315,7 @@ block shows up as a sensor reading `occupied` where no train is expected, and
 that block is named for a person while the others run
 ([#1154](https://github.com/rails49/control/issues/1154),
 [ADR-0079](adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-[ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+[ADR-0101](adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
 
 A train with no further grant runs on through the block it enters and is
 stopped when the block's far sensor reads `occupied`, so it stands at its signal

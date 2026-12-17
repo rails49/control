@@ -311,8 +311,8 @@ def test_on_placing_a_running_train_in_manual() -> None:
 
 def test_on_releasing_a_train_placed_while_running() -> None:
     """The same refused placement in `automatic`, then a throttle takes
-    `single` and lets it go. With the move ended on the bus, ADR-0081 had it
-    written 0, and `layout` left it running. The move now stands, and the
+    `single` and lets it go. With the move ended on the bus, a release
+    writes 0 (ADR-0101), and `layout` left it running. The move now stands, and the
     release keeps its speed (#1062). Found by the state machine below.
     """
     bus, _app, _clock = assembled()
@@ -473,7 +473,7 @@ def test_on_releasing_a_train_that_runs_the_other_way_from_its_move(
     """A throttle takes `single`, its move begun or not, runs it the other
     way, and lets it go while its speed still changes. With the lever at `0`
     `layout` takes the train up, through 0 and then the way of its move. With
-    the lever at 125 it lets the train run on, as a release does (ADR-0081,
+    the lever at 125 it lets the train run on, as a release does (ADR-0101,
     decision 6). The invariants read the steps before that 0 as ones of the
     move, with the wrong sign, and the 0 as a train stopped mid-move
     (#1909).
@@ -596,8 +596,8 @@ def test_on_switching_to_automatic_over_rails_that_died_after_a_release(
     dead: tuple[str, Payload],
 ) -> None:
     """The rails die after the release, with nobody pressing `off`, and the
-    switch to `manual` and back has `layout` write 0 over them (ADR-0081,
-    decision 6). The invariants read the power at the release alone and took
+    switch to `manual` and back has `layout` write 0 over them (ADR-0101,
+    decision 7). The invariants read the power at the release alone and took
     that 0 for a train stopped mid-move (#1968). Found by the state machine
     below.
     """

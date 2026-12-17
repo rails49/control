@@ -2498,7 +2498,7 @@ class Record:
     def _let_go(self, payload: object) -> None:
         """A `state/taken`: each train it no longer names was let go of, and
         in `automatic` is owed a 0 unless it is mid-move over live rails, when
-        it keeps running (ADR-0081, ADR-0083). Not mid-move is a move waiting
+        it keeps running (ADR-0101). Not mid-move is a move waiting
         for a reported point. It is also a train that stands after a wrong
         report stopped it (`_lies`): one whose move had started, and one a
         throttle held after its move was let through and before it left
@@ -3175,7 +3175,7 @@ def adr_0078_cut_leaves_the_railroad_at_rest(
     """From the supply cut until `power_wanted: on`, `wanted/track` reads
     `off` and every traction row reads 0
     ([ADR-0078](../../../docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md),
-    with ADR-0081). A cut is `off` after `power_wanted: off` or at the end
+    with ADR-0101). A cut is `off` after `power_wanted: off` or at the end
     of a drain; the hardware reading the supply off is not one."""
     if topic == POWER and record.cuts(payload):
         lines = [
@@ -3204,7 +3204,7 @@ def adr_0079_manual_untaken_stands(
     has a move under way, finishing the move it had when the railroad went to
     `manual`
     ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-    as amended by ADR-0081). A history invariant because a train running on to
+    with ADR-0101). A history invariant because a train running on to
     its far sensor has left the dispatcher's crossing (#1169). A train whose
     move was taken back as it ran is under way to the far sensor of the block
     it is in (`Record.under_way`, #1495)."""
@@ -3298,13 +3298,13 @@ def adr_0080_placed_into_a_free_block(
     return lines
 
 
-def adr_0081_arrival_stops_the_train(
+def adr_0101_arrival_stops_the_train(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """By the time the far sensor of a move `layout` drove has read
     `occupied` for the confirm time, each car of the train is at 0, whoever
     drives the train
-    ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+    ([ADR-0101](../../../docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
     The reading counts once the head is in, the sensors read in the order the
     train reaches them (`_Going`, #1492).
     The 0 is written then, before any other speed on its cars, or was written
@@ -3362,16 +3362,16 @@ def adr_0098_a_far_report_that_has_not_stood_stops_nothing(
     ]
 
 
-def adr_0081_release_in_automatic(
+def adr_0101_release_in_automatic(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """A train released in `automatic` gets 0 with no move outstanding or
     with dead rails; with a move outstanding and live rails it keeps a
     nonzero speed
-    ([ADR-0081](../../../docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
-    with ADR-0083). The rails are dead while `state/power` reads `off`,
-    whatever turned it off, and a 0 is judged by the power as it is written:
-    one written once the rails are live again is a stop mid-move (#1968).
+    ([ADR-0101](../../../docs/adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
+    The rails are dead while `state/power` reads `off`, whatever turned it
+    off, and a 0 is judged by the power as it is written: one written once
+    the rails are live again is a stop mid-move (#1968).
     Bar a train `state/overdue` lists: `layout` stopped it for
     not arriving within the allowance, and the row goes out before the `0.0`
     (ADR-0040, #1190). The zeros that end a drain count as dead rails: with
@@ -3765,7 +3765,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         adr_0080_placed_into_a_free_block,
     ),
     HistoryInvariant(
-        "0081",
+        "0101",
         "By the time the far sensor of a move `layout` drove has read `occupied`"
         " for the confirm time, each car of the train is at 0, written then or"
         " since the sensor's first `occupied` report, whoever drives the train,"
@@ -3773,10 +3773,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " for the train ends what is owed.",
         (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
         + (SENSOR,),
-        adr_0081_arrival_stops_the_train,
+        adr_0101_arrival_stops_the_train,
     ),
     HistoryInvariant(
-        "0081",
+        "0101",
         "A train released in `automatic` gets 0 with no move outstanding or"
         " with dead rails; with a move outstanding and live rails it keeps a"
         " nonzero speed, bar a train a throttle held at its far sensor's first"
@@ -3785,7 +3785,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
         + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE)
         + (THROTTLE_WANTED,),
-        adr_0081_release_in_automatic,
+        adr_0101_release_in_automatic,
     ),
     HistoryInvariant(
         "0084",

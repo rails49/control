@@ -10,8 +10,8 @@ The two edges are not symmetric, and that is the design. **Taking** a train
 writes nothing: it keeps whatever speed it had, and a person's first movement
 of the lever changes it. **Releasing** it writes what the driving mode makes
 of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing
-where the train runs at or below its speed limit (ADR-0081), and the limit
-where it stands (ADR-0083), the train being asked its limit from then on as
+where the train runs at or below its speed limit, and the limit where it
+stands (ADR-0101), the train being asked its limit from then on as
 any train `layout` drives is; in `automatic` with no move outstanding, `0.0`.
 A throttle not heard for 5 s is released the same way.
 
@@ -179,7 +179,7 @@ def test_a_second_take_from_a_running_train_changes_its_speed_only_in_its_far_st
 ):
     """The first train is released as a release is: running mid-move, nothing
     is written until the entry sensor starts its far stop, which holds it to
-    the stopping speed, and its arrival stops it (ADR-0081, decision 6)."""
+    the stopping speed, and its arrival stops it (ADR-0101, decision 6)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -400,7 +400,7 @@ def test_releasing_a_train_no_throttle_holds_changes_nothing() -> None:
 def test_a_train_released_standing_mid_move_gets_its_limit() -> None:
     """Taken before its grant and never moved by the lever, the train stands
     with its route held. A release hands the move back to `layout`, which
-    gives it its speed limit (ADR-0083)."""
+    gives it its speed limit (ADR-0101)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "topped", "up_w")
@@ -419,7 +419,7 @@ def test_a_train_released_standing_mid_move_gets_its_limit() -> None:
 
 def test_a_train_released_standing_under_its_brake_gets_its_limit() -> None:
     """Its lever was raised to 10 km/h with the brake held, which moved
-    nothing: it is taken up as any standing train is (ADR-0083, #1913)."""
+    nothing: it is taken up as any standing train is (ADR-0101, #1913)."""
     bus, app, clock = live()
     energised(bus)
     stand(bus, "topped", "up_w")
@@ -470,7 +470,7 @@ def test_a_train_released_running_in_automatic_changes_speed_only_in_its_far_sto
     """A train a person was running slowly does not lurch to its speed
     limit: nothing is written until the entry sensor starts its far stop,
     which holds it to the stopping speed, and the arrival stops it
-    (ADR-0081, decision 6)."""
+    (ADR-0101, decision 6)."""
     bus, app, clock, written = released_running()
     runs(bus, app, clock, 1.0)
     assert speeds(written) == []

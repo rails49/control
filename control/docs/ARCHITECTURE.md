@@ -566,7 +566,7 @@ link reporting either value whatever was asked; or time passing, the
 confirm time and the clear hold with it. ADR-0062's drain invariant is left out there, for a
 strict xfail beside it: `on` ending a drain over a link that went `down`
 reads as a drain ending early. So are ADR-0079's rule that a train no
-throttle holds stands in `manual` and ADR-0081's rule of a release in
+throttle holds stands in `manual` and ADR-0101's rule of a release in
 `automatic`, for three more: a train placed by hand while running keeps the
 speed of a move the dispatcher has ended, and letting go of a train off the
 layout writes 0 to a locomotive another train is running on.

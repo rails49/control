@@ -2013,7 +2013,7 @@ class Dispatcher:
         """Which trains a throttle holds (#1187). Read for `state/moving`,
         as `state/overdue` is: a held train between two sensors both
         unknown is one a person is driving, which `layout` does not stop
-        (ADR-0081), so it counts. Read too by each reading that comes after
+        (ADR-0101), so it counts. Read too by each reading that comes after
         (`_on_reading`).
 
         Read an entry at a time (`lib.payload.taken`): an unreadable entry

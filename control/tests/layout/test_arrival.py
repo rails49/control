@@ -558,7 +558,7 @@ def test_blind_then_the_far_sensor_clear_gives_the_speed() -> None:
 def test_a_sensor_returning_when_the_train_was_never_stopped_writes_nothing(
     end: str, level: str
 ) -> None:
-    """A train a person left running slowly does not lurch (ADR-0081, decision
+    """A train a person left running slowly does not lurch (ADR-0101, decision
     6)."""
     rig = crossing()
     rig.unknown(end)
