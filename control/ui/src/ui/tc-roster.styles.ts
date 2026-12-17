@@ -11,9 +11,8 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * view, and the table scrolls under it in what is left of the pane's height,
  * its column heading row at the top of what scrolls.
  *
- * A row is the photo of the train's first locomotive, its name after a dot in
- * its colour (#1410) and a person after it where a throttle holds the train
- * (#1442), where it is,
+ * A row is the train's photo, its name after a dot in its colour (#1410) and
+ * a person after it where a throttle holds the train (#1442), where it is,
  * where the loaded timetable starts it, and how long it is. The photo sits in
  * a slot of its own, the same size whether or not there is a picture in it,
  * so the names line up (#1012). A row is as tall as that slot. A long name
@@ -95,7 +94,7 @@ export const rosterStyles = css`
     color: var(--hint);
   }
 
-  /* The locomotive's photo, or an empty slot of the same size. */
+  /* The train's photo, or an empty slot of the same size. */
   .photo {
     display: block;
     width: 3.2rem;

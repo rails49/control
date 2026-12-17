@@ -89,7 +89,7 @@ describe("the overlay", () => {
 
     const overlay = session.run.overlay!;
     expect(overlay.blocks.get("a")).toMatchObject({ state: "occupied", named: "goods" });
-    expect(overlay.locomotives).toEqual(new Map([["goods", "BR 218"]]));
+    expect(overlay.photos).toEqual(new Map([["goods", "BR 218"]]));
   });
 
   /** The picture the last frame left stays on screen once the broker has
@@ -102,7 +102,7 @@ describe("the overlay", () => {
 
     const overlay = session.run.overlay!;
     expect(overlay.blocks.get("a")).toMatchObject({ state: "occupied", named: "goods" });
-    expect(overlay.locomotives).toEqual(new Map());
+    expect(overlay.photos).toEqual(new Map());
     expect(overlay.colours).toEqual(new Map());
   });
 

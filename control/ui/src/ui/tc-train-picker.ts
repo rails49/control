@@ -183,10 +183,10 @@ export class TcTrainPicker extends LitElement {
     </look-dialog>`;
   }
 
-  /** The model photo of the train's first locomotive, or its name where it
-   *  has none or the photo does not load. */
+  /** The train's photo, or its name where the roster does not have the train
+   *  or the photo does not load. */
   private thumbnail(cab: Cab) {
-    const model = cab.locomotive;
+    const model = cab.photo;
     if (model === null || this.unseen.has(model)) {
       return html`<span class="thumbnail stand-in">${cab.train}</span>`;
     }

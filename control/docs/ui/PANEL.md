@@ -105,11 +105,12 @@ row per train, under the column headings: a photo with no heading, then
 the heading bar while the rows scroll. Where is where the run has the train:
 the block it stands in, *crossing a transit* where it stands in none (on the
 layout all the same), or *off the layout*. Start is described below. The photo
-is that of the train's first locomotive, the one the throttle's train picker
-shows ([#1012](https://github.com/rails49/control/issues/1012)); a train with
-no locomotive, or one whose photo does not load, has an empty slot of the same
-size, so the names line up, and a press on the photo picks the train up as a
-press on its name does. A row is as tall as the photo slot. A long name wraps
+is that of the model the trains route names as `photo`, the train's first
+locomotive or, where it has none, its first car, the one the throttle's train
+picker shows ([#1012](https://github.com/rails49/control/issues/1012)); a train
+the roster does not have, or one whose photo does not load, has an empty slot
+of the same size, so the names line up, and a press on the photo picks the
+train up as a press on its name does. A row is as tall as the photo slot. A long name wraps
 inside its cell and is not cut short, here and in the request list. Here and
 in the request list a train's name has a dot in the train's colour before it,
 from `GET /rosters/<railroad>/trains`, or in the hint colour for a train that
@@ -135,7 +136,7 @@ silent or a change of driving mode redraws it.
 A railroad's **roster** is every train it owns, whether on the layout or off
 it ([ADR-0039](../adr/0039-a-train-may-be-off-the-layout.md)), so the pane is
 fed from two places: `GET /rosters/<railroad>/trains` for what there is, how long
-each train is and the model of its first locomotive, and `tc49/dispatch/state/allocation` for which of them the run
+each train is and the model whose photo it shows, and `tc49/dispatch/state/allocation` for which of them the run
 has. Two sources because they are two things — the store serves the railroad's
 assets, the bus carries the run
 ([ADR-0010](../adr/0010-asset-store-serves-coarse-read-only-documents.md)) —
@@ -513,12 +514,12 @@ track with no marker
 ([ADR-0069](../adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)).
 
 **A block shows its train's photo in place of the name** where there is one:
-the model photo of the train's first locomotive, the one the roster pane
+the photo of the model the route names as `photo`, the one the roster pane
 shows, read from the same `GET /rosters/<railroad>/trains`
 ([#1018](https://github.com/rails49/control/issues/1018)). It is centred and
 fitted whole inside the rectangle and turns with the block as the name does.
-A train with no locomotive, or one whose photo does not load, shows the name
-as before. A tap on the block shows the name for 3 s: a press released
+A train the roster does not have, or one whose photo does not load, shows the
+name as before. A tap on the block shows the name for 3 s: a press released
 before it moves further than a click or a tap on a point may, which picks
 nothing up. A press that moves further picks the
 train up, as a press on the name does.

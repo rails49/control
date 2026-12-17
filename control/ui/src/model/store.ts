@@ -240,9 +240,9 @@ export interface TrainsDoc {
 }
 
 /** One train on the roster: how long it is, what a person driving it can
- *  switch, whether it carries a camera, the model of its first locomotive,
- *  its cars' addresses and its colour. The first five are **derived from the
- *  cars it is made of**
+ *  switch, whether it carries a camera, the model whose photo it shows,
+ *  whether it has a locomotive, its cars' addresses and its colour. All but
+ *  the colour are **derived from the cars it is made of**
  *  ([ADR-0045](../../../docs/adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md));
  *  the colour is written with the train.
  *  The cars themselves and which DCC number each function sits on are not
@@ -253,10 +253,12 @@ export interface TrainDoc {
   /** Whether a car in the train carries a camera — never where it answers,
    *  which is the `camera` app's (ADR-0082). */
   camera: boolean;
-  /** The `model` of the train's first locomotive, head first, which the
-   *  throttle draws the train as; `null` where the train has none. A model
-   *  name is not a decoder detail. */
-  locomotive: string | null;
+  /** The model whose photo the train shows: its first locomotive's, head
+   *  first, or its first car's where it has no locomotive. `null` for a train
+   *  with no cars. */
+  photo: string | null;
+  /** Whether a car in the train has the kind `locomotive`. */
+  locomotive: boolean;
   /** The address of every car that has one, head first, which the throttle
    *  shows for a person to drive the train from another throttle and never
    *  writes (#1033). */

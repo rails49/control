@@ -596,9 +596,8 @@ export class TcCanvas extends LitElement {
    * route still has the train in it — and two blocks carry it while the train
    * passes from one to the next (`Panel.blocks`, #897). A train's name is the
    * longer of the two, so this is where the fit usually does work. Where the
-   * train's first locomotive has a photo the block shows that instead, and
-   * the name again for a while after a tap (#1018). The photo or the train's
-   * name is faded where a throttle holds the train (#1442).
+   * train has a photo the block shows that instead, and the name again for a
+   * while after a tap (#1018). The photo or the train's name is faded where a throttle holds the train (#1442).
    */
   private label(
     name: string,
@@ -611,7 +610,7 @@ export class TcCanvas extends LitElement {
     const view = live?.blocks.get(name);
     const train = view?.named;
     const taken = view?.taken === true;
-    const model = train === undefined ? undefined : live?.locomotives.get(train);
+    const model = train === undefined ? undefined : live?.photos.get(train);
     if (model !== undefined && !this.unseen.has(model) && !this.naming.has(name)) {
       return this.blockPhoto(model, spec, taken);
     }
@@ -627,7 +626,7 @@ export class TcCanvas extends LitElement {
   }
 
   /**
-   * The photo of the train's first locomotive in place of its name, the one
+   * The train's photo in place of its name, the one
    * the roster pane shows (#1018): centred in the rectangle and fitted inside
    * it whole, and turned as the name is, outside the artwork's own group, so
    * it is never mirrored. A photo that does not load is drawn as the name

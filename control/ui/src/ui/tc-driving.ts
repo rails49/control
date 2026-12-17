@@ -365,15 +365,14 @@ export class TcDriving extends LitElement {
   /** Whether the train is drawn as its icon and name rather than a photo:
    *  the name is under the icon then, and not laid over it a second time. */
   private drawnAsName(cab: Cab): boolean {
-    return cab.locomotive === null || this.unseen.has(cab.locomotive);
+    return cab.photo === null || this.unseen.has(cab.photo);
   }
 
-  /** The model photo of the train's first locomotive, or a train and its
-   *  name where it has none, the roster does not have it, or the photo does
-   *  not load — a model with no photo filed answers 404, as the stock screen
-   *  finds. */
+  /** The train's photo, or a train and its name where the roster does not
+   *  have it or the photo does not load — a model with no photo filed answers
+   *  404, as the stock screen finds. */
   private thumbnail(cab: Cab) {
-    const model = cab.locomotive;
+    const model = cab.photo;
     if (model === null || this.unseen.has(model)) {
       return html`<span class="thumbnail name">${TRAIN}<span>${cab.train}</span></span>`;
     }

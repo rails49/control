@@ -118,7 +118,7 @@ export class TcRoster extends LitElement {
    *  for a train that is not placed (GLOSSARY.md, **Placed** and
    *  **Transit**). Why its last placement was refused is said in that place
    *  instead, while the model has it (#1011). */
-  private row({ train, block, length, locomotive, placed, refused, start, taken }: RosterRow) {
+  private row({ train, block, length, photo, placed, refused, start, taken }: RosterRow) {
     return html`
       <tr
         class=${[
@@ -132,7 +132,7 @@ export class TcRoster extends LitElement {
         @pointerup=${(event: PointerEvent) => this.drop(event, train)}
         @pointercancel=${() => (this.held = null)}
       >
-        <td>${this.photo(locomotive)}</td>
+        <td>${this.photo(photo)}</td>
         <td class="name">
           ${dot(this.colours.get(train))}${train}${taken
             ? html`<sl-icon
@@ -160,9 +160,9 @@ export class TcRoster extends LitElement {
     return html`<td class="start ${start.state}">${start.block}</td>`;
   }
 
-  /** The photo of the train's first locomotive, as the throttle's picker
-   *  draws it, or an empty slot of the same size where the train has none or
-   *  the photo does not load, so the names line up. The browser's own
+  /** The train's photo, as the throttle's picker draws it, or an empty slot
+   *  of the same size where the roster does not have the train or the photo
+   *  does not load, so the names line up. The browser's own
    *  image drag is off: a press on the photo picks the train up, as a press
    *  anywhere on the row does. */
   private photo(model: string | null) {

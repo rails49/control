@@ -4,7 +4,7 @@
  *
  * Every field is on the store's answer, so a fixture states them all; this
  * fills in the ones a suite leaves out as a train of `length` with nothing to
- * switch, no camera, no locomotive, no address and the colour orange.
+ * switch, no camera, no photo, no locomotive, no address and the colour orange.
  *
  * Tests only — nothing under `src` imports this.
  */
@@ -16,7 +16,8 @@ export function trainDoc(length: number, more: Partial<TrainDoc> = {}): TrainDoc
     length,
     functions: [],
     camera: false,
-    locomotive: null,
+    photo: null,
+    locomotive: false,
     addresses: [],
     colour: "orange",
     ...more,

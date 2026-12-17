@@ -387,23 +387,19 @@ describe("which functions are on", () => {
   });
 });
 
-/** What the throttle draws the train as: the model of its first locomotive,
- *  from the roster route (#866). */
-describe("the train's picture", () => {
-  it("is the trains route's locomotive", () => {
+/** The model whose photo the throttle shows, from the trains route (#866). */
+describe("the train's photo", () => {
+  it("is the one the trains route names", () => {
     const model = panel();
     standing(model);
-    const stock = { t1: trainDoc(400, { locomotive: "BR 218" }) };
-    expect(drive(model, stock)[0]!.locomotive).toBe("BR 218");
+    const stock = { t1: trainDoc(400, { photo: "Hbis" }) };
+    expect(drive(model, stock)[0]!.photo).toBe("Hbis");
   });
 
-  /** A train the picture has and the roster does not has no roster entry at
-   *  all. */
-  it("is null where the route says null, or the roster lacks the train", () => {
+  it("is null where the roster lacks the train", () => {
     const model = panel();
     standing(model);
-    expect(drive(model, { t1: trainDoc(400, { locomotive: null }) })[0]!.locomotive).toBeNull();
-    expect(drive(model)[0]!.locomotive).toBeNull();
+    expect(drive(model)[0]!.photo).toBeNull();
   });
 });
 

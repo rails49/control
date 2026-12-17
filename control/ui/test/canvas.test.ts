@@ -19,7 +19,7 @@ import type { Drawing } from "../src/model/drawing.js";
 import { Editor } from "../src/model/editor.js";
 import { editingMachine, Gesture } from "../src/model/gesture.js";
 import type { Chosen } from "../src/model/inspect.js";
-import type { BlockView, Overlay } from "../src/model/panel.js";
+import { photos, type BlockView, type Overlay } from "../src/model/panel.js";
 import {
   photoUrl,
   UNREVIEWED,
@@ -30,6 +30,7 @@ import {
 import { BLOCK } from "../src/render/units.js";
 import type { TcCanvas } from "../src/ui/tc-canvas.js";
 import { canvasStyles } from "../src/ui/tc-canvas.styles.js";
+import { trainDoc } from "./support/trains.js";
 
 /**
  * A pair, both halves wearing `p1`, their mouths facing outwards at either end
@@ -717,7 +718,7 @@ describe("what each mode draws", () => {
     offered: new Map(),
     markers: [{ id: "goods-1", train: "goods", at: "east.A", role: "arrival" }],
     widgets: new Map(),
-    locomotives: new Map(),
+    photos: new Map(),
     colours: new Map(),
   };
 
@@ -1088,9 +1089,8 @@ describe("what each mode draws", () => {
 });
 
 /**
- * A block a train stands in shows the photo of the train's first locomotive
- * in place of its name, the one the roster pane shows (#1018), and the name
- * where there is no photo. A tap shows the name for a while; a press that
+ * A block a train stands in shows the train's photo in place of its name,
+ * the one the roster pane shows (#1018), and the name where there is none. A tap shows the name for a while; a press that
  * moves picks the train up, as a press on the name did.
  *
  * Driven through the run view's own machine with something painted, so the
@@ -1108,7 +1108,7 @@ describe("a train's photo in its block", () => {
     wires: [["west.B", "east.A"]],
   };
 
-  /** `goods` standing in `west`, its first locomotive a BR 218. */
+  /** `goods` standing in `west`, its photo a BR 218's. */
   const LIVE: Overlay = {
     blocks: new Map([
       ["west", { state: "occupied", train: "goods", named: "goods" }],
@@ -1122,7 +1122,7 @@ describe("a train's photo in its block", () => {
     offered: new Map(),
     markers: [],
     widgets: new Map(),
-    locomotives: new Map([["goods", "BR 218"]]),
+    photos: new Map([["goods", "BR 218"]]),
     colours: new Map(),
   };
 
@@ -1182,7 +1182,7 @@ describe("a train's photo in its block", () => {
     );
   }
 
-  it("shows the photo of the train's first locomotive and not its name", async () => {
+  it("shows the train's photo and not its name", async () => {
     await running();
     expect(shown("west")).toEqual({ photo: photoUrl("BR 218"), text: null });
     expect(shown("east")).toEqual({ photo: null, text: "east" });
@@ -1218,8 +1218,8 @@ describe("a train's photo in its block", () => {
     expect(photo.getAttribute("transform")).toBe("rotate(-90 0.5 3)");
   });
 
-  it("shows the name where the train has no locomotive", async () => {
-    await running({ ...LIVE, locomotives: new Map() });
+  it("shows the name where the roster does not have the train", async () => {
+    await running({ ...LIVE, photos: new Map() });
     expect(shown("west")).toEqual({ photo: null, text: "goods" });
   });
 
@@ -1239,10 +1239,20 @@ describe("a train's photo in its block", () => {
     canvas.live = { ...LIVE, blocks: taken };
     await canvas.updateComplete;
     expect(faded()).toEqual([["image", "west"]]);
-    canvas.live = { ...LIVE, blocks: taken, locomotives: new Map() };
+    canvas.live = { ...LIVE, blocks: taken, photos: new Map() };
     await canvas.updateComplete;
     expect(faded()).toEqual([["text", "west"]]);
     expect(canvasStyles.cssText).toMatch(/\.photo\.taken,\s*\.name\.taken \{\s*opacity: 0\.45;/);
+  });
+
+  it("shows the first car's photo for a train of wagons only, and the name where it does not load", async () => {
+    const rake = { goods: trainDoc(400, { photo: "Hbis", locomotive: false }) };
+    await running({ ...LIVE, photos: photos(rake, LIVE.blocks) });
+    expect(shown("west")).toEqual({ photo: photoUrl("Hbis"), text: null });
+
+    canvas.renderRoot.querySelector("image.photo")!.dispatchEvent(new Event("error"));
+    await canvas.updateComplete;
+    expect(shown("west")).toEqual({ photo: null, text: "goods" });
   });
 
   it("shows the name where the photo does not load", async () => {
@@ -1358,7 +1368,7 @@ describe("a long press", () => {
     offered: new Map(),
     markers: [],
     widgets: new Map(),
-    locomotives: new Map(),
+    photos: new Map(),
     colours: new Map(),
   };
 
@@ -1611,7 +1621,7 @@ describe("a point on a run", () => {
     ]),
     markers: [],
     widgets: new Map(),
-    locomotives: new Map(),
+    photos: new Map(),
     colours: new Map(),
   };
 
@@ -1836,7 +1846,7 @@ describe("a widget on a half square", () => {
     offered: new Map(),
     markers: [],
     widgets: new Map(),
-    locomotives: new Map(),
+    photos: new Map(),
     colours: new Map(),
   };
 

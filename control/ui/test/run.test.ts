@@ -131,7 +131,7 @@ describe("joining the railroad the broker runs", () => {
     await settled(shell);
 
     expect(steering(shell).icon).toBe("robot");
-    // The train in its block, drawn as its first locomotive (#1018).
+    // The train in its block, drawn as its photo (#1018).
     expect(
       running(shell)
         .renderRoot.querySelector("tc-canvas")!
@@ -346,7 +346,7 @@ describe("the picture on the shared canvas", () => {
     expect([...drawn.querySelector('g[data-symbol="a"]')!.classList]).toContain(
       "occupied",
     );
-    // Drawn as its first locomotive, the roster naming one (#1018).
+    // Drawn as its photo, the roster naming one (#1018).
     expect(drawn.querySelector("image.photo")!.getAttribute("href")).toBe(
       photoUrl("BR 218"),
     );

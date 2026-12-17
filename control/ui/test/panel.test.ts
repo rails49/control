@@ -10,7 +10,7 @@ import type { Wire } from "../src/model/drawing.js";
 import { WHOLE } from "../src/model/inspect.js";
 import {
   colours,
-  locomotives,
+  photos,
   Panel,
   refusal,
   roster,
@@ -2563,8 +2563,8 @@ describe("which blocks are free to place in", () => {
  */
 describe("the roster's rows", () => {
   const STOCK = {
-    goods: { length: 400, locomotive: "BR 218" },
-    shunter: { length: 200, locomotive: null },
+    goods: { length: 400, photo: "BR 218" },
+    shunter: { length: 200, photo: null },
   };
 
   it("marks the placed trains and leaves the rest off the layout", () => {
@@ -2574,14 +2574,14 @@ describe("the roster's rows", () => {
         block: "a",
         length: 400,
         placed: true,
-        locomotive: "BR 218",
+        photo: "BR 218",
       },
       {
         train: "shunter",
         block: null,
         length: 200,
         placed: false,
-        locomotive: null,
+        photo: null,
       },
     ]);
   });
@@ -2602,16 +2602,16 @@ describe("the roster's rows", () => {
         block: null,
         length: null,
         placed: true,
-        locomotive: null,
+        photo: null,
       },
     ]);
   });
 });
 
-/** The photo a block shows is its train's first locomotive, off the roster
- *  the pane's photos come from (#1018). */
-describe("the locomotives the blocks show", () => {
-  it("gives the model of each train a block names that has one", () => {
+/** The photo a block shows is its train's, off the roster the pane's photos
+ *  come from (#1018). */
+describe("the photos the blocks show", () => {
+  it("gives the model the route names for each train a block names", () => {
     const blocks = new Map([
       ["a", { state: "occupied" as const, train: "goods", named: "goods" }],
       ["b", { state: "occupied" as const, train: "goods", named: "goods" }],
@@ -2620,11 +2620,11 @@ describe("the locomotives the blocks show", () => {
       ["e", { state: "occupied" as const, train: "ghost", named: "ghost" }],
     ]);
     const stock = {
-      goods: { length: 400, locomotive: "BR 218" },
-      rake: { length: 300, locomotive: null },
-      express: { length: 1100, locomotive: "Re 460" },
+      goods: { length: 400, photo: "BR 218" },
+      rake: { length: 300, photo: null },
+      express: { length: 1100, photo: "Re 460" },
     };
-    expect(locomotives(stock, blocks)).toEqual(new Map([["goods", "BR 218"]]));
+    expect(photos(stock, blocks)).toEqual(new Map([["goods", "BR 218"]]));
   });
 });
 
@@ -2684,7 +2684,7 @@ describe("a refused placement", () => {
   it("puts it on the train's roster row", () => {
     expect(
       roster(
-        { goods: { length: 400, locomotive: null } },
+        { goods: { length: 400, photo: null } },
         [],
         new Map([["goods", "b is not free"]]),
       ),
@@ -2694,7 +2694,7 @@ describe("a refused placement", () => {
         block: null,
         length: 400,
         placed: false,
-        locomotive: null,
+        photo: null,
         refused: "b is not free",
       },
     ]);
@@ -3201,7 +3201,7 @@ describe("the trains a throttle holds", () => {
 
   it("marks the roster row of a train the map names", () => {
     const rows = roster(
-      { goods: { length: 400, locomotive: null }, shunter: { length: 200, locomotive: null } },
+      { goods: { length: 400, photo: null }, shunter: { length: 200, photo: null } },
       [],
       new Map(),
       new Map(),
