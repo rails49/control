@@ -310,8 +310,8 @@ export const drivingStyles = css`
     color: var(--amber);
   }
 
-  /* asked <n>, the slider's value, and max <n>, the speed limit, side by
-     side under the train's speed. Where they do not fit, max wraps. The
+  /* asked <n>, the slider's value, and limit <n>, the speed limit, side
+     by side under the train's speed. Where they do not fit, limit wraps. The
      height is two lines either way, so the track stays where it is as
      asked gains a digit. */
   .under {

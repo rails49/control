@@ -1076,7 +1076,7 @@ describe("the speeds", () => {
 
 /**
  * The speed limit where the train's front is (GLOSSARY.md, **Speed limit**,
- * #1661): a line across the slider, `max <n>` under the train's speed, and
+ * #1661): a line across the slider, `limit <n>` under the train's speed, and
  * the train's speed in amber above it (#1915). Shown, never enforced. `goods`
  * runs to a top speed of 80 km/h.
  */
@@ -1098,10 +1098,10 @@ describe("the speed limit", () => {
   const line = (shell: TcApp) => part<HTMLElement>(shell, ".track .limit-line");
   const above = (shell: TcApp) => part(shell, ".reading")!.classList.contains("above");
 
-  it("draws the line halfway and says max 40 for a limit of 40", async () => {
+  it("draws the line halfway and says limit 40 for a limit of 40", async () => {
     const shell = await limited(40);
     expect(line(shell)!.getAttribute("style")).toContain("--limit: 0.5");
-    expect(reads(shell, ".limit")).toBe("max 40");
+    expect(reads(shell, ".limit")).toBe("limit 40");
   });
 
   it("puts the train's speed in amber only above the limit, wherever the slider is", async () => {
@@ -1120,12 +1120,12 @@ describe("the speed limit", () => {
   it("draws the line at the top for a limit above the top speed", async () => {
     const shell = await limited(120);
     expect(line(shell)!.getAttribute("style")).toContain("--limit: 1");
-    expect(reads(shell, ".limit")).toBe("max 120");
+    expect(reads(shell, ".limit")).toBe("limit 120");
   });
 
   it("says the limit rounded to a whole km/h", async () => {
     const shell = await limited(33.3);
-    expect(reads(shell, ".limit")).toBe("max 33");
+    expect(reads(shell, ".limit")).toBe("limit 33");
   });
 
   it("shows nothing for a train with no row", async () => {
@@ -1152,7 +1152,7 @@ describe("the speed limit", () => {
     const shell = await limited(40);
     await limits(shell, 60);
     expect(line(shell)!.getAttribute("style")).toContain("--limit: 0.75");
-    expect(reads(shell, ".limit")).toBe("max 60");
+    expect(reads(shell, ".limit")).toBe("limit 60");
   });
 });
 

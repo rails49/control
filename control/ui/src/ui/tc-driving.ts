@@ -650,7 +650,7 @@ export class TcDriving extends LitElement {
    *
    * The large reading is the train's speed (`Cab.speed`) in whole scale
    * km/h, with no sign, in amber while the train runs above its speed limit.
-   * Under it are `asked <n>`, the slider's value, and beside that `max <n>`,
+   * Under it are `asked <n>`, the slider's value, and beside that `limit <n>`,
    * the speed limit to a whole km/h where the train's row on `state/speeds`
    * gives one (#1915), then *assumed* while no curve row of the train's
    * addresses says its top speed was measured (#1569), and under that which
@@ -685,7 +685,7 @@ export class TcDriving extends LitElement {
       </div>
       <div class="under">
         <span class="asked">asked ${this.slider}</span>
-        ${limit === null ? nothing : html`<span class="limit">max ${Math.round(limit)}</span>`}
+        ${limit === null ? nothing : html`<span class="limit">limit ${Math.round(limit)}</span>`}
       </div>
       ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
       <div class="motion">${this.reverse ? REVERSE : FORWARD}<span>${way}</span></div>
