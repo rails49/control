@@ -287,19 +287,18 @@ be standing at.
 
 ## The traction write
 
-![Speed of a train in ten situations, against where its front is and against time](speed-profiles.svg)
+![Speed of a train in twelve situations, against where its front is and against time](speed-profiles.svg)
 
-The figure shows the speed this app writes to a train in ten situations, on
-a line of blocks with a model of the train in place of the track, and
+The figure shows the speed this app writes to a train in twelve situations,
+on a line of blocks with a model of the train in place of the track, and
 `uv run tc49 speed-profiles` draws it again, here and as the PDF the UI links
 to as *Speed profiles* (`ui/public/speed-profiles.pdf`). Each panel names the
 numbers that act in it: the creep speed and the creep point of a far stop, the
 train's full-power speed, the shunting speed, what gives each stretch of the
 speed limit, and what gives each steady rate. A key in the header lists every
 number with its value and where it is set: a block's properties, the Stock
-view, settings, or fixed in this app. Situations 6 and 7 are the same line,
-with one block that gives a passing speed: in 6 the train passes that block,
-and in 7 it stops in it.
+view, settings, or fixed in this app. Situations 1 to 8 are one line of four
+blocks, with each combination of speeds that changes the curve.
 
 On a `move` it acts on, this app publishes
 `tc49/layout/state/wanted/traction/<addr>` for every car of the train that has
