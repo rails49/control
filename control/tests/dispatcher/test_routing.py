@@ -1,5 +1,7 @@
 """Direct unit tests for candidates(): DISPATCH.md's route ordering."""
 
+from typing import Any
+
 import pytest
 
 from tc49.dispatcher.routing import Route, candidates
@@ -128,3 +130,171 @@ def test_routes_are_simple_paths(crossover: Layout) -> None:
         assert len(set(route.blocks)) == len(route.blocks)
         assert len(set(route.transits)) == len(route.transits)
     assert routes[0] == Route(("up_w", "up_e"), ("crossover.up_straight",))
+
+
+# An oval: station `a`, station `b` of two tracks, and `c` back round to `a`.
+# Off `c.B` a siding runs into `neck` and on into `stub`, which ends there.
+#
+#     a ]==+== b1 ==+== c ]==+==[ a
+#          +== b2 ==+        +==[ neck ]==[ stub |
+OVAL = Layout.from_document(
+    {
+        "layout": "oval",
+        "blocks": {
+            "a": {"length": 1000},
+            "b1": {"length": 1000},
+            "b2": {"length": 800},
+            "c": {"length": 1000},
+            "neck": {"length": 1000},
+            "stub": {"length": 1000},
+        },
+        "connections": {
+            "west": {"transits": {"to_b1": ["a.B", "b1.A"], "to_b2": ["a.B", "b2.A"]}},
+            "east": {
+                "transits": {"from_b1": ["b1.B", "c.A"], "from_b2": ["b2.B", "c.A"]}
+            },
+            "north": {
+                "transits": {"to_a": ["c.B", "a.A"], "to_neck": ["c.B", "neck.A"]}
+            },
+            "siding": {"transits": {"to_stub": ["neck.B", "stub.A"]}},
+        },
+    }
+)
+
+
+def blocks_via(
+    vias: tuple[frozenset[str], ...], arrivals: tuple[str, ...], **kwargs: Any
+) -> list[tuple[str, ...]]:
+    """The block sequences of the routes from `a`, leaving by `a.B`."""
+    kwargs = {"k": 10, "train_length": 600} | kwargs
+    routes = candidates(OVAL, "a", "a.B", arrivals, vias=vias, **kwargs)
+    return [r.blocks for r in routes]
+
+
+def test_a_via_of_two_tracks_is_passed_on_either() -> None:
+    assert blocks_via((frozenset({"b1.A", "b2.A"}),), ("c.A",)) == [
+        ("a", "b1", "c"),
+        ("a", "b2", "c"),
+    ]
+
+
+def test_a_via_is_passed_entering_by_its_end() -> None:
+    # Leaving `a` by B, a train enters `b2` by A and never by B.
+    assert blocks_via((frozenset({"b1.A", "b2.B"}),), ("c.A",)) == [
+        ("a", "b1", "c"),
+    ]
+
+
+def test_two_vias_are_passed_in_the_order_given() -> None:
+    c, b2 = frozenset({"c.A"}), frozenset({"b2.A"})
+    assert blocks_via((c, b2), ("c.A",)) == [
+        ("a", "b1", "c", "a", "b2", "c"),
+        ("a", "b2", "c", "a", "b2", "c"),
+    ]
+    assert blocks_via((b2, c), ("c.A",)) == [
+        ("a", "b2", "c", "a", "b1", "c"),
+        ("a", "b2", "c", "a", "b2", "c"),
+    ]
+
+
+def test_a_via_in_a_terminal_block_gives_no_route() -> None:
+    assert blocks_via((frozenset({"stub.A"}),), ("a.A",)) == []
+
+
+def test_a_via_left_only_by_the_end_it_is_entered_by_gives_no_route() -> None:
+    # Beyond `neck` lies only `stub`, which ends: a train cannot go on.
+    assert blocks_via((frozenset({"neck.A"}),), ("a.A",)) == []
+
+
+def test_a_via_elsewhere_lets_a_route_come_back_to_its_start() -> None:
+    assert blocks_via((frozenset({"b1.A"}),), ("a.A",)) == [("a", "b1", "c", "a")]
+
+
+def test_without_a_via_a_route_does_not_come_back_to_its_start() -> None:
+    assert blocks_via((), ("a.A",)) == []
+
+
+def test_a_via_at_the_trains_own_block_leaves_it_and_comes_back() -> None:
+    assert blocks_via((frozenset({"a.A"}),), ("b1.A",)) == [
+        ("a", "b1", "c", "a", "b1"),
+        ("a", "b2", "c", "a", "b1"),
+    ]
+
+
+def test_a_stretch_holds_no_block_twice() -> None:
+    # Only one way from `b1` on to `b2`; the first stretch may not go round
+    # through `b1` once more, nor the second through `b2` first.
+    assert blocks_via((frozenset({"b1.A"}),), ("b2.A",)) == [
+        ("a", "b1", "c", "a", "b2"),
+    ]
+    # Each stretch from `c` back to `c` goes round once.
+    assert blocks_via((frozenset({"c.A"}),), ("c.A",)) == [
+        ("a", "b1", "c", "a", "b1", "c"),
+        ("a", "b1", "c", "a", "b2", "c"),
+        ("a", "b2", "c", "a", "b1", "c"),
+        ("a", "b2", "c", "a", "b2", "c"),
+    ]
+
+
+def test_whole_routes_are_ordered_by_transits_before_block_ids() -> None:
+    assert blocks_via((frozenset({"c.A"}),), ("a.A", "b1.A")) == [
+        ("a", "b1", "c", "a"),
+        ("a", "b2", "c", "a"),
+        ("a", "b1", "c", "a", "b1"),
+        ("a", "b2", "c", "a", "b1"),
+    ]
+
+
+def test_a_congested_block_that_comes_twice_counts_once() -> None:
+    routes = blocks_via(
+        (frozenset({"c.A"}),),
+        ("b1.A", "b2.A"),
+        congested=frozenset({"b1", "b2"}),
+    )
+    assert routes == [
+        ("a", "b1", "c", "a", "b1"),
+        ("a", "b2", "c", "a", "b2"),
+        ("a", "b1", "c", "a", "b2"),
+        ("a", "b2", "c", "a", "b1"),
+    ]
+
+
+def test_whole_routes_tied_on_transits_and_congestion_go_by_block_ids() -> None:
+    assert blocks_via((frozenset({"c.A"}),), ("b1.A", "b2.A")) == [
+        ("a", "b1", "c", "a", "b1"),
+        ("a", "b1", "c", "a", "b2"),
+        ("a", "b2", "c", "a", "b1"),
+        ("a", "b2", "c", "a", "b2"),
+    ]
+
+
+def test_k_counts_whole_routes() -> None:
+    assert blocks_via((frozenset({"c.A"}),), ("b1.A", "b2.A"), k=3) == [
+        ("a", "b1", "c", "a", "b1"),
+        ("a", "b1", "c", "a", "b2"),
+        ("a", "b2", "c", "a", "b1"),
+    ]
+
+
+def test_a_block_too_short_anywhere_on_the_whole_route_leaves_it_out() -> None:
+    # `b2` (800) is shorter than the train (900).
+    args = ((frozenset({"c.A"}),), ("b1.A", "b2.A"))
+    assert blocks_via(*args, train_length=900) == [("a", "b1", "c", "a", "b1")]
+    assert len(blocks_via(*args, train_length=900, short_blocks=True)) == 4
+
+
+def test_a_block_out_of_use_anywhere_on_the_whole_route_leaves_it_out() -> None:
+    routes = blocks_via(
+        (frozenset({"c.A"}),), ("b1.A", "b2.A"), out_of_use=frozenset({"b2"})
+    )
+    assert routes == [("a", "b1", "c", "a", "b1")]
+
+
+def test_no_repeat_offers_only_whole_routes_that_repeat_nothing() -> None:
+    args = ((frozenset({"c.A"}),), ("b1.A", "neck.A"))
+    assert len(blocks_via(*args)) == 4
+    assert blocks_via(*args, no_repeat=True) == [
+        ("a", "b1", "c", "neck"),
+        ("a", "b2", "c", "neck"),
+    ]
+    assert blocks_via((frozenset({"b1.A"}),), ("a.A",), no_repeat=True) == []
