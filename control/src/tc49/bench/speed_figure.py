@@ -76,33 +76,51 @@ def _limit(sample: Sample) -> float:
     return sample.limit if sample.limit is not None else float("nan")
 
 
+def _named(axes: Axes, begins: float, ends: float, top: float, name: str) -> None:
+    """`name` under the aspect strip, in the middle of a stretch of the x
+    axis."""
+    axes.text(
+        (begins + ends) / 2,
+        top * 0.86,
+        name,
+        va="top",
+        ha="center",
+        color=INK_2,
+        fontsize=8,
+        linespacing=1.25,
+    )
+
+
 def _headed(
     axes: Axes,
     run: Run,
     top: float,
     where: Callable[[Sample], float],
     spans: dict[str, tuple[float, float]],
+    transits: list[tuple[float, float]],
 ) -> None:
     """The top of a panel: a strip of the aspect of the far signal ahead of
     the front with each aspect named, and under it each block as a band with
-    its name. `where` is a sample's place on the x axis and `spans` each
-    block's extent there."""
+    its name and the passing speed it gives, and each transit named. `where`
+    is a sample's place on the x axis, `spans` each block's extent there and
+    `transits` each transit's."""
     left, right = axes.get_xlim()
+    wide = right - left
     for name, (entry, far) in spans.items():
         entry, far = max(entry, left), min(far, right)
         if far <= entry:
             continue
         axes.axvspan(entry, far, ymax=0.94, color=BAND, linewidth=0)
-        if far - entry > 0.06 * (right - left):
-            axes.text(
-                (entry + far) / 2,
-                top * 0.845,
-                f"block {name}",
-                va="top",
-                ha="center",
-                color=INK_2,
-                fontsize=8,
-            )
+        if far - entry <= 0.06 * wide:
+            continue
+        label = f"block {name}"
+        if name in run.passing and far - entry > 0.19 * wide:
+            label += f"\npassing speed {run.passing[name]:g}"
+        _named(axes, entry, far, top, label)
+    for begins, ends in transits:
+        begins, ends = max(begins, left), min(ends, right)
+        if ends - begins > 0.05 * wide:
+            _named(axes, begins, ends, top, "transit")
     for aspect, shown in itertools.groupby(run.samples, lambda sample: sample.aspect):
         stretch = list(shown)
         begins, ends = where(stretch[0]), where(stretch[-1])
@@ -128,7 +146,10 @@ def _against_distance(axes: Axes, run: Run) -> None:
     fronts = [sample.front for sample in run.samples]
     ends_in = max(far for entry, far in run.blocks.values() if entry <= fronts[-1])
     axes.set_xlim(fronts[0] - 60, max(fronts[-1], ends_in) + 80)
-    _headed(axes, run, top, lambda sample: sample.front, run.blocks)
+    transits = [
+        (far, entry) for (_, far), (entry, _) in itertools.pairwise(run.blocks.values())
+    ]
+    _headed(axes, run, top, lambda sample: sample.front, run.blocks, transits)
     _dashed(axes, fronts, [_limit(sample) for sample in run.samples])
     axes.plot(
         fronts, [sample.speed for sample in run.samples], color=SPEED, linewidth=2
@@ -192,7 +213,12 @@ def _against_time(axes: Axes, run: Run) -> None:
             for name in run.blocks
             if f"{name}.A" in run.passed
         }
-        _headed(axes, run, top, lambda sample: sample.at, spans)
+        transits = [
+            (run.passed.get(f"{here}.B", 0.0), run.passed[f"{there}.A"])
+            for here, there in itertools.pairwise(run.blocks)
+            if f"{there}.A" in run.passed
+        ]
+        _headed(axes, run, top, lambda sample: sample.at, spans, transits)
         _dashed(axes, times, [_limit(sample) for sample in samples])
     if any(run.ahead):
         axes.plot(times, run.ahead, color=AHEAD, linewidth=2)
@@ -221,10 +247,10 @@ def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
     driven = [run for run in runs if not run.throttle]
     by_throttle = [run for run in runs if run.throttle]
     rows = len(driven) + 1
-    high = 3.1 * rows + 1.8
+    high = 3.1 * rows + 2.4
     figure = Figure(figsize=(15, high), facecolor=SURFACE)
     grid = figure.add_gridspec(
-        rows, 2, hspace=0.72, wspace=0.12, top=1 - 2.3 / high, bottom=0.6 / high
+        rows, 2, hspace=0.72, wspace=0.12, top=1 - 2.9 / high, bottom=0.6 / high
     )
     figure.text(
         0.065,
@@ -244,9 +270,16 @@ def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
         "Left: against where the train's front is.  Right: the same run"
         " against time, with each steady rate named in km/h per second.\n"
         "Strip at the top: the aspect of the far signal ahead of the front,"
-        " red stop, amber caution, green clear.  Grey band: the front is"
-        " between that block's two sensors.\n"
-        f"Scale {SCALE}. Blocks {BLOCK_MM} mm, {GAP_MM} mm between them. Train"
+        " red stop, amber caution, green clear.\n"
+        "Grey band: the front is in that block, between its two sensors. "
+        " White, named transit: the front is past one block's far sensor and"
+        " short of the next block's entry sensor.\n"
+        "Under amber or green the limit is the passing speed of the block"
+        " whose far signal that is, in the block and in the transit before"
+        " it.\n"
+        "Under red it is the train's maximum speed, or the block's stopping"
+        f" speed where that applies (3 and {len(driven)}).\n"
+        f"Scale {SCALE}. Blocks {BLOCK_MM} mm, transits {GAP_MM} mm. Train"
         f" {TRAIN_MM} mm, maximum speed {MAX_SPEED_KMH:g} km/h, acceleration"
         f" {ACCELERATION_KMH_S:g} and deceleration {DECELERATION_KMH_S:g} km/h"
         f" per second, full power {FULL_POWER_PERCENT:g} %.",

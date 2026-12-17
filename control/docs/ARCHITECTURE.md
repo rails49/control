@@ -278,7 +278,7 @@ src/tc49/
                 metrics.py  metrics(trace) -> Metrics
                 speed_profiles.py  profiles() — `layout`, the scheduler and
                             the dispatcher on a line of blocks with a model of
-                            the train, run through nine scenarios
+                            the train, run through ten scenarios
                 speed_figure.py  draw — the figure of those runs, with
                             matplotlib, a development dependency
   stop_test/    plan.py     Plan — what one stop test does

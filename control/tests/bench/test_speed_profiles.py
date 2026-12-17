@@ -40,8 +40,8 @@ def test_a_changed_creep_speed_moves_the_rows_of_scenario_2(
 
 # --- what each committed scenario shows ---------------------------------------
 #
-# A row of scenarios 1 to 7 is [seconds, front, speed, limit, aspect], and of
-# 8 and 9 [seconds, speed, lever].
+# A row of scenarios 1 to 8 is [seconds, front, speed, limit, aspect], and of
+# 9 and 10 [seconds, speed, lever].
 
 
 def rows(scenario: int) -> list[list[Any]]:
@@ -50,7 +50,8 @@ def rows(scenario: int) -> list[list[Any]]:
 
 def sensors(block: str) -> tuple[int, int]:
     """Where the entry sensor and the far sensor of `block` are, in mm along
-    a line of blocks `a`, `b` and so on, each of the parameters' length."""
+    a line of blocks `a`, `b` and so on, each of the parameters' length, with
+    a transit of the parameters' length between two."""
     given = committed()["parameters"]
     entry = "abcdef".index(block) * (given["block_mm"] + given["between_blocks_mm"])
     return entry, entry + given["block_mm"]
@@ -93,25 +94,58 @@ def test_4_slows_for_the_stop_signal_of_c_and_speeds_up_once_it_leaves_stop() ->
     assert all(later >= earlier for earlier, later in pairwise(after))
 
 
-def test_6_keeps_the_passing_speeds_of_b_and_d() -> None:
-    assert set(speeds_in(6, "b")) == {40.0}
-    assert set(speeds_in(6, "d")) == {20.0}
+def before(scenario: int, block: str) -> list[list[Any]]:
+    """The rows while the front is in the transit into `block`."""
+    entry, _ = sensors(block)
+    transit = committed()["parameters"]["between_blocks_mm"]
+    return [row for row in rows(scenario) if entry - transit < row[1] < entry]
 
 
-def test_7_stands_with_its_middle_at_the_middle_of_c() -> None:
+def test_6_slows_to_the_passing_speed_of_c_in_the_transit_before_it() -> None:
+    in_transit = before(6, "c")
+    assert {(limit, aspect) for *_, limit, aspect in in_transit} == {(20.0, "caution")}
+    slowing = [speed for _, _, speed, _, _ in in_transit]
+    assert slowing[0] > 20.0 and slowing[-1] == 20.0
+    assert all(later <= earlier for earlier, later in pairwise(slowing))
+    assert set(speeds_in(6, "c")) == {20.0}
+
+
+def test_6_goes_back_to_its_maximum_speed_from_the_far_sensor_of_c() -> None:
+    in_transit = before(6, "d")
+    assert {(limit, aspect) for *_, limit, aspect in in_transit} == {(80.0, "stop")}
+    assert in_transit[-1][2] == 80.0
+
+
+def test_7_runs_the_transit_into_c_at_its_maximum_speed_and_stops_in_c() -> None:
+    """`c` gives the passing speed of scenario 6, and its far signal shows
+    `stop` (#2087)."""
+    in_transit = before(7, "c")
+    assert {tuple(row[2:]) for row in in_transit} == {(80.0, 80.0, "stop")}
+    slowing = speeds_in(7, "c")
+    assert slowing[0] > 70.0
+    assert all(later <= earlier for earlier, later in pairwise(slowing))
+    _, far = sensors("c")
     _, front, speed, _, _ = rows(7)[-1]
     assert speed == 0.0
-    assert 3480 <= front <= 3520
+    assert far <= front <= far + 20
 
 
-def test_8_coasts_at_5_km_h_per_second_once_the_lever_is_lowered() -> None:
-    coasting = [(at, speed) for at, speed, lever in rows(8) if speed > lever == 40.0]
+def test_8_stands_with_its_middle_at_the_middle_of_c() -> None:
+    entry, far = sensors("c")
+    front_at = (entry + far + committed()["parameters"]["train_mm"]) / 2
+    _, front, speed, _, _ = rows(8)[-1]
+    assert speed == 0.0
+    assert front_at - 20 <= front <= front_at + 20
+
+
+def test_9_coasts_at_5_km_h_per_second_once_the_lever_is_lowered() -> None:
+    coasting = [(at, speed) for at, speed, lever in rows(9) if speed > lever == 40.0]
     (began, fastest), (ended, slowest) = coasting[0], coasting[-1]
     assert fastest > 75.0 and slowest < 45.0
     rate = (fastest - slowest) / (ended - began)
     assert rate == pytest.approx(5.0, abs=0.05)
 
 
-def test_9_never_passes_30_while_shunting() -> None:
+def test_10_never_passes_30_while_shunting() -> None:
     shunting_until = 10.0
-    assert max(speed for at, speed, _ in rows(9) if at < shunting_until) == 30.0
+    assert max(speed for at, speed, _ in rows(10) if at < shunting_until) == 30.0
