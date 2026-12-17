@@ -768,9 +768,11 @@ has no requests from a scenario at all
 
 From one of the scenario's requests the scheduler does one thing: it expands
 the arrival ends, `to: [yard_e]` becoming `yard_e.A, yard_e.B`, which is
-*syntax* and needs no layout. From a **gesture** it supplies the two fields
-the gesture leaves out, the id and the departure end, and expands a bare block
-in its `dest` the same way. It makes each request's
+*syntax* and needs no layout, and each via's ends the same way. From a
+**gesture** it supplies the two fields the gesture leaves out, the id and the
+departure end, and expands a bare block in its `dest` and in each of its `via`
+the same way. A via given as one block or end becomes a list of its ends, and
+a request with no via carries none. It makes each request's
 **id** from a single counter, in the order of the scenario's requests
 (`<train>-1`, `<train>-2`), which is what a document's own order requires.
 The id means nothing to a consumer and only has to be unique
@@ -824,7 +826,10 @@ block the move entered, the train's nose past the signal it left by
 ([#1025](https://github.com/rails49/control/issues/1025)). The dispatcher
 publishes the allocation recording an arrival before any grant that arrival
 leads to, so the facing `layout` signs the next `move` on has already moved
-([#1038](https://github.com/rails49/control/issues/1038)). A restart reads
+([#1038](https://github.com/rails49/control/issues/1038)). Each grant's facing
+is kept in the order of the moves and taken up in that order, so a route that
+comes to a block twice, or loops back into the block it began in, leaves the
+train with the facing of its last move, not the one it started with. A restart reads
 the kept facing off the retained allocation's `crossing` instead.
 
 On a railroad run without sensors no `move_granted` is published: the whole
