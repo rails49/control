@@ -1153,7 +1153,8 @@ files:
   labels as they are now, with `diagnostics.ts`'s `diagnoseImage`. A label goes in cut to its parts
   outside the layout's exclusion zones, by `spansOutsideZones` from `@rails49/r49`, as the detector's
   export cuts it. A label wholly in a zone has no part, and one a zone cuts in two has two, each
-  matched and missed on its own. The stored labels do not change. A miss, a phantom and a pose-off
+  matched and missed on its own. A part that a zone cut is dropped if it is shorter than `carWidthPx`
+  at the archive's DPT, and a label no zone touches is kept, however short. The stored labels do not change. A miss, a phantom and a pose-off
   are findings; an agreed box and a duplicate are not.
 * A phantom's and a pose-off's score is the box's confidence. A miss's is 1 minus the highest
   confidence of any box in the file, below the threshold too, that the matcher would pair with the
@@ -1172,8 +1173,9 @@ files:
   hides (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another
   class is struck: `findingsQueue` leaves it out for the session, even once the label is back.
 * No finding is raised in an exclusion zone of the layout (#1892). A miss and a pose-off are of a
-  label's part outside the zones. A phantom whose box's centre is in a zone is left out. A scored position in one is left out before stretches are formed, so
-  it ends a stretch as a gap in `along_g` does. A zone's points are image pixels, as a track's are.
+  label's part outside the zones. A dropped part gives neither. A phantom whose box's centre is in a
+  zone, or in the box of a dropped part, is left out. A scored position in a zone is left out before
+  stretches are formed, so it ends a stretch as a gap in `along_g` does. A zone's points are image pixels, as a track's are.
   Nothing counts what a zone leaves out.
 * A finding covered by a checked point of its image is left out and counted (`hiddenByChecked`,
   #441). A point covers a miss or a pose-off when it lies in the box of the label's part at the

@@ -495,6 +495,50 @@ describe('an exclusion zone', () => {
     expect(sameFinding(first, second)).toBe(false);
   });
 
+  describe('a part shorter than a car is wide', () => {
+    const width = carWidthPx(getDPT(manifest([]).manifest)!);
+
+    it('raises no miss, and one just longer does', () => {
+      const archive = zoned([
+        image('images/a.jpg', [car('under', 1500, 2000 + width - 1), car('over', 1000 - width - 1, 1500)]),
+      ]);
+      const queue = queueOf(archive, {
+        scoredPositions: null,
+        predictions: predictions([predicted('images/a.jpg', [])]),
+      });
+
+      expect(summary(queue)).toEqual([{ filename: 'images/a.jpg', findings: [['missed', 0.95]] }]);
+      expect(detectorFinding(queue).match.label?.id).toBe('over');
+    });
+
+    it('raises a miss of a short label no zone touches', () => {
+      const archive = zoned([image('images/a.jpg', [car('short', 3000, 3000 + width / 2)])]);
+      const queue = queueOf(archive, {
+        scoredPositions: null,
+        predictions: predictions([predicted('images/a.jpg', [])]),
+      });
+
+      expect(summary(queue)).toEqual([{ filename: 'images/a.jpg', findings: [['missed', 0.95]] }]);
+    });
+
+    it('raises no pose-off and no phantom for a box centred on it, and a phantom for one centred past its end', () => {
+      const end = 2000 + width / 2;
+      const archive = zoned([image('images/a.jpg', [car('short', 1500, end)])]);
+      const boxes = (...found: Detection[]) =>
+        summary(
+          queueOf(archive, {
+            scoredPositions: null,
+            predictions: predictions([predicted('images/a.jpg', found)]),
+          })
+        );
+
+      expect(boxes(box(end - 101, end + 99, 0.9), box(2000, end + width / 4, 0.8))).toEqual([]);
+      expect(boxes(box(end - 99, end + 101, 0.9))).toEqual([
+        { filename: 'images/a.jpg', findings: [['phantom', 0.9]] },
+      ]);
+    });
+  });
+
   it('raises no classifier finding on a position in the zone, and one outside', () => {
     const archive = zoned([image('images/a.jpg', [])]);
     const queue = queueOf(archive, {
