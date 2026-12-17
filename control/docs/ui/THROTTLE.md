@@ -119,8 +119,8 @@ layout at every panel width, 360–440 px
   and the signal beside both. Under them **the shunting switch and the
   functions**, which scroll where they do not fit, and at the bottom the
   brake, the column's full width and 64 px high.
-- **Right**: the train's speed, `asked <n>` and `max <n>` under it, *assumed*
-  under those while the top speed is a guess, then the reverser's way, the slider filling the height left,
+- **Right**: the train's speed, `limit <n>` under it, *assumed*
+  under that while the top speed is a guess, then the reverser's way, the slider filling the height left,
   and under the slider the stop or reverser, the slider's full width, 64 px
   high and level with the brake, where a right thumb holding a phone is.
 
@@ -153,17 +153,17 @@ colours in either.
 
 **The speed** is the train's, 36 px, in whole scale km/h with no sign: the
 magnitude of the `speed` of its row on `tc49/layout/state/speeds`, and 0 for a
-train with no row there. Directly under it, in small type side by side, are
-`asked <n>`, the speed asked, which is the slider's value, and `max <n>`, the
+train with no row there. Directly under it, in small type, is `limit <n>`, the
 train's speed limit (GLOSSARY.md, **Speed limit**), the `limit` of its row
 rounded to a whole km/h
-([#1915](https://github.com/rails49/rails49/issues/1915)). Where the two do not
-fit side by side, `max` goes under `asked`; the height is two lines either way,
-so the track does not move as the slider's value changes. While the train's
+([#1915](https://github.com/rails49/rails49/issues/1915)). The slider's value is
+no number on the panel: the handle and the lit tick marks show it
+([#2080](https://github.com/rails49/rails49/issues/2080)). While the train's
 speed is above the limit it is drawn in amber, the colour the UI gives a
 disputed block and an overdue train. The slider standing above the limit does
-not change the colour. A train with no row has no `max` and its speed is never
-amber. Under that *assumed* in small type while none of the
+not change the colour. A train with no row has no `limit` and its speed is never
+amber; the line under the speed keeps its height, so the track does not move
+when a row comes or goes. Under that *assumed* in small type while none of the
 train's addresses has a curve row that gives `measured`: the km/h the
 slider shows (below) is then a guess (GLOSSARY.md, **Speed curve**). Under
 that ▶ *Forward* or ◀ *Reverse*, the way the reverser is set
@@ -337,7 +337,7 @@ speed is the one `layout` holds the train to whatever
 the slider sends. A row `curves` clears, as it does for every address when a
 railroad is built again, is no row from then on. A row that lowers the top
 below where the slider stands
-moves nothing and sends nothing: `asked` keeps the km/h last sent, the
+moves nothing and sends nothing: the slider's `aria-valuenow` keeps the km/h last sent, the
 handle is drawn at the top of its travel, and the next input sends a value
 within the new range.
 
@@ -493,7 +493,7 @@ writes the train `0.0` at once on the far sensor's first `occupied` report
 ([layout/README.md](../layout/README.md#the-traction-write)).
 
 What is on screen is what went on the bus: the slider publishes the value it
-is now showing, and `asked <n>` is that value.
+is now showing, and its `aria-valuenow` is that value.
 
 **The throttle does not turn a train round.** Facing is the scheduler's, set
 where requests are composed, in the run view's menu
@@ -772,13 +772,13 @@ PageUp and PageDown, that it stays where it was when a granted move ends or
 the head enters the next block, that it goes to rest when power reads off and
 stays put on a frame that ends no move, that 21 marks
 light up to the value whatever the train's speed, that the large reading is
-the magnitude of the train's speed, 0 with no row, and the small type the
-speed asked, with no maximum speed, top speed or tuning field, that the
+the magnitude of the train's speed, 0 with no row, and the small type its
+limit, with no speed asked, maximum speed, top speed or tuning field, that the
 reading is amber only where the train's speed is above its limit, wherever the
 slider is, that *assumed* shows under them until a curve row of one of the train's addresses gives `measured`,
 the slider running to the train's throttle maximum from `state/speeds` before
 then, that the maximum speed mark sits at the train's `maximum`, at the top
-where a curve row's top is below it, and is not drawn with no row, that the speed asked reads as whole km/h and which way the
+where a curve row's top is below it, and is not drawn with no row, that the slider's value is in whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
 the new top, that the brake is in the left column after the function area and outside it,
