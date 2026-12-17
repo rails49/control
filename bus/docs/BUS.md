@@ -1176,8 +1176,10 @@ what a drop would cost:
   speed limit and nothing is written, and is brought down to the limit where
   it is above; where the last speed written for it is `0.0` or none, it is
   given its speed limit; a train braking for the target of a centered stop
-  brakes on; otherwise
-  `0.0`
+  brakes on. From then on the train is asked its limit as any train `layout`
+  drives is
+  ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)).
+  In `automatic` otherwise, `0.0`
   ([control's control's ADR-0081](../../control/docs/adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md),
   [control's control's ADR-0083](../../control/docs/adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)).
   The id names the throttle that holds a train, not who sent a frame: any

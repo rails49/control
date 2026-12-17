@@ -9,11 +9,11 @@ another releases the first as `null` would. `state/taken` says who holds which.
 The two edges are not symmetric, and that is the design. **Taking** a train
 writes nothing: it keeps whatever speed it had, and a person's first movement
 of the lever changes it. **Releasing** it writes what the driving mode makes
-of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing,
-the train keeping the speed the person left until its move ends (ADR-0081),
-unless it stands, when it is given its speed limit (ADR-0083); in
-`automatic` with no move outstanding, `0.0`. A throttle not heard for 5 s is
-released the same way.
+of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing
+where the train runs at or below its speed limit (ADR-0081), and the limit
+where it stands (ADR-0083), the train being asked its limit from then on as
+any train `layout` drives is; in `automatic` with no move outstanding, `0.0`.
+A throttle not heard for 5 s is released the same way.
 
 A speed is reached under momentum (rails49/.github#90), so a test reads it
 after its steps (`runs`): 0.1 s for each km/h up.
