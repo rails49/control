@@ -479,6 +479,15 @@ class Table:
         return following[-1] if following else None
 
 
+def held_from_earlier(
+    resource: str, earlier: Sequence[str], occupying: Collection[str]
+) -> bool:
+    """Whether a train holds `resource` from an earlier visit: the route came
+    to it at a position in `earlier`, and it is still on `occupying`, the
+    train's `occupied` list."""
+    return resource in earlier and resource in occupying
+
+
 def locked_ahead(
     state: Table,
     train: str,
@@ -511,7 +520,7 @@ def locked_ahead(
             or transit not in set_transits
             or block in out
             or block in disputes
-            or (block in occupying and block in route.blocks[:at])
+            or held_from_earlier(block, route.blocks[:at], occupying)
         ):
             break
         depth += 1
@@ -1511,7 +1520,7 @@ def _entered_ahead(draft: _Draft, train: str) -> set[str]:
         route.blocks[i]
         for i in range(max(active.cur_index, 1), len(route.blocks))
         if draft.locks.get(transit := route.transits[i - 1]) == train
-        and not (transit in occupying and transit in route.transits[: i - 1])
+        and not held_from_earlier(transit, route.transits[: i - 1], occupying)
     }
 
 

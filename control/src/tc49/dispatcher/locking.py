@@ -22,7 +22,7 @@ from bus.inventory import Refusal
 
 from tc49.dispatcher.routing import candidates
 from tc49.dispatcher.safety import finishable, safe
-from tc49.dispatcher.table import Active, Move, Route
+from tc49.dispatcher.table import Active, Move, Route, held_from_earlier
 from tc49.lib.layout import Layout
 
 if TYPE_CHECKING:
@@ -234,7 +234,7 @@ def _increment_obstacle(
         (route.transits[i], route.transits[:i]),
         (route.blocks[i + 1], route.blocks[: i + 1]),
     ):
-        if resource in earlier and resource in occupying:
+        if held_from_earlier(resource, earlier, occupying):
             return (Refusal.HELD, resource, "")
         found = state.obstacle(resource, train)
         if found is not None:
