@@ -164,7 +164,7 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 .num { text-align: center; font: 700 36px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .num .u { margin-left: 2px; color: var(--muted); font-size: 16px; font-weight: 650; }
 .num.above { color: var(--amber); }
-.under { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 8px; margin-top: 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.under { margin-top: 4px; text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .dirl { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 5px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 .dirl svg { width: 11px; height: 11px; color: var(--accent); }
 .track { --pad: 18px; --v: 0; position: relative; flex: 1; min-height: 160px; overflow: hidden; border-radius: 16px; background: var(--well); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.14); touch-action: none; cursor: grab; }
@@ -437,7 +437,7 @@ class Panel {
           <button class="brake" type="button" aria-pressed="false">Brake</button>
         </div>
         <div class="throttle">
-          <div><div class="num"><span class="v">0</span><span class="u">km/h</span></div><div class="under"><span class="asked"></span><span class="limit"></span></div><div class="dirl"></div></div>
+          <div><div class="num"><span class="v">0</span><span class="u">km/h</span></div><div class="under"><span class="limit"></span></div><div class="dirl"></div></div>
           <div class="track" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0"><div class="fill"></div><div class="limit-line"></div><div class="maximum-mark"></div><div class="thumb"><i></i><i></i><i></i></div></div>
           <button class="act" type="button"></button>
         </div>
@@ -453,7 +453,7 @@ class Panel {
         <p>Another throttle is driving this train. Taking it releases it there first. In manual driving the train stops before it is yours.</p>
         <div class="row"><button class="cancel" type="button">Cancel</button><button class="ok" type="button">Take train</button></div></div></div>`;
     const q = (s) => el.querySelector(s);
-    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $num: q(".num"), $v: q(".v"), $asked: q(".asked"), $limit: q(".limit"), $brake: q(".brake"), $dirl: q(".dirl"), $track: q(".track"),
+    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $num: q(".num"), $v: q(".v"), $limit: q(".limit"), $brake: q(".brake"), $dirl: q(".dirl"), $track: q(".track"),
       $act: q(".act"), $still: q(".still"), $sel: q(".selector"), $sub: q(".sub"), $x: q(".x"), $note: q(".sel-note"), $grid: q(".grid"), $rel: q(".rel"),
       $confirm: q(".confirm"), $ctitle: q(".confirm h3") });
     this.ticks = [];
@@ -602,8 +602,7 @@ class Panel {
     }
     this.$v.textContent = Math.round(speed);
     this.$num.classList.toggle("above", !!t && speed > t.limit);
-    this.$asked.textContent = `asked ${v}`;
-    this.$limit.textContent = t ? `max ${t.limit}` : "";
+    this.$limit.textContent = t ? `limit ${t.limit}` : "";
     this.ticks.forEach((b, i) => b.classList.toggle("lit", (i / 20) * top <= v + 1e-9));
     this.$dirl.innerHTML = `${fwd ? I.fwd : I.rev}<span>${fwd ? "Forward" : "Reverse"}</span>`;
     this.$track.setAttribute("aria-valuemax", top);
