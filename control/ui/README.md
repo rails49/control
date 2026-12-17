@@ -180,6 +180,7 @@ src/
     requests-row.ts  a row of that list: its cells and its "waits for" line
     train-dot.ts   the dot in a train's colour before its name in the roster
                    pane and that list
+    via-diamond.ts  the open diamond in a train's colour on a via end
     speed-profiles.ts  the link to the figure of the speed profiles, in the
                    stock view and a block's properties
     tc-entry.ts    an entry's open row in that list: its time, arrival

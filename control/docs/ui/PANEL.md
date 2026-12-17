@@ -216,7 +216,11 @@ it.
 
 - **To** is `→ A1.A, A1.B` for an entry, its arrival ends, *turn* for a
   turn-round, and `from → to` for a request. A request chained `after` an
-  earlier one whose earlier one is no longer listed reads `→ to`.
+  earlier one whose earlier one is no longer listed reads `→ to`. A request
+  with vias adds them after `via`, in route order, in the entry editor's
+  words: the ends of one via separated by commas and vias by `>`, as in
+  `A1.B → C1.A via B1.A, B2.A > D1.A`
+  ([#2108](https://github.com/rails49/rails49/issues/2108)).
 - **State** is the row's word, or "cancelling — stops in B7, or place the
   train" while a cancel is held (below).
 - **The action** column has *arrived*, where the row has one, then the
@@ -581,7 +585,13 @@ and the candidate arrival ends, endpoints only, since no route exists yet and
 drawing a predicted one would be a second pathfinder that lies whenever the
 dispatcher disagrees. The departure end is a filled disc and each arrival end
 an open ring, both in the train's colour
-([#1581](https://github.com/rails49/control/issues/1581)).
+([#1581](https://github.com/rails49/control/issues/1581)). Each end of each
+via the request names is an open diamond in the train's colour, at that end,
+from `via` on `request_admitted` or on the request's entry in
+`state/allocation`
+([#2108](https://github.com/rails49/rails49/issues/2108)). Once the route is
+chosen the markers go, and the route is drawn through the via as any route
+is.
 **Committed** (from `route_chosen`): the route ahead of its train lit as
 committed. **Held** (from `lock_granted` / `lock_released`):
 the locked stretch of that route lit as locked, and the signals described
