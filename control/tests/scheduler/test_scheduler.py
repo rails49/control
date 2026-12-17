@@ -838,6 +838,41 @@ def test_a_gesture_naming_a_bare_block_submits_both_of_its_ends() -> None:
     assert [p["dest"] for _, p in seen] == [["dn_e.A", "dn_e.B", "up_e.A"]]
 
 
+def test_a_gestures_vias_reach_the_request_each_a_list_of_ends() -> None:
+    """A via item is one end or a list of them, and a bare block names both
+    of its ends, as in `dest` (BUS.md)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+
+    gesture(
+        bus,
+        {"train": "freight_1", "dest": ["yard_e.A"], "via": ["b", ["c.A", "d"]]},
+    )
+    assert [p["via"] for _, p in seen] == [[["b.A", "b.B"], ["c.A", "d.A", "d.B"]]]
+
+
+def test_a_gesture_with_no_via_or_an_empty_one_submits_no_via() -> None:
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+
+    gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"]})
+    gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"], "via": []})
+    assert ["via" in p for _, p in seen] == [False, False]
+
+
+def test_a_gesture_whose_via_cannot_be_read_is_dropped() -> None:
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+
+    unreadable: list[object] = ["up_e", ["up_e", 7], [[]], [["up_e", 7]], [None]]
+    for via in unreadable:
+        gesture(bus, {"train": "freight_1", "dest": ["dn_e.A"], "via": via})
+    assert seen == []
+
+
 def test_a_drag_out_of_a_terminal_block_departs_by_its_connected_end() -> None:
     """`yard_w.B` is the one end of `yard_w` a connection holds. A train with
     its nose at it departs by it, and so does a train with its nose at the

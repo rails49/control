@@ -184,21 +184,31 @@ class Gesture:
 
     train: str
     arrivals: tuple[str, ...]
+    vias: tuple[tuple[str, ...], ...] = ()
+    """In route order, each via its blocks and block ends; `()` for none."""
 
 
 def gesture(payload: object) -> Gesture | None:
-    """The gesture the payload names, or None where it names none."""
+    """The gesture the payload names, or None where it names none. A via item
+    is one block or end, or a non-empty list of them."""
     if not isinstance(payload, dict):
         return None
-    train, dest = (
-        cast(dict[str, object], payload).get(key) for key in ("train", "dest")
-    )
+    stated = cast(dict[str, object], payload)
+    train, dest, via = stated.get("train"), stated.get("dest"), stated.get("via", [])
     if not isinstance(train, str) or not isinstance(dest, list):
         return None
     ends = cast(list[object], dest)
     if not all(isinstance(end, str) for end in ends):
         return None
-    return Gesture(train, tuple(cast(list[str], ends)))
+    if not isinstance(via, list):
+        return None
+    vias: list[tuple[str, ...]] = []
+    for item in cast(list[object], via):
+        named = cast(list[object], item) if isinstance(item, list) else [item]
+        if not named or not all(isinstance(end, str) for end in named):
+            return None
+        vias.append(tuple(cast(list[str], named)))
+    return Gesture(train, tuple(cast(list[str], ends)), tuple(vias))
 
 
 def requested_vias(payload: dict[str, object]) -> tuple[tuple[str, ...], ...] | None:
