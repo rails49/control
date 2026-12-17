@@ -807,14 +807,19 @@ describe("a route behind its train", () => {
     occupied: Record<string, string[]>,
     locks: Record<string, string>,
     more: Partial<TraceEvent> = {},
-  ): Partial<TraceEvent> => ({
-    event: "allocation",
-    trains: { t1: occupied.t1[0] === "a" ? "a" : "b" },
-    occupied,
-    locks,
-    requests: [{ id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE }],
-    ...more,
-  });
+  ): Partial<TraceEvent> => {
+    const standing = occupied.t1[0] === "a" ? 0 : 2;
+    return {
+      event: "allocation",
+      trains: { t1: ROUTE[standing] },
+      occupied,
+      locks,
+      requests: [
+        { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE, standing },
+      ],
+      ...more,
+    };
+  };
 
   it("lights nothing before the first entry the train occupies", () => {
     for (const [locks, ahead] of [
@@ -865,8 +870,15 @@ describe("a route behind its train", () => {
         trains: { t1: "b", t2: "a" },
         crossing: { t1: "jt.back" },
         requests: [
-          { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE },
-          { id: "t2-1", train: "t2", depart: "a.B", dest: ["b.A"], route: ["a", "sw.main", "b"] },
+          { id: "t1-1", train: "t1", depart: "a.B", dest: ["c.B"], route: ROUTE, standing: 2 },
+          {
+            id: "t2-1",
+            train: "t2",
+            depart: "a.B",
+            dest: ["b.A"],
+            route: ["a", "sw.main", "b"],
+            standing: 0,
+          },
         ],
       }),
     );
@@ -874,6 +886,103 @@ describe("a route behind its train", () => {
     expect(lit.legs.get("sw1")).toEqual(new Map([["straight", { claim: "committed", train: "t2" }]]));
     expect(lit.wires.get(wire("a.B", "sw1.toe"))).toEqual({ claim: "committed", train: "t2" });
     expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t2" });
+  });
+});
+
+/**
+ * A route that comes to a block twice (#2107): what is ahead of the train is
+ * found from `standing`, its index in the route, and never by the block's
+ * name. t1 runs from `a` round by `b` and `c` back to `a`, then on to `b`.
+ */
+describe("a route that comes to a block twice", () => {
+  const ROUTE = ["a", "sw.main", "b", "jt.back", "c", "sw.side", "a", "sw.main", "b"];
+
+  const picture = (
+    standing: number,
+    occupied: string[],
+    locks: Record<string, string>,
+  ): Partial<TraceEvent> => ({
+    event: "allocation",
+    trains: { t1: ROUTE[standing] },
+    occupied: { t1: occupied },
+    locks,
+    requests: [
+      { id: "t1-1", train: "t1", depart: "a.B", dest: ["b.B"], route: ROUTE, standing },
+    ],
+  });
+
+  it("lights nothing before the second visit the train stands at", () => {
+    const model = panel();
+    feed(model, picture(6, ["a"], { a: "t1" }));
+    expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
+    expect(model.blocks().get("c")).toMatchObject({ state: "free" });
+    expect(model.blocks().get("b")).toMatchObject({ state: "committed", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.has("p1")).toBe(false);
+    expect(lit.legs.has("p2")).toBe(false);
+    expect(lit.legs.get("sw1")).toEqual(
+      new Map([["straight", { claim: "committed", train: "t1" }]]),
+    );
+    expect(model.ahead().get("t1")).toEqual([{ block: "b", claim: "committed" }]);
+  });
+
+  it("lights from the first visit the train stands at through the second", () => {
+    const model = panel();
+    feed(model, picture(0, ["a"], { a: "t1", "sw.main": "t1", b: "t1" }));
+    expect(model.blocks().get("b")).toMatchObject({ state: "locked", train: "t1" });
+    expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
+    const lit = model.lit();
+    expect(claims(lit, "p2")).toEqual(["committed"]);
+    expect(claims(lit, "p1")).toEqual(["committed"]);
+    expect(lit.legs.get("sw1")).toEqual(
+      new Map([
+        ["straight", { claim: "locked", train: "t1" }],
+        ["diverging", { claim: "committed", train: "t1" }],
+      ]),
+    );
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "b", claim: "locked" },
+      { block: "c", claim: "committed" },
+      { block: "a", claim: "committed" },
+      { block: "b", claim: "committed" },
+    ]);
+  });
+
+  it("draws the track its tail is on and the route comes to again occupied", () => {
+    const model = panel();
+    feed(
+      model,
+      picture(2, ["a", "sw.main", "b"], { a: "t1", "sw.main": "t1", b: "t1", c: "t1" }),
+    );
+    expect(model.blocks().get("a")).toMatchObject({ state: "occupied", train: "t1" });
+    const lit = model.lit();
+    expect(lit.legs.get("sw1")!.get("straight")).toEqual({ claim: "occupied", train: "t1" });
+    expect(lit.wires.get(wire("a.B", "sw1.toe"))).toEqual({ claim: "occupied", train: "t1" });
+    expect(lit.wires.get(wire("sw1.straight", "b.A"))).toEqual({ claim: "occupied", train: "t1" });
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "c", claim: "locked" },
+      { block: "a", claim: "committed" },
+      { block: "b", claim: "committed" },
+    ]);
+  });
+
+  it("takes the whole route as ahead until a picture gives standing", () => {
+    const model = panel();
+    placed(model);
+    feed(
+      model,
+      { event: "request_submitted", id: "t1-1", train: "t1", depart: "a.B", dest: ["b.B"] },
+      { event: "route_chosen", id: "t1-1", route: ROUTE },
+    );
+    expect(model.ahead().get("t1")).toEqual([
+      { block: "b", claim: "committed" },
+      { block: "c", claim: "committed" },
+      { block: "a", claim: "committed" },
+      { block: "b", claim: "committed" },
+    ]);
+    expect(model.blocks().get("c")).toMatchObject({ state: "committed", train: "t1" });
+    feed(model, picture(6, ["a"], { a: "t1" }));
+    expect(model.blocks().get("c")).toMatchObject({ state: "free" });
   });
 });
 
@@ -2503,6 +2612,7 @@ describe("which blocks are free to place in", () => {
           depart: "a.B",
           dest: ["c.A"],
           route: ["a", "sw.side", "c"],
+          standing: 0,
         },
       ],
     });
@@ -2526,6 +2636,7 @@ describe("which blocks are free to place in", () => {
           depart: "a.B",
           dest: ["c.A"],
           route: ["a", "sw.side", "c"],
+          standing: 0,
         },
       ],
     });
@@ -2548,10 +2659,33 @@ describe("which blocks are free to place in", () => {
           depart: "a.B",
           dest: ["b.B"],
           route: ["a", "sw.side", "c", "jt.back", "b"],
+          standing: 2,
         },
       ],
     });
     expect(model.free("a", "t2")).toBe(true);
+    expect(model.free("b", "t2")).toBe(false);
+  });
+
+  it("calls a block free that the route came to before the visit the train stands at", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      occupied: { t1: ["a"] },
+      locks: { a: "t1" },
+      requests: [
+        {
+          id: "r1",
+          train: "t1",
+          depart: "a.B",
+          dest: ["b.B"],
+          route: ["a", "sw.main", "b", "jt.back", "c", "sw.side", "a", "sw.main", "b"],
+          standing: 6,
+        },
+      ],
+    });
+    expect(model.free("c", "t2")).toBe(true);
     expect(model.free("b", "t2")).toBe(false);
   });
 });
