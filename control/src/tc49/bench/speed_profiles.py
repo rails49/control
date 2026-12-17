@@ -18,10 +18,13 @@ from bus.clock import Clock
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, Incremental
 from tc49.layout import LayoutInterface
-from tc49.lib.layout import Layout, block_of
+from tc49.lib.layout import (
+    SHUNTING_SPEED_KMH,
+    STOPPING_SPEED_KMH,
+    Layout,
+    block_of,
+)
 from tc49.lib.roster import (
-    ACCELERATION_KMH_S,
-    DECELERATION_KMH_S,
     FULL_POWER_PERCENT,
     LOCOMOTIVE,
     Car,
@@ -46,6 +49,9 @@ TRANSIT_MM = 600
 """The length of a transit: the track between one block's far sensor and the
 next block's entry sensor."""
 TRAIN_MM = 400
+ACCELERATION_KMH_S = 20.0
+DECELERATION_KMH_S = 35.0
+"""The example train's rates, which no fixed rate of `layout` equals."""
 MAX_SPEED_KMH = 80.0
 
 PARAMETERS: dict[str, str | float] = {
@@ -86,6 +92,7 @@ class Sample:
     """The aspect of the far signal ahead of the front."""
     lever: float
     braking: bool
+    shunting: bool
 
 
 @dataclass
@@ -102,12 +109,22 @@ class Run:
     passing: dict[str, float]
     """Block to the passing speed it gives, a block that gives none left
     out."""
+    stopping: dict[str, float]
+    """Block to its stopping speed."""
+    maximum: float
+    acceleration: float
+    deceleration: float
+    """The scenario train's maximum speed, in scale km/h, and its two rates,
+    in scale km/h per second."""
     samples: list[Sample] = field(default_factory=list[Sample])
     passed: dict[str, float] = field(default_factory=dict[str, float])
     """Each sensor the front reached, to when."""
     ahead: list[float] = field(default_factory=list[float])
     """The speed of the train ahead at each sample, empty where there is
     none."""
+    far_stop: str | None = None
+    """The block the train is asked to and makes a far stop in, None where it
+    makes none."""
 
 
 class Line:
@@ -154,31 +171,45 @@ class Line:
             for name, given in blocks.items()
             if "passing_speed" in given
         }
-        self._run = Run(title, note, driving == "manual", spans, passing)
+        self._layout = layout
 
         self._by_addr = {str(3 + nth): train for nth, train in enumerate(standing)}
+        cars = {
+            train: dataclasses.replace(
+                Car(
+                    "model",
+                    LOCOMOTIVE,
+                    TRAIN_MM,
+                    addr=addr,
+                    acceleration=ACCELERATION_KMH_S,
+                    deceleration=DECELERATION_KMH_S,
+                    max_speed=MAX_SPEED_KMH,
+                ),
+                **(stock or {}).get(train, {}),
+            )
+            for addr, train in self._by_addr.items()
+        }
         roster = Roster(
             "line",
             {
-                train: Train(
-                    (
-                        Coupled(
-                            dataclasses.replace(
-                                Car(
-                                    "model",
-                                    LOCOMOTIVE,
-                                    TRAIN_MM,
-                                    addr=addr,
-                                    max_speed=MAX_SPEED_KMH,
-                                ),
-                                **(stock or {}).get(train, {}),
-                            )
-                        ),
-                    ),
-                    colour=Colour.ORANGE,
-                )
-                for addr, train in self._by_addr.items()
+                train: Train((Coupled(car),), colour=Colour.ORANGE)
+                for train, car in cars.items()
             },
+        )
+        express = cars[EXPRESS]
+        self._run = Run(
+            title,
+            note,
+            driving == "manual",
+            spans,
+            passing,
+            {
+                name: layout.stopping_speed.get(name, STOPPING_SPEED_KMH)
+                for name in self._names
+            },
+            express.max_speed,
+            express.acceleration,
+            express.deceleration,
         )
         self._front = {
             train: self._sensors[f"{block}.B"] + 5.0
@@ -191,6 +222,7 @@ class Line:
         """The block whose far signal is the next ahead of `express`'s front."""
         self._lever = 0.0
         self._braking = False
+        self._shunting = False
         self._now = 0.0
 
         self._clock = Clock()
@@ -268,6 +300,7 @@ class Line:
                 str(aspects.get("aspects", {}).get(f"{self._next}.B", "stop")),
                 self._lever,
                 self._braking,
+                self._shunting,
             )
         )
         if LOCAL in self._speed:
@@ -275,6 +308,12 @@ class Line:
 
     def requests(self, train: str, dest: str) -> None:
         self._say("tc49/schedule/request_wanted", {"train": train, "dest": [dest]})
+        block = block_of(dest)
+        centered = self._layout.stops_centered(
+            block, TRAIN_MM, self._layout.blocks[block]
+        )
+        if train == EXPRESS and not centered:
+            self._run.far_stop = block
 
     def takes(self) -> None:
         """The throttle takes `express`."""
@@ -297,6 +336,7 @@ class Line:
         )
         self._lever = float(speed)
         self._braking = braking
+        self._shunting = shunting
 
     def runs(
         self, seconds: float, events: dict[float, Callable[[], None]] | None = None
@@ -457,8 +497,8 @@ def lever() -> Run:
 def shunting() -> Run:
     line = Line(
         "10. A throttle in shunting",
-        "Manual driving. Shunting on: lever to 30 and to 0. Shunting off:"
-        " lever to 30 and to 0.",
+        f"Manual driving. Shunting on: lever to {SHUNTING_SPEED_KMH:g} and to 0."
+        f" Shunting off: lever to {SHUNTING_SPEED_KMH:g} and to 0.",
         blocks("ab", b={"length": 200000}),
         {EXPRESS: "a"},
         driving="manual",
@@ -467,9 +507,9 @@ def shunting() -> Run:
     return line.runs(
         24,
         {
-            1: lambda: line.lever(30, shunting=True),
+            1: lambda: line.lever(SHUNTING_SPEED_KMH, shunting=True),
             6: lambda: line.lever(0, shunting=True),
-            10: lambda: line.lever(30),
+            10: lambda: line.lever(SHUNTING_SPEED_KMH),
             15: lambda: line.lever(0),
         },
     )

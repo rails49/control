@@ -30,6 +30,11 @@ def test_the_committed_profiles_are_what_the_apps_do_now() -> None:
         assert ran == kept, f"{kept['title']}: {stale}"
 
 
+def test_the_example_train_has_rates_no_fixed_rate_has() -> None:
+    given = committed()["parameters"]
+    assert (given["acceleration"], given["deceleration"]) == (20.0, 35.0)
+
+
 def test_a_changed_creep_speed_moves_the_rows_of_scenario_2(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
