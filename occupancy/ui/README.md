@@ -1364,9 +1364,9 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
     cost, accepted on the grounds right-click already accepts it: the two states differ by something
     the image itself makes obvious. Zoom is not a tool.
   * **Zoom to fit** is an `sl-icon-button` overlaid on the viewer, present **only while zoomed** —
-    "show zoom bars as needed", applied to the one control there is. Escape does the same, and
-    `rr-context-menu` swallows the Escape that dismissed it so one keystroke closes one thing. It is
-    deliberately not a rail command.
+    "show zoom bars as needed", applied to the one control there is. Escape does the same,
+    unless it is typed into a field or a dialog, and `rr-context-menu` swallows the Escape that
+    dismissed it so one keystroke closes one thing. It is deliberately not a rail command.
   * **The cap is derived, not chosen**: one frame pixel per `DEFAULT_GRAB_RADIUS_SCREEN_PX` screen
     pixels, because coordinates are stored as whole pixels and past a fingertip-wide pixel further
     zoom buys precision the format cannot record. It also absorbs the accidental two-pixel drag with

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { fixture, fixtureCleanup, html } from '@open-wc/testing';
 import { MANIFEST_VERSION, R49Archive, getDPT, type ManifestData } from '@rails49/r49';
@@ -3001,8 +3001,8 @@ describe('rr-editor-view', () => {
     }
 
     /** Escape as the browser delivers it: on the focused element, bubbling. */
-    async function pressEscape(el: RREditorView) {
-      document.body.dispatchEvent(
+    async function pressEscape(el: RREditorView, focused: Element = document.body) {
+      focused.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true })
       );
       await el.updateComplete;
@@ -3243,6 +3243,43 @@ describe('rr-editor-view', () => {
       await pressEscape(el);
 
       expect(zoomOf(el)).to.be.null;
+    });
+
+    describe('with a dialog open', () => {
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
+      it.each([true, false])('leaves the zoom alone on Escape (CloseWatcher: %s)', async closeWatcher => {
+        // jsdom has no CloseWatcher. In a browser that has one, Shoelace's
+        // dialog lets the key go on to the editor.
+        if (closeWatcher) vi.stubGlobal('CloseWatcher', class { destroy() {} });
+        widen();
+        const el = await render();
+        await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
+        const dialog = el.shadowRoot!.querySelector<RRSensorDialog>('rr-sensor-dialog')!;
+        await dialog.show({ id: 'sensor-a', name: null });
+        await vi.waitFor(() =>
+          expect(dialog.shadowRoot!.querySelector('look-dialog')!.open).to.be.true
+        );
+
+        await pressEscape(el, dialog.shadowRoot!.querySelector('#sensor-confirm')!);
+
+        expect(zoomOf(el)).to.deep.equal({ x: 400, y: 400, width: 200, height: 200 });
+      });
+    });
+
+    it('leaves the zoom alone for an Escape typed into the height field', async () => {
+      widen();
+      const el = await mountWithTool('ruler');
+      await zoomTo(el, { x: 400, y: 400, width: 200, height: 200 });
+      const field = el.shadowRoot!.querySelector<SlInput>('.ruler-bar sl-input')!;
+      await field.updateComplete;
+
+      await pressEscape(el, field.shadowRoot!.querySelector('input')!);
+
+      expect(el.session!.ruler.marks).to.deep.equal([]);
+      expect(zoomOf(el)).to.deep.equal({ x: 400, y: 400, width: 200, height: 200 });
     });
 
     it('leaves the zoom alone when Escape closes a context menu', async () => {

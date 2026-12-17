@@ -899,11 +899,9 @@ export class RREditorView extends LitElement {
         return;
       }
     }
-    if (event.key !== 'Escape') return;
-    if (this.session?.chain || this.session?.blockStart) {
-      // An Escape that closes a dialog is the dialog's.
-      if (!isInsideOpenDialog(event)) this.session.endChain();
-    } else if (this._zoom !== null) this._fitZoom();
+    if (event.key !== 'Escape' || isInsideOpenDialog(event)) return;
+    if (this.session?.chain || this.session?.blockStart) this.session.endChain();
+    else if (this._zoom !== null && !isTypingTarget(event)) this._fitZoom();
   };
 
   private async _onImageAdd(e: CustomEvent) {
