@@ -415,7 +415,7 @@ export interface Marker {
   id: string;
   train: string;
   at: EndRef;
-  role: "depart" | "arrival" | "pruned" | "rejected";
+  role: "depart" | "arrival" | "pruned" | "rejected" | "via";
   /** The reason in words, on a rejection's departure and on pruned ends. */
   note?: string;
 }
@@ -428,6 +428,9 @@ interface Request {
   depart: EndRef | null;
   after?: string;
   dest: EndRef[];
+  /** The ends of each via, in route order, as admission left them. Absent
+   *  before admission and on a request with none. */
+  via?: EndRef[][];
   pruned: { end: EndRef; reason: string }[];
   phase: "requested" | "admitted" | "committed" | "rejected";
   reason?: string;
@@ -851,6 +854,7 @@ export class Panel {
             train: string;
             depart: EndRef | null;
             dest: EndRef[];
+            via?: EndRef[][];
             after?: string;
             route?: string[];
             standing?: number;
@@ -1174,15 +1178,17 @@ export class Panel {
         return;
       }
       case "request_admitted": {
-        const { id, dest, pruned } = event as unknown as {
+        const { id, dest, via, pruned } = event as unknown as {
           id: string;
           dest: EndRef[];
+          via?: EndRef[][];
           pruned: { end: EndRef; reason: string }[];
         };
         const request = this.requests.get(id);
         if (request === undefined || request.phase === "rejected") return;
         request.phase = "admitted";
         request.dest = dest;
+        if (via !== undefined) request.via = via;
         request.pruned = pruned ?? [];
         return;
       }
@@ -1845,6 +1851,9 @@ export class Panel {
         }
         for (const end of request.dest) {
           found.push({ id, train, at: end, role: "arrival" });
+        }
+        for (const end of (request.via ?? []).flat()) {
+          found.push({ id, train, at: end, role: "via" });
         }
         for (const { end, reason } of request.pruned) {
           found.push({
