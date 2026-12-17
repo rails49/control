@@ -24,8 +24,9 @@ own repository.
 
 *Reads* the layout — the transits a `move` may name, and the signal standing at
 each block end — and the **roster**, which is how a train becomes the addresses
-that answer for it. Nothing else of the railroad's: the points a transit needs
-ride on `align`
+that answer for it. Of the layout it also reads each block's length, passing
+speed, stopping speed and stop position. The points a transit needs ride on
+`align`
 ([ADR-0031](../adr/0031-the-layout-carries-the-points-a-transit-needs.md)), so
 this app throws what it is told and holds no table of its own.
 
@@ -40,8 +41,11 @@ this app throws what it is told and holds no table of its own.
 `tc49/dispatch/state/allocation`, read once as it starts,
 `tc49/schedule/state/facing`, `tc49/occupancy/state/block_lengths`,
 `tc49/curves/state/curve/<addr>`,
-`tc49/layout/sensor`, `tc49/layout/state/device/#` and
-`tc49/layout/state/wanted/function/#`, the function rows it writes, read back.
+`tc49/layout/sensor`, `tc49/layout/state/device/#`,
+`tc49/layout/state/wanted/function/#`, the function rows it writes, read back,
+and `tc49/layout/state/power`, which it writes and the fast clock reads back.
+As it starts it also takes the retained `tc49/layout/state/wanted/traction/#`
+rows, to zero them, and `tc49/layout/state/settled/#`, to clear them.
 
 *Publishes* `tc49/layout/state/wanted/traction/<addr>`,
 `tc49/layout/state/wanted/function/<addr>/<number>`,
@@ -167,7 +171,7 @@ speed back as the clear hold ends. It gives the reading at which the next step
 of a speed changing under momentum is to be written as well, a braking's steps
 among them (*The traction write* below).
 A level stands by the clock, so an owner that called `settle()` on a message
-alone would act on it only at the next report. With neither, the
+alone would act on it only when the next one came. With neither, the
 wait lasts one period, 0.1 s, which is the resolution of what else `settle()`
 does by the clock: the sensor silence, the arrival allowance, the point gap
 and the throttle silence. The suite drives the clock rather than sleeping
@@ -273,9 +277,10 @@ moment it arrived, since the railroad can move under it while it waits.
 
 **Every payload is read and never trusted**
 ([BUS.md](../../../bus/docs/BUS.md#event-inventory), rule 4). The app
-answers only a `withdraw_wanted` it takes and a `cv_wanted`, and otherwise
-reports observations, so a frame that cannot be read is **dropped**, silently and to the trace, and
-so is a command the layout contradicts: one naming a transit this railroad does
+answers a `withdraw_wanted` it takes and a `cv_wanted`, and otherwise reports
+observations. A frame that cannot be read is **dropped**, silently and to the
+trace, bar a `cv_wanted` whose `id` reads (*A CV request* below), and so is a
+command the layout contradicts: one naming a transit this railroad does
 not hold, or one whose transit reaches neither end of the block the command says
 the train is entering. Either way the command names no near end for a train to
 be standing at.
@@ -640,8 +645,9 @@ the row.
 order. A car whose `kind` is not locomotive but which carries a decoder is
 written too, through the speed curve for its address, because a powered van is
 a real thing and the address is what says a car can be told a speed. It does
-not count for the train's top speed, nor for whether the train has one
-locomotive (*A pass timed* below): the two places `kind` is read.
+not count for the train's top speed, its maximum speed and its rates, nor for
+whether the train has one locomotive (*A pass timed* below): the places `kind`
+is read.
 
 ### Two refusals
 
@@ -1038,7 +1044,8 @@ running above the limit is brought down to it
 becomes this app's, so the next limit asked of the train is asked (*The
 speed limit* above), the arrival stops it, a switch to `manual` lets the
 train finish its move, and an `on` after a cut gives it its limit. A train
-braking for the target of a centered stop is written nothing, and brakes on.
+braking for the target of a centered stop has ended its move, so it is written
+`0.0` at once.
 A train whose last speed written is `0.0` on every car, or that has none
 written, or that is slowing to the lever's `0`, is given its limit
 instead
