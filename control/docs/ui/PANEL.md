@@ -356,13 +356,13 @@ sets the pane's width.
 ([#1358](https://github.com/rails49/control/issues/1358),
 [#1386](https://github.com/rails49/control/issues/1386)). Under the row,
 across the full width of the list, are its time, its arrival ends (To), its
-dwell and its description, each a field, and a Delete: `tc-entry`, a
-component of its own.
+vias (Via), its dwell and its description, each a field, and a Delete:
+`tc-entry`, a component of its own.
 
 - Every entry's row opens, whatever its state, so an entry that already ran
   can be changed for the next run. A row that is done is not dimmed while it
   is open.
-- A turn-round has no To field and no dwell field.
+- A turn-round has no To field, no Via field and no dwell field.
 - A request no entry went out as does not open.
 - One row is open at a time. A tap on another row moves the opening, and a
   tap on the open row closes it.
@@ -381,14 +381,20 @@ with the one field changed.
   `<block>.B`. They are sent in the order typed, without the space round
   each. A comma with nothing after it adds no end. A change to an entry that
   is out leaves its request as it is, and runs from the next round.
+- **Via**, beside To: the entry's vias in route order
+  ([#2110](https://github.com/rails49/rails49/issues/2110)). Ends within one
+  via are written as in To and separated by commas, and vias by `>`:
+  `station_b_1, station_b_2 > station_c_1`. They are sent as the entry's
+  `via`, a list of vias each a list of ends, without the space round each.
+  Emptied, the entry has no `via`. The same block may be named in two vias.
 - **Dwell**: whole fast-clock minutes in digits, 0 or more. Emptied it is 0,
   and 0 is sent as no `dwell`. Anything else is not sent.
 - **Description**: text, sent without the space round it. Emptied, the entry
   has none.
 - A field left reading what the entry has sends nothing.
 
-**To words that are refused send nothing**, and the row says why in a line
-under the field until the next field is changed:
+**To and Via words that are refused send nothing**, and the row says why in
+a line under the field until the next field is changed. For To:
 
 - no end: "no arrival end";
 - an end other than A or B: "b.C: the end is A or B";
@@ -396,6 +402,14 @@ under the field until the next field is changed:
 - a block named twice, in any form, `dn_e, dn_e.A` included: "dn_e is named
   twice". A bare block and its two ends are the same arrival ends to the
   dispatcher.
+
+For Via, where the first via that is refused is the one named:
+
+- no end between two `>`, or before the first or after the last: "a via
+  names no end";
+- an end other than A or B: "b.C: the end is A or B";
+- a block the railroad does not have: "the railroad has no block z";
+- a block named twice within one via, in any form: "dn_e is named twice".
 
 **Delete** publishes `entry_wanted` with that `was` and `now: null`. It does
 not ask first, and the row closes. The row's cancel still publishes
