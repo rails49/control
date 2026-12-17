@@ -470,7 +470,8 @@ Two things the inventory has to keep true:
 no event repeats what another has already said. An event in a request's life
 carries the id and only what is *new*: `request_rejected` leaves out `depart`
 and `dest`, which a reader can take from `request_submitted`, while
-`request_admitted` carries the surviving ends and `pruned`, which are new.
+`request_admitted` carries what survived of `dest` and `via`, and `pruned`,
+which are new.
 
 `lock_granted` and `lock_released` carry `train` rather than the id, because
 the utilization metric groups by resource. `request_completed` carries no
@@ -1700,7 +1701,13 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/request_submitted` — `id`: opaque unique string
   ([control's control's ADR-0033](../../control/docs/adr/0033-a-request-id-is-unique-not-meaningful.md)); `train`;
   `depart`: the block end the train departs through, or `null` with `after`;
-  `dest`: list of arrival block ends, at least one; `after` *optional*: the
+  `dest`: list of arrival block ends, at least one; `via` *optional*: the
+  vias, a list in route order, each a list of block ends with at least one,
+  absent or empty for none. The route passes one end of each via, in order,
+  entering its block by that end, and nothing is published as the train
+  passes it. A `via` that is not such a list is rejected `malformed`, one
+  naming a block the layout does not have `unknown_block`, and any while the
+  railroad runs without sensors `via_without_sensors`; `after` *optional*: the
   id of the train's request this one follows, so that it starts where that
   one ends. A request with `after` is admitted and goes in the list, and is
   not routed until the request it follows has arrived. Its departure end is
@@ -1799,10 +1806,11 @@ payload is read defensively, and one that fails the read is dropped.
   power on or off
   ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/dispatch/request_admitted` — `id`; `dest`: the arrival ends that
-  survived pruning; `pruned`: list of `{end, reason}`, `reason` enum
+  survived pruning; `via`: the ends of each via, in the same order, `[]`
+  where the request names none; `pruned`: list of `{end, reason}`, `reason` enum
   `no_fit`, `no_entry` or `unreachable`, from `tc49.lib.rejection`.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
-  `unknown_train`, `unknown_block`, `no_origin`, `crossing`, `wrong_origin`,
+  `unknown_train`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
   `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
   the UI's copy of it is generated. `crossing` names a train listed in
   `crossing` on `state/allocation` with no request of its own, as a restart or
@@ -1824,8 +1832,9 @@ payload is read defensively, and one that fails the read is dropped.
   are the two directions of a placement that retired it.
 - `tc49/dispatch/route_chosen` — `id`; `route`: list alternating block and
   transit names, starting and ending on a block, a single block for the
-  degenerate already-there case; `k_tried`: integer, candidate routes
-  examined, `0` for the degenerate case.
+  degenerate already-there case. Through a via it may hold a block or a
+  transit more than once; `k_tried`: integer, whole routes examined, `0` for
+  the degenerate case.
 - `tc49/dispatch/move_granted` — `id`; `train`; `transit`: qualified
   `<connection>.<transit>`; `into`: the block entered; `aspect`: enum `stop`,
   `caution` or `clear`
@@ -1934,9 +1943,10 @@ payload is read defensively, and one that fails the read is dropped.
   running a route occupies all of it, origin first, after what it held before
   off the route, and is recorded in its origin and not crossing
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
-  `{id, train, depart, dest, after, route, standing, refused, cancelling}` in **list order**, the order the
+  `{id, train, depart, dest, via, after, route, standing, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
+  `via` as `request_admitted` carries it;
   `after` *optional* — present where the request follows an earlier one,
   as on `request_submitted`; `route` *optional* — present once the route is
   committed, which is when the request has started; `standing` *optional* —
