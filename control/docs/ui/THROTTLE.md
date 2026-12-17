@@ -65,12 +65,11 @@ header has a 40 px close button (✕) on the right, which closes the selector an
 writes nothing; a panel holding none always shows the selector, and has none.
 
 A card shows a 16:9 thumbnail, the train's name, and where it stands: *at
-<block>*, or *crossing a transit*. The thumbnail is the model photo of the
-train's first locomotive, from the catalogue (`/catalogue/<model>/photo`), by
-the model the roster route names (`locomotive`, `GET
-/rosters/<railroad>/trains`); the train's name stands in its place where the
-train has no locomotive, the roster does not have it, or the photo does not
-load. The cards are a grid two across, and **every card is a press**:
+<block>*, or *crossing a transit*. The thumbnail is the train's photo, from
+the catalogue (`/catalogue/<model>/photo`), by the model the roster route
+names (`photo`, `GET /rosters/<railroad>/trains`); the train's name stands in
+its place where the roster does not have it or the photo does not load.
+The cards are a grid two across, and **every card is a press**:
 
 - **The panel's own train** is outlined and says *driving here*. Pressing it
   closes the selector.
@@ -101,8 +100,8 @@ layout at every panel width, 360–440 px
 
 - **At the top, the train's picture**: the panel's full width, 16:9, with no
   margin on any side, and pressing it opens the selector. It is the camera car's
-  live picture once a frame has come (below), otherwise the first
-  locomotive's photo — the same as its card — otherwise a train icon with the
+  live picture once a frame has come (below), otherwise the
+  train's photo — the same as its card — otherwise a train icon with the
   train's name under it, each shown whole
   ([#956](https://github.com/rails49/control/issues/956)) and centred, the
   space it leaves in the page's colour
@@ -709,13 +708,14 @@ is asked for again after `RETRY_MS` (`ui/src/model/store.ts`) under
 three stops holding.
 
 The **roster route** carries what a person can switch beside the length,
-whether the train carries a camera, the model of its first locomotive, head
-first, or `null` where it has none, and its cars' addresses, head first
-(`GET /rosters/<railroad>/trains`, `store/server.py`). All five are derived
+whether the train carries a camera, the model whose photo it shows (`photo`,
+its first locomotive's, head first, or its first car's where it has none),
+whether it has a locomotive, and its cars' addresses, head first
+(`GET /rosters/<railroad>/trains`, `store/server.py`). All six are derived
 from the cars the train is made of and none is authored, so they arrive
 together; the cars themselves, where a camera answers and which function
 number each name sits on are the roster screen's and the translator's, never
-a view's. A model name is not a decoder detail, so the first locomotive's is a
+a view's. A model name is not a decoder detail, so the photo's is a
 view's to read; the addresses are a view's to show and never to write
 ([#1032](https://github.com/rails49/control/issues/1032)).
 
@@ -726,8 +726,8 @@ model with no DOM — the id of the throttle holding a train, an unreadable
 entry leaving it held by nobody, the move outstanding read off the
 picture from the grant to its sensor and none for a restored crossing with no
 request behind it, the end it points at, the aspect there and at the block's
-other end, the blocks ahead and their claims, the first locomotive's model or
-`null` where the field is absent, a camera only where the route says `true`,
+other end, the blocks ahead and their claims, the photo's model or
+`null` for a train the roster does not have, a camera only where the route says `true`,
 which trains are offered at all, a function on where `state/functions` gives it as on for the train and
 off where the row does not name it, has not been heard or cannot be read, and
 the slider's top: 250 km/h before any curve row, 120 km/h with a row for
@@ -793,9 +793,9 @@ both greens and `stop` the main red and no distant lamp, read off `aspect` at
 Forward and `tailAspect` at Reverse, and nothing with no aspect, that *at*, *next* and
 *to* read `C2`, `CE2`, `A2` for a cab in `C2` with `CE2, X, A2` ahead, *at*
 reads *crossing a transit* with no block and *next* and *to* *—* with nothing
-ahead, that the picture is the first locomotive's photo with the name over it
-and *Trains*, and the icon with the name under it and no name chip where it
-has none, that there is no Turn around and no `pressReversal`, that a train held
+ahead, that the picture is the train's photo with the name over it
+and *Trains*, and the icon with the name under it and no name chip where
+there is none, that there is no Turn around and no `pressReversal`, that a train held
 here with a camera shows each frame of the camera car's picture in its place once
 one comes, and asks for none for a train with no camera, held elsewhere or held
 by nobody, that the stream ending, failing, answering other than 200 or

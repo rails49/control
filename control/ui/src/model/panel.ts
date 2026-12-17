@@ -157,10 +157,9 @@ export interface RosterRow extends Placed {
   /** Its length, `null` where nothing the page has read names one — a train
    *  the picture has and the railroad's roster does not. */
   length: number | null;
-  /** The model of its first locomotive, whose photo the row shows, as the
-   *  throttle's picker does (#1012); `null` where the train has none or
-   *  nothing the page has read names it. */
-  locomotive: string | null;
+  /** The model whose photo the row shows, as the throttle's picker does
+   *  (#1012); `null` where nothing the page has read names one. */
+  photo: string | null;
   placed: boolean;
   /** Why the dispatcher last refused to place it, in words, said in place of
    *  where it is until it is placed, removed or picked up again (#1011). */
@@ -179,7 +178,7 @@ export interface RosterRow extends Placed {
  * run has, ordered by name.
  *
  * Two sources because they are two things — the store says which trains the
- * railroad owns, how long each is and the model of its first locomotive
+ * railroad owns, how long each is and the model whose photo it shows
  * (`/rosters/<railroad>/trains`, #866), the bus says where they are
  * (ADR-0010) — and one list, because a person looking at the pane is looking
  * for a train and does not care which half named it. A train the picture has
@@ -187,7 +186,7 @@ export interface RosterRow extends Placed {
  * that hid it would hide the thing the operator can see.
  */
 export function roster(
-  stock: Record<string, Pick<TrainDoc, "length" | "locomotive">>,
+  stock: Record<string, Pick<TrainDoc, "length" | "photo">>,
   placed: readonly Placed[],
   refused: ReadonlyMap<string, string> = new Map(),
   starts: ReadonlyMap<string, Start> = new Map(),
@@ -201,7 +200,7 @@ export function roster(
     return {
       train,
       length: stock[train]?.length ?? null,
-      locomotive: stock[train]?.locomotive ?? null,
+      photo: stock[train]?.photo ?? null,
       block: where.get(train) ?? null,
       placed: where.has(train),
       ...(said === undefined ? {} : { refused: said }),
@@ -380,11 +379,10 @@ export interface Overlay {
    *  (ADR-0087, #929): the session's and not this model's, a widget's topic
    *  naming no railroad. */
   widgets: ReadonlyMap<string, string>;
-  /** train → the model of its first locomotive, for each train a block names
-   *  that has one: the photo the block shows in place of the name (#1018).
-   *  The roster's and not this model's, read as `RosterRow.locomotive` is
-   *  (`locomotives`). */
-  locomotives: ReadonlyMap<string, string>;
+  /** train → the model whose photo the block shows in place of the name, for
+   *  each train a block names and the roster has (#1018). The roster's and
+   *  not this model's, read as `RosterRow.photo` is (`photos`). */
+  photos: ReadonlyMap<string, string>;
   /** train → its colour, for each train the roster has (`colours`). A train
    *  it does not have, such as the holder of a lock left behind, is absent,
    *  and drawn in `--hint`. */
@@ -392,7 +390,7 @@ export interface Overlay {
 }
 
 /** train → its colour, for each train in the roster the photos are read
- *  from (`locomotives`), so a route and its train's row agree. */
+ *  from (`photos`), so a route and its train's row agree. */
 export function colours(
   stock: Record<string, Pick<TrainDoc, "colour">>,
 ): Map<string, TrainColour> {
@@ -400,17 +398,17 @@ export function colours(
 }
 
 /**
- * train → the model of its first locomotive, for each train a block names
- * that has one (#1018). Read off the roster the roster pane reads its photos
+ * train → the model whose photo it shows, for each train a block names and
+ * the roster has (#1018). Read off the roster the roster pane reads its photos
  * from (`roster`), so a block and the pane's row show one picture.
  */
-export function locomotives(
-  stock: Record<string, Pick<TrainDoc, "locomotive">>,
+export function photos(
+  stock: Record<string, Pick<TrainDoc, "photo">>,
   blocks: ReadonlyMap<string, BlockView>,
 ): Map<string, string> {
   return new Map(
     [...blocks.values()].flatMap(({ named }) => {
-      const model = named === undefined ? null : (stock[named]?.locomotive ?? null);
+      const model = named === undefined ? null : (stock[named]?.photo ?? null);
       return model === null ? [] : [[named!, model] as const];
     }),
   );

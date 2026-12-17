@@ -407,7 +407,7 @@ describe("the picker", () => {
     ).toBe("crossing a transit");
   });
 
-  it("shows the photo of each train's first locomotive", async () => {
+  it("shows the photo of the model the trains route names", async () => {
     const shell = await driving();
     expect(
       card(shell, "goods")!.querySelector("img")!.getAttribute("src"),
@@ -1400,7 +1400,7 @@ describe("the blocks", () => {
       nose: null,
       aspect: null,
       tailAspect: null,
-      locomotive: null,
+      photo: null,
       addresses: [],
       camera: false,
       ahead: [],
@@ -1469,7 +1469,7 @@ describe("the blocks", () => {
 });
 
 describe("the train's thumbnail", () => {
-  it("is the photo of its first locomotive's model", async () => {
+  it("is the photo of the model the trains route names", async () => {
     const shell = await driving();
     await held(shell);
     expect(
@@ -1539,7 +1539,7 @@ describe("the train's thumbnail", () => {
     expect(part(shell, ".thumbnail")!.textContent!.trim()).toBe("goods");
   });
 
-  it("is the train's name where it has no locomotive", async () => {
+  it("is the train's name where the route names no photo", async () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
       trains: { shunter: "b" },

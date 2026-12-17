@@ -71,10 +71,9 @@ export interface Cab {
   /** The aspect at the block's other end, which a train run tail first
    *  leaves by, the reverser at Reverse; `null` as `aspect` is. */
   tailAspect: Aspect | null;
-  /** The model of its first locomotive, which the view draws the train as
-   *  (`photoUrl`), `null` where it has none, the roster does not have the
-   *  train, or the store's answer leaves the field out. */
-  locomotive: string | null;
+  /** The model whose photo the view shows (`photoUrl`), `null` where the
+   *  roster does not have the train. */
+  photo: string | null;
   /** Its cars' addresses, head first, as the trains route says; empty where
    *  none has one or the answer leaves the field out. Shown, never written
    *  (#1033). */
@@ -193,7 +192,7 @@ export function cabs(driving: Driving): Cab[] {
         tailAspect: (nose === null ? undefined : aspects.get(tail(nose))) ?? null,
         ahead: ahead.get(train) ?? [],
         functions: switches(stock[train]?.functions ?? [], functions.get(train)),
-        locomotive: stock[train]?.locomotive ?? null,
+        photo: stock[train]?.photo ?? null,
         addresses,
         camera: stock[train]?.camera === true,
         top: row?.shunting ? Math.min(top, row.shunting_speed) : top,

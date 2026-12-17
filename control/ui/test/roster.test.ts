@@ -24,15 +24,18 @@ import { starts, type Timetable } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcRoster } from "../src/ui/tc-roster.js";
 import { rosterStyles } from "../src/ui/tc-roster.styles.js";
-import { running, settled, surface } from "./support/shell.js";
+import { running, serving, settled, surface } from "./support/shell.js";
 import {
   brokering,
+  DERIVES,
   joined,
   MIDDLE,
   said,
+  stored,
   unbrokered,
   written,
 } from "./support/session.js";
+import { trainDoc } from "./support/trains.js";
 
 /** The pane, holding the rows it was handed, with a session joined so its
  *  rows can be picked up, and the Start column drawn where `startColumn`. */
@@ -81,8 +84,8 @@ describe("what the pane lists", () => {
 
   it("gives each train its name, its length and the block it stands in", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: null },
-      { train: "express", block: "b", length: 1100, placed: true, locomotive: null },
+      { train: "goods", block: "a", length: 400, placed: true, photo: null },
+      { train: "express", block: "b", length: 1100, placed: true, photo: null },
     ]);
     expect(rows(roster)).toEqual([
       ["goods", "400", "a"],
@@ -94,7 +97,7 @@ describe("what the pane lists", () => {
   it("draws a long name whole, wrapped and not cut short", async () => {
     const long = "Trans Europ Express Rheingold, second section";
     const roster = await pane([
-      { train: long, block: "a", length: 400, placed: true, locomotive: null },
+      { train: long, block: "a", length: 400, placed: true, photo: null },
     ]);
     expect(rows(roster)[0]![0]).toBe(long);
 
@@ -120,8 +123,8 @@ describe("what the pane lists", () => {
    *  reshuffling it under the reader. */
   it("keeps the order it was handed", async () => {
     const roster = await pane([
-      { train: "z", block: "a", length: 1, placed: true, locomotive: null },
-      { train: "a", block: "b", length: 2, placed: true, locomotive: null },
+      { train: "z", block: "a", length: 1, placed: true, photo: null },
+      { train: "a", block: "b", length: 2, placed: true, photo: null },
     ]);
     expect(rows(roster).map(([name]) => name)).toEqual(["z", "a"]);
   });
@@ -130,7 +133,7 @@ describe("what the pane lists", () => {
    *  same, holding the transit that is taking it out of the last one. */
   it("says a train that stands in no block is crossing a transit", async () => {
     const roster = await pane([
-      { train: "goods", block: null, length: 400, placed: true, locomotive: null },
+      { train: "goods", block: null, length: 400, placed: true, photo: null },
     ]);
     expect(rows(roster)).toEqual([["goods", "400", "crossing a transit"]]);
   });
@@ -140,7 +143,7 @@ describe("what the pane lists", () => {
    *  length zero. */
   it("leaves the length blank where nothing names one", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: null, placed: true, locomotive: null },
+      { train: "goods", block: "a", length: null, placed: true, photo: null },
     ]);
     expect(rows(roster)).toEqual([["goods", "", "a"]]);
   });
@@ -150,27 +153,26 @@ describe("what the pane lists", () => {
    *  the row is what there is to drag onto a block. */
   it("says a train that is not placed is off the layout", async () => {
     const roster = await pane([
-      { train: "shunter", block: null, length: 200, placed: false, locomotive: null },
+      { train: "shunter", block: null, length: 200, placed: false, photo: null },
     ]);
     expect(rows(roster)).toEqual([["shunter", "200", "off the layout"]]);
   });
 
-  /** The train drawn as its first locomotive, as the throttle's picker draws
-   *  it: the model's photo route, which the store answers (#1012). */
-  it("shows the photo of a train's first locomotive", async () => {
+  /** The model's photo route, which the store answers (#1012). */
+  it("shows a train's photo", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: "BR 218" },
+      { train: "goods", block: "a", length: 400, placed: true, photo: "BR 218" },
     ]);
     const photo = roster.renderRoot.querySelector("tbody tr img")!;
     expect(photo.getAttribute("src")).toBe(photoUrl("BR 218"));
     expect(photo.getAttribute("draggable")).toBe("false");
   });
 
-  /** A train with no locomotive has no picture, and its row keeps the slot
-   *  so the rows stay one height. */
-  it("shows no picture for a train with no locomotive", async () => {
+  /** A train the roster does not have has no picture, and its row keeps the
+   *  slot so the rows stay one height. */
+  it("shows no picture for a train the roster does not have", async () => {
     const roster = await pane([
-      { train: "rake", block: "a", length: 300, placed: true, locomotive: null },
+      { train: "ghost", block: "a", length: null, placed: true, photo: null },
     ]);
     expect(roster.renderRoot.querySelector("tbody tr img")).toBeNull();
     expect(roster.renderRoot.querySelector("tbody tr .photo")).not.toBeNull();
@@ -179,7 +181,7 @@ describe("what the pane lists", () => {
   /** A photo that does not load is no picture either, not a broken one. */
   it("drops a photo that does not load", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: "BR 218" },
+      { train: "goods", block: "a", length: 400, placed: true, photo: "BR 218" },
     ]);
     roster.renderRoot.querySelector("tbody tr img")!.dispatchEvent(new Event("error"));
     await roster.updateComplete;
@@ -194,8 +196,8 @@ describe("what the pane lists", () => {
     const roster = document.createElement("tc-roster");
     roster.colours = new Map([["goods", "teal"]]);
     roster.trains = [
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: null },
-      { train: "stray", block: "b", length: null, placed: true, locomotive: null },
+      { train: "goods", block: "a", length: 400, placed: true, photo: null },
+      { train: "stray", block: "b", length: null, placed: true, photo: null },
     ];
     document.body.append(roster);
     await roster.updateComplete;
@@ -210,8 +212,8 @@ describe("what the pane lists", () => {
   /** #1442. */
   it("puts a person after the name of a train a throttle holds", async () => {
     const roster = await pane([
-      { train: "goods", block: "a", length: 400, placed: true, locomotive: null, taken: true },
-      { train: "shunter", block: "b", length: 200, placed: true, locomotive: null },
+      { train: "goods", block: "a", length: 400, placed: true, photo: null, taken: true },
+      { train: "shunter", block: "b", length: 200, placed: true, photo: null },
     ]);
     const marks = [...roster.renderRoot.querySelectorAll("tbody .name")].map((name) => {
       const icon = name.querySelector("sl-icon.taken");
@@ -234,7 +236,7 @@ describe("what the pane lists", () => {
         block: null,
         length: 400,
         placed: false,
-        locomotive: null,
+        photo: null,
         refused: "b is not free",
       },
     ]);
@@ -322,9 +324,9 @@ describe("the Start column", () => {
 
   /** `goods` met in `a`, `local` missed, `shunter` not named. */
   const STARTING: RosterRow[] = [
-    { train: "goods", block: "a", length: 400, placed: true, locomotive: null, start: { block: "a", state: "met" } },
-    { train: "local", block: "e", length: 300, placed: true, locomotive: null, start: { block: "c", state: "missed" } },
-    { train: "shunter", block: "f", length: 100, placed: true, locomotive: null },
+    { train: "goods", block: "a", length: 400, placed: true, photo: null, start: { block: "a", state: "met" } },
+    { train: "local", block: "e", length: 300, placed: true, photo: null, start: { block: "c", state: "missed" } },
+    { train: "shunter", block: "f", length: 100, placed: true, photo: null },
   ];
 
   /** Each row's start cell: its words and its classes. */
@@ -378,7 +380,7 @@ describe("the Start column", () => {
           block: null,
           length: 900,
           placed: false,
-          locomotive: null,
+          photo: null,
           start: { block: "b", state: "missed" },
         },
       ],
@@ -417,6 +419,25 @@ describe("what fills it in a live session", () => {
       ["goods", "400", "a"],
       ["shunter", "200", "off the layout"],
     ]);
+  });
+
+  /** A photo that does not load leaves the empty slot, and no other car's is
+   *  asked for (#2082). */
+  it("shows the first car's photo for a train of wagons only", async () => {
+    serving({
+      drawings: ["toy"],
+      rosterOf: () => ({ rake: trainDoc(300, { photo: "Hbis", locomotive: false }) }),
+      read: stored,
+      review: () => Promise.resolve(DERIVES),
+    });
+    const shell = await joined();
+    const row = paneOf(shell).renderRoot.querySelector("tbody tr")!;
+    expect(row.querySelector("img")!.getAttribute("src")).toBe(photoUrl("Hbis"));
+
+    row.querySelector("img")!.dispatchEvent(new Event("error"));
+    await settled(shell);
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector(".photo")).not.toBeNull();
   });
 
   /** A row pressed reaches the session, which drops the train's refusal

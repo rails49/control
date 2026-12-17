@@ -11,7 +11,7 @@ import type { Drawing } from "./drawing.js";
 import type { TrainColour } from "../colour.generated.js";
 import {
   colours,
-  locomotives,
+  photos,
   roster,
   takenOff,
   type Overlay,
@@ -131,7 +131,7 @@ function overlayOf({ panel, drawing, built, stock, widgets }: RunSources): Overl
     offered: pointsOffered(drawing, lit.legs, commanded),
     markers: panel.markers(),
     widgets,
-    locomotives: locomotives(stock, blocks),
+    photos: photos(stock, blocks),
     colours: colours(stock),
   };
 }

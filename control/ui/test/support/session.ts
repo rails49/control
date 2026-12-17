@@ -39,8 +39,9 @@ export const STOCK = {
       { name: "headlights", mode: "latching" },
       { name: "vacuum", mode: "latching" },
     ],
-    // The model of its first locomotive, which the throttle draws it as.
-    locomotive: "BR 218",
+    // The model whose photo it shows.
+    photo: "BR 218",
+    locomotive: true,
     // Its cars' addresses, head first, which the throttle shows (#1033).
     addresses: ["12", "47"],
   }),
