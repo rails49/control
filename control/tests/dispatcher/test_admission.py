@@ -20,12 +20,14 @@ from bus.clock import Clock
 
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live, placement
 from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.lib.layout import Layout
 from tc49.lib.scenario import Scenario, TrainSpec
 from tests.harness import events, load, press, stock
 
 REQUESTS = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
 SETTINGS_WANTED = "tc49/layout/settings_wanted"
+CANCEL_WANTED = "tc49/dispatch/cancel_wanted"
 
 GOOD: Payload = {
     "id": "freight_1-1",
@@ -170,6 +172,165 @@ def test_request_admitted_and_the_allocation_carry_the_via(
     picture = assembly.bus.last_values["tc49/dispatch/state/allocation"]
     vias = {request["id"]: request["via"] for request in picture["requests"]}
     assert vias == {"freight_1-1": [["up_w.A", "dn_w.A"]], "express_2-1": []}
+
+
+def station(**stood: TrainSpec) -> Assembly:
+    """`t`, 500 long, standing in `home` nose to `home.B`, with the trains
+    `stood` places beside it, each 500 long, on a loop of
+    `home`, `east`, one of the station tracks `s1`, `s2` and `short` (300
+    long), then `west` and back into `home`. `yard` is a terminal block off
+    `east.B`, entered by `yard.A`."""
+    layout = Layout.from_document(
+        {
+            "layout": "station",
+            "blocks": {
+                **{
+                    block: {"length": 1000}
+                    for block in ("home", "east", "s1", "s2", "west", "yard")
+                },
+                "short": {"length": 300},
+            },
+            "connections": {
+                "he": {"transits": {"t": ["home.B", "east.A"]}},
+                "ej": {
+                    "transits": {
+                        track: ["east.B", f"{track}.A"]
+                        for track in ("s1", "s2", "short", "yard")
+                    }
+                },
+                "wj": {
+                    "transits": {
+                        track: [f"{track}.B", "west.A"]
+                        for track in ("s1", "s2", "short")
+                    }
+                },
+                "wh": {"transits": {"t": ["west.B", "home.A"]}},
+            },
+        }
+    )
+    trains = {"t": TrainSpec("home", "A-to-B"), **stood}
+    return assemble_live(layout, stock(**dict.fromkeys(trains, 500)), trains)
+
+
+def submit_t(
+    assembly: Assembly, rid: str, *via: list[str], dest: tuple[str, ...] = ("west.A",)
+) -> None:
+    """`t`'s request `rid`, departing by `home.B`, through `via`."""
+    submit(
+        assembly,
+        {
+            "id": rid,
+            "train": "t",
+            "depart": "home.B",
+            "dest": list(dest),
+            "via": list(via),
+        },
+    )
+
+
+def admitted(assembly: Assembly, rid: str) -> dict[str, object]:
+    [answer] = events(assembly.trace, "request_admitted", rid=rid)
+    return answer
+
+
+def test_a_via_end_in_a_block_the_train_does_not_fit_is_pruned() -> None:
+    """Pruned `no_fit`, carrying the via's index; with `short_blocks` the
+    same request has nothing pruned."""
+    assembly = station()
+
+    submit_t(assembly, "t-1", ["s1.A", "short.A"])
+    press(assembly, SETTINGS_WANTED, {"short_blocks": True})
+    submit_t(assembly, "t-2", ["s1.A", "short.A"])
+
+    first = admitted(assembly, "t-1")
+    assert first["via"] == [["s1.A"]]
+    assert first["pruned"] == [{"end": "short.A", "reason": "no_fit", "via": 0}]
+    second = admitted(assembly, "t-2")
+    assert second["via"] == [["s1.A", "short.A"]]
+    assert second["pruned"] == []
+    picture = assembly.bus.last_values["tc49/dispatch/state/allocation"]
+    vias = {request["id"]: request["via"] for request in picture["requests"]}
+    assert vias == {"t-1": [["s1.A"]], "t-2": [["s1.A", "short.A"]]}
+
+
+@pytest.mark.parametrize(
+    ("end", "cause"),
+    [("yard.B", "no_entry"), ("s2.B", "unreachable")],
+)
+def test_a_via_end_nothing_connects_at_or_no_route_goes_through_is_pruned(
+    end: str, cause: str
+) -> None:
+    """`yard.B` is the buffer end; `s2.B` would be entered against the one
+    way a train goes round the loop."""
+    assembly = station()
+
+    submit_t(assembly, "t-1", ["s1.A", end])
+
+    answer = admitted(assembly, "t-1")
+    assert answer["via"] == [["s1.A"]]
+    assert answer["pruned"] == [{"end": end, "reason": cause, "via": 0}]
+
+
+def test_a_via_in_a_terminal_block_rejects_the_request_unreachable() -> None:
+    """Entered by `yard.A`, the via is left by `yard.B`, the buffer."""
+    assembly = station()
+
+    submit_t(assembly, "t-1", ["yard.A"])
+
+    assert reason(assembly, "t-1") == "unreachable"
+
+
+def test_a_second_vias_pruned_end_carries_its_index_and_an_arrival_end_none() -> None:
+    assembly = station()
+
+    submit_t(assembly, "t-1", ["s1.A"], ["s2.A", "short.A"], dest=("west.A", "yard.B"))
+
+    answer = admitted(assembly, "t-1")
+    assert answer["via"] == [["s1.A"], ["s2.A"]]
+    assert answer["pruned"] == [
+        {"end": "yard.B", "reason": "no_entry"},
+        {"end": "short.A", "reason": "no_fit", "via": 1},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("via", "cause"),
+    [
+        (["short.A", "yard.B"], "no_fit"),
+        (["yard.B"], "no_entry"),
+        (["s2.B"], "unreachable"),
+    ],
+)
+def test_a_via_left_with_no_end_rejects_the_request(via: list[str], cause: str) -> None:
+    """As a request left with no arrival end is rejected: `no_fit` where any
+    end did not fit, otherwise `no_entry`, and `unreachable` where no whole
+    route goes through any end."""
+    assembly = station()
+
+    submit_t(assembly, "t-1", ["s1.A"], via)
+
+    assert reason(assembly, "t-1") == cause
+    assert events(assembly.trace, "request_admitted", rid="t-1") == []
+
+
+def test_behind_a_pending_request_a_via_is_judged_at_the_first_start_attempt() -> None:
+    """`u` stands in `east`, so `t-1` waits. Its train's next request is
+    admitted with its via whole, though no route leaves `yard`; once `t-1` is
+    cancelled, `t-2`'s first start attempt rejects it `unreachable`."""
+    assembly = station(u=TrainSpec("east", "A-to-B"))
+
+    submit_t(assembly, "t-1", dest=("s1.A",))
+    submit_t(assembly, "t-2", ["yard.A"])
+
+    assert events(assembly.trace, "grant_refused", rid="t-1")
+    answer = admitted(assembly, "t-2")
+    assert answer["via"] == [["yard.A"]]
+    assert answer["pruned"] == []
+
+    press(assembly, CANCEL_WANTED, {"id": "t-1"})
+
+    assert reason(assembly, "t-2") == "unreachable"
+    assert events(assembly.trace, "route_chosen", rid="t-2") == []
 
 
 def test_a_payload_with_no_readable_id_publishes_nothing(assembly: Assembly) -> None:
