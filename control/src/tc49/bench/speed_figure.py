@@ -13,6 +13,7 @@ It needs matplotlib, which is a development dependency: only
 import itertools
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import matplotlib
 from matplotlib.axes import Axes
@@ -33,8 +34,7 @@ from tc49.bench.speed_profiles import (
 )
 
 # Read a number of `momentum` as `momentum.<NAME>` at each draw and never
-# import the name: a run is driven with the value held there, so a changed one
-# moves the curve and its mark together.
+# import the name: a run is driven with the value held there.
 from tc49.layout import momentum
 from tc49.lib.layout import FAR, STOPPING_SPEED_KMH
 from tc49.lib.roster import FULL_POWER_PERCENT
@@ -49,9 +49,8 @@ AHEAD = "#f47230"
 ASPECT = {"stop": "#dc3c3d", "caution": "#fbb315", "clear": "#0aac23"}
 
 HEADROOM = 1.65
-"""A panel `layout` drives is this many times as high as its highest speed,
-which leaves room for the strip, the names of the blocks and a name on the
-limit."""
+"""A panel `layout` drives is this many times as high as its highest speed.
+The strip, the names of the blocks and a name on the limit stand above it."""
 
 RATE_KMH = 12.0
 """A stretch at one rate is named where the speed changes by this or more."""
@@ -120,7 +119,7 @@ def _label(
 CHARACTER_PT = 5.0
 """The width `_free` takes a character of a label to have, in points."""
 
-Place = tuple[float, float, str]
+Place = tuple[float, float, Literal["left", "right"]]
 """Where a label stands beside its point: the offset of its baseline's near
 end, in points, and `left` where it reads away from the point to the right,
 `right` where it ends at the point."""
@@ -137,21 +136,21 @@ def _free(
     """Whether `name` at `place` beside `at` covers no point of `curve` and
     stays inside the panel, and right of `after` on the x axis where that is
     given."""
-    points = 72 / axes.figure.dpi
+    per_pixel = 72 / axes.figure.dpi
 
     def along(x: float) -> float:
-        return float(axes.transData.transform((x, 0))[0]) * points
+        return float(axes.transData.transform((x, 0))[0]) * per_pixel
 
     left, right = axes.get_xlim()
     across, up, ha = place
     wide = CHARACTER_PT * len(name)
     begins = along(at[0]) + across - (wide if ha == "right" else 0)
-    low = float(axes.transData.transform(at)[1]) * points + up - 3
+    low = float(axes.transData.transform(at)[1]) * per_pixel + up - 3
     return (
         along(left if after is None else after) <= begins
         and begins + wide <= along(right)
         and not any(
-            begins < x * points < begins + wide and low < y * points < low + 12
+            begins < x * per_pixel < begins + wide and low < y * per_pixel < low + 12
             for x, y in axes.transData.transform(curve).tolist()
         )
     )
@@ -187,15 +186,16 @@ def _limit_name(limit: float, run: Run) -> str | None:
     return f"{names[0]} {limit:g}" if len(names) == 1 else None
 
 
-def _limits(
-    axes: Axes,
-    run: Run,
-    where: Callable[[Sample], float],
-    curve: list[tuple[float, float]],
-) -> None:
+def _curve(run: Run, where: Callable[[Sample], float]) -> list[tuple[float, float]]:
+    """The train's speed against `where`, a sample's place on the x axis."""
+    return [(where(sample), sample.speed) for sample in run.samples]
+
+
+def _limits(axes: Axes, run: Run, where: Callable[[Sample], float]) -> None:
     """Name each stretch of the limit above its end, where the name fits in
-    the stretch clear of `curve`. `where` is a sample's place on the x
-    axis."""
+    the stretch clear of the train's speed. `where` is a sample's place on the
+    x axis."""
+    curve = _curve(run, where)
     for limit, shown in itertools.groupby(run.samples, lambda sample: sample.limit):
         stretch = list(shown)
         begins, ends = where(stretch[0]), where(stretch[-1])
@@ -277,15 +277,10 @@ def _line(axes: Axes, begins: float, ends: float, value: float) -> None:
     axes.plot([begins, ends], [value, value], color=INK_2, linewidth=0.6)
 
 
-def _full_power(
-    axes: Axes,
-    run: Run,
-    where: Callable[[Sample], float],
-    curve: list[tuple[float, float]],
-) -> None:
-    """A tick where the train first gains speed through its full-power
-    speed."""
-    speed = FULL_POWER_PERCENT / 100 * run.maximum
+def _full_power(axes: Axes, run: Run, where: Callable[[Sample], float]) -> None:
+    """A tick where the train first gains speed through its full-power speed.
+    `where` is a sample's place on the x axis."""
+    speed = run.full_power / 100 * run.maximum
     for earlier, later in itertools.pairwise(run.samples):
         if earlier.speed < speed <= later.speed:
             at = (where(later), speed)
@@ -295,7 +290,7 @@ def _full_power(
                 f"full-power speed {speed:g}",
                 at,
                 [(6, -3, "left"), (-6, 3, "right")],
-                curve,
+                _curve(run, where),
             )
             return
 
@@ -311,9 +306,8 @@ def _against_distance(axes: Axes, run: Run) -> None:
         (far, entry) for (_, far), (entry, _) in itertools.pairwise(run.blocks.values())
     ]
     _headed(axes, run, top, lambda sample: sample.front, run.blocks, transits)
-    curve = [(sample.front, sample.speed) for sample in run.samples]
     _dashed(axes, fronts, [_limit(sample) for sample in run.samples])
-    _limits(axes, run, lambda sample: sample.front, curve)
+    _limits(axes, run, lambda sample: sample.front)
     if run.far_stop is not None:
         creep = momentum.CREEP_SPEED_KMH
         entry, far = run.blocks[run.far_stop]
@@ -324,8 +318,10 @@ def _against_distance(axes: Axes, run: Run) -> None:
         )
         axes.plot([point, point], [0, creep], color=INK_2, linewidth=0.6)
         _label(axes, "creep point", (point, creep), (-3, -2), "right", "top")
-    axes.plot(*zip(*curve, strict=True), color=SPEED, linewidth=2)
-    _full_power(axes, run, lambda sample: sample.front, curve)
+    axes.plot(
+        fronts, [sample.speed for sample in run.samples], color=SPEED, linewidth=2
+    )
+    _full_power(axes, run, lambda sample: sample.front)
     axes.set_xlabel("front of the train, mm along the line", color=INK_2, fontsize=8)
 
 
@@ -346,9 +342,10 @@ def rate_name(rate: float, run: Run) -> str:
     return f"{number} {names[0]}" if len(names) == 1 else number
 
 
-def _rates(axes: Axes, run: Run, curve: list[tuple[float, float]]) -> None:
+def _rates(axes: Axes, run: Run) -> None:
     """Name the rate of each stretch where the speed changes at one rate by
-    `RATE_KMH` or more. `curve` is the speed against time."""
+    `RATE_KMH` or more."""
+    curve = _curve(run, lambda sample: sample.at)
     points = run.samples[:: round(0.2 / STEP_S)]
     slopes = [
         (later.speed - earlier.speed) / (later.at - earlier.at)
@@ -379,7 +376,6 @@ def _against_time(axes: Axes, run: Run) -> None:
     samples = run.samples
     times = [sample.at for sample in samples]
     speeds = [sample.speed for sample in samples]
-    curve = list(zip(times, speeds, strict=True))
     axes.set_xlim(0, times[-1])
     if run.throttle:
         top = max(speeds) * 1.35
@@ -387,9 +383,9 @@ def _against_time(axes: Axes, run: Run) -> None:
         _dashed(axes, times, [sample.lever for sample in samples])
         shunted = [sample.at for sample in samples if sample.shunting]
         if shunted:
-            most = momentum.SHUNTING_SPEED_KMH
-            _line(axes, shunted[0], shunted[-1], most)
-            _label(axes, f"shunting speed {most:g}", (shunted[0], most), (3, 3))
+            shunting = momentum.SHUNTING_SPEED_KMH
+            _line(axes, shunted[0], shunted[-1], shunting)
+            _label(axes, f"shunting speed {shunting:g}", (shunted[0], shunting), (3, 3))
         held = [sample.at for sample in samples if sample.braking]
         if held:
             axes.axvspan(held[0], held[-1], color=BAND, linewidth=0)
@@ -418,7 +414,7 @@ def _against_time(axes: Axes, run: Run) -> None:
         ]
         _headed(axes, run, top, lambda sample: sample.at, spans, transits)
         _dashed(axes, times, [_limit(sample) for sample in samples])
-        _limits(axes, run, lambda sample: sample.at, curve)
+        _limits(axes, run, lambda sample: sample.at)
         if run.far_stop is not None:
             creep = momentum.CREEP_SPEED_KMH
             entered, stopped = spans[run.far_stop]
@@ -441,8 +437,8 @@ def _against_time(axes: Axes, run: Run) -> None:
             fontsize=8,
         )
     axes.plot(times, speeds, color=SPEED, linewidth=2)
-    _rates(axes, run, curve)
-    _full_power(axes, run, lambda sample: sample.at, curve)
+    _rates(axes, run)
+    _full_power(axes, run, lambda sample: sample.at)
     axes.set_xlabel("seconds", color=INK_2, fontsize=8)
 
 
