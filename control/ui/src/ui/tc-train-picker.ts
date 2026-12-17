@@ -3,10 +3,10 @@
  * [#967](https://github.com/rails49/control/issues/967)): what a panel of the
  * throttle view shows while its throttle holds no train, and what pressing
  * the picture of the train it holds opens over the whole panel. A card for
- * each placed train, two across, every one of them a press: the panel's own
- * train closes the selector, a free one is taken, and one another throttle
- * holds asks first, in a dialog, since taking it releases it
- * there. Another throttle is any id but this panel's, the panel beside it on
+ * each placed train but those the roster says have no locomotive (#2082),
+ * two across, every one of them a press: the panel's own train closes the
+ * selector, a free one is taken, and one another throttle holds asks first,
+ * in a dialog, since taking it releases it there. Another throttle is any id but this panel's, the panel beside it on
  * the same page included. Below the cards, Release gives the panel's train
  * back.
  *
@@ -48,7 +48,7 @@ export interface TakeWanted {
 export class TcTrainPicker extends LitElement {
   static override styles = pickerStyles;
 
-  /** The trains there are to drive, as the session orders them: by name. */
+  /** The trains on the layout, as the session orders them: by name. */
   @property({ attribute: false }) cabs: readonly Cab[] = [];
 
   /** The id of the panel's throttle (`Session.throttleFor`): what a take
@@ -74,6 +74,12 @@ export class TcTrainPicker extends LitElement {
     return this.cabs.find((cab) => cab.holder === this.throttle);
   }
 
+  /** The trains with a card. One the roster does not have gets one: nothing
+   *  says it has no locomotive. */
+  private get offered(): readonly Cab[] {
+    return this.cabs.filter((cab) => cab.locomotive !== false);
+  }
+
   /** Why nothing can be sent, `null` where something can. */
   private get still(): string | null {
     return driveRefusal(this.linked, this.power);
@@ -88,12 +94,15 @@ export class TcTrainPicker extends LitElement {
   override render() {
     const still = this.still;
     const mine = this.mine;
-    const count = this.cabs.length;
+    const offered = this.offered;
+    const count = offered.length;
     return html`
       <header>
         <div>
           <h2>Choose a train</h2>
-          <p class="sub">${count} ${count === 1 ? "train" : "trains"} on the layout</p>
+          <p class="sub">
+            ${count} ${count === 1 ? "train" : "trains"} with a locomotive on the layout
+          </p>
         </div>
         ${mine === undefined
           ? nothing
@@ -106,12 +115,14 @@ export class TcTrainPicker extends LitElement {
       </header>
       ${count === 0
         ? html`<p class="hint">
-            ${this.linked ? "no train is on the layout — place one in the run view" : still}
+            ${this.linked
+              ? "no train with a locomotive is on the layout — place one in the run view"
+              : still}
           </p>`
         : html`
             ${still === null ? nothing : html`<p class="still">${still}</p>`}
             <ul class="cards">
-              ${this.cabs.map((cab) => html`<li>${this.card(cab, still === null)}</li>`)}
+              ${offered.map((cab) => html`<li>${this.card(cab, still === null)}</li>`)}
             </ul>
           `}
       <footer>

@@ -74,6 +74,10 @@ export interface Cab {
   /** The model whose photo the view shows (`photoUrl`), `null` where the
    *  roster does not have the train. */
   photo: string | null;
+  /** Whether a car in it is a locomotive, as the trains route says, `null`
+   *  where the roster does not have the train. The selector has no card for
+   *  a train without one. */
+  locomotive: boolean | null;
   /** Its cars' addresses, head first, as the trains route says; empty where
    *  none has one or the answer leaves the field out. Shown, never written
    *  (#1033). */
@@ -149,10 +153,10 @@ export interface Driving {
 }
 
 /**
- * The trains there are to drive, in the order they are offered: **the trains
- * the railroad has placed**, ordered by name.
+ * The trains the railroad has placed, ordered by name.
  *
- * Placement is the whole of the rule. A train off the layout has nothing for
+ * One without a locomotive is among them, since a throttle may hold it: the
+ * selector leaves it out of its cards. A train off the layout has nothing for
  * a throttle to move ([ADR-0039](../../../docs/adr/0039-a-train-may-be-off-the-layout.md)),
  * and the roster's other trains are the run view's pane to place from, not
  * this view's to drive.
@@ -193,6 +197,7 @@ export function cabs(driving: Driving): Cab[] {
         ahead: ahead.get(train) ?? [],
         functions: switches(stock[train]?.functions ?? [], functions.get(train)),
         photo: stock[train]?.photo ?? null,
+        locomotive: stock[train]?.locomotive ?? null,
         addresses,
         camera: stock[train]?.camera === true,
         top: row?.shunting ? Math.min(top, row.shunting_speed) : top,

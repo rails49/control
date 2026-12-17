@@ -623,7 +623,7 @@ class Panel {
     this.$rel.disabled = !mine || !S.power;
     this.$rel.textContent = mine ? `Release ${T(mine).name}` : "Release";
     this.$note.hidden = S.power;
-    this.$sub.textContent = `${TRAINS.length} trains on the layout`;
+    this.$sub.textContent = `${TRAINS.length} trains with a locomotive on the layout`;
     const sig = JSON.stringify([S.holder, S.power, this.id]);
     if (sig !== this.selSig) {
       this.selSig = sig;
