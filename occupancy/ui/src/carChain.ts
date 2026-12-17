@@ -13,8 +13,8 @@ export const ALREADY_LABELED =
   'That pixel is already inside a labeled car — a car is labeled once.';
 
 /**
- * The car tool's click with no chain live. On a sensor or a reference point it
- * returns null and leaves the click to the session.
+ * The car tool's click with no chain live: on a free car end, a coupling, a
+ * car's body or empty image (`docs/UI.md` § What the editor builds).
  */
 export const carTool: ChainTool = (ctx, at, scale) => {
   const image = ctx.image();

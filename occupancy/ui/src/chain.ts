@@ -42,12 +42,13 @@ export type ChainView =
       readonly end: Point;
       /**
        * The track the chain writes, which `trace` is drawn in place of; null
-       * before the second click.
+       * before the second click of a new line.
        */
       readonly line: number | null;
       /**
-       * The line in the order traced, with no nodes before the second click. A
-       * straight mark on its last click asks for the next gap to be straight.
+       * The line in the order traced, with no nodes before the second click of a
+       * new line. A straight mark on its last click asks for the next gap to be
+       * straight.
        */
       readonly trace: Track;
     }
