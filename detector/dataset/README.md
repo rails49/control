@@ -95,7 +95,8 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   left out.
   A box that reaches past the image's edge is kept, clipped at the edge.
 * An image's cars in `tiles.json` are its labels' parts outside the zones, less
-  the dropped parts and those outside the image, as spans in the resampled frame, unclamped. Each is in at least one tile.
+  the dropped parts and those outside the image, as spans in the resampled
+  frame, unclamped. Each is in at least one tile.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
