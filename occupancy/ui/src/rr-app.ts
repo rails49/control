@@ -90,6 +90,11 @@ export const NO_RAILROAD_MESSAGE =
 export const NO_FRAME_MESSAGE =
   "The occupancy service's camera sends no picture, so no archive can be started. Reload this page once it does.";
 
+export const REFERENCE_LOADING_MESSAGE = 'The archive with the new reference image is loading.';
+
+export const REFERENCE_FAILED_MESSAGE =
+  'The new reference image was taken, but its archive did not load. Reload this page to open it.';
+
 /**
  * A new uncalibrated archive on `files`, at scale N, with `frame`, of size
  * `resolution`, as its reference image.
@@ -603,7 +608,7 @@ export class RRApp extends LitElement {
     this._serviceSave?.stop();
     this._serviceSave =
       files && !this._reloading
-        ? new ServiceSave(session, files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
+        ? new ServiceSave(session, files, outcome => this._onSave(session, outcome), () => this._settingsDialog.open)
         : null;
     session.subscribe(() => {
       // An undo or a redo can move the session to another view.
@@ -622,8 +627,9 @@ export class RRApp extends LitElement {
     this._emptyMessage = message;
   }
 
-  /** Says nothing of a save that landed. */
-  private _onSave(outcome: SaveOutcome) {
+  /** Says nothing of a save that landed, or of one whose `session` is closed. */
+  private _onSave(session: EditSession, outcome: SaveOutcome) {
+    if (session !== this._session) return;
     switch (outcome.kind) {
       case 'saved':
         this.requestUpdate();
@@ -746,13 +752,16 @@ export class RRApp extends LitElement {
 
   /**
    * Sends the camera's next picture to the service as the new reference image,
-   * with the layout under a new id, then opens the archive again.
+   * with the layout under a new id. Once the service has taken it, closes the
+   * old archive and loads the new one, which opens unless a later request is
+   * shown by then.
    */
   private async _takeReference() {
     const session = this._session;
     const files = this._files;
     const camera = this._camera;
     if (!session || !files || !camera || this._addingFrame) return;
+    const asked = ++this._asked;
     this._addingFrame = true;
     try {
       const frame = await camera.next();
@@ -775,7 +784,9 @@ export class RRApp extends LitElement {
         camera: { ...old.camera, resolution: size },
         reference: captureFilename(),
       };
-      const outcome = await postReference(files, manifest, bytes);
+      // Not `files`: a save of the old archive still running would go on with the new `ETag`.
+      const newFiles = new ServiceFiles(files.base, files.etag);
+      const outcome = await postReference(newFiles, manifest, bytes);
       if (outcome.kind === 'stale') {
         this._stale(STALE_MESSAGE);
         return;
@@ -784,9 +795,17 @@ export class RRApp extends LitElement {
         this._notify(outcome.message, 'danger', 'exclamation-diamond', Infinity);
         return;
       }
-      const archive = await this._loadServiceArchive(files);
-      if (archive === null || this._session !== session) return;
-      this._open(archive, { files, newArchive: true });
+      this._boxArchive = true;
+      if (this._session !== session) return;
+      this._claim(asked);
+      this._close(REFERENCE_LOADING_MESSAGE);
+      const archive = await this._loadServiceArchive(newFiles);
+      if (asked < this._shown) return;
+      if (archive === null) {
+        this._close(REFERENCE_FAILED_MESSAGE);
+        return;
+      }
+      this._open(archive, { files: newFiles, newArchive: true });
     } catch (err) {
       console.error('Failed to take a new reference image', err);
       this._notify(`New reference image failed: ${String(err)}`, 'danger', 'exclamation-diamond');
