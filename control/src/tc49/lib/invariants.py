@@ -263,6 +263,7 @@ class _Request:
     dest: tuple[str, ...]
     after: str | None
     route: tuple[str, ...] | None  # interleaved block, transit, block, ...
+    standing: int | None  # index in `route` of the block its train is in
     refused: bool  # carries a `refused`, so it was refused since its last grant
 
 
@@ -328,17 +329,32 @@ def _requests_in(allocation: object) -> list[_Request]:
         dest = _strings(fields.get("dest"))
         if not isinstance(rid, str) or not isinstance(train, str) or dest is None:
             continue
+        route = _strings(fields.get("route"))
+        standing = fields.get("standing")
+        if route is not None and not _a_block_of(standing, route):
+            continue
         read.append(
             _Request(
                 rid,
                 train,
                 dest,
                 after if isinstance(after, str) else None,
-                _strings(fields.get("route")),
+                route,
+                cast(int, standing) if route is not None else None,
                 fields.get("refused") is not None,
             )
         )
     return read
+
+
+def _a_block_of(standing: object, route: tuple[str, ...]) -> bool:
+    """Whether `standing` is the index of a block of the interleaved `route`."""
+    return (
+        isinstance(standing, int)
+        and not isinstance(standing, bool)
+        and 0 <= standing < len(route)
+        and standing % 2 == 0
+    )
 
 
 def _unfit(view: View) -> list[str]:
@@ -365,22 +381,20 @@ class _Journey:
 
 
 def _journeys(view: View) -> Iterator[_Journey]:
-    """Every started request whose train is recorded in a block of its route.
-    A route alternates block and transit, from the block it starts in to the
-    one it arrives in (BUS.md, `state/allocation`)."""
+    """Every started request whose train is recorded in the block of its route
+    that `standing` names. A route alternates block and transit, from the
+    block it starts in to the one it arrives in (BUS.md, `state/allocation`)."""
     trains = _trains(view)
     for request in _requests(view):
-        route = request.route
-        if route is None or len(route) % 2 == 0:
+        route, standing = request.route, request.standing
+        if route is None or standing is None or len(route) % 2 == 0:
             continue
-        blocks, transits = route[0::2], route[1::2]
-        recorded = trains.get(request.train)
-        if recorded in blocks:
+        if trains.get(request.train) == route[standing]:
             yield _Journey(
                 request.train,
-                blocks,
-                transits,
-                blocks.index(recorded),
+                route[0::2],
+                route[1::2],
+                standing // 2,
                 request.refused,
             )
 
@@ -1330,6 +1344,9 @@ class Record:
         self.unreachable: set[str] = set()
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
         self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
+        # id -> the index in its route of the block its train is recorded in,
+        # as the last allocation gave it
+        self.standing: dict[str, int] = {}
         self.moves: dict[str, list[_Move]] = {}  # train -> those expected, oldest first
         self.going: dict[str, _Going] = {}  # train -> its last grant, until there
         self.placing: dict[str, list[_Move]] = {}  # train -> its moves, while placed
@@ -1794,6 +1811,11 @@ class Record:
             for request in listed
             if request.route is not None or request.id in self.routes
         }
+        self.standing = {
+            request.id: request.standing
+            for request in listed
+            if request.standing is not None
+        }
         self.placed_over.clear()
         self.arrivals.clear()
 
@@ -2190,6 +2212,7 @@ class Record:
         self.requests.pop(rid, None)
         self.submitted.pop(rid, None)
         self.routes.pop(rid, None)
+        self.standing.pop(rid, None)
         self.cancelled.discard(rid)
 
     def cuts(self, payload: object) -> bool:
@@ -3274,7 +3297,8 @@ def adr_0080_placed_into_a_free_block(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """A train is placed only into a free block: no other train's lock on it,
-    on no other active train's remaining route
+    on no other active train's remaining route, from the block of it its
+    `standing` names, or all of it before an allocation gives one
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
     Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
     and the block it stands in (#1440)."""
@@ -3290,10 +3314,7 @@ def adr_0080_placed_into_a_free_block(
         mover = record.requests.get(rid)
         if mover is None or mover == train:
             continue
-        blocks = route[0::2]
-        standing = record.trains.get(mover)
-        ahead = blocks[blocks.index(standing) :] if standing in blocks else blocks
-        if block in ahead:
+        if block in route[record.standing.get(rid, 0) :: 2]:
             lines.append(f"{train} placed into {block}, on the route of {rid}")
     return lines
 
