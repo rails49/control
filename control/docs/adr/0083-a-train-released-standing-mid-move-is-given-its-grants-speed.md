@@ -1,5 +1,7 @@
 # A train released standing mid-move is given its grant's speed
 
+*Superseded by [ADR-0101](0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md).*
+
 Part of [#847](https://github.com/rails49/control/issues/847).
 Supersedes decision 6 of
 [ADR-0081](0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)
