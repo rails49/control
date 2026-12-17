@@ -33,8 +33,8 @@ move a number in BENCHMARKS.md. `serve` opens the **installation's** store
 instead — `~/tc49/` unless `--store` or `TC49_STORE` says otherwise
 (`tc49.store.root`, #320) — and never looks for a checkout at all, which is
 what lets it run from an installed wheel. `layout show` is the topology
-review of a committed drawing and stays with the fixtures; `generate` writes
-into a checkout, which is what it is for.
+review of a committed drawing and stays with the fixtures; `generate` and
+`speed-profiles` write into a checkout, which is what they are for.
 
 **Whichever process serves the store backs it up**, git being what keeps a
 copy of documents that are on one disk (ADR-0053, store/BACKUP.md). The saves
@@ -457,8 +457,7 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
 
     if args.command == "generate":
         # The checkout this is running in unless another is named: the
-        # generated sources are a checkout's and not a store's, so this is the
-        # one command that still goes looking for one (ADR-0014).
+        # generated sources are a checkout's and not a store's (ADR-0014).
         checkout: Path = args.out or find_root()
         for generated, render in GENERATORS.items():
             path = checkout / generated
