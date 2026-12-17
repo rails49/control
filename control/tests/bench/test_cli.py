@@ -1,6 +1,6 @@
 """`tc49 bench`: the comparison table, the k flag, the trace dump (#30),
 `tc49 layout show` (#45), `tc49 generate` (#52, #126), what `tc49 serve` reads
-(#320), and how it ends (#410)."""
+(#320), how it ends (#410), and `tc49 speed-profiles` (#2085)."""
 
 import io
 import json
@@ -118,6 +118,43 @@ def test_generate_writes_every_generated_file(tmp_path: Path) -> None:
     for generated in GENERATORS:
         assert f"wrote {tmp_path / generated}\n" in written
         assert (tmp_path / generated).read_text() == (ROOT / generated).read_text()
+
+
+SPEED_PROFILES = (
+    "benchmarks/expected/speed-profiles.json",
+    "docs/layout/speed-profiles.svg",
+)
+
+
+def test_speed_profiles_writes_the_recorded_runs_the_figure_and_a_named_pdf(
+    tmp_path: Path,
+) -> None:
+    pdf = tmp_path / "figure.pdf"
+    written = run_cli("speed-profiles", "--out", str(tmp_path), "--pdf", str(pdf))
+    for path in (*(tmp_path / kept for kept in SPEED_PROFILES), pdf):
+        assert f"wrote {path}\n" in written
+    recorded, figure = (tmp_path / kept for kept in SPEED_PROFILES)
+    assert recorded.read_text() == (ROOT / SPEED_PROFILES[0]).read_text()
+    assert figure.read_text().startswith("<?xml")
+    assert pdf.read_bytes().startswith(b"%PDF")
+
+
+def test_speed_profiles_writes_the_same_bytes_each_time(tmp_path: Path) -> None:
+    for folder in ("first", "second"):
+        run_cli("speed-profiles", "--out", str(tmp_path / folder))
+    for kept in SPEED_PROFILES:
+        first, second = (tmp_path / folder / kept for folder in ("first", "second"))
+        assert first.read_bytes() == second.read_bytes(), kept
+
+
+def test_only_speed_profiles_needs_matplotlib() -> None:
+    """matplotlib is a development dependency, so no other command, `serve`
+    among them, may import it."""
+    loaded = "import sys, tc49.bench.cli; print('matplotlib' in sys.modules)"
+    ran = subprocess.run(
+        [sys.executable, "-c", loaded], capture_output=True, text=True, check=True
+    )
+    assert ran.stdout.strip() == "False"
 
 
 def test_find_root_locates_the_railroads_from_anywhere_and_says_so_if_not() -> None:
