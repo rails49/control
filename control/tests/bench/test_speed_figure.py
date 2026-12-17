@@ -7,7 +7,7 @@ import pytest
 from matplotlib.figure import Figure
 
 from tc49.bench.speed_figure import figure_of, key, rate_name
-from tc49.bench.speed_profiles import lever, profiles
+from tc49.bench.speed_profiles import EXPRESS, Line, blocks, lever, profiles, shunting
 
 
 @pytest.fixture(scope="module")
@@ -49,6 +49,28 @@ def test_the_full_power_speed_is_marked_where_the_train_gains_speed_through_it(
 ) -> None:
     assert names(drawn, 1).count("full-power speed 26.4") == 2
     assert names(drawn, 10).count("full-power speed 26.4") == 1
+
+
+def test_the_full_power_mark_follows_the_scenario_train() -> None:
+    line = Line(
+        "A train with a full-power speed of its own",
+        "",
+        blocks("abc"),
+        {EXPRESS: "a"},
+        stock={EXPRESS: {"full_power": 50.0}},
+    )
+    line.requests(EXPRESS, "b.A")
+    assert "full-power speed 40" in names(figure_of([line.runs(30)]), 1)
+
+
+def test_a_changed_shunting_speed_moves_the_lever_and_its_mark(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tc49.layout.momentum.SHUNTING_SPEED_KMH", 25.0)
+    run = shunting()
+    assert max(sample.lever for sample in run.samples) == 25.0
+    (panel,) = figure_of([run]).axes
+    assert "shunting speed 25" in [text.get_text() for text in panel.texts]
 
 
 def test_only_the_shunting_scenario_shows_the_shunting_speed(drawn: Figure) -> None:

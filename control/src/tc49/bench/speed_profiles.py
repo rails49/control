@@ -17,13 +17,8 @@ from bus.clock import Clock
 
 from tc49.bench.runner import DEFAULT_K
 from tc49.dispatcher import Dispatcher, Incremental
-from tc49.layout import LayoutInterface
-from tc49.lib.layout import (
-    SHUNTING_SPEED_KMH,
-    STOPPING_SPEED_KMH,
-    Layout,
-    block_of,
-)
+from tc49.layout import LayoutInterface, momentum
+from tc49.lib.layout import STOPPING_SPEED_KMH, Layout, block_of
 from tc49.lib.roster import (
     FULL_POWER_PERCENT,
     LOCOMOTIVE,
@@ -114,8 +109,10 @@ class Run:
     maximum: float
     acceleration: float
     deceleration: float
-    """The scenario train's maximum speed, in scale km/h, and its two rates,
-    in scale km/h per second."""
+    full_power: float
+    """The scenario train's maximum speed, in scale km/h, its two rates, in
+    scale km/h per second, and its full-power speed, as a percentage of its
+    maximum speed."""
     samples: list[Sample] = field(default_factory=list[Sample])
     passed: dict[str, float] = field(default_factory=dict[str, float])
     """Each sensor the front reached, to when."""
@@ -210,7 +207,9 @@ class Line:
             express.max_speed,
             express.acceleration,
             express.deceleration,
+            express.full_power,
         )
+        self._length = express.length
         self._front = {
             train: self._sensors[f"{block}.B"] + 5.0
             for train, block in standing.items()
@@ -310,7 +309,7 @@ class Line:
         self._say("tc49/schedule/request_wanted", {"train": train, "dest": [dest]})
         block = block_of(dest)
         centered = self._layout.stops_centered(
-            block, TRAIN_MM, self._layout.blocks[block]
+            block, self._length, self._layout.blocks[block]
         )
         if train == EXPRESS and not centered:
             self._run.far_stop = block
@@ -495,10 +494,11 @@ def lever() -> Run:
 
 
 def shunting() -> Run:
+    speed = momentum.SHUNTING_SPEED_KMH
     line = Line(
         "10. A throttle in shunting",
-        f"Manual driving. Shunting on: lever to {SHUNTING_SPEED_KMH:g} and to 0."
-        f" Shunting off: lever to {SHUNTING_SPEED_KMH:g} and to 0.",
+        f"Manual driving. Shunting on: lever to {speed:g} and to 0. Shunting off:"
+        f" lever to {speed:g} and to 0.",
         blocks("ab", b={"length": 200000}),
         {EXPRESS: "a"},
         driving="manual",
@@ -507,9 +507,9 @@ def shunting() -> Run:
     return line.runs(
         24,
         {
-            1: lambda: line.lever(SHUNTING_SPEED_KMH, shunting=True),
+            1: lambda: line.lever(speed, shunting=True),
             6: lambda: line.lever(0, shunting=True),
-            10: lambda: line.lever(SHUNTING_SPEED_KMH),
+            10: lambda: line.lever(speed),
             15: lambda: line.lever(0),
         },
     )
