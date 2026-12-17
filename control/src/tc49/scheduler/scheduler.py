@@ -431,13 +431,18 @@ class Scheduler:
         wanted = gesture(payload)
         if wanted is None:
             return
-        request = self._drag(wanted.train, wanted.arrivals)
+        request = self._drag(wanted.train, wanted.arrivals, wanted.vias)
         if request is not None:
             self._state = release.dragged(
                 self._state, wanted.train, wanted.arrivals, request
             )
 
-    def _drag(self, train: str, arrivals: tuple[str, ...]) -> str | None:
+    def _drag(
+        self,
+        train: str,
+        arrivals: tuple[str, ...],
+        vias: tuple[tuple[str, ...], ...] = (),
+    ) -> str | None:
         """A drag of `train` to `arrivals`, composed into the request it asks
         for and submitted. The id it was given, or None where the scheduler
         holds no facing for the train and submitted nothing.
@@ -451,8 +456,9 @@ class Scheduler:
         (`_granted`), and leaves nose-first (#1518).
 
         `arrivals` are block ends or bare blocks, as a gesture's `dest` and
-        an entry's `to` write them. The request's `dest` is block ends only,
-        so a bare block is submitted as both of its ends (`_expand`).
+        an entry's `to` write them, and so is each of `vias`. The request's
+        `dest` and each of its `via` are block ends only, so a bare block is
+        submitted as both of its ends (`_expand`). No `vias`, no `via`.
 
         The id carries this process's nonce, `<train>-<nonce>-<n>`, where the
         id of one of the scenario's requests is `<train>-<n>`: nothing a person
@@ -484,6 +490,8 @@ class Scheduler:
             departure_end(self._layout, facing) if latest is None else None
         )
         event["dest"] = _expand(arrivals)
+        if vias:
+            event["via"] = [_expand(via) for via in vias]
         if latest is not None:
             event["after"] = latest
         self._submit(event)
