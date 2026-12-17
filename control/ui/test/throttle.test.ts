@@ -49,9 +49,16 @@ import {
   unbrokered,
   written as everything,
 } from "./support/session.js";
+import { trainDoc } from "./support/trains.js";
 import { FakeLock } from "./support/wake.js";
 import { STALL_MS } from "../src/model/picture.js";
-import { photoUrl, pictureUrl, RETRY_MS, type Fn } from "../src/model/store.js";
+import {
+  photoUrl,
+  pictureUrl,
+  RETRY_MS,
+  type Fn,
+  type TrainDoc,
+} from "../src/model/store.js";
 import { drivingStyles, TRACK_PAD_PX } from "../src/ui/tc-driving.styles.js";
 
 beforeEach(brokering);
@@ -84,6 +91,19 @@ const PICTURE = {
   locks: { a: "goods" },
   requests: [],
 };
+
+/** A train of wagons only, as the trains route answers it. */
+const RAKE = trainDoc(300, { photo: "Hbis", locomotive: false });
+
+/** The toy railroad with `trains` on its roster in place of `STOCK`. */
+function railroadOf(trains: Record<string, TrainDoc>): void {
+  serving({
+    drawings: ["toy"],
+    rosterOf: () => trains,
+    read: stored,
+    review: () => Promise.resolve(DERIVES),
+  });
+}
 
 /** An app in the throttle view, joined, with `goods` on the layout and the
  *  track live: what every test below starts from. */
@@ -380,9 +400,12 @@ describe("the picker", () => {
   /** The trains the railroad has placed, and nothing else about the layout:
    *  `shunter` is on the roster and off the layout, so there is nothing here
    *  for a throttle to move (ADR-0039). */
-  it("has a card for each train the run has placed, and no list", async () => {
+  it("has a card for each train with a locomotive the run has placed, and no list", async () => {
     const shell = await driving();
     expect(offered(shell)).toEqual(["goods"]);
+    expect(onPicker(shell, ".sub")!.textContent!.trim()).toBe(
+      "1 train with a locomotive on the layout",
+    );
 
     await said(shell, ALLOCATION, BOTH);
 
@@ -391,9 +414,27 @@ describe("the picker", () => {
     expect(lever(shell)).toBeNull();
     expect(picker(shell)!.renderRoot.textContent).toContain("Choose a train");
     expect(onPicker(shell, ".sub")!.textContent!.trim()).toBe(
-      "2 trains on the layout",
+      "2 trains with a locomotive on the layout",
     );
     expect(onPicker(shell, "sl-icon-button.close")).toBeNull();
+  });
+
+  /** `coal` is on no roster, so nothing says it has no locomotive. */
+  it("has no card for a train without a locomotive, and counts the cards", async () => {
+    railroadOf({ goods: STOCK.goods, rake: RAKE });
+    const shell = await driving();
+    await said(shell, ALLOCATION, {
+      trains: { goods: "a", rake: "b", coal: "c" },
+      occupied: { goods: ["a"], rake: ["b"], coal: ["c"] },
+      locks: { a: "goods", b: "rake", c: "coal" },
+      requests: [],
+    });
+
+    expect(offered(shell)).toEqual(["coal", "goods"]);
+    expect(card(shell, "coal")!.querySelector(".thumbnail")!.textContent!.trim()).toBe("coal");
+    expect(onPicker(shell, ".sub")!.textContent!.trim()).toBe(
+      "2 trains with a locomotive on the layout",
+    );
   });
 
   it("says where each train stands", async () => {
@@ -415,17 +456,22 @@ describe("the picker", () => {
   });
 
   /** A model with no photo filed answers 404, and the name stands in, as it
-   *  does for a train with no locomotive. */
+   *  does for a train the roster does not have. */
   it("shows the train's name where the photo does not load or there is none", async () => {
     const shell = await driving();
-    await said(shell, ALLOCATION, BOTH);
+    await said(shell, ALLOCATION, {
+      trains: { goods: "a", coal: "b" },
+      occupied: { goods: ["a"], coal: ["b"] },
+      locks: { a: "goods", b: "coal" },
+      requests: [],
+    });
 
     card(shell, "goods")!
       .querySelector("img")!
       .dispatchEvent(new Event("error"));
     await settled(shell);
 
-    for (const train of ["goods", "shunter"]) {
+    for (const train of ["goods", "coal"]) {
       expect(card(shell, train)!.querySelector("img")).toBeNull();
       expect(
         card(shell, train)!.querySelector(".thumbnail")!.textContent!.trim(),
@@ -437,7 +483,24 @@ describe("the picker", () => {
     const shell = await joined("throttle");
     await said(shell, POWER, { power: "on" });
     expect(picker(shell)!.renderRoot.textContent).toContain(
-      "no train is on the layout — place one in the run view",
+      "no train with a locomotive is on the layout — place one in the run view",
+    );
+  });
+
+  it("says the same when only a train without a locomotive is on the layout", async () => {
+    railroadOf({ rake: RAKE });
+    const shell = await joined("throttle");
+    await said(shell, POWER, { power: "on" });
+    await said(shell, ALLOCATION, {
+      trains: { rake: "a" },
+      occupied: { rake: ["a"] },
+      locks: { a: "rake" },
+      requests: [],
+    });
+
+    expect(offered(shell)).toEqual([]);
+    expect(onPicker(shell, ".hint")!.textContent!.trim()).toBe(
+      "no train with a locomotive is on the layout — place one in the run view",
     );
   });
 
@@ -654,6 +717,24 @@ describe("the train selector", () => {
     expect(written().slice(before)).toEqual([
       { topic: TAKE_WANTED, payload: { train: "goods", throttle: null } },
     ]);
+  });
+
+  /** `layout` takes a train without a locomotive all the same, so a panel may
+   *  hold one its selector has no card for. */
+  it("releases a train it has no card for", async () => {
+    railroadOf({ rake: RAKE });
+    const shell = await driving();
+    await said(shell, ALLOCATION, {
+      trains: { rake: "a" },
+      occupied: { rake: ["a"] },
+      locks: { a: "rake" },
+      requests: [],
+    });
+    await said(shell, TAKEN, { taken: { rake: picker(shell)!.throttle } });
+
+    const button = await release(shell);
+    expect(offered(shell)).toEqual([]);
+    expect(button.textContent!.trim()).toBe("Release rake");
   });
 
   it("has Release disabled, and no close button, with no train", async () => {
@@ -1401,6 +1482,7 @@ describe("the blocks", () => {
       aspect: null,
       tailAspect: null,
       photo: null,
+      locomotive: null,
       addresses: [],
       camera: false,
       ahead: [],
@@ -1539,17 +1621,17 @@ describe("the train's thumbnail", () => {
     expect(part(shell, ".thumbnail")!.textContent!.trim()).toBe("goods");
   });
 
-  it("is the train's name where the route names no photo", async () => {
+  it("is the train's name where the roster does not have the train", async () => {
     const shell = await driving();
     await said(shell, ALLOCATION, {
-      trains: { shunter: "b" },
-      occupied: { shunter: ["b"] },
-      locks: { b: "shunter" },
+      trains: { coal: "b" },
+      occupied: { coal: ["b"] },
+      locks: { b: "coal" },
       requests: [],
     });
-    await held(shell, "shunter");
+    await held(shell, "coal");
     expect(part(shell, "img.thumbnail")).toBeNull();
-    expect(part(shell, ".thumbnail")!.textContent!.trim()).toBe("shunter");
+    expect(part(shell, ".thumbnail")!.textContent!.trim()).toBe("coal");
   });
 });
 
@@ -1728,7 +1810,7 @@ describe("the camera car's picture", () => {
     await held(shell, "shunter");
     expect(feeds).toEqual([]);
     expect(part(shell, ".live")).toBeNull();
-    expect(thumbnail(shell)!.textContent!.trim()).toBe("shunter");
+    expect(thumbnail(shell)!.getAttribute("alt")).toBe("shunter");
   });
 
   /** Held elsewhere or by nobody, the view is the picker, whose thumbnails

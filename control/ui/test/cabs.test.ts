@@ -241,10 +241,10 @@ describe("a request in flight", () => {
   });
 });
 
-describe("the trains there are to drive", () => {
+describe("the trains on the layout", () => {
   /** A throttle moves a train that is on the layout; a train off it has
    *  nothing to move (ADR-0039), and placing one is the run view's pane. */
-  it("offers the trains the railroad has placed and no others", () => {
+  it("lists the trains the railroad has placed and no others", () => {
     const model = panel();
     standing(model);
     expect(drive(model, { t1: trainDoc(400), spare: trainDoc(200) }).map((cab) => cab.train)).toEqual([
@@ -252,7 +252,7 @@ describe("the trains there are to drive", () => {
     ]);
   });
 
-  it("offers a crossing train, which stands in no block", () => {
+  it("lists a crossing train, which stands in no block", () => {
     const model = panel();
     standing(model);
     feed(model, {
@@ -384,6 +384,19 @@ describe("which functions are on", () => {
     feed(model, { event: "functions", functions: { t1: { headlights: true } } });
     model.reset();
     expect(model.functions().size).toBe(0);
+  });
+});
+
+/** Whether the train has a locomotive, from the trains route (#2082). */
+describe("the train's locomotive", () => {
+  it("is as the trains route says, and null where the roster lacks the train", () => {
+    const model = panel();
+    standing(model);
+    const having = (locomotive: boolean) =>
+      drive(model, { t1: trainDoc(400, { locomotive }) })[0]!.locomotive;
+    expect(having(true)).toBe(true);
+    expect(having(false)).toBe(false);
+    expect(drive(model)[0]!.locomotive).toBeNull();
   });
 });
 

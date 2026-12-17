@@ -53,14 +53,18 @@ from the end, until the list is the count long. A panel holding a train is
 never dropped: it wraps onto a further row. **Nothing is released because the
 view narrowed**, and a resize publishes nothing.
 
-**The selector** is headed *Choose a train*, with *<n> trains on the layout*
-under it, and one card for each train the railroad has placed
-(`tc49/dispatch/state/allocation`), by name. Placement is the whole of the
-rule: a train off the layout has nothing for a throttle to move
+**The selector** is headed *Choose a train*, with *<n> trains with a
+locomotive on the layout* under it, the number of cards, and one card for each
+train the railroad has placed (`tc49/dispatch/state/allocation`), by name,
+but none for a train the roster route says has no `locomotive`. A train the
+roster does not have gets a card. A train off the layout has nothing for a
+throttle to move
 ([ADR-0039](../adr/0039-a-train-may-be-off-the-layout.md)), and putting one on
 is the run view's pane. Nothing else about the layout appears here — no
-drawing, no route, no block colours. With no train placed it says *no train is
-on the layout — place one in the run view*. While the panel holds a train the
+drawing, no route, no block colours. With no card it says *no train with a
+locomotive is on the layout — place one in the run view*. `layout` refuses no
+take because a train has no locomotive, so a panel may hold a train without a
+card, and Release gives it back. While the panel holds a train the
 header has a 40 px close button (✕) on the right, which closes the selector and
 writes nothing; a panel holding none always shows the selector, and has none.
 
@@ -639,7 +643,7 @@ speed, throttle}`, the stop with `atOnce`, the brake with `braking` and the swit
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
 end each points at, the aspects at both ends of its block, the road ahead, the
 functions, whether it shunts and the shunting speed, its forced stop, its
-first locomotive's model, and the slider's top and whether its
+photo's model, whether it has a locomotive, and the slider's top and whether its
 speed curve is assumed arrive as `Cab`s from
 `ui/src/model/throttle.ts`, which is a pure function over the apps' answers,
 compares no ids, and holds no state of its own. A panel compares `cab.holder`
@@ -727,8 +731,8 @@ entry leaving it held by nobody, the move outstanding read off the
 picture from the grant to its sensor and none for a restored crossing with no
 request behind it, the end it points at, the aspect there and at the block's
 other end, the blocks ahead and their claims, the photo's model or
-`null` for a train the roster does not have, a camera only where the route says `true`,
-which trains are offered at all, a function on where `state/functions` gives it as on for the train and
+`null` for a train the roster does not have, whether it has a locomotive, a camera only where the route says `true`,
+that the placed trains are the ones listed, a function on where `state/functions` gives it as on for the train and
 off where the row does not name it, has not been heard or cannot be read, and
 the slider's top: 250 km/h before any curve row, 120 km/h with a row for
 one of its addresses at 120 km/h in N, unchanged by a row for another address
@@ -748,8 +752,10 @@ this page's, an id the row drops going quiet while the other goes on, and
 stopping when it names none or the broker goes.
 `ui/test/throttle.test.ts` mounts the app in this view and drives the
 controls, which is the only place the questions this page is about can be
-asked: that the selector has a card per placed train and no list, with the
-locomotive's photo or the train's name, that a card writes one `take_wanted`
+asked: that the selector has a card per placed train with a locomotive and no
+list, with the train's photo or its name, and one for a train the roster does
+not have, that its header counts the cards, what it says
+with no card, that Release gives back a train without a card, that a card writes one `take_wanted`
 and not two, that the selector stays until `state/taken` names the panel's
 throttle, that a train another throttle holds is faded with no Force release
 and opens a dialog that writes nothing, *Cancel* nothing and *Take train*

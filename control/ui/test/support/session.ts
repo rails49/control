@@ -46,7 +46,7 @@ export const STOCK = {
     addresses: ["12", "47"],
   }),
   // Nothing to switch, which is most of the stock a railroad owns.
-  shunter: trainDoc(200),
+  shunter: trainDoc(200, { photo: "E 60", locomotive: true }),
 };
 
 /** Two blocks and nothing joining them: enough to derive, enough to paint, and
