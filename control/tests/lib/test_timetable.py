@@ -495,3 +495,53 @@ def test_an_entry_replaced_at_another_time_moves_to_its_place() -> None:
 
     assert trains(later) == ["express", "freight_1", "local", "branch"]
     assert trains(earlier) == ["local", "branch", "express", "freight_1"]
+
+
+def test_an_entry_with_vias_is_written_as_the_document_it_was_read_from() -> None:
+    via = [["station_b_1", "station_b_2"], ["loop_n.A"]]
+    doc = entry(**RUN | {"via": via})
+
+    read = read_timetable(doc)
+
+    assert read.entries[0].via == (("station_b_1", "station_b_2"), ("loop_n.A",))
+    assert read.document() == doc
+
+
+def test_a_via_of_one_end_reads_as_a_list_of_that_end_and_is_written_as_one() -> None:
+    read = read_entry(RUN | {"via": ["station_b_1", ["loop_n.A"]]})
+
+    assert read.via == (("station_b_1",), ("loop_n.A",))
+    assert read.document()["via"] == [["station_b_1"], ["loop_n.A"]]
+
+
+def test_an_entry_with_no_vias_is_written_without_via() -> None:
+    read = read_entry(RUN | {"via": []})
+
+    assert read == read_entry(RUN)
+    assert "via" not in read.document()
+
+
+def test_two_entries_that_differ_only_in_via_are_different_entries() -> None:
+    assert read_entry(RUN | {"via": ["station_b_1"]}) != read_entry(RUN)
+    assert read_entry(RUN | {"via": ["station_b_1"]}) != read_entry(
+        RUN | {"via": ["station_b_2"]}
+    )
+
+
+@pytest.mark.parametrize(
+    ("fields", "field"),
+    [
+        (TURN | {"via": [["station_b_1"]]}, "via"),
+        ({"at": "06:02", "train": "freight_1", "via": [["station_b_1"]]}, "to"),
+        (RUN | {"via": "station_b_1"}, "via"),
+        (RUN | {"via": [list[str]()]}, "via"),
+        (RUN | {"via": [""]}, "via"),
+        (RUN | {"via": [["station_b_1", 7]]}, "via"),
+        (RUN | {"via": [7]}, "via"),
+    ],
+)
+def test_an_entry_whose_via_does_not_read_is_refused(
+    fields: dict[str, Any], field: str
+) -> None:
+    with pytest.raises((ValueError, TypeError), match=f"'{field}'"):
+        read_entry(fields)

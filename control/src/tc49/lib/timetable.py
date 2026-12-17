@@ -22,6 +22,7 @@ entries:
   - { at: "06:02", train: freight_1, to: [dn_e, up_e], dwell: 2, description: meets the express }
   - { at: "06:10", train: freight_1, turn: true }
   - { at: "06:12", train: freight_1, to: [yard_w.B] }
+  - { at: "06:20", train: freight_1, to: [yard_w.B], via: [[dn_e, up_e]] }
 ```
 
 The values are frozen. A changed timetable is a new one: `Timetable.added`,
@@ -79,6 +80,9 @@ class Entry:
     took it."""
     description: str = ""
     """A person's note, empty where there is none."""
+    via: tuple[tuple[str, ...], ...] = ()
+    """The vias in route order, each one or more ends written as `to`
+    writes them. Empty where there is none, and on a turn-round."""
 
     def __post_init__(self) -> None:
         _check_minute(self.at, "an entry's 'at'")
@@ -90,13 +94,16 @@ class Entry:
 
     def document(self) -> dict[str, Any]:
         """The entry as the document lists it: `at` in the time form, `to` or
-        `turn: true`, `dwell` left out where 0 and `description` left out
-        where empty."""
+        `turn: true`, `via` as a list of lists of ends and left out where
+        empty, `dwell` left out where 0 and `description` left out where
+        empty."""
         doc: dict[str, Any] = {"at": time_text(self.at), "train": self.train}
         if self.to:
             doc["to"] = list(self.to)
         else:
             doc["turn"] = True
+        if self.via:
+            doc["via"] = [list(via) for via in self.via]
         if self.dwell:
             doc["dwell"] = self.dwell
         if self.description:
@@ -290,24 +297,31 @@ def read_entry(doc: object, where: str = "entry") -> Entry:
 
     An entry has `at`, a time in the time form as text, `train`, and one of
     `to` or `turn: true`, not both. `to` is a non-empty list of arrival ends,
-    each non-empty text. `dwell` is a whole number of minutes, 0 or more, and goes
+    each non-empty text. `via` is a list in route order, each item one end
+    or a non-empty list of ends, written as `to` writes them, and goes only
+    with `to`. `dwell` is a whole number of minutes, 0 or more, and goes
     only with `to`. A bool is no number. `description` is text. `dwell` and
     `description` may be left out, and any other key is refused.
 
-    An entry with a `dwell` of 0 or an empty `description` reads equal to one
-    that leaves it out. A block or a train is not checked against a railroad.
+    An entry with a `dwell` of 0, an empty `via` or an empty `description`
+    reads equal to one that leaves it out. A block or a train is not checked
+    against a railroad.
     """
-    check_keys(doc, where, {"at", "train"}, {"to", "turn", "dwell", "description"})
+    check_keys(
+        doc, where, {"at", "train"}, {"to", "turn", "via", "dwell", "description"}
+    )
     fields = cast(dict[str, Any], doc)
     if ("to" in fields) == ("turn" in fields):
         raise ValueError(f"{where}: has one of 'to' or 'turn', not both or neither")
     to: tuple[str, ...] = ()
+    via: tuple[tuple[str, ...], ...] = ()
     dwell = 0
     if "turn" in fields:
         if fields["turn"] is not True:
             raise ValueError(f"{where}: 'turn' is {fields['turn']!r}, not true")
-        if "dwell" in fields:
-            raise ValueError(f"{where}: 'dwell' goes only with 'to'")
+        for field in ("via", "dwell"):
+            if field in fields:
+                raise ValueError(f"{where}: '{field}' goes only with 'to'")
     else:
         ends = fields["to"]
         if not isinstance(ends, list) or not ends:
@@ -318,6 +332,7 @@ def read_entry(doc: object, where: str = "entry") -> Entry:
             _text(end, f"{where}: an arrival end in 'to'")
             for end in cast(list[object], ends)
         )
+        via = _vias(fields.get("via", []), where)
         dwell = fields.get("dwell", 0)
         if isinstance(dwell, bool) or not isinstance(dwell, int) or dwell < 0:
             raise ValueError(
@@ -333,7 +348,20 @@ def read_entry(doc: object, where: str = "entry") -> Entry:
         to,
         dwell,
         description,
+        via,
     )
+
+
+def _vias(said: object, where: str) -> tuple[tuple[str, ...], ...]:
+    if not isinstance(said, list):
+        raise TypeError(f"{where}: 'via' is {said!r}, not a list of vias")
+    vias: list[tuple[str, ...]] = []
+    for item in cast(list[object], said):
+        ends = cast(list[object], item) if isinstance(item, list) else [item]
+        if not ends:
+            raise ValueError(f"{where}: a via in 'via' is [], not one or more ends")
+        vias.append(tuple(_text(end, f"{where}: an end in 'via'") for end in ends))
+    return tuple(vias)
 
 
 def segment(name: str, what: str) -> str:
