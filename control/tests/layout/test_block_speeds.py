@@ -250,7 +250,7 @@ def test_leaving_for_a_faster_block_it_runs_up_to_that_blocks_passing_speed() ->
 
 
 # The passing speed of `a`, that of `b`, None where the block gives none, and
-# the limit with the front past `a.B` and short of `b.A` (#2113).
+# the limit with the front past `a.B` and short of `b.A`.
 TRANSIT = [
     (None, 20.0, 80.0),
     (20.0, None, 80.0),
@@ -292,7 +292,7 @@ def test_past_the_far_sensor_the_limit_is_the_higher_of_the_two_passing_speeds(
     _rig, written = in_the_transit(a, b, aspect)
 
     assert written[-1] == limit
-    assert max(written) == limit
+    assert written == sorted(set(written))
 
 
 @pytest.mark.parametrize(("a", "b"), [(a, b) for a, b, _limit in TRANSIT])

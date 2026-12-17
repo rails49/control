@@ -269,7 +269,7 @@ def test_past_the_far_sensor_and_in_a_block_at_stop_it_is_the_maximum_speed(
 def test_past_the_far_sensor_it_is_the_higher_of_the_two_passing_speeds(
     a: float | None, b: float | None, expected: float, held: bool
 ) -> None:
-    """The same whatever `b.B` shows (#2113)."""
+    """The same whatever `b.B` shows."""
     rig = on_a_move(held, a=block_speeds.passing(a), b=block_speeds.passing(b))
     rig.shows(a="clear")
 

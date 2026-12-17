@@ -1081,11 +1081,12 @@ what a drop would cost:
   its front is ([layout/README.md](../../control/docs/layout/README.md#the-traction-write),
   *The speed limit*). In a
   block, short of its far sensor, the block's passing speed where that
-  block's far signal shows `caution` or `clear`, and its stopping speed where
-  it shows `stop`. Past the far sensor, until the next block's entry sensor
-  reports, the higher of the two blocks' passing speeds, whatever either far
-  signal shows. A train standing in a block with no
-  move out of it has the block's stopping speed. Every value is held to
+  block's far signal shows `caution` or `clear`. Where it shows `stop`, the
+  block's stopping speed where that applies, and `maximum` where it does not.
+  Past the far sensor, until the next block's entry sensor reports, the higher
+  of the two blocks' passing speeds, whatever either far signal shows. A train
+  standing in a block with no move out of it has the block's stopping speed.
+  Every value is held to
   `maximum`; a block that gives no passing speed gives `maximum`, and so does
   a train `layout` holds no block for. It is said for every train, whoever
   drives it; a train a throttle holds is not held to it

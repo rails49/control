@@ -948,7 +948,7 @@ class LayoutInterface:
             return min(self._stopping_speed(standing), maximum)
         else:
             _entered, onward = self._front(train)
-            if onward is None or not onward.left:
+            if onward is None:
                 return maximum
             passing = self._layout.passing_speed
             return min(
