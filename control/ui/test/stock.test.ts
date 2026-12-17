@@ -13,7 +13,7 @@
  * Then the speed graph of a locomotive's model and car, through the screen
  * (#1636, #1646): where *Speed graph* shows, what the dialog opens at, and
  * what *Apply* and *Cancel* leave in the four fields. And the link to the
- * speed profiles beside it (#2088).
+ * speed profiles beside it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

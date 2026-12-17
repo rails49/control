@@ -180,6 +180,8 @@ src/
     requests-row.ts  a row of that list: its cells and its "waits for" line
     train-dot.ts   the dot in a train's colour before its name in the roster
                    pane and that list
+    speed-profiles.ts  the link to the figure of the speed profiles, in the
+                   stock view and a block's properties
     tc-entry.ts    an entry's open row in that list: its time, arrival
                    ends, dwell and description, and Delete
     tc-timetable-controls.ts  the controls in that list's heading: the menu,
@@ -222,6 +224,8 @@ src/
 public/
   manifest.json  a Home Screen icon opens the page full screen, at the view
                  it was added from
+  speed-profiles.pdf  the figure of the speed profiles, written by
+                 `tc49 speed-profiles`
 test/            vitest; the suites that mount a component need a DOM
                  (happy-dom), the rest run without one
   setup.ts       turns off Shoelace's glyph fetches for every suite
