@@ -7,8 +7,7 @@ Run in N on a line of three blocks, `a`, `b` and `c`, each entered at `.A`
 and left at `.B`. `express` is the locomotive of `test_block_speeds.py`:
 maximum speed 80 km/h, acceleration 10 and deceleration 15 km/h per second,
 on the assumed curve, 250 km/h at full. It runs into `b` at 80, its front
-past `a.B`, or at `b`'s passing speed where a test gives one, and `b.B` shows
-`stop` unless a test says otherwise.
+past `a.B`, and `b.B` shows `stop` unless a test says otherwise.
 
 In N 1 km/h is 1.7361 mm/s. The creep point of a 1000 mm block is 30 mm and
 5 % of 1000 mm before the far sensor, 920 mm past `b.A`. From the entry
@@ -147,7 +146,8 @@ class Rig:
 
     def at_passing_speed(self, kmh: float) -> None:
         """`express` moved into `b` and running at `kmh`, the passing speed
-        `b` gives, its front past `a.B` (#1884)."""
+        `b` gives, its front past `a.B`. `b.B` shows `caution` or `clear`
+        (#1884)."""
         reads(self.bus, "a.B", "occupied")
         self.moves("b")
         self.runs(12.0)
@@ -486,7 +486,7 @@ def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_the_passing_speed
 ):
     """From 10 km/h: 0.5 in the turn of the frame, then 1 km/h a step."""
     rig = Rig(passing_speed=60, stopping_speed=30)
-    rig.at_passing_speed(60)
+    rig.at_maximum()
     rig.enters()
     rig.runs(30.0)
     assert rig.speed == 10.0
@@ -500,13 +500,11 @@ def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_the_passing_speed
     assert rig.speed == 60.0
 
 
-def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_an_equal_passing_speed() -> (
-    None
-):
-    """Passing and stopping speed both 30: the limit is the same under
-    `stop` and `clear`, and the train still leaves creep speed for 30."""
-    rig = Rig(passing_speed=30, stopping_speed=30)
-    rig.at_passing_speed(30)
+def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_an_equal_limit() -> None:
+    """`b` gives no passing speed: the limit is the train's maximum speed
+    under `stop` and `clear`, and the train still leaves creep speed for it."""
+    rig = Rig(stopping_speed=30)
+    rig.at_maximum()
     rig.enters()
     rig.runs(30.0)
     assert rig.speed == 10.0
@@ -516,8 +514,8 @@ def test_the_far_signal_leaving_stop_sends_a_creeping_train_to_an_equal_passing_
     rig.runs(0.2)
     assert [speed for _at, speed in rig.written] == [10.5, 11.5, 12.5]
 
-    rig.runs(8.0)
-    assert rig.speed == 30.0
+    rig.runs(10.0)
+    assert rig.speed == 80.0
 
 
 def test_a_held_train_is_written_nothing_at_the_creep_point() -> None:

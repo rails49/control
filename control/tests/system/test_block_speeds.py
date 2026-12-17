@@ -4,13 +4,13 @@ limit**).
 
 `layout`, the scheduler and the dispatcher on the line of
 `test_far_sensor_stop.py`, with `tc49.lib.invariants` held throughout. A
-block's passing speed is the limit whatever the signal at its far end
-shows; its stopping speed limits only a train that starts from standstill
-in it with that signal at `stop`. A train that enters a block whose far
-signal shows `stop` slows toward creep speed from the entry report (#1885).
-Past a far sensor, until the next entry sensor reports, the limit is the
-next block's passing speed, and the train's maximum speed where that block
-gives none.
+block's passing speed is the limit while the signal at its far end shows
+`caution` or `clear` (#2087); its stopping speed limits only a train that
+starts from standstill in it with that signal at `stop`. A train that enters
+a block whose far signal shows `stop` slows toward creep speed from the
+entry report (#1885). Past a far sensor, until the next entry sensor
+reports, the limit is the next block's, by the aspect of that block's far
+signal.
 """
 
 import logging
@@ -62,6 +62,53 @@ def test_a_train_passes_a_block_at_its_passing_speed_and_slows_in_the_next() -> 
     assert [payload["into"] for _topic, payload in railroad.granted] == ["b", "c"]
     assert reached[:2] == [40.0, 60.0]
     assert 10.0 < reached[2] < 60.0
+
+
+def written_to_c(c: dict[str, float]) -> list[tuple[str, float]]:
+    """Every speed written to a train asked from `a` into `c.A`, with
+    maximum speed 60, where `c` gives `c`."""
+    railroad = Railroad(fields={"c": c}, maximum=60)
+    railroad.requests("c.A")
+    steps(railroad, 8.0)
+    for end in ("b.A", "b.B", "c.A", "c.B"):
+        railroad.read(end)
+        steps(railroad, 8.0)
+    return speeds(railroad.written)
+
+
+def test_a_block_the_train_stops_in_does_not_hold_it_to_its_passing_speed() -> None:
+    """`c.B` shows `stop` throughout, so the 20 km/h `c` gives a train that
+    passes it is no limit: the train is written what it is where `c` gives no
+    passing speed, 60 km/h up to `c.A` and a far stop from there (#2087)."""
+    written = written_to_c({"passing_speed": 20})
+
+    assert written == written_to_c({})
+    assert written[-1] == ("3", 0.0)
+
+
+def test_a_block_the_train_passes_holds_it_to_its_passing_speed() -> None:
+    """The train is asked into `d.A`, and `c` gives a passing speed of 20.
+    Its head in `b` locks `d` too, so `c.B` shows `caution` before the front
+    reaches `b.B`: from there the train slows to 20, keeps it through `c`,
+    and goes back to its 60 at `c.B`."""
+    railroad = Railroad(fields={"c": {"passing_speed": 20}}, maximum=60)
+    railroad.requests("d.A")
+    steps(railroad, 8.0)
+    railroad.read("b.A")
+    steps(railroad, 8.0)
+    assert kmh(railroad) == 60.0
+
+    railroad.read("b.B")
+    steps(railroad, 8.0)
+    assert kmh(railroad) == 20.0
+    railroad.written.clear()
+    railroad.read("c.A")
+    steps(railroad, 8.0)
+    assert railroad.written == []
+
+    railroad.read("c.B")
+    steps(railroad, 8.0)
+    assert kmh(railroad) == 60.0
 
 
 def running_into_b() -> Railroad:

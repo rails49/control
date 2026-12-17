@@ -264,6 +264,26 @@ def test_past_the_far_sensor_and_in_a_block_at_stop_it_is_the_maximum_speed(
     assert limit(rig) == 80.0
 
 
+@pytest.mark.parametrize("held", [False, True])
+def test_past_the_far_sensor_the_next_blocks_passing_speed_counts_only_off_stop(
+    held: bool,
+) -> None:
+    """`b` gives a passing speed of 20. Past `a.B` the limit is the train's
+    maximum speed while `b.B` shows `stop`, and 20 while it shows `caution`
+    (#2087)."""
+    rig = on_a_move(held, b={"passing_speed": 20})
+    rig.shows(a="clear")
+
+    rig.reads("a.B")
+    assert limit(rig) == 80.0
+
+    rig.shows(a="clear", b="caution")
+    assert limit(rig) == 20.0
+
+    rig.shows(a="clear")
+    assert limit(rig) == 80.0
+
+
 def test_a_passing_speed_is_said_rounded_to_a_tenth() -> None:
     rig = on_a_move(False, a={"passing_speed": 33.33})
     rig.shows(a="clear")

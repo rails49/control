@@ -235,7 +235,7 @@ def test_leaving_for_a_block_with_the_same_passing_speed_it_holds_that_speed() -
 def test_leaving_for_a_faster_block_it_runs_up_to_that_blocks_passing_speed() -> None:
     """From the 40 km/h of `a` to the 60 of `b`, at `a.B`, and no further."""
     rig = Rig(a={"passing_speed": 40}, b={"passing_speed": 60})
-    rig.shows(a="clear")
+    rig.shows(a="clear", b="clear")
     rig.moves("b")
     rig.runs(5.0)
     rig.kmh()
@@ -267,16 +267,19 @@ def at_maximum(**fields: dict[str, float]) -> Rig:
 
 
 @pytest.mark.parametrize("aspect", ["clear", "caution"])
-def test_entering_a_block_it_slows_to_the_passing_speed_at_its_deceleration(
+def test_past_the_far_sensor_it_slows_to_the_next_blocks_passing_speed_once_its_far_signal_leaves_stop(
     aspect: str,
 ) -> None:
-    """15 km/h per second from `a.B`, where the limit becomes the 40 km/h of
-    `b`: 0.75 km/h in the turn of that report, then 1.5 km/h a step, a step
-    each 0.1 s, and 40 km/h 2.7 s after the report. The entry sensor's first
-    report, in the turn after, changes nothing."""
+    """Past `a.B` with `b.B` at `stop` the train keeps its 80 km/h. The
+    frame that takes `b.B` from `stop` makes the 40 km/h of `b` its limit:
+    15 km/h per second, 0.75 km/h in the turn of that frame, then 1.5 km/h a
+    step, a step each 0.1 s, and 40 km/h 2.7 s after the frame. The entry
+    sensor's first report, in the turn after, changes nothing (#2087)."""
     rig = at_maximum(b={"passing_speed": 40})
-    rig.shows(b=aspect)
     assert rig.kmh() == []
+
+    rig.shows(b=aspect)
+    assert rig.kmh() == [79.25]
 
     rig.reads("b.A")
     assert rig.kmh() == []
@@ -303,23 +306,38 @@ def test_a_block_that_gives_no_passing_speed_sets_no_limit() -> None:
     assert rig.kmh() == []
 
 
-def test_toward_a_far_signal_at_stop_it_is_held_to_the_passing_speed() -> None:
-    """`state/aspects` names no end, so `b.B` reads `stop`. The train is
-    brought to the 40 km/h of `b` at its deceleration, 2.7 s after the
-    report, not to the stopping speed. Its next look, a step's run later
-    and about 287 mm in, has it slow at one rate to creep speed at the creep
-    point, 920 mm in: (69.444² − 17.361²) ÷ (2 × 632.9) = 3.572 mm/s², 2.06
-    km/h per second, 0.103 km/h in that turn, which is half a step, then
-    0.206 km/h a step."""
+def test_toward_a_far_signal_at_stop_it_is_not_held_to_the_passing_speed() -> None:
+    """`state/aspects` names no end, so `b.B` reads `stop`, and the 40 km/h
+    `b` gives a train that passes it is no limit. From the entry report the
+    train slows from 80 at one rate to creep speed at the creep point, 920 mm
+    in: (138.889² − 17.361²) ÷ (2 × 920) = 10.32 mm/s², 5.944 km/h per
+    second, 0.297 km/h in that turn, which is half a step, then 0.5944 km/h
+    a step (#2087)."""
     rig = at_maximum(b={"stopping_speed": 25, "passing_speed": 40})
 
     rig.reads("b.A")
-    rig.runs(2.7)
-    assert rig.kmh()[-1] == 40.0
     rig.runs(1.3)
 
-    written = rig.kmh()
-    assert written == near([39.89725 - 0.20575 * n for n in range(13)])
+    assert rig.kmh() == near([79.70275 - 0.59443 * n for n in range(14)])
+
+
+def test_past_the_far_sensor_it_goes_to_its_maximum_speed_once_the_next_far_signal_shows_stop() -> (
+    None
+):
+    """Past `a.B` at the 40 km/h of `b`, whose far signal shows `clear`.
+    That signal goes to `stop`, so the train will not pass `b`: its limit is
+    its maximum speed, and it runs up to 80 (#2087)."""
+    rig = Rig(a={"passing_speed": 40}, b={"passing_speed": 40})
+    rig.shows(a="clear", b="clear")
+    rig.moves("b")
+    rig.runs(5.0)
+    rig.reads("a.B")
+    assert rig.kmh()[-1] == 40.0
+
+    rig.shows()
+    rig.runs(7.0)
+
+    assert rig.kmh()[-1] == 80.0
 
 
 def started_toward_80(seconds: float, **fields: dict[str, float]) -> Rig:
@@ -386,21 +404,24 @@ def test_held_to_a_stopping_speed_of_20_it_rises_to_20_then_slows() -> None:
 
 
 @pytest.mark.parametrize("kmh", [30.0, 31.0])
-def test_entering_at_or_just_above_the_stopping_speed_it_slows_at_one_rate(
+def test_at_or_just_above_the_stopping_speed_as_the_far_signal_goes_to_stop_it_slows_at_one_rate(
     kmh: float,
 ) -> None:
-    """At the 30 km/h stopping speed of `b`, which gives none, and at 31,
-    the passing speed of `a` and `b`, the train slows from the entry report
-    at one rate: half a step in the turn of the report, then the same each
-    step, to creep speed. At 31 it is not first brought down to 30 at its
-    deceleration (#1919)."""
+    """The train comes into `b` at the passing speed of `a` and `b`, with
+    `b.B` at `clear`, which goes to `stop` in the turn of the entry report.
+    At the 30 km/h stopping speed of `b`, which gives none, and at 31, the
+    train slows from that frame at one rate: half a step in the turn of the
+    frame, then the same each step, to creep speed. At 31 it does not first
+    speed up toward its maximum speed (#1919)."""
     rig = Rig(a={"passing_speed": kmh}, b={"passing_speed": kmh})
-    rig.shows(a="clear")
+    rig.shows(a="clear", b="clear")
     rig.moves("b")
     rig.runs(5.0)
     assert rig.kmh()[-1] == kmh
     rig.reads("a.B")
     rig.reads("b.A")
+    assert rig.kmh() == []
+    rig.shows()
     rig.runs(40.0)
 
     written = rig.kmh()
@@ -411,44 +432,33 @@ def test_entering_at_or_just_above_the_stopping_speed_it_slows_at_one_rate(
     assert written[reached:] == [10.0]
 
 
-def test_entering_at_a_passing_speed_below_the_stopping_speed_it_slows_from_it() -> (
+def test_started_in_a_block_at_stop_it_is_held_to_30_whatever_the_passing_speed() -> (
     None
 ):
-    """`a` and `b` give a passing speed of 20 and `b` no stopping speed, 30.
-    At 20 km/h the train is held to the lower of the two, 20: it never goes
-    above 20, and slows from the entry report at one rate, half a step in the
-    turn of the report and then the same each step, to creep speed (#1919)."""
-    rig = Rig(a={"passing_speed": 20}, b={"passing_speed": 20})
-    rig.shows(a="clear")
+    """`a` gives a passing speed of 20 and no stopping speed, and `a.B`
+    shows `stop`: the start goes to the 30 km/h a block has where it gives no
+    stopping speed, not to 20 (#2087)."""
+    rig = Rig(a={"passing_speed": 20})
+
     rig.moves("b")
     rig.runs(5.0)
-    assert rig.kmh()[-1] == 20.0
-    rig.reads("a.B")
-    rig.reads("b.A")
-    rig.runs(40.0)
 
-    written = rig.kmh()
-    assert max(written) < 20.0
-    falling = [before - after for before, after in pairwise([20.0, *written])]
-    reached = written.index(10.0)
-    assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
-    assert falling[1:reached] == pytest.approx([falling[1]] * (reached - 1), abs=0.001)
-    assert written[reached:] == [10.0]
+    assert rig.kmh()[-1] == 30.0
 
 
-def test_entering_below_a_passing_speed_below_the_stopping_speed_it_rises_to_it() -> (
+def test_entering_below_the_stopping_speed_it_rises_to_30_whatever_the_passing_speed() -> (
     None
 ):
     """`b` gives a passing speed of 20 and no stopping speed, 30. At 11.5
-    km/h, 1.1 s into its start, the train goes on up to 20, not 30, and
-    slows from there at one rate to creep speed (#1919)."""
+    km/h, 1.1 s into its start, the train goes on up to 30, not 20, and
+    slows from there at one rate to creep speed (#2087)."""
     rig = started_toward_80(1.1, b={"passing_speed": 20})
     rig.runs(40.0)
 
     written = rig.kmh()
-    top = written.index(20.0)
-    assert written[: top + 1] == [12.5 + n for n in range(8)] + [20.0]
-    assert max(written) == 20.0
+    top = written.index(30.0)
+    assert written[: top + 1] == [12.5 + n for n in range(18)] + [30.0]
+    assert max(written) == 30.0
     falling = [before - after for before, after in pairwise(written[top:])][1:-1]
     assert falling == pytest.approx([falling[0]] * len(falling), abs=0.001)
     assert written[-1] == 10.0
@@ -517,10 +527,10 @@ def test_with_a_further_move_it_runs_up_to_its_maximum_speed_from_the_far_sensor
 
 def test_with_two_moves_acted_on_the_limit_follows_the_front_block_by_block() -> None:
     """Both moves are acted on with the train standing in `a`. It runs at
-    the 20 km/h of `a` to `a.B`, at the 40 of `b` from there to `b.B` and at
-    the 60 of `c` to `c.A`. From there it slows at one rate to creep speed
-    at the creep point, `c.B` showing `stop`: 3.30 km/h per second, as
-    `test_arrival.py` works out, so 33.416 km/h 8 s after the report."""
+    the 20 km/h of `a` to `a.B` and at the 40 of `b` from there to `b.B`.
+    `c.B` shows `stop`, so the 60 of `c` is no limit: it runs at 80 to `c.A`,
+    and from there slows at one rate to creep speed at the creep point, 5.944
+    km/h per second, so 32.149 km/h 8 s after the report."""
     rig = Rig(
         a={"passing_speed": 20},
         b={"passing_speed": 40},
@@ -538,7 +548,32 @@ def test_with_two_moves_acted_on_the_limit_follows_the_front_block_by_block() ->
         written += rig.kmh()
         reached.append(written[-1])
 
-    assert reached == near([20.0, 40.0, 40.0, 60.0, 33.41575])
+    assert reached == near([20.0, 40.0, 40.0, 80.0, 32.1485])
+
+
+def from_a_to_c(**fields: dict[str, float]) -> list[float]:
+    """What is written to `express` from standing in `a` to 8 s past `c.A`,
+    both moves acted on at the start. `c.B` shows `stop`."""
+    rig = Rig(**fields)
+    rig.shows(a="clear", b="caution")
+    rig.moves("b")
+    rig.moves("c")
+    written: list[float] = []
+    for end in ("a.A", "a.B", "b.A", "b.B", "c.A"):
+        rig.reads(end)
+        rig.runs(8.0)
+        written += rig.kmh()
+    return written
+
+
+def test_a_block_it_stops_in_does_not_hold_it_to_its_passing_speed() -> None:
+    """The move ends in `c`, so the 20 km/h `c` gives a train that passes it
+    is no limit: the train runs at 80 to `c.A` and slows from there (#2087)."""
+    written = from_a_to_c(c={"passing_speed": 20})
+
+    assert written == from_a_to_c()
+    assert 80.0 in written
+    assert 20.0 < written[-1] < 80.0
 
 
 def test_an_entry_reading_from_before_the_far_sensors_counts_once_it_has_stood() -> (
@@ -616,18 +651,18 @@ def test_a_move_back_out_is_held_to_the_blocks_limit_until_its_exit_sensor() -> 
 
 
 def test_the_far_signal_leaving_stop_sends_it_to_the_passing_speed() -> None:
-    """From the speed it has, 49.280 km/h 4 s into its slowing toward
+    """From the speed it has, 55.926 km/h 4 s into its slowing toward
     creep speed: up at its rate, 10 × 40 ÷ `v` km/h per second above its
     full-power speed of 40, from the next step, which comes when it was
     due."""
     rig = at_maximum(b={"passing_speed": 60, "stopping_speed": 25})
     rig.reads("b.A")
     rig.runs(4.0)
-    assert rig.kmh()[-1:] == near([49.27975])
+    assert rig.kmh()[-1:] == near([55.9255])
 
     rig.shows(b="clear")
     rig.runs(0.2)
-    assert rig.kmh() == near([50.0915, 50.88997])
+    assert rig.kmh() == near([56.64075, 57.347])
 
     rig.runs(5.0)
     assert rig.kmh()[-1] == 60.0
@@ -649,6 +684,24 @@ def test_the_far_signal_going_to_stop_slows_it_at_one_rate_from_where_it_is() ->
     assert [before - after for before, after in pairwise(written)] == pytest.approx(
         [0.633] * (len(written) - 1), abs=0.01
     )
+
+
+def test_the_far_signal_going_to_stop_at_the_passing_speed_never_raises_it() -> None:
+    """At the 40 km/h of `b`, whose far signal goes from `caution` to
+    `stop`. The limit is then the train's maximum speed, 80, and the train
+    is written no speed above 40: it slows at one rate from where the count
+    puts it, half a step in the turn of the frame, then the same each step
+    (#2087)."""
+    rig = in_b("caution", b={"passing_speed": 40})
+
+    rig.shows(b="stop")
+    rig.runs(3.0)
+
+    written = rig.kmh()
+    falling = [before - after for before, after in pairwise([40.0, *written])]
+    assert 0.0 < falling[1] < 1.5
+    assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
+    assert falling[1:] == pytest.approx([falling[1]] * (len(falling) - 1), abs=0.001)
 
 
 def test_a_train_that_came_in_slowly_slows_at_one_rate_from_where_it_is_at_stop() -> (
@@ -681,18 +734,18 @@ def test_a_train_that_came_in_slowly_slows_at_one_rate_from_where_it_is_at_stop(
 def test_a_far_signal_that_clears_while_it_slows_takes_it_on_from_the_speed_it_has() -> (
     None
 ):
-    """A second after the entry report the train has slowed to 64.25 km/h on
-    its way to the stopping speed. It goes on down to the passing speed of
-    60 and no further."""
+    """A second after the entry report the train has slowed to 73.759 km/h on
+    its way to creep speed. It goes on down to the passing speed of 60 at its
+    deceleration, and no further."""
     rig = at_maximum(b={"passing_speed": 60, "stopping_speed": 25})
     rig.reads("b.A")
     rig.runs(1.0)
-    assert rig.kmh()[-1] == 64.25
+    assert rig.kmh()[-1:] == near([73.7585])
 
     rig.shows(b="clear")
     rig.runs(1.0)
 
-    assert rig.kmh() == [62.75, 61.25, 60.0]
+    assert rig.kmh() == near([*(72.2585 - 1.5 * n for n in range(9)), 60.0])
 
 
 def test_a_change_of_aspect_writes_nothing_to_a_train_that_stands() -> None:

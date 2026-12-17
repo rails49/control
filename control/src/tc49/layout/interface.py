@@ -914,10 +914,10 @@ class LayoutInterface:
         return entered.far if entered is not None else None
 
     def _entering(self, train: str) -> str | None:
-        """The block the front comes into next, where it is past the far sensor of
-        the one before. None elsewhere."""
+        """The far sensor of the block the front comes into next, where it is past
+        the far sensor of the one before. None elsewhere."""
         _entered, onward = self._front(train)
-        return block_of(onward.far) if onward is not None and onward.left else None
+        return onward.far if onward is not None and onward.left else None
 
     def _front(self, train: str) -> tuple[_Crossing | None, _Crossing | None]:
         """The last of the train's crossings with the head in, and the first after
@@ -939,9 +939,8 @@ class LayoutInterface:
         maximum = self._momentum.rates(train).maximum
         far = self._short_of(train)
         standing = self._position.get(train, "")
-        entering = self._entering(train)
+        stopping = False
         if far is not None:
-            block, aspect = block_of(far), self._aspects.get(far, Aspect.STOP)
             entered, _onward = self._front(train)
             stopping = (
                 self._slow.get(train) == far
@@ -949,18 +948,20 @@ class LayoutInterface:
                 or entered.ran_at_entry is None
                 or entered.centered
             )
-        elif entering is not None:
-            return min(self._layout.passing_speed.get(entering, maximum), maximum)
         elif standing in self._layout.blocks and not any(
             crossing.train == train for crossing in self._crossing.values()
         ):
-            block, aspect, stopping = standing, Aspect.STOP, True
+            return min(self._stopping_speed(standing), maximum)
         else:
+            far = self._entering(train)
+        if far is None:
             return maximum
-        if aspect == Aspect.STOP and stopping:
-            limit = self._stopping_speed(block)
+        if self._aspects.get(far, Aspect.STOP) != Aspect.STOP:
+            limit = self._layout.passing_speed.get(block_of(far), maximum)
+        elif stopping:
+            limit = self._stopping_speed(block_of(far))
         else:
-            limit = self._layout.passing_speed.get(block, maximum)
+            limit = maximum
         return min(limit, maximum)
 
     def _to_limit(self, train: str) -> None:
@@ -981,9 +982,7 @@ class LayoutInterface:
             self._slow.pop(train, None)
 
     def _stopping_speed(self, block: str) -> float:
-        """The block's stopping speed, or its passing speed where that is lower."""
-        stopping = self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
-        return min(stopping, self._layout.passing_speed.get(block, stopping))
+        return self._layout.stopping_speed.get(block, STOPPING_SPEED_KMH)
 
     def _stopping(self, train: str) -> tuple[str, _Crossing] | None:
         """The crossing the train is to stop in, with its block: the outstanding

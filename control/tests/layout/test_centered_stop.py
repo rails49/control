@@ -152,14 +152,6 @@ class Rig:
         self.runs(12.0)
         assert self.speed == 80.0
 
-    def at_passing_speed(self, kmh: float) -> None:
-        """`express` moved into `b` and running at `kmh`, the passing speed
-        `b` gives, its front past `a.B` (#1884)."""
-        reads(self.bus, "a.B", "occupied")
-        self.moves("b")
-        self.runs(12.0)
-        assert self.speed == kmh
-
     def enters(self) -> None:
         """`b.A`'s first `occupied` report: `written` starts here."""
         self.written = [(self.clock.now, self.speed)]
@@ -388,7 +380,7 @@ def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_the_passing_speed(
     """From the speed it has, at its acceleration, 10 km/h per second: its
     speed is changing, so 1 km/h at each step when it is due."""
     rig = Rig(passing_speed=60, stopping_speed=30)
-    rig.at_passing_speed(60)
+    rig.at_maximum()
     rig.enters()
     rig.whole_in()
     while rig.speed == 0.0 or rig.speed >= 29.0:
@@ -412,7 +404,7 @@ def test_the_far_signal_leaving_stop_as_it_brakes_sends_it_to_an_equal_passing_s
     """Passing and stopping speed both 30: the limit is the same under
     `stop` and `clear`, and the train still leaves its braking for 30."""
     rig = Rig(passing_speed=30, stopping_speed=30)
-    rig.at_passing_speed(30)
+    rig.at_maximum()
     rig.enters()
     rig.whole_in()
     while rig.speed == 0.0 or rig.speed >= 29.0:
@@ -435,7 +427,7 @@ def test_a_move_on_from_rest_runs_at_the_passing_speed_to_the_far_sensor() -> No
     not the train and writes nothing, and `b.B`'s report gives it its
     maximum speed."""
     rig = Rig(passing_speed=60, stopping_speed=30)
-    rig.at_passing_speed(60)
+    rig.at_maximum()
     rig.enters()
     rig.whole_in()
     rig.runs(30.0)
