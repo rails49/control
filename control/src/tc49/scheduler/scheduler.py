@@ -360,14 +360,15 @@ class Scheduler:
         self._settle()
         for request in requests:
             self._counters[request.train] += 1
-            self._submit(
-                {
-                    "id": f"{request.train}-{self._counters[request.train]}",
-                    "train": request.train,
-                    "depart": request.depart,
-                    "dest": _expand(request.arrivals),
-                }
-            )
+            event: Payload = {
+                "id": f"{request.train}-{self._counters[request.train]}",
+                "train": request.train,
+                "depart": request.depart,
+                "dest": _expand(request.arrivals),
+            }
+            if request.vias:
+                event["via"] = [_expand(via) for via in request.vias]
+            self._submit(event)
         self._bus.publish("tc49/schedule/state/exhausted", {"exhausted": True})
 
     def _submit(self, event: Payload) -> None:

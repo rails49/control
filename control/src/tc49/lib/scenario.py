@@ -51,6 +51,7 @@ class RequestSpec:
     train: str
     depart: str  # '<block>.<end>', or a bare end letter for chained requests
     arrivals: tuple[str, ...]  # arrival ends: '<block>.<end>' or bare '<block>'
+    vias: tuple[tuple[str, ...], ...] = ()  # in route order, written as arrivals
 
 
 @dataclass(frozen=True)
@@ -125,7 +126,7 @@ def validate_scenario(doc: Any, layout: Layout, roster: Roster) -> Scenario:
     standing: dict[str, str | None] = {train: spec.at for train, spec in trains.items()}
     for i, spec in enumerate(cast(list[Any], doc["requests"])):
         here = f"{where}: request {i + 1}"
-        check_keys(spec, here, {"train", "from", "to"})
+        check_keys(spec, here, {"train", "from", "to"}, {"via"})
         train, depart, to = (
             str(spec["train"]),
             str(spec["from"]),
@@ -137,21 +138,44 @@ def validate_scenario(doc: Any, layout: Layout, roster: Roster) -> Scenario:
         _check_departure_block(depart, standing[train], here)
         if not isinstance(to, list) or not to:
             raise ValueError(f"{here}: 'to' must be a non-empty list of arrival ends")
-        arrivals: list[str] = []
-        for entry in (str(e) for e in cast(list[Any], to)):
-            block = block_of(entry)
-            if block not in layout.blocks:
-                raise ValueError(
-                    f"{here}: arrival '{entry}' names unknown block '{block}'"
-                )
-            if "." in entry:
-                check_end(entry, layout.blocks, here)
-            arrivals.append(entry)
+        arrivals = tuple(
+            _checked(str(entry), layout, f"{here}: arrival")
+            for entry in cast(list[Any], to)
+        )
+        vias = _vias(spec.get("via", []), layout, here)
         blocks = {block_of(entry) for entry in arrivals}
         standing[train] = blocks.pop() if len(blocks) == 1 else None
-        requests.append(RequestSpec(train, depart, tuple(arrivals)))
+        requests.append(RequestSpec(train, depart, arrivals, vias))
 
     return Scenario(name, layout_id, trains, tuple(requests))
+
+
+def _checked(entry: str, layout: Layout, where: str) -> str:
+    """An arrival or via end, `<block>.A`, `<block>.B` or a bare `<block>`,
+    checked against the railroad."""
+    block = block_of(entry)
+    if block not in layout.blocks:
+        raise ValueError(f"{where} '{entry}' names unknown block '{block}'")
+    if "." in entry:
+        check_end(entry, layout.blocks, where)
+    return entry
+
+
+def _vias(via: Any, layout: Layout, where: str) -> tuple[tuple[str, ...], ...]:
+    """A request's `via`: a list in route order, each item one end or a
+    non-empty list of ends."""
+    if not isinstance(via, list):
+        raise TypeError(f"{where}: 'via' must be a list of vias")
+    vias: list[tuple[str, ...]] = []
+    for item in cast(list[Any], via):
+        ends = cast(list[Any], item) if isinstance(item, list) else [item]
+        if not ends or not all(isinstance(end, str) for end in ends):
+            raise ValueError(
+                f"{where}: each 'via' must be an end or a non-empty list of ends,"
+                f" got {item!r}"
+            )
+        vias.append(tuple(_checked(end, layout, f"{where}: via") for end in ends))
+    return tuple(vias)
 
 
 def _check_departure_end(depart: str, layout: Layout, where: str) -> None:
