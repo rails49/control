@@ -5,7 +5,8 @@ BUS.md says what each topic means, who writes it and what its fields hold.
 
 The four mappings share one namespace, because the trace records a row by its
 name alone. A `TOPICS` or `ADDRESSED_TOPICS` row is named by its leaf, and a
-`DEVICE_TOPICS` row by its key past `DEVICE_PREFIX`.
+`DEVICE_TOPICS` row by its key past `DEVICE_PREFIX`. The trace holds no
+`WIDGET_TOPICS` row.
 """
 
 from enum import StrEnum
@@ -181,8 +182,9 @@ DEVICE_TOPICS: dict[str, Topic] = {
 }
 """The device vocabulary under the layout interface, keyed by the topic above
 the address (BUS.md, *Device vocabulary*). A `wanted/` row is what the hardware
-should do and a `device/` row what it reports. `settled/sensor` is neither: it
-is the layout interface's own settled reading of a sensor."""
+should do, and a `device/` row what whoever drives the hardware reports.
+`settled/sensor` is neither: it is the layout interface's own settled reading of
+a sensor."""
 
 
 WIDGET_TOPICS: dict[str, Topic] = {
@@ -317,8 +319,8 @@ class SetupState(StrEnum):
 
 
 def is_state_topic(topic: str) -> bool:
-    """Whether the third level is `state`. An address may follow the topic's
-    name, so the level is not counted from the end."""
+    """Whether the third level is `state` and a name follows it. An address may
+    follow the name, so the level is not counted from the end."""
     levels = topic.split("/")
     return len(levels) > 3 and levels[2] == "state"
 

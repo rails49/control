@@ -2,9 +2,6 @@
 
 The client's network thread records and queues what arrives. `drain()` runs the
 handlers on the caller's thread, so an app keeps a single thread.
-
-A publish made while disconnected is dropped. The client keeps trying to
-reconnect.
 """
 
 import json
@@ -91,6 +88,8 @@ class MqttBus:
         self._saved = saved
         self._rejoin = rejoin
         self._lost = False
+        # Held for whatever the network thread shares with the caller's: the
+        # subscriptions, the queue and `last_values`.
         self._lock = threading.Lock()
         self._subscriptions: list[_Subscription] = []
         self._queue: deque[tuple[str, Payload]] = deque()
