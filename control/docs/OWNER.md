@@ -109,8 +109,8 @@ does. For each the command prints the time of the first, the train, the
 speed before the run and the speed after it, and how many steps it took,
 then the messages of the 2 s before the first that bear on the train, each
 at its time in seconds before it: sensor reports that changed and aspects
-that changed in the blocks it holds, its moves, throttle frames and timed
-passes, and every curve row. `--before` sets the seconds. A file with no
+that changed in the blocks it holds, and its moves, throttle frames and timed
+passes. `--before` sets the seconds. A file with no
 jump prints `no jump`. `--help` says the same. A jump as a train starts:
 
 ```
