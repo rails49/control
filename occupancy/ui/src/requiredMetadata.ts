@@ -40,8 +40,8 @@ export function missingLayoutMetadata(
         'so without it DPT describes only the plane the calibration points sit on.',
     });
   } else {
-    // With every point at one height the fit residual shows no wrong height or
-    // unit. This check does where a point is at or above the height typed.
+    // With every point at one height, the fit residual cannot show a wrong camera
+    // height or unit. This catches one at or below a point.
     const fit = calibrationFit(manifest);
     if (!fit.cameraHeightFits) {
       const tallest = Math.max(

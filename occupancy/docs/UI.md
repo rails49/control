@@ -1055,11 +1055,11 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   on the archive open and says so.
 * While a corpus archive is open, Setup and Label work on it and saves go to its face. The band's
   `look-reading` names it, `corpus <path>`, where it takes writes. The rail has no Live and no
-  Reference group, Label has no capture (`rr-editor-view`'s `capturable`), and a layout save keeps the id: the corpus allows a
-  layout corrected under the same id. Setup offers no sensor tool, so no `sensors.json` is saved:
-  an archive in the corpus has no sensors file. Both follow `EditSession`'s `corpus`. The rail's
-  Corpus group has `#corpus-back`, which saves and opens the box's own archive again, and the rail
-  has Live again.
+  Reference group, Label has no capture (`rr-editor-view`'s `capturable`), and a layout save keeps
+  the id: the corpus allows a layout corrected under the same id. Setup offers no sensor tool, so no
+  `sensors.json` is saved: an archive in the corpus has no sensors file. Both follow `EditSession`'s
+  `corpus`. The rail's Corpus group has `#corpus-back`, which saves and opens the box's own archive
+  again, and the rail has Live again.
 * `rr-app` changes the path of the corpus archive, the files and the session together, once the
   archive to show has loaded (#1946). Going back, the corpus archive stays open and named until the
   box's has loaded, and stays where that load fails or the service does not answer. Where the box
@@ -1319,13 +1319,14 @@ built files into `ui/node_modules` at each install, and the gate installs on eve
 
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` with the
-  archive's DPT, or "Not calibrated", while one is loaded (#1857), a `look-reading` naming
-  the occupancy service, or the corpus archive open, where the archive takes writes, in Live the service delay's `look-reading`
-  (§ Frames and results come from sources, #1879), and `look-gear` for the settings dialog.
-  `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
-  manifest is loaded, Tools, in Setup Reference, and in Review or with a corpus archive open Corpus.
-  Live has the Live group (§ Frames and results come from sources). A read-only service has no
-  History, Tools or Reference (#381). The page with no service has the band alone, with no gear and no rail.
+  archive's DPT, or "Not calibrated", while one is loaded (#1857), a `look-reading` naming the
+  occupancy service, or the corpus archive open, where the archive takes writes, in Live the service
+  delay's `look-reading` (§ Frames and results come from sources, #1879), and `look-gear` for the
+  settings dialog. `look-rail` holds the four views, then, in Setup, Label and Review, History and,
+  while a manifest is loaded, Tools. Setup also has Reference, once the box's own archive is on the
+  service (#461). Corpus is there in Review, and while a corpus archive is open. Live has the Live
+  group (§ Frames and results come from sources). A read-only service has none of History, Tools and
+  Reference (#381, #461). The page with no service has the band alone, with no gear and no rail.
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.
 * Status text is a toast, `rr-app`'s own `sl-alert`. There is no unsaved mark and no source link.
