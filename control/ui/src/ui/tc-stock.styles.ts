@@ -475,8 +475,9 @@ export const stockStyles = css`
     gap: 16px;
   }
 
-  /* *Speed graph* beside the maximum speed, on the line of its input. */
-  .motion sl-button.speed-graph {
+  /* *Speed graph* and *Speed profiles* beside the maximum speed, on the line
+     of its input. */
+  .motion sl-button {
     align-self: end;
     justify-self: start;
   }

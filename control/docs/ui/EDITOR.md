@@ -1128,6 +1128,10 @@ out of the document and a typed one is written as a number. `Stop position` is
 none shows, is written out of the document. Applied untouched, a block writes
 back the spec it was opened on.
 
+Under `Stop position`, last of a block's fields, the link *Speed profiles*
+opens the figure of the speed profiles (GLOSSARY.md, **Speed profiles**) as a
+PDF in a new tab. The figure is the same for every block.
+
 A block's key is its only name: the one drawn in the block, read in the
 netlist, and prefixed to every transit id in a trace. That is why it is minted
 short and why renaming one is a real change. **A name the drawing already has is

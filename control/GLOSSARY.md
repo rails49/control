@@ -340,6 +340,12 @@ faster than asked there until its first pass.
 _Avoid_: speed table (a decoder's own CV table), calibration (as a noun),
 calibrated (a curve is measured up to a speed)
 
+**Speed profiles**:
+The figure of how fast a train runs in each situation `layout` drives it
+through, drawn for one example train.
+_Avoid_: speed graph (the dialog for one locomotive's values), speed curve
+(what one locomotive was measured to run)
+
 **Top speed**:
 How fast a locomotive runs at full, read off its speed curve. A train runs
 at most at the lowest top speed of its locomotives.

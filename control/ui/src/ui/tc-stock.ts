@@ -92,6 +92,7 @@ import { deleteModel, photoUrl, said, takePicture } from "../model/store.js";
 import type { Scale } from "../model/settings.js";
 import type { Power } from "../model/trace.js";
 import { moved, setKept } from "./divider-size.js";
+import { speedProfiles } from "./speed-profiles.js";
 import "./tc-decoder.js";
 import "./tc-speed-graph.js";
 import { stockStyles } from "./tc-stock.styles.js";
@@ -1312,7 +1313,8 @@ export class TcStock extends LitElement {
                       }}
                     >
                       Speed graph
-                    </sl-button>`
+                    </sl-button>
+                    ${speedProfiles()}`
                   : nothing
               }
             </div>

@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import "../src/ui/tc-properties.js";
 import type { Properties, TcProperties } from "../src/ui/tc-properties.js";
 import type { SymbolSpec } from "../src/model/drawing.js";
+import type SlButton from "@shoelace-style/shoelace/dist/components/button/button.js";
 import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import type SlCheckbox from "@shoelace-style/shoelace/dist/components/checkbox/checkbox.js";
 import type SlSelect from "@shoelace-style/shoelace/dist/components/select/select.js";
@@ -517,6 +518,30 @@ describe("a block's speeds and stop position", () => {
 /** A block's length that occupancy measures and publishes on
  *  `state/block_lengths` (#1900). The dialog shows it and takes no typing;
  *  the drawing keeps the length it holds. */
+describe("the speed profiles", () => {
+  function link(dialog: TcProperties): SlButton | null {
+    return dialog.renderRoot.querySelector<SlButton>("sl-button.speed-profiles");
+  }
+
+  it("are linked last of a block's fields", async () => {
+    const dialog = await opened("b1", { kind: "block", length: 1000 });
+    const inBody = [...dialog.renderRoot.querySelectorAll("look-dialog > :not([slot])")];
+    expect(inBody.at(-1)).toBe(link(dialog));
+    expect(link(dialog)!.textContent!.trim()).toBe("Speed profiles");
+    await link(dialog)!.updateComplete;
+    const anchor = link(dialog)!.renderRoot.querySelector("a")!;
+    expect(anchor.getAttribute("href")).toBe("/speed-profiles.pdf");
+    expect(anchor.getAttribute("target")).toBe("_blank");
+    expect(anchor.getAttribute("rel")).toBe("noopener");
+  });
+
+  it("are not linked from a turnout's or a portal's dialog", async () => {
+    for (const kind of ["turnout", "portal"] as const) {
+      expect(link(await opened("s1", { kind }))).toBeNull();
+    }
+  });
+});
+
 describe("a block with a published length", () => {
   const MEASURES = "Occupancy measures this block.";
 
