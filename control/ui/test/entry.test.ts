@@ -371,6 +371,25 @@ describe("the open row", () => {
     expect(placeOf(twice, timetable, { ...TURN, at: "07:00" })).toBe(-1);
     expect(placeOf(twice, null, TURN)).toBe(-1);
   });
+
+  it("is at its own row of two entries that differ only in their vias, and follows a change to it", () => {
+    const round = { ...later, via: [["a"], ["b"]] };
+    const straight = { ...later, via: [["a", "b"]] };
+    const timetable = loaded(
+      { entry: round, state: "later", round: 0 },
+      { entry: straight, state: "later", round: 0 },
+    );
+    const both = listRows(timetable, []);
+    expect(both).toHaveLength(2);
+    expect(placeOf(both, timetable, straight)).toBe(1);
+    expect(placeOf(both, timetable, round)).toBe(0);
+    const described = { ...straight, description: "the long way" };
+    const said: ListRow[] = [both[0]!, { entry: described, state: "later" }];
+    expect(followed(asking(tapped(null, straight), described), said)).toEqual({
+      entry: described,
+      sent: null,
+    });
+  });
 });
 
 /** The blocks of the railroad an open row is on. */
@@ -452,6 +471,7 @@ describe("tc-entry", () => {
     for (const [name, label] of [
       ["at", "Time"],
       ["to", "To"],
+      ["via", "Via"],
       ["dwell", "Dwell"],
       ["description", "Description"],
     ] as const) {
@@ -612,6 +632,7 @@ describe("tc-entry", () => {
       expect([...inputs].map((input) => input.className)).toEqual([
         "at",
         "to",
+        "via",
         "dwell",
         "description",
       ]);
@@ -679,6 +700,88 @@ describe("tc-entry", () => {
       await element.updateComplete;
       expect(input.value).toBe("c, a");
       expect(seen).toEqual([]);
+    });
+  });
+
+  describe("its Via field", () => {
+    const LOOPED: Entry = { ...GOODS, via: [["station_b_1", "station_b_2"], ["station_c_1"]] };
+
+    /** The row of `entry` on a railroad of the blocks a to d. */
+    async function routed(entry: Entry): Promise<TcEntry> {
+      const element = await opened(entry);
+      element.blocks = ["a", "b", "c", "d"];
+      await element.updateComplete;
+      return element;
+    }
+
+    it("shows the entry's vias, ends joined by a comma and vias by >", async () => {
+      expect(field(await opened(LOOPED), "via")!.value).toBe(
+        "station_b_1, station_b_2 > station_c_1",
+      );
+    });
+
+    it("is empty where the entry has no via", async () => {
+      expect(field(await opened(GOODS), "via")!.value).toBe("");
+    });
+
+    it("is not drawn on a turn-round", async () => {
+      expect(field(await opened(TURN), "via")).toBeNull();
+    });
+
+    it("asks for the entry with the vias typed, its other fields as they are", async () => {
+      const element = await routed(GOODS);
+      const seen = asked(element);
+      await typed(element, "via", "b > c.A, d");
+      expect(seen).toEqual([{ was: GOODS, now: { ...GOODS, via: [["b"], ["c.A", "d"]] } }]);
+      expect(refusal(element)).toBeNull();
+    });
+
+    it("asks for the entry with no via once it is emptied", async () => {
+      const entry = { ...GOODS, via: [["a"]] };
+      const element = await routed(entry);
+      const seen = asked(element);
+      await typed(element, "via", "");
+      expect(seen).toEqual([{ was: entry, now: GOODS }]);
+    });
+
+    /** A route may pass a block twice between two vias. */
+    it("asks for one block named in two vias", async () => {
+      const element = await routed(GOODS);
+      const seen = asked(element);
+      await typed(element, "via", "b > b");
+      expect(seen).toEqual([{ was: GOODS, now: { ...GOODS, via: [["b"], ["b"]] } }]);
+    });
+
+    it("asks nothing for the vias the entry has, spaced otherwise", async () => {
+      const element = await opened(LOOPED);
+      const seen = asked(element);
+      await typed(element, "via", "station_b_1,station_b_2>station_c_1");
+      expect(seen).toEqual([]);
+      expect(refusal(element)).toBeNull();
+    });
+
+    it.each([
+      ["b >", "a via names no end"],
+      ["b.C", "b.C: the end is A or B"],
+      ["a > z", "the railroad has no block z"],
+      ["d, d.A > a", "d is named twice"],
+    ])("asks nothing for %j, says %j under the field, and shows the vias", async (words, why) => {
+      const entry = { ...GOODS, via: [["a"]] };
+      const element = await routed(entry);
+      const seen = asked(element);
+      await typed(element, "via", words);
+      expect(seen).toEqual([]);
+      expect(refusal(element)).toBe(why);
+      const line = element.renderRoot.querySelector(".refused")!;
+      expect(line.previousElementSibling).toBe(field(element, "via"));
+      expect(field(element, "via")!.value).toBe("a");
+    });
+
+    it("says nothing once the next field is changed", async () => {
+      const element = await routed(GOODS);
+      await typed(element, "via", "z");
+      await typed(element, "description", "meets the local");
+      expect(refusal(element)).toBeNull();
     });
   });
 });
@@ -1287,6 +1390,18 @@ describe("the run view's open row", () => {
     await typed(opened, "to", "a, c.A");
     expect(written()).toEqual([]);
     expect(refusal(opened)).toBe("the railroad has no block c");
+  });
+
+  it("writes entry_wanted for vias of the railroad's blocks, and nothing for a via that names no end", async () => {
+    const { element } = await serving();
+    const opened = await part(element, 1);
+    await typed(opened, "via", "a >");
+    expect(written()).toEqual([]);
+    expect(refusal(opened)).toBe("a via names no end");
+    await typed(opened, "via", "a > b.B, a");
+    expect(written()).toEqual([
+      { topic: ENTRY_WANTED, payload: { was: GOODS, now: { ...GOODS, via: [["a"], ["b.B", "a"]] } } },
+    ]);
   });
 
   it("writes one entry_wanted with now null for Delete", async () => {
