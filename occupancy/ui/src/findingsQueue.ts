@@ -288,8 +288,8 @@ function findingCentre(finding: QueuedFinding): Point {
 }
 
 /**
- * Each label's parts outside `zones`, each a label with the whole one's id. A
- * part that a zone cut shorter than a car is wide at `dpt` is in `dropped`.
+ * Each label's parts outside `zones`, each a label with the whole one's id. `dropped`
+ * holds the parts a zone cut that are shorter than the car width at `dpt`.
  */
 function labelsOutsideZones(
   labels: readonly CarLabel[],

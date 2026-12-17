@@ -33,24 +33,24 @@ export async function decodeResampled(bytes: Uint8Array, size: Frame): Promise<R
 
 /**
  * Set to black, in place, every pixel of `image` whose centre is in one of
- * `zones`. Pixel `(x, y)` covers `[x, x + 1) × [y, y + 1)`, so its centre is at
+ * `areas`. Pixel `(x, y)` covers `[x, x + 1) × [y, y + 1)`, so its centre is at
  * `(x + 0.5, y + 0.5)`.
  *
- * @param zones Areas in the image's own pixels, the plan's `blackedOut`.
+ * @param areas In the image's own pixels, the plan's `blackedOut`.
  */
-export function blackOut(image: RawImage, zones: readonly ExclusionZone[]): void {
+export function blackOut(image: RawImage, areas: readonly ExclusionZone[]): void {
   const { data, width, height, channels } = image;
-  for (const zone of zones) {
-    // Only the pixels in the zone's bounding box can have their centre in it.
-    const xs = zone.points.map(p => p.x);
-    const ys = zone.points.map(p => p.y);
+  for (const area of areas) {
+    // Only the pixels in the area's bounding box can have their centre in it.
+    const xs = area.points.map(p => p.x);
+    const ys = area.points.map(p => p.y);
     const x0 = Math.max(0, Math.floor(Math.min(...xs)));
     const x1 = Math.min(width, Math.ceil(Math.max(...xs)));
     const y0 = Math.max(0, Math.floor(Math.min(...ys)));
     const y1 = Math.min(height, Math.ceil(Math.max(...ys)));
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
-        if (inExclusionZone([zone], { x: x + 0.5, y: y + 0.5 })) {
+        if (inExclusionZone([area], { x: x + 0.5, y: y + 0.5 })) {
           data.fill(0, (y * width + x) * channels, (y * width + x + 1) * channels);
         }
       }

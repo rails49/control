@@ -96,7 +96,7 @@ export type ImagePlan =
       readonly carsInZone: number;
       /** How many labels with a part in `cars` an exclusion zone shortened or cut in two. */
       readonly carsShortened: number;
-      /** The cars left out because no part the zones leave of them has a box that overlaps the image. A box that only touches its edge does not. */
+      /** The cars left out because none of their kept parts has a box that overlaps the image. A box that only touches its edge does not. */
       readonly carsOutside: number;
       /** The archive's exclusion zones and the boxes of the dropped parts, in the resampled frame, blacked out before the image is cut into tiles. */
       readonly blackedOut: readonly ExclusionZone[];
