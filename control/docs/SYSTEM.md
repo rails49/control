@@ -132,9 +132,11 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
     PUT  /rosters/<name>        create or replace it
     GET  /rosters/<name>/trains its trains, each with its length, functions
                                 (name and mode, none that is `off`),
-                                whether it carries a camera, its first
-                                locomotive's model, its cars' addresses
-                                and its colour
+                                whether it carries a camera, the model
+                                whose photo it shows (its first
+                                locomotive's, or its first car's where it
+                                has none), whether it has a locomotive,
+                                its cars' addresses and its colour
     GET  /catalogue             the models the installation knows, by key
     GET  /catalogue/<name>      one model, whole
     PUT  /catalogue/<name>      create or replace it

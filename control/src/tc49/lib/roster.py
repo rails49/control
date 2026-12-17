@@ -315,16 +315,19 @@ class Train:
         return tuple(by_name.values())
 
     @property
-    def locomotive(self) -> str | None:
-        """The model of the train's first locomotive, head first, else `None`
-        — which a train of wagons only is. A car's kind is its own where it
-        states one, so it is `Car.kind` that is read, not the model's. What the throttle draws the
-        train as (ui/THROTTLE.md); a model name is not a decoder detail.
-        """
-        for coupled in self.cars:
-            if coupled.car.kind == LOCOMOTIVE:
-                return coupled.car.model
-        return None
+    def photo(self) -> str | None:
+        """The model whose photo the train shows: its first locomotive's, head
+        first, or its first car's where it has no locomotive. `None` for a
+        train with no cars."""
+        cars = [coupled.car for coupled in self.cars]
+        shown = [car for car in cars if car.kind == LOCOMOTIVE] or cars
+        return shown[0].model if shown else None
+
+    @property
+    def locomotive(self) -> bool:
+        """Whether a car of the train has the kind locomotive, with an address
+        or without. A car's own kind is read where it states one."""
+        return any(coupled.car.kind == LOCOMOTIVE for coupled in self.cars)
 
     @property
     def locomotives(self) -> tuple[str, ...]:
