@@ -71,10 +71,15 @@ function blobBytes(blob: Blob): Promise<Uint8Array> {
   });
 }
 
-/** Whether two manifests name the same layout, as `layout/same-id` compares them. */
+/**
+ * Whether two manifests name the same layout, as `layout/same-id` compares
+ * them. An absent calibration equals an empty one.
+ */
 function sameLayout(a: ManifestData, b: ManifestData): boolean {
-  const key = (m: ManifestData) =>
-    JSON.stringify([m.layout.calibration, m.layout.tracks ?? [], m.layout.scale, m.camera.resolution, m.reference]);
+  const key = ({ layout, camera, reference }: ManifestData) => {
+    const { points = [], ...heights } = layout.calibration ?? {};
+    return JSON.stringify([points, heights, layout.tracks ?? [], layout.scale, camera.resolution, reference]);
+  };
   return key(a) === key(b);
 }
 
