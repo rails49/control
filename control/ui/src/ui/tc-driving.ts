@@ -650,9 +650,8 @@ export class TcDriving extends LitElement {
    *
    * The large reading is the train's speed (`Cab.speed`) in whole scale
    * km/h, with no sign, in amber while the train runs above its speed limit.
-   * Under it are `asked <n>`, the slider's value, and beside that `limit <n>`,
-   * the speed limit to a whole km/h where the train's row on `state/speeds`
-   * gives one (#1915), then *assumed* while no curve row of the train's
+   * Under it is `limit <n>`, the speed limit to a whole km/h where the
+   * train's row on `state/speeds` gives one (#1915), then *assumed* while no curve row of the train's
    * addresses says its top speed was measured (#1569), and under that which
    * way the reverser is set. The limit is a line across the
    * slider, at the top where it is at or above the top speed; nothing holds
@@ -667,9 +666,9 @@ export class TcDriving extends LitElement {
    * does not move it; a press anywhere else on the track puts it under the
    * pointer, and a drag from there follows the pointer (#996). The arrow
    * keys move it 1 km/h and PageUp and PageDown 10 km/h. A top that falls
-   * below where it stands moves nothing and sends nothing: `asked`
-   * keeps the km/h last sent and the thumb is drawn at the top of its
-   * travel.
+   * below where it stands moves nothing and sends nothing:
+   * `aria-valuenow` keeps the km/h last sent and the thumb is drawn at the
+   * top of its travel.
    *
    * The button is the reverser where the train stands and the slider is at 0,
    * and the stop everywhere else (ui/THROTTLE.md).
@@ -684,7 +683,6 @@ export class TcDriving extends LitElement {
         ${Math.round(cab.speed)}<span class="unit">km/h</span>
       </div>
       <div class="under">
-        <span class="asked">asked ${this.slider}</span>
         ${limit === null ? nothing : html`<span class="limit">limit ${Math.round(limit)}</span>`}
       </div>
       ${cab.assumed ? html`<div class="assumed">assumed</div>` : nothing}
