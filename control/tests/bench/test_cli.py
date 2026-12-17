@@ -123,20 +123,28 @@ def test_generate_writes_every_generated_file(tmp_path: Path) -> None:
 SPEED_PROFILES = (
     "benchmarks/expected/speed-profiles.json",
     "docs/layout/speed-profiles.svg",
+    "ui/public/speed-profiles.pdf",
 )
 
 
-def test_speed_profiles_writes_the_recorded_runs_the_figure_and_a_named_pdf(
+def test_speed_profiles_writes_the_recorded_runs_and_the_figure_as_svg_and_pdf(
     tmp_path: Path,
 ) -> None:
-    pdf = tmp_path / "figure.pdf"
-    written = run_cli("speed-profiles", "--out", str(tmp_path), "--pdf", str(pdf))
-    for path in (*(tmp_path / kept for kept in SPEED_PROFILES), pdf):
+    written = run_cli("speed-profiles", "--out", str(tmp_path))
+    recorded, figure, pdf = (tmp_path / kept for kept in SPEED_PROFILES)
+    for path in (recorded, figure, pdf):
         assert f"wrote {path}\n" in written
-    recorded, figure = (tmp_path / kept for kept in SPEED_PROFILES)
     assert recorded.read_text() == (ROOT / SPEED_PROFILES[0]).read_text()
     assert figure.read_text().startswith("<?xml")
     assert pdf.read_bytes().startswith(b"%PDF")
+
+
+def test_speed_profiles_takes_no_pdf_option(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        command_line().parse_args(["speed-profiles", "--pdf", str(tmp_path / "a.pdf")])
+    assert "unrecognized arguments: --pdf" in capsys.readouterr().err
 
 
 def test_speed_profiles_writes_the_same_bytes_each_time(tmp_path: Path) -> None:

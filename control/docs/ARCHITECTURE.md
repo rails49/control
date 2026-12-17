@@ -273,7 +273,8 @@ src/tc49/
                             `tc49 generate` rewrites every TypeScript
                             file the UI is handed rather than keeps by hand;
                             `tc49 speed-profiles` records the speed profiles
-                            and draws their figure
+                            and draws their figure, the layout doc's SVG
+                            and the PDF the UI links to
                 sweep.py    the seeded workload generator and the fixed grid
                 metrics.py  metrics(trace) -> Metrics
                 speed_profiles.py  profiles() — `layout`, the scheduler and

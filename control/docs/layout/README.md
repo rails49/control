@@ -291,7 +291,8 @@ be standing at.
 
 The figure shows the speed this app writes to a train in ten situations, on
 a line of blocks with a model of the train in place of the track, and
-`uv run tc49 speed-profiles` draws it again. Situations 6 and 7 are the same
+`uv run tc49 speed-profiles` draws it again, here and as the PDF the UI links
+to as *Speed profiles* (`ui/public/speed-profiles.pdf`). Situations 6 and 7 are the same
 line, with one block that gives a passing speed: in 6 the train passes that
 block, and in 7 it stops in it.
 
