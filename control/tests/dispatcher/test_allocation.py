@@ -138,6 +138,42 @@ def test_a_crossing_train_is_named_by_the_transit_it_is_on() -> None:
     raise AssertionError("no picture followed a granted move")
 
 
+def test_a_started_request_names_the_block_its_train_stands_in_by_index() -> None:
+    """`standing` is the index in `route` of the block `trains` names for
+    the request's train, in every picture from `route_chosen` to the
+    request's end, and a request with no route has none."""
+    trace = run(*load("crossover-yard/meet"), Incremental)
+    routed = 0
+    for picture in pictures(trace):
+        for request in picture["requests"]:
+            if "route" not in request:
+                assert "standing" not in request
+                continue
+            routed += 1
+            route, standing = request["route"], request["standing"]
+            assert route[standing] == picture["trains"][request["train"]]
+    assert routed
+    assert any(len(chosen["route"]) >= 5 for chosen in events(trace, "route_chosen"))
+
+
+def test_standing_moves_with_trains_and_not_at_the_grant() -> None:
+    """With a move outstanding the train is recorded in the block it leaves,
+    so `standing` changes in the picture where `trains` changes for that
+    train and in no other."""
+    trace = run(*load("crossover-yard/meet"), Incremental)
+    moved = 0
+    for before, after in pairwise(pictures(trace)):
+        was = {each["id"]: each for each in before["requests"] if "route" in each}
+        for request in after["requests"]:
+            if request["id"] not in was:
+                continue
+            train = request["train"]
+            changed = request["standing"] != was[request["id"]]["standing"]
+            assert changed == (before["trains"][train] != after["trains"][train])
+            moved += changed
+    assert moved
+
+
 def picture_after(trace: str, line: dict[str, Any]) -> dict[str, Any]:
     """The first picture published after one trace line."""
     lines = events(trace)
