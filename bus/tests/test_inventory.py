@@ -1,5 +1,3 @@
-"""Tests of the inventory's rows and of the functions that read a topic."""
-
 import pytest
 
 from bus.inventory import (
@@ -147,8 +145,8 @@ def test_turning_a_throttle_is_a_pages_to_write() -> None:
 
 @pytest.mark.parametrize("topic", [RUN_WANTED, RUN, MODE_WANTED, MODE])
 def test_the_run_and_a_trains_mode_have_left_the_contract(topic: str) -> None:
-    """Power's three values replaced the run, and the railroad's driving mode a
-    train's mode (control's ADR-0078, control's ADR-0079)."""
+    """The contract has no run, and no mode of one train (control's ADR-0078,
+    control's ADR-0079)."""
     assert topic not in TOPICS
 
 

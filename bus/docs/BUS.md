@@ -504,7 +504,7 @@ Each set has one home:
 | --- | --- |
 | `driving` | `bus.inventory`, `DRIVINGS` |
 | `power` | `bus.inventory`, `POWERS` |
-| `power` on `device/track` | `bus.inventory`, `SUPPLY` |
+| `power` on `device/track` and `wanted/track` | `bus.inventory`, `SUPPLY` |
 | `occupancy` | `bus.inventory`, `OCCUPIED`, `CLEAR`, `UNKNOWN` |
 | `position` | `bus.inventory`, `CLOSED`, `THROWN` |
 | `track` on a CV request | `bus.inventory`, `CV_TRACKS` |
@@ -2387,16 +2387,16 @@ protocol reports and this row does not pretend to
 published happened, and one that is not published is no evidence that none
 occurred: where a participant cannot attribute a refusal to its own command it
 publishes nothing, and each translator's own doc says which those are.
-`layout` does not subscribe it.
+`layout` passes it over.
 It is for a UI, for a person to read, and nothing branches on it.
 
 Three of the observed rows are published today, all by a translator:
 `device/track` and `device/link`, the two `state/power` is folded from, and
 `device/point`. What `layout` takes readings from is `tc49/layout/sensor`,
-whose publisher is a detector and lives outside this repository — until one does, a person supplies the readings a
-physical run has no other source of, typing them a line at a time at a client
-of the broker like the camera that will replace it, which repeats each typed
-level once a second
+which the occupancy service publishes
+([its README](../../occupancy/service/README.md)). Without a detector a person
+types the readings a line at a time at a client of the broker, which repeats
+each typed level once a second
 ([#315](https://github.com/rails49/control/issues/315),
 [#379](https://github.com/rails49/control/issues/379),
 [bench/detector.py](../../control/src/tc49/bench/detector.py));
