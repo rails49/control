@@ -125,14 +125,14 @@ TOPICS: dict[str, Topic] = {
         )
     ),
     "tc49/dispatch/request_submitted": Topic(
-        ("id", "train", "depart", "dest", "after")
+        ("id", "train", "depart", "dest", "via", "after")
     ),
     "tc49/dispatch/placement_wanted": Topic(("train", "block"), browser=True),
     "tc49/dispatch/cancel_wanted": Topic(("id",), browser=True),
     "tc49/dispatch/arrival_wanted": Topic(("id",), browser=True),
     "tc49/dispatch/reorder_wanted": Topic(("id", "before"), browser=True),
     "tc49/dispatch/point_wanted": Topic(("addr", "position"), browser=True),
-    "tc49/dispatch/request_admitted": Topic(("id", "dest", "pruned")),
+    "tc49/dispatch/request_admitted": Topic(("id", "dest", "via", "pruned")),
     "tc49/dispatch/request_rejected": Topic(("id", "reason")),
     "tc49/dispatch/request_completed": Topic(("id",)),
     "tc49/dispatch/request_cancelled": Topic(("id", "reason")),
