@@ -284,6 +284,13 @@ for ([ADR-0026](adr/0026-two-blocks-ahead-is-full-speed.md)). A disputed
 block does not count as locked ahead, since no train is sent into it. A train
 that is refused its next move shows `stop`.
 
+A request may name **vias**, in route order. A via is a set of block ends the
+request's route goes through without the request ending there. It is not a
+stop: nothing ends there, nothing is published there, and a dwell does not
+apply there. A route may hold a block or a transit more than once, but not
+between two consecutive points of its request: the start, each via and the
+arrival.
+
 The waiting requests are a **list** a person can see, and the dispatcher
 serves them in its order: an earlier request gets the first claim, and a later
 one still starts when an earlier one cannot. A new request goes in after every

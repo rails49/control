@@ -525,8 +525,8 @@ The fastest a throttle runs a train in shunting
 **Request**:
 An order to deliver a train out through one end of its block and in through
 one of a set of arrival ends. It ends by arrival, by rejection or by
-cancellation. A train's later request starts where its earlier one ends, so
-two in a row send a train by way of a block. The waiting requests are a list
+cancellation. A request may name vias. A train's later request starts where
+its earlier one ends, so two in a row send a train by way of a block. The waiting requests are a list
 in the order the dispatcher serves them, and a person can cancel or reorder
 any request that has not started
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
@@ -546,10 +546,18 @@ A request names a set of them, all equally acceptable
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#requests)).
 _Avoid_: destination (a request has no single one), arrival side, platform
 
+**Via**:
+A set of block ends a request's route goes through without the request ending
+there, written as arrival ends are. A request names any number of them, in
+order. It is not a stop: nothing ends there, nothing is published there, and a
+dwell does not apply there.
+_Avoid_: way point, waypoint, intermediate stop
+
 **Route**:
 A train's full path for a request: an alternating sequence of blocks and
-transits, fixed when the train starts moving. It is a strict pass-through and a
-simple path ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
+transits, fixed when the train starts moving. It is a strict pass-through. No
+block or transit comes twice between two consecutive points of its request
+([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
 _Avoid_: itinerary, journey, plan
 
 **Lock**:
