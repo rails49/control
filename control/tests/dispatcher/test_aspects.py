@@ -169,8 +169,12 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
     before = aspects(state, frozenset())
     assert before[exit_of(layout, route, 0)] == "clear"
 
-    # it now reads occupied
-    state.table = replace(state.table, block_of={"t": route.blocks[1]})
+    # it now reads occupied: the head is in, and the move no longer outstanding
+    state.table = replace(
+        state.table,
+        block_of={"t": route.blocks[1]},
+        active={"t": replace(active, outstanding=None)},
+    )
     after = aspects(state, frozenset())
     assert after[exit_of(layout, route, 0)] == "stop"
     assert after[exit_of(layout, route, 1)] == "clear"
