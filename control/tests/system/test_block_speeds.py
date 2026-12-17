@@ -64,10 +64,10 @@ def test_a_train_passes_a_block_at_its_passing_speed_and_slows_in_the_next() -> 
     assert 10.0 < reached[2] < 60.0
 
 
-def written_to_c(c: dict[str, float]) -> list[tuple[str, float]]:
+def written_to_c(fields: dict[str, float]) -> list[tuple[str, float]]:
     """Every speed written to a train asked from `a` into `c.A`, with
-    maximum speed 60, where `c` gives `c`."""
-    railroad = Railroad(fields={"c": c}, maximum=60)
+    maximum speed 60, where `c` gives `fields`."""
+    railroad = Railroad(fields={"c": fields}, maximum=60)
     railroad.requests("c.A")
     steps(railroad, 8.0)
     for end in ("b.A", "b.B", "c.A", "c.B"):

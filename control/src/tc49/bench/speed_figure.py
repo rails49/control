@@ -18,11 +18,11 @@ from matplotlib.figure import Figure
 
 from tc49.bench.speed_profiles import (
     BLOCK_MM,
-    GAP_MM,
     MAX_SPEED_KMH,
     SCALE,
     STEP_S,
     TRAIN_MM,
+    TRANSIT_MM,
     Run,
     Sample,
 )
@@ -278,8 +278,8 @@ def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
         " whose far signal that is, in the block and in the transit before"
         " it.\n"
         "Under red it is the train's maximum speed, or the block's stopping"
-        f" speed where that applies (3 and {len(driven)}).\n"
-        f"Scale {SCALE}. Blocks {BLOCK_MM} mm, transits {GAP_MM} mm. Train"
+        " speed where that applies.\n"
+        f"Scale {SCALE}. Blocks {BLOCK_MM} mm, transits {TRANSIT_MM} mm. Train"
         f" {TRAIN_MM} mm, maximum speed {MAX_SPEED_KMH:g} km/h, acceleration"
         f" {ACCELERATION_KMH_S:g} and deceleration {DECELERATION_KMH_S:g} km/h"
         f" per second, full power {FULL_POWER_PERCENT:g} %.",

@@ -41,7 +41,7 @@ checkout."""
 
 SCALE = "N"
 BLOCK_MM = 1200
-GAP_MM = 600
+TRANSIT_MM = 600
 """The length of a transit: the track between one block's far sensor and the
 next block's entry sensor."""
 TRAIN_MM = 400
@@ -50,7 +50,7 @@ MAX_SPEED_KMH = 80.0
 PARAMETERS: dict[str, str | float] = {
     "scale": SCALE,
     "block_mm": BLOCK_MM,
-    "between_blocks_mm": GAP_MM,
+    "transit_mm": TRANSIT_MM,
     "train_mm": TRAIN_MM,
     "acceleration": ACCELERATION_KMH_S,
     "deceleration": DECELERATION_KMH_S,
@@ -147,7 +147,7 @@ class Line:
             far = entry + layout.blocks[name]
             self._sensors[f"{name}.A"], self._sensors[f"{name}.B"] = entry, far
             spans[name] = (entry, far)
-            entry = far + GAP_MM
+            entry = far + TRANSIT_MM
         passing = {
             name: float(given["passing_speed"])
             for name, given in blocks.items()
