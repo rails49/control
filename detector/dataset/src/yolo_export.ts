@@ -20,7 +20,8 @@ import { planArchive, type ImageDecoder, type Span, type TilePlan } from './yolo
  *     r49-commit        the rails49/r49 commit read; absent with --in
  *
  * Each labeled-complete image is resampled to `--dpt` (`detector.dpt` when
- * absent), has its exclusion zones blacked out, and is cut into
+ * absent), has its exclusion zones and the boxes of the dropped parts blacked
+ * out, and is cut into
  * `detector.canvas` tiles at the positions `inputLayout` gives, the same ones
  * `detect` cuts at run time. No image is assigned to a split: `train.py`
  * splits by the held-out list. `tiles.json` names the
@@ -200,7 +201,7 @@ async function exportArchive(
     // Decoded once to raw pixels at the target size; each tile is cut from that.
     const bytes = (await archive.getImage(image.filename))!;
     const resampled = await decodeResampled(bytes, image.size);
-    blackOut(resampled, image.zones);
+    blackOut(resampled, image.blackedOut);
     const { data, ...raw } = resampled;
 
     for (const tile of image.tiles) {
@@ -298,7 +299,7 @@ async function main(): Promise<void> {
       `Exported ${tally.imagesExported} images (${tally.carLabels} car labels) from ${tally.archives} archives.`,
       `  ${tally.tiles} tiles`,
       `  ${tally.imagesSkipped} images skipped: not labeled complete, or no label file`,
-      `  ${tally.carsInZone} cars left out: wholly in an exclusion zone`,
+      `  ${tally.carsInZone} cars left out: no part outside the exclusion zones is as long as a car is wide`,
       `  ${tally.carsShortened} cars shortened: partly in an exclusion zone`,
       `  ${tally.carsOutside} cars left out: their box is outside the image`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,

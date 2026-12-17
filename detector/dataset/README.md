@@ -81,8 +81,12 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   `@rails49/r49` decides.
 * A car's span is cut to its parts outside the exclusion zones, by
   `spansOutsideZones` from `@rails49/r49`. Each part is a label of its own, so
-  a car a zone cuts in two has two, with the same `id` in `tiles.json`. A part
-  has no minimum length. A car wholly in a zone has no label, and its class is
+  a car a zone cuts in two has two, with the same `id` in `tiles.json`.
+* A part that a zone cut is a label only if it is at least `carWidthPx` long at
+  the target DPT. A shorter part is dropped: it has no label and is not in
+  `tiles.json`, and its box, the part's span at the car width, is blacked out
+  as the zones are. A label no zone touches is kept, however short. A car with
+  no part left, such as one wholly in a zone, has no label, and its class is
   not checked. The run reports how many cars it left out and how many it
   shortened, a car cut in two as one. The archive's labels do not change.
 * A car whose box does not overlap the image is in no tile and not in
@@ -91,7 +95,7 @@ The rules it applies are `SPEC.md` § YOLO annotations:
   left out.
   A box that reaches past the image's edge is kept, clipped at the edge.
 * An image's cars in `tiles.json` are its labels' parts outside the zones, less
-  those outside the image, as spans in the resampled frame, unclamped. Each is in at least one tile.
+  the dropped parts and those outside the image, as spans in the resampled frame, unclamped. Each is in at least one tile.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
@@ -100,13 +104,13 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
 manifest, the archive's images with their labels and an image decoder in, and
-per image the resampled size, the exclusion zones at that size, the cars left
+per image the resampled size, the areas to black out at that size, the cars left
 out for a zone and for being outside the image, the cars shortened, the tiles
 with their label lines, and warnings, or the reasons it is fatal. Nothing in it touches the filesystem or `sharp`,
 and it is where the tests point; `src/yolo_export.ts` only walks directories,
 decodes, writes what it is handed and reports, and names every fatal image of
 an archive before writing any of it. `blackOut` in `src/yolo_pixels.ts` blacks
-out the zones of the resampled pixels. The car box itself is not there:
+out those areas of the resampled pixels. The car box itself is not there:
 `carWidthPx` and `spanToPolygon` are `@rails49/detector`'s, so that the width
 constant has one home.
 
