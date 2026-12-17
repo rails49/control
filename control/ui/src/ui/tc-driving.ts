@@ -650,10 +650,11 @@ export class TcDriving extends LitElement {
   /**
    * The button under the slider (ui/THROTTLE.md): the reverser where the
    * train stands, the slider is at 0 and the brake is not held, and the brake,
-   * held and not latched, everywhere else. One button for both, so the brake
-   * let go of becomes the reverser under the pointer or key that held it.
-   * The brake is held and let go of as a momentary function's button is
-   * (`heldButton`). A press of the reverser flips it and sends nothing.
+   * held and not latched, everywhere else. The brake is held and let go of
+   * as a momentary function's button is (`heldButton`). It is one button for
+   * both, so the click that follows the brake's pointer coming up lands here
+   * and flips nothing (`brakeClick`). A press of the reverser flips it and
+   * sends nothing.
    */
   private underSlider(cab: Cab) {
     const brake = this.braked !== null || this.slider > 0 || cab.speed !== 0;
