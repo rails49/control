@@ -573,6 +573,7 @@ entries:
   - { at: "06:02", train: freight_1, to: [dn_e, up_e], dwell: 2, description: meets the express }
   - { at: "06:10", train: freight_1, turn: true }
   - { at: "06:12", train: freight_1, to: [yard_w.B] }
+  - { at: "06:20", train: freight_1, to: [yard_w.B], via: [[dn_e, up_e]] }
 ```
 
 All six fields, and nothing else. `trains` may be an empty map and `entries`
@@ -599,8 +600,16 @@ an empty list.
   - `to` is a non-empty list of arrival ends, each `<block>.<end>` or a bare
     `<block>` meaning either end.
   - `turn: true` is a turn-round.
+  - `via` is the vias, a list in route order. Each item is one end or a
+    non-empty list of ends, each written as an end of `to` is. The train
+    passes one end of each via in order without the entry ending there. It
+    goes only with `to`. An empty list reads as none. The store writes each
+    via as a list, `via: [up_w]` as `via: [[up_w]]`, and leaves `via` out
+    where there is none. Two entries that differ only in `via` are two
+    entries.
   - `dwell` is a whole number of fast-clock minutes, 0 or more, and 0 where
-    left out. It goes only with `to`.
+    left out. It goes only with `to`. It is stood where the entry ends, not
+    at a via.
   - `description` is text and may be left out.
   - Any other key is refused.
 
