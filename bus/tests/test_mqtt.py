@@ -1,10 +1,4 @@
-"""Tests at the MqttBus seam: the bus contract kept over a real broker.
-
-Against a `mosquitto` on a free port, one per test, so no test sees another's
-retained values (`rails49_testing.broker`). Skipped where no `mosquitto` is
-installed, and failed rather than skipped under CI, where the broker is part
-of the gate (#369, #423).
-"""
+"""Tests of `MqttBus` against a real broker, one per test."""
 
 import json
 import threading
@@ -28,9 +22,7 @@ ALLOCATION = "tc49/dispatch/state/allocation"
 
 @pytest.fixture
 def raw(broker: Broker) -> Iterator[paho.Client]:
-    """A client on this test's broker that is not ours: what any other
-    participant can send and see, the bus contract being JSON on named topics
-    and nothing about who is speaking (BUS.md, rule 4)."""
+    """A client that is not ours, as any other participant may be."""
     client = paho.Client(CallbackAPIVersion.VERSION2, protocol=paho.MQTTv311)
     client.connect("127.0.0.1", broker.port)
     client.loop_start()
@@ -44,9 +36,8 @@ def raw(broker: Broker) -> Iterator[paho.Client]:
 
 @pytest.fixture
 def saving(broker: Broker, tmp_path: Path) -> Iterator[Callable[[], MqttBus]]:
-    """Make a client on this test's broker that keeps its saved copy in one
-    directory, the same for every client the test makes: what the apps on one
-    box share across a restart (#1586)."""
+    """Makes clients that keep their saved copies in one directory, as the apps
+    on one box do."""
     saved = _saved(tmp_path)
     saved.mkdir()
     made: list[MqttBus] = []
@@ -65,24 +56,18 @@ def saving(broker: Broker, tmp_path: Path) -> Iterator[Callable[[], MqttBus]]:
 
 
 def _saved(tmp_path: Path) -> Path:
-    """The directory the `saving` clients share."""
     return tmp_path / "saved"
 
 
 def _restarted(broker: Broker) -> None:
-    """The broker stopped and started again, holding nothing: it keeps no
-    persistence (control's ADR-0054)."""
+    """The broker comes back holding nothing: it keeps no persistence."""
     broker.stop()
     broker.start()
 
 
 def _through(writer: MqttBus, witness: MqttBus, topic: str, payload: Payload) -> None:
-    """Publish, and come back once the broker has passed it on.
-
-    What it takes to say a subscription is *late*: a publish is handed to the
-    client's network thread, so without this a test would be racing its own
-    writer rather than showing what a subscriber gets.
-    """
+    """Publish, and return once the broker has passed it on, so that a
+    subscription made next is late."""
     heard: list[Payload] = []
     witness.subscribe(topic, lambda topic, payload: heard.append(payload))
     writer.publish(topic, payload)
@@ -90,8 +75,7 @@ def _through(writer: MqttBus, witness: MqttBus, topic: str, payload: Payload) ->
 
 
 def test_the_binding_is_a_bus(buses: Callable[[], MqttBus]) -> None:
-    """Checked where it matters, which is at type-check time: an app is
-    handed `Bus` and cannot name which binding it got (control's ADR-0059)."""
+    """The annotation is the test: Pyright checks that `MqttBus` is a `Bus`."""
     bus: Bus = buses()
 
     assert bus.last_values == {}
@@ -122,8 +106,7 @@ def test_event_published_before_a_subscriber_does_not(
 
     assert seen == []
 
-    # And the subscription is live, so the silence above is the event topic
-    # not being replayed rather than nothing working.
+    # The subscription is live, so the silence above is the event not replayed.
     writer.publish(SENSOR, {"addr": "b.A"})
     assert drained(reader, lambda: seen == ["b.A"])
 
@@ -138,8 +121,7 @@ def test_a_handler_runs_on_the_thread_thatdrained(
     )
 
     writer.publish(POWER, {"power": "off"})
-    # The value has reached the client — it is in `last_values`, which the
-    # network thread writes — and no handler has run.
+    # The value has reached the client, and no handler has run.
     assert until(lambda: POWER in reader.last_values)
     assert threads == []
 
@@ -161,8 +143,6 @@ def test_a_state_payload_is_stamped_from_wall_time(
     writer.publish(POWER, {"at": 1.0, "power": "on"})
     assert drained(reader, lambda: len(seen) == 1)
 
-    # The stamp the caller supplied is gone, and what stands is this instant
-    # on the clock every process on the broker shares.
     assert before <= seen[0]["at"] <= time.time()
     assert list(seen[0]) == ["at", "power"]
 
@@ -212,8 +192,6 @@ def test_last_values_holds_the_state_topics_heard(
     assert until(lambda: POWER in reader.last_values)
     settle(reader)
 
-    # The event topic is nowhere in the picture: only a state topic keeps a
-    # last value, and it is the writer's own row too.
     assert list(reader.last_values) == [POWER]
     assert reader.last_values[POWER]["power"] == "on"
     assert list(writer.last_values) == [POWER]
@@ -226,8 +204,6 @@ def test_an_unreadable_payload_is_dropped(
     seen: list[Payload] = []
     reader.subscribe("tc49/#", lambda topic, payload: seen.append(payload))
 
-    # What any other participant on the broker can send: a payload proves
-    # nothing about its sender, and a handler is given nothing it cannot read.
     raw.publish(SENSOR, b"{not json", qos=0)
     settle(reader)
     assert seen == []
@@ -253,11 +229,6 @@ def test_a_cleared_retained_value_leaves_the_picture(
 def test_clearing_takes_the_row_off_the_broker(
     buses: Callable[[], MqttBus], broker: Broker
 ) -> None:
-    """The other half of the row above, from our side: what a reload does to
-    the rows of the railroad that left. A client connecting afterwards is
-    handed nothing on that topic, which is the whole point — a retained value
-    outlives the process that wrote it (control's ADR-0059 decision 3,
-    control's ADR-0060)."""
     writer = buses()
     writer.publish(POWER, {"power": "on"})
     assert until(lambda: POWER in writer.last_values)
@@ -272,8 +243,6 @@ def test_clearing_takes_the_row_off_the_broker(
 
 
 def test_an_event_topic_has_nothing_to_clear(buses: Callable[[], MqttBus]) -> None:
-    """Only a state topic is retained, so asking for an event topic is a bug
-    in the caller rather than a no-op to absorb."""
     with pytest.raises(ValueError):
         buses().clear(SENSOR)
 
@@ -281,11 +250,6 @@ def test_an_event_topic_has_nothing_to_clear(buses: Callable[[], MqttBus]) -> No
 def test_forgetting_drops_the_subscriptions_at_the_broker_too(
     buses: Callable[[], MqttBus],
 ) -> None:
-    """What a reload does to the app that was running: its handlers go, and
-    the filters go at the broker with them, so nothing arrives for a railroad
-    nobody is running. Subscribing again is also what makes the broker send
-    its retained values a second time, which is how what comes next reads
-    them."""
     writer, reader = buses(), buses()
     heard: list[str] = []
     reader.subscribe("tc49/#", lambda topic, payload: heard.append(topic))
@@ -297,7 +261,7 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
     settle(reader)
     assert heard == [SENSOR], "a forgotten filter still delivered"
 
-    # And the retained picture comes again to whatever subscribes next.
+    # The broker sends its retained values again to whatever subscribes next.
     writer.publish(POWER, {"power": "on"})
     again: list[str] = []
     reader.subscribe("tc49/#", lambda topic, payload: again.append(topic))
@@ -305,8 +269,6 @@ def test_forgetting_drops_the_subscriptions_at_the_broker_too(
 
 
 def test_a_wait_ends_when_a_message_arrives(buses: Callable[[], MqttBus]) -> None:
-    """What a loop waits on so that it takes a message when it arrives,
-    rather than at the end of its period (rails49/.github#88)."""
     writer, reader = buses(), buses()
     reader.subscribe(SENSOR, lambda topic, payload: None)
     threading.Timer(0.2, writer.publish, (SENSOR, {"addr": "a.A"})).start()
@@ -373,15 +335,12 @@ def test_after_a_forget_a_message_queued_before_it_does_not_end_a_wait(
 def test_the_payload_on_the_wire_is_json(
     buses: Callable[[], MqttBus], raw: paho.Client
 ) -> None:
-    """One shape, so a client that is not ours reads what we publish and we
-    read what it sends: the bus is JSON on named topics (BUS.md)."""
     bus = buses()
     wire: list[bytes] = []
     raw.on_message = lambda client, userdata, message: wire.append(message.payload)
 
     bus.publish(POWER, {"power": "on"})
-    # A state topic, so the broker has it waiting whenever the raw client's
-    # subscription lands and there is no race to lose.
+    # Retained, so it does not matter when this subscription lands.
     raw.subscribe(POWER, qos=0)
 
     assert until(lambda: len(wire) == 1)
@@ -393,8 +352,6 @@ def test_the_payload_on_the_wire_is_json(
 def test_a_text_on_the_wire_is_its_utf8_retained(
     buses: Callable[[], MqttBus], raw: paho.Client
 ) -> None:
-    """A widget's text is raw, not JSON and not stamped, and a page opened
-    later finds it on the broker (control's ADR-0087 d.4, #941)."""
     bus = buses()
     text = "tc49/ui/state/text/track-A"
     wire: list[bytes] = []
@@ -412,9 +369,6 @@ def test_a_text_on_the_wire_is_its_utf8_retained(
 def test_a_lost_connection_is_said_and_retried(
     broker: Broker, buses: Callable[[], MqttBus], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """What a client that rejoins does about its broker going away: keep
-    running, and let a person watching the container see it (control's
-    ADR-0050, control's ADR-0059). The apps do not rejoin (#1210)."""
     bus = buses()
     bus.subscribe(POWER, lambda topic, payload: None)
 
@@ -423,15 +377,11 @@ def test_a_lost_connection_is_said_and_retried(
     assert "lost" in capsys.readouterr().err
 
     broker.start()
-    # Reconnected on the client's own backoff, whose first step is a second.
+    # The client first retries after a second.
     assert bus.wait_connected(timeout=30.0)
 
 
 def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> None:
-    """A broker that restarted holds none of the rows the app wrote, and the
-    app publishes a row only when its value moves, so a rejoined app would
-    leave them missing for good (#1210). It ends instead, and a restart
-    brings it up cold."""
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
         assert bus.wait_connected()
@@ -451,8 +401,6 @@ def test_an_app_that_does_not_rejoin_ends_at_the_next_drain(broker: Broker) -> N
 def test_an_app_that_does_not_rejoin_still_waits_for_its_first_broker(
     broker: Broker,
 ) -> None:
-    """Only a connection that landed ends the app: one started before its
-    broker waits for it (control's ADR-0059, decision 5)."""
     broker.stop()
     bus = MqttBus(port=broker.port, rejoin=False)
     try:
@@ -469,15 +417,11 @@ def test_a_broker_address_is_a_host_and_a_port() -> None:
 
 
 def test_an_ipv6_broker_address_keeps_its_colons_and_loses_its_brackets() -> None:
-    """What a connection is opened on is the name, not the written form:
-    `getaddrinfo` resolves `::1` and refuses `[::1]`."""
     assert address("[::1]:1883") == ("::1", 1883)
 
 
 @pytest.mark.parametrize("written", ("broker", "broker:", ":1883", "broker:mqtt"))
 def test_an_address_that_is_not_one_is_refused_in_words(written: str) -> None:
-    """A person mistyping a flag reads what to write instead, which is what
-    the app's command line prints back."""
     with pytest.raises(ValueError, match="<host>:<port>"):
         address(written)
 
@@ -520,8 +464,6 @@ def test_the_brokers_row_wins_over_the_saved_copy(
 def test_a_cleared_row_does_not_come_back_after_the_broker_restarts(
     saving: Callable[[], MqttBus], broker: Broker
 ) -> None:
-    """What loading another railroad does: its block names never meet the
-    railroad that left (control's ADR-0071 decision 2)."""
     writer = saving()
     writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
     writer.clear(ALLOCATION)
@@ -538,8 +480,6 @@ def test_a_cleared_row_does_not_come_back_after_the_broker_restarts(
 def test_a_row_not_in_the_list_is_not_saved(
     saving: Callable[[], MqttBus], tmp_path: Path
 ) -> None:
-    """A saved point or speed would come back after a restart, and a train
-    could start moving on it (control's ADR-0054)."""
     saving().publish(POWER, {"power": "on"})
 
     assert list(_saved(tmp_path).iterdir()) == []
@@ -626,7 +566,6 @@ def test_a_copy_that_cannot_be_deleted_is_said_and_the_row_still_cleared(
 def test_a_binding_given_no_directory_reads_no_saved_copy(
     saving: Callable[[], MqttBus], buses: Callable[[], MqttBus], broker: Broker
 ) -> None:
-    """What the tests, `bench` and a dev box run on: today's binding."""
     writer = saving()
     writer.publish(ALLOCATION, {"trains": {"ic": "yard_w"}})
     writer.close()
