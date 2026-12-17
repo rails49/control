@@ -605,13 +605,13 @@ export class TcStock extends LitElement {
   }
 
   /** A train's facts: how many cars, its length, its kind, its priority. Its
-   *  photo is its first locomotive's, and a dot in its colour is before its
+   *  photo is the one `TrainRow` names, and a dot in its colour is before its
    *  name. */
   private trainCard(train: TrainRow, chosen: boolean) {
     const count = train.entries.length;
     return this.card(
       "train",
-      train.locomotive,
+      train.photo,
       html`${dot(train.colour)}${train.train}`,
       html`<span>${count} ${count === 1 ? "car" : "cars"}</span
         ><span>${train.length === null ? "—" : `${train.length} mm`}</span
@@ -1805,16 +1805,15 @@ export class TcStock extends LitElement {
   // --- the train's editor --------------------------------------------------
 
   /**
-   * The train editor, from the top as the mockup draws it (#980): the first
-   * locomotive's photo, the name, the priority, the cars as a strip of
+   * The train editor, from the top as the mockup draws it (#980): the
+   * train's photo, the name, the priority, the cars as a strip of
    * tiles head first with Add at its end, and what follows from them, with
    * Unmake at the top right. Every edit is the roster's to hold and the save's to
    * write. Placing the train is the run view's (ADR-0039).
    */
   private trainEditor(train: TrainRow) {
     const name = train.train;
-    const pictured =
-      train.locomotive !== null && this.hasPhoto(train.locomotive);
+    const pictured = train.photo !== null && this.hasPhoto(train.photo);
     return html`
       ${this.head(
         "Train",
@@ -1830,7 +1829,7 @@ export class TcStock extends LitElement {
       )}
       <div class="body train-editor" @dragover=${this.nearEdge}>
         <div class="photo-frame">
-          ${pictured ? this.photo(train.locomotive) : this.noPhoto()}
+          ${pictured ? this.photo(train.photo) : this.noPhoto()}
         </div>
         <div class="grid">
           <sl-input

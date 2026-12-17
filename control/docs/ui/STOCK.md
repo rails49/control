@@ -55,7 +55,8 @@ priority; its name has a dot in the train's colour before it. **Cards are in ord
 passenger, freight, special, then a train's mixed and light engine, and
 anything without a kind last
 ([#1035](https://github.com/rails49/control/issues/1035)). A car's card shows its model's photo and a train's its first
-locomotive's. **Every photo is shown whole**
+locomotive's, or its first car's where it has no locomotive.
+**Every photo is shown whole**
 (`object-fit: contain`) on white: train cars are wide and low, and a crop cuts
 off the end that tells two apart. Product photos are shot on white, so the
 space beside or above the photo matches it in either theme.
@@ -558,7 +559,8 @@ passes.
 From the top, as the mockup draws it
 ([#980](https://github.com/rails49/control/issues/980)).
 
-**The picture**: the first locomotive's model photo, or *No photo*.
+**The picture**: the model photo of the first locomotive, or of the first car
+where the train has no locomotive, or *No photo*.
 
 **Name**: any characters. Refused when empty — *A train needs a name.* — or
 when another train has it — *There is already a train 'IC 721'.* — and the
@@ -674,8 +676,9 @@ where one model's picture hangs below its document
 anything but `200` the frame reads *No photo*: nothing on a model's document
 says whether there is one, so an image that did not load is the whole of how
 this screen learns there is none. **A car shows its model's photo**, and a
-train its first locomotive's: the picture says what the product looks like,
-and ten identical hoppers have one between them
+train its first locomotive's, or its first car's where it has no locomotive.
+Where that photo does not load, no other car's is tried. The picture says what the product
+looks like, and ten identical hoppers have one between them
 ([ADR-0061](../adr/0061-stock-with-nothing-of-its-own-is-named-by-its-model.md)).
 
 **In the model editor, dropping an image file on the frame, at any time, makes
@@ -1100,7 +1103,8 @@ decoder press published.
 
 `ui/test/photos.test.ts` mounts the same app against a camera, with
 `toJpeg` replaced: the photo route a model's, a car's and a train's card show,
-*No photo* where it did not load, a dropped and a chosen file reaching
+*No photo* where it did not load, the first car's photo on the card and in the
+editor of a train of wagons only, a dropped and a chosen file reaching
 `PUT /catalogue/<model>/photo` as the conversion's output under `image/jpeg`
 once the view is left, a file that is no picture and one the browser cannot read refused in
 words, the frame while the camera is waited on and the disabled press with it, the

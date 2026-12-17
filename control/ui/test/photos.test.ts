@@ -188,6 +188,45 @@ describe("a card's photo", () => {
   });
 });
 
+describe("the photo of a train of wagons only", () => {
+  beforeEach(() => {
+    store.documentOf = () => ({
+      roster: "toy",
+      cars: {},
+      trains: { rake: { colour: "orange", cars: [{ model: "hbis" }, { model: "ic2000" }] } },
+    });
+    store.catalogue = {
+      hbis: { model: "hbis", name: "Hbis", kind: "freight", length: 160 },
+      ic2000: { model: "ic2000", name: "IC 2000", kind: "passenger", length: 300 },
+    };
+  });
+
+  /** Where the train editor's photo frame is pointed. */
+  function edited(shell: TcApp): string | null {
+    return part(shell, ".train-editor .photo-frame img")?.getAttribute("src") ?? null;
+  }
+
+  it("is its first car's, on its card and in its editor", async () => {
+    const shell = await opened();
+    await tab(shell, "trains");
+
+    expect(card(shell, "train")).toBe("/catalogue/hbis/photo");
+    expect(edited(shell)).toBe("/catalogue/hbis/photo");
+  });
+
+  it("is No photo where the first car's does not load, and no other car's", async () => {
+    const shell = await opened();
+    await tab(shell, "trains");
+    part(shell, "button.card.train .frame img")!.dispatchEvent(new Event("error"));
+    await settled(shell);
+
+    expect(card(shell, "train")).toBeNull();
+    expect(text(shell, "button.card.train .frame")).toBe("No photo");
+    expect(edited(shell)).toBeNull();
+    expect(text(shell, ".train-editor .photo-frame")).toBe("No photo");
+  });
+});
+
 describe("a file dropped or chosen", () => {
   it("reaches PUT /catalogue/<model>/photo as the conversion's output, once the view is left", async () => {
     const shell = await opened();

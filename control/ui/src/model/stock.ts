@@ -537,9 +537,10 @@ export interface TrainRow {
   length: number | null;
   kind: string | null;
   functions: Fn[];
-  /** The model of its first locomotive, head first, whose photo is the
-   *  train's on its card; `null` where it has none. */
-  locomotive: string | null;
+  /** The model whose photo the train shows: its first locomotive's, head
+   *  first, or its first car's where it has no locomotive. `null` where it
+   *  has no cars, or the documents have not got the first. */
+  photo: string | null;
   priority: number | null;
   colour: TrainColour;
   placed: boolean;
@@ -838,7 +839,7 @@ export class Stock {
         length: trainLength(made, this.doc, this.models),
         kind: trainKind(made, this.doc, this.models),
         functions: trainFunctions(made, this.doc, this.models),
-        locomotive: this.locomotive(made),
+        photo: this.trainPhoto(made),
         priority: made.priority ?? null,
         colour: made.colour,
         placed: onLayout.has(train),
@@ -850,12 +851,12 @@ export class Stock {
       );
   }
 
-  private locomotive(train: RosterTrain): string | null {
-    for (const entry of train.cars ?? []) {
-      const one = stands(entry, this.doc, this.models);
-      if (one?.kind === LOCOMOTIVE) return one.model;
-    }
-    return null;
+  private trainPhoto(train: RosterTrain): string | null {
+    const cars = (train.cars ?? []).map((entry) =>
+      stands(entry, this.doc, this.models),
+    );
+    const shown = cars.find((one) => one?.kind === LOCOMOTIVE) ?? cars[0];
+    return shown?.model ?? null;
   }
 
   private entry(entry: Coupled): EntryRow {

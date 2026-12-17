@@ -181,6 +181,19 @@ describe("making up a train", () => {
     expect(screen.roster.trains.ore!.cars).toEqual([{ model: "hopper" }]);
   });
 
+  it("shows its first car's photo until a locomotive is put in it", () => {
+    const screen = stock(EMPTY);
+    const loco = screen.newCar("arnold-ce68")!;
+    const photo = () => screen.trains()[0]!.photo;
+    screen.addTrain("ore");
+    expect(photo()).toBeNull();
+    screen.append("ore", { model: "hopper" });
+    screen.append("ore", { model: "van" });
+    expect(photo()).toBe("hopper");
+    screen.append("ore", { car: loco });
+    expect(photo()).toBe("arnold-ce68");
+  });
+
   it("is New train, then New train (2), with nothing in it", () => {
     const screen = stock(EMPTY);
     expect(screen.newTrain()).toBe("New train");
