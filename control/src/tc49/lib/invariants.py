@@ -379,6 +379,15 @@ class _Journey:
     standing: int  # index into `blocks` of the block the train is recorded in
     refused: bool  # its request was refused since its last grant
 
+    def ahead(self) -> list[int]:
+        """The indices into `blocks` past `standing`, each block at the first
+        of them only: a lock is held for the nearer visit to a block."""
+        return [
+            i
+            for i in range(self.standing + 1, len(self.blocks))
+            if self.blocks[i] not in self.blocks[self.standing : i]
+        ]
+
 
 def _journeys(view: View) -> Iterator[_Journey]:
     """Every started request whose train is recorded in the block of its route
@@ -632,9 +641,10 @@ def adr_0026_two_blocks_ahead(view: View) -> list[str]:
     for journey in _journeys(view):
         cars = occupied.get(journey.train, ())
         ahead = [
-            block
-            for block in journey.blocks[journey.standing + 1 :]
-            if locks.get(block) == journey.train and block not in cars
+            journey.blocks[i]
+            for i in journey.ahead()
+            if locks.get(journey.blocks[i]) == journey.train
+            and journey.blocks[i] not in cars
         ]
         if len(ahead) > 2:
             lines.append(f"{journey.train} holds {ahead} ahead")
@@ -652,7 +662,7 @@ def adr_0029_block_with_its_transit(view: View) -> list[str]:
     lines: list[str] = []
     for journey in _journeys(view):
         occupies = occupied.get(journey.train, ())
-        for i in range(journey.standing + 1, len(journey.blocks)):
+        for i in journey.ahead():
             block, transit = journey.blocks[i], journey.transits[i - 1]
             if (
                 locks.get(block) == journey.train
@@ -909,8 +919,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(
         "0007",
-        "A started request's route ends at one of the arrival ends the request"
-        " named.",
+        "A started request's route ends at one of the arrival ends the request named.",
         (ALLOCATION,),
         adr_0007_route_ends_at_an_arrival,
     ),
@@ -3542,8 +3551,7 @@ def adr_0093_points_had_their_gap(
 HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0002",
-        "Once a request has a route, the route does not change until the"
-        " request ends.",
+        "Once a request has a route, the route does not change until the request ends.",
         (ALLOCATION, ROUTE_CHOSEN, *ENDED),
         adr_0002_route_is_fixed,
     ),
@@ -3596,7 +3604,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0031",
-        "No traction is written for a move before the `align` naming its" " transit.",
+        "No traction is written for a move before the `align` naming its transit.",
         (ALIGN, MOVE, EVERY_TRACTION, TAKEN),
         adr_0031_no_traction_before_align,
     ),
@@ -3647,7 +3655,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0049",
-        "A request cancelled while its move is outstanding gets no further" " grant.",
+        "A request cancelled while its move is outstanding gets no further grant.",
         (CANCEL_WANTED, MOVE_GRANTED, LOCK_RELEASED, *ENDED),
         adr_0049_no_grant_after_cancel,
     ),
@@ -3738,7 +3746,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0077",
-        "A placement releases the train's previous block only if the train held" " it.",
+        "A placement releases the train's previous block only if the train held it.",
         (TRAIN_PLACED, ALLOCATION, LOCK_RELEASED),
         adr_0077_placement_releases_its_own,
     ),
@@ -3767,7 +3775,7 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     ),
     HistoryInvariant(
         "0079",
-        "The throttle holding a train never changes to another without a" " release.",
+        "The throttle holding a train never changes to another without a release.",
         (TAKEN,),
         adr_0079_holder_changes_by_release,
     ),
