@@ -35,6 +35,7 @@ from tc49.lib.layout import (
     check_name,
 )
 from tc49.lib.roster import Roster
+from tc49.lib.vias import read_vias
 
 
 @dataclass(frozen=True)
@@ -164,18 +165,13 @@ def _checked(entry: str, layout: Layout, where: str) -> str:
 def _vias(via: Any, layout: Layout, where: str) -> tuple[tuple[str, ...], ...]:
     """A request's `via`: a list in route order, each item one end or a
     non-empty list of ends."""
-    if not isinstance(via, list):
-        raise TypeError(f"{where}: 'via' must be a list of vias")
-    vias: list[tuple[str, ...]] = []
-    for item in cast(list[Any], via):
-        ends = cast(list[Any], item) if isinstance(item, list) else [item]
-        if not ends or not all(isinstance(end, str) for end in ends):
-            raise ValueError(
-                f"{where}: each 'via' must be an end or a non-empty list of ends,"
-                f" got {item!r}"
-            )
-        vias.append(tuple(_checked(end, layout, f"{where}: via") for end in ends))
-    return tuple(vias)
+    try:
+        vias = read_vias(via)
+    except (TypeError, ValueError) as error:
+        raise type(error)(f"{where}: {error}") from None
+    return tuple(
+        tuple(_checked(end, layout, f"{where}: via") for end in ends) for ends in vias
+    )
 
 
 def _check_departure_end(depart: str, layout: Layout, where: str) -> None:

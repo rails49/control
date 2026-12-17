@@ -175,6 +175,7 @@ from tc49.lib.settings import (
     without_sensors,
 )
 from tc49.lib.timetable import Entry, read_entry, read_time
+from tc49.lib.vias import read_vias
 
 
 @dataclass(frozen=True)
@@ -200,32 +201,20 @@ def gesture(payload: object) -> Gesture | None:
     ends = cast(list[object], dest)
     if not all(isinstance(end, str) for end in ends):
         return None
-    if not isinstance(via, list):
+    try:
+        vias = read_vias(via)
+    except (TypeError, ValueError):
         return None
-    vias: list[tuple[str, ...]] = []
-    for item in cast(list[object], via):
-        named = cast(list[object], item) if isinstance(item, list) else [item]
-        if not named or not all(isinstance(end, str) for end in named):
-            return None
-        vias.append(tuple(cast(list[str], named)))
-    return Gesture(train, tuple(cast(list[str], ends)), tuple(vias))
+    return Gesture(train, tuple(cast(list[str], ends)), vias)
 
 
 def requested_vias(payload: dict[str, object]) -> tuple[tuple[str, ...], ...] | None:
     """A request's `via`, in route order, each via its ends; `()` where it is
     absent. None where it is not a list of non-empty lists of strings."""
-    stated = payload.get("via", [])
-    if not isinstance(stated, list):
+    try:
+        return read_vias(payload.get("via", []), bare=False)
+    except (TypeError, ValueError):
         return None
-    vias: list[tuple[str, ...]] = []
-    for item in cast(list[object], stated):
-        if not isinstance(item, list) or not item:
-            return None
-        ends = cast(list[object], item)
-        if not all(isinstance(end, str) for end in ends):
-            return None
-        vias.append(tuple(cast(list[str], ends)))
-    return tuple(vias)
 
 
 def named_train(payload: object) -> str | None:
