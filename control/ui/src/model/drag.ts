@@ -152,7 +152,7 @@ export class Drag {
 
   /** What a drop at `point` asks for: the block under it in thirds, or
    *  nothing on bare paper, or on one of the train's own blocks while no via
-   *  is marked. */
+   *  is marked. A mark on the block dropped on is left out. */
   private proposed(
     drawing: Drawing,
     review: Review,
@@ -162,11 +162,13 @@ export class Drag {
     const block = blockAt(drawing, review, point);
     if (block === null) return null;
     const dest = endsOf(drawing, block, point);
-    if (this.marked.length === 0) {
+    const via = this.marked
+      .filter((marked) => marked.block !== block)
+      .map(({ block, ends }) => (ends.length === 1 ? ends[0]! : block));
+    if (via.length === 0) {
       if (this.held.own.includes(block)) return null;
       return { train: this.held.train, block, dest };
     }
-    const via = this.marked.map(({ block, ends }) => (ends.length === 1 ? ends[0]! : block));
     return { train: this.held.train, block, dest, via };
   }
 }

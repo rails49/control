@@ -1540,8 +1540,7 @@ describe("a long press", () => {
     vi.advanceTimersByTime(500);
     expect(menus).toEqual([]);
     pointer("pointerup", 23, 0.5);
-    // Half a second still over `east` is a hold there, which marks it (#2109).
-    expect(sent).toEqual(["drop east via east"]);
+    expect(sent).toEqual(["drop east"]);
   });
 
   /** The hold that marks a via is the long press's, once the finger has
