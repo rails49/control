@@ -21,7 +21,7 @@ import {
 import type { Finding, FindingKind } from './diagnostics.js';
 import type { Predictions, ScoredPosition, ScoredPositions, ScoredTrack } from './findingsFiles.js';
 import type { EditSession } from './editSession.js';
-import { carCorners, carCovering } from './geometry.js';
+import { carCorners, carCovering, carWidthPx } from './geometry.js';
 import type { Rect } from './geometry.js';
 
 /** The detector's kinds of finding. A duplicate is not one. */
@@ -287,11 +287,26 @@ function findingCentre(finding: QueuedFinding): Point {
   return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
 }
 
-/** Each label's parts outside `zones`, each a label with the whole one's id. */
-function labelsOutsideZones(labels: readonly CarLabel[], zones: readonly ExclusionZone[]): CarLabel[] {
-  return labels.flatMap(label =>
-    spansOutsideZones(zones, label.p0, label.p1).map(span => ({ ...label, ...span }))
-  );
+/**
+ * Each label's parts outside `zones`, each a label with the whole one's id. A
+ * part that a zone cut shorter than a car is wide at `dpt` is in `dropped`.
+ */
+function labelsOutsideZones(
+  labels: readonly CarLabel[],
+  zones: readonly ExclusionZone[],
+  dpt: number
+): { kept: CarLabel[]; dropped: CarLabel[] } {
+  const kept: CarLabel[] = [];
+  const dropped: CarLabel[] = [];
+  for (const label of labels) {
+    for (const { p0, p1 } of spansOutsideZones(zones, label.p0, label.p1)) {
+      const part = { ...label, p0, p1 };
+      const cut = labelValue(part) !== labelValue(label);
+      const short = Math.hypot(p1.x - p0.x, p1.y - p0.y) < carWidthPx(dpt);
+      (cut && short ? dropped : kept).push(part);
+    }
+  }
+  return { kept, dropped };
 }
 
 function detectorFindings(
@@ -305,7 +320,7 @@ function detectorFindings(
   for (const entry of entries) {
     const image = imageOf.get(entry.filename);
     if (!image) continue;
-    const labels = labelsOutsideZones(image.labels, zones);
+    const { kept: labels, dropped } = labelsOutsideZones(image.labels, zones, dpt);
     const diagnosed = diagnoseImage({
       filename: image.filename,
       labeledComplete: image.labeled_complete,
@@ -315,6 +330,7 @@ function detectorFindings(
     });
     for (const match of diagnosed.findings) {
       if (match.kind !== 'missed' && match.kind !== 'phantom' && match.kind !== 'pose-off') continue;
+      if (match.kind === 'phantom' && dropped.some(part => inLabel(match.detection!.centre, part, dpt))) continue;
       const score =
         match.kind === 'missed'
           ? 1 - highestOn(match.label!, entry.boxes, dpt, predictions.confidenceFloor)
