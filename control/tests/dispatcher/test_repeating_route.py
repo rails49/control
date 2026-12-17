@@ -6,18 +6,24 @@ CE1, so the route comes to A1, to CE1 and to the transit `OUT` twice.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from bus.inventory import ON
 
 from tc49.dispatcher import Incremental
-from tc49.dispatcher.dispatch import State, aspect_of
+from tc49.dispatcher.dispatch import State, aspect_of, aspects
 from tc49.dispatcher.locking import Move, Refused
 from tc49.dispatcher.table import (
     Active,
+    Disputed,
+    Following,
+    MoveEnded,
+    Released,
     Route,
     Table,
     granting,
     locked_ahead,
+    reading,
 )
 from tests.harness import load
 
@@ -92,3 +98,45 @@ def test_a_block_held_from_the_first_time_is_not_locked_ahead() -> None:
     assert BACK not in table.locks
     depth = locked_ahead(table, "t", LOOP, 2, frozenset(LOOP.transits))
     assert aspect_of(depth) == "caution"
+
+
+def test_a_block_held_from_the_first_time_adds_nothing_to_the_depth() -> None:
+    """`t` stands in A1 the second time, still holding CE1 and `OUT` from the
+    first: nothing is locked ahead, and the signal out of A1 shows `stop`.
+    Holding them ahead instead, it shows `caution`."""
+    behind = standing(4, [OUT, "CE1", UP, "C2", DOWN, "CW", BACK, "A1"])
+
+    assert locked_ahead(behind.table, "t", LOOP, 4, behind.set) == 0
+    assert aspects(behind, frozenset())["A1.A"] == "stop"
+
+    ahead = standing(4, ["CW", BACK, "A1"], ahead=[OUT, "CE1"])
+
+    assert locked_ahead(ahead.table, "t", LOOP, 4, ahead.set) == 1
+    assert aspects(ahead, frozenset())["A1.A"] == "caution"
+
+
+def test_the_tail_leaving_a_block_the_first_time_releases_it() -> None:
+    """`t` is in C2, its tail still on `OUT` and in CE1, and holds CW ahead.
+    The route comes to CE1 again over `OUT`. With the whole train in C2,
+    CE1 and what lies behind it are released, and CW is not."""
+    move = Move("CE1", UP, "C2", [], [])
+    state = standing(2, [OUT, "CE1", UP, "C2"], ahead=[DOWN, "CW"])
+    table = replace(
+        state.table,
+        readings={"C2.A": True},
+        following={
+            "t": [
+                Following(move, "CE1.A", "C2.A", "C2.B", exit_read=True, head_in=True)
+            ]
+        },
+    )
+
+    new, effects = reading(table, "C2.A", False)
+
+    assert effects == [
+        Disputed(frozenset()),
+        Released("t", (OUT, "CE1", UP)),
+        MoveEnded("t"),
+    ]
+    assert new.occupied["t"] == ["C2"]
+    assert set(new.locks) == {"C2", DOWN, "CW"}
