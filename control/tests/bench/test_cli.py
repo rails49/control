@@ -1,6 +1,6 @@
 """`tc49 bench`: the comparison table, the k flag, the trace dump (#30),
 `tc49 layout show` (#45), `tc49 generate` (#52, #126), what `tc49 serve` reads
-(#320), how it ends (#410), and `tc49 speed-profiles` (#2085)."""
+(#320), how it ends (#410), and `tc49 speed-profiles`."""
 
 import io
 import json

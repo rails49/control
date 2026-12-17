@@ -36,7 +36,6 @@ BAND = "#f3f3f3"
 SPEED = "#257de0"
 AHEAD = "#f47230"
 ASPECT = {"stop": "#dc3c3d", "caution": "#fbb315", "clear": "#0aac23"}
-DASHED = (0, (4, 3))
 
 RATE_KMH = 12.0
 """A stretch at one rate is named where the speed changes by this or more."""
@@ -59,6 +58,18 @@ def _highest(run: Run) -> float:
     limits = [sample.limit for sample in run.samples if sample.limit is not None]
     speeds = [sample.speed for sample in run.samples]
     return max([*speeds, *run.ahead, *limits, 30.0])
+
+
+def _dashed(axes: Axes, along: list[float], values: list[float]) -> None:
+    """The speed limit or the lever: a dashed line that steps."""
+    axes.step(
+        along,
+        values,
+        where="post",
+        color=INK_2,
+        linewidth=1.0,
+        linestyle=(0, (4, 3)),
+    )
 
 
 def _limit(sample: Sample) -> float:
@@ -111,20 +122,14 @@ def _headed(
 
 
 def _against_distance(axes: Axes, run: Run) -> None:
-    top = _highest(run) * 1.5
-    _styled(axes, top, _highest(run))
+    highest = _highest(run)
+    top = highest * 1.5
+    _styled(axes, top, highest)
     fronts = [sample.front for sample in run.samples]
     ends_in = max(far for entry, far in run.blocks.values() if entry <= fronts[-1])
     axes.set_xlim(fronts[0] - 60, max(fronts[-1], ends_in) + 80)
     _headed(axes, run, top, lambda sample: sample.front, run.blocks)
-    axes.step(
-        fronts,
-        [_limit(sample) for sample in run.samples],
-        where="post",
-        color=INK_2,
-        linewidth=1.0,
-        linestyle=DASHED,
-    )
+    _dashed(axes, fronts, [_limit(sample) for sample in run.samples])
     axes.plot(
         fronts, [sample.speed for sample in run.samples], color=SPEED, linewidth=2
     )
@@ -161,18 +166,11 @@ def _against_time(axes: Axes, run: Run) -> None:
     samples = run.samples
     times = [sample.at for sample in samples]
     speeds = [sample.speed for sample in samples]
+    axes.set_xlim(0, times[-1])
     if run.throttle:
         top = max(speeds) * 1.35
         _styled(axes, top, top)
-    else:
-        top = _highest(run) * 1.5
-        _styled(axes, top, _highest(run))
-    axes.set_xlim(0, times[-1])
-    if run.throttle:
-        asked = [sample.lever for sample in samples]
-        axes.step(
-            times, asked, where="post", color=INK_2, linewidth=1.0, linestyle=DASHED
-        )
+        _dashed(axes, times, [sample.lever for sample in samples])
         held = [sample.at for sample in samples if sample.braking]
         if held:
             axes.axvspan(held[0], held[-1], color=BAND, linewidth=0)
@@ -186,20 +184,16 @@ def _against_time(axes: Axes, run: Run) -> None:
                 fontsize=8,
             )
     else:
+        highest = _highest(run)
+        top = highest * 1.5
+        _styled(axes, top, highest)
         spans = {
             name: (run.passed[f"{name}.A"], run.passed.get(f"{name}.B", times[-1]))
             for name in run.blocks
             if f"{name}.A" in run.passed
         }
         _headed(axes, run, top, lambda sample: sample.at, spans)
-        axes.step(
-            times,
-            [_limit(sample) for sample in samples],
-            where="post",
-            color=INK_2,
-            linewidth=1.0,
-            linestyle=DASHED,
-        )
+        _dashed(axes, times, [_limit(sample) for sample in samples])
     if any(run.ahead):
         axes.plot(times, run.ahead, color=AHEAD, linewidth=2)
         axes.text(
@@ -250,7 +244,7 @@ def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
         "Left: against where the train's front is.  Right: the same run"
         " against time, with each steady rate named in km/h per second.\n"
         "Strip at the top: the aspect of the far signal ahead of the front,"
-        " red stop, yellow caution, green clear.  Grey band: the front is"
+        " red stop, amber caution, green clear.  Grey band: the front is"
         " between that block's two sensors.\n"
         f"Scale {SCALE}. Blocks {BLOCK_MM} mm, {GAP_MM} mm between them. Train"
         f" {TRAIN_MM} mm, maximum speed {MAX_SPEED_KMH:g} km/h, acceleration"

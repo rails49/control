@@ -1,4 +1,4 @@
-"""The recorded speed profiles (#2085): `profiles()` against
+"""The recorded speed profiles: `profiles()` against
 `benchmarks/expected/speed-profiles.json`, and what each scenario there shows.
 """
 

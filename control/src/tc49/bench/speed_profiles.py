@@ -60,7 +60,6 @@ PARAMETERS: dict[str, str | float] = {
 """What every scenario uses where it says nothing else."""
 
 STEP_S = 0.02
-"""The model's time step."""
 ROW_S = 0.5
 """The time between two recorded rows."""
 
@@ -148,7 +147,7 @@ class Line:
             entry = far + GAP_MM
         self._run = Run(title, note, driving == "manual", spans)
 
-        self._train = {str(3 + nth): train for nth, train in enumerate(standing)}
+        self._by_addr = {str(3 + nth): train for nth, train in enumerate(standing)}
         roster = Roster(
             "line",
             {
@@ -169,7 +168,7 @@ class Line:
                     ),
                     colour=Colour.ORANGE,
                 )
-                for addr, train in self._train.items()
+                for addr, train in self._by_addr.items()
             },
         )
         self._front = {
@@ -177,7 +176,7 @@ class Line:
             for train, block in standing.items()
         }
         self._speed = dict.fromkeys(standing, 0.0)
-        self._levels: dict[str, str] = {}
+        self._readings: dict[str, str] = {}
         after = self._names.index(standing[EXPRESS]) + 1
         self._next = self._names[min(after, len(self._names) - 1)]
         """The block whose far signal is the next ahead of `express`'s front."""
@@ -224,7 +223,7 @@ class Line:
         self._bus.drain()
 
     def _written(self, _topic: str, payload: Payload) -> None:
-        train = self._train[str(payload["addr"])]
+        train = self._by_addr[str(payload["addr"])]
         self._speed[train] = abs(float(payload["speed"])) * ASSUMED_TOP_KMH
 
     def _sense(self, first: bool = False) -> None:
@@ -235,11 +234,11 @@ class Line:
                 for train, front in self._front.items()
                 if front - TRAIN_MM <= at <= front
             ]
-            level = "occupied" if over else "clear"
-            if self._levels.get(end) == level:
+            reading = "occupied" if over else "clear"
+            if self._readings.get(end) == reading:
                 continue
-            self._levels[end] = level
-            self._say("tc49/layout/sensor", {"addr": end, "occupancy": level})
+            self._readings[end] = reading
+            self._say("tc49/layout/sensor", {"addr": end, "occupancy": reading})
             if first or EXPRESS not in over:
                 continue
             self._run.passed[end] = self._now
@@ -271,15 +270,23 @@ class Line:
         """The throttle takes `express`."""
         self._say("tc49/layout/take_wanted", {"train": EXPRESS, "throttle": THROTTLE})
 
-    def lever(self, speed: float, **more: bool) -> None:
+    def lever(
+        self, speed: float, *, shunting: bool = False, braking: bool = False
+    ) -> None:
         """The throttle's lever goes to `speed`. `more` is `shunting` or
         `braking`."""
         self._say(
             "tc49/layout/throttle_wanted",
-            {"train": EXPRESS, "speed": speed, "throttle": THROTTLE, **more},
+            {
+                "train": EXPRESS,
+                "speed": speed,
+                "throttle": THROTTLE,
+                "shunting": shunting,
+                "braking": braking,
+            },
         )
         self._lever = float(speed)
-        self._braking = more.get("braking", False)
+        self._braking = braking
 
     def runs(
         self, seconds: float, events: dict[float, Callable[[], None]] | None = None
@@ -418,7 +425,7 @@ def lever() -> Run:
             1: lambda: line.lever(80),
             10: lambda: line.lever(40),
             21: lambda: line.lever(40, braking=True),
-            24: lambda: line.lever(40, braking=False),
+            24: lambda: line.lever(40),
             29: lambda: line.lever(0),
         },
     )
@@ -439,8 +446,8 @@ def shunting() -> Run:
         {
             1: lambda: line.lever(30, shunting=True),
             6: lambda: line.lever(0, shunting=True),
-            10: lambda: line.lever(30, shunting=False),
-            15: lambda: line.lever(0, shunting=False),
+            10: lambda: line.lever(30),
+            15: lambda: line.lever(0),
         },
     )
 
