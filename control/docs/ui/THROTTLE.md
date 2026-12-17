@@ -117,11 +117,12 @@ layout at every panel width, 360–440 px
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
 - **Left, at the top**: the clock in the first row, the blocks in the second,
   and the signal beside both. Under them **the shunting switch and the
-  functions**.
+  functions**, which scroll where they do not fit, and at the bottom the
+  brake, the column's full width and 64 px high.
 - **Right**: the train's speed, `asked <n>` and `max <n>` under it, *assumed*
   under those while the top speed is a guess, then the reverser's way, the slider filling the height left,
-  and under the slider a row of two 64 px buttons, the brake and the stop or
-  reverser, where a right thumb holding a phone is.
+  and under the slider the stop or reverser, the slider's full width, 64 px
+  high and level with the brake, where a right thumb holding a phone is.
 
 **The blocks** are three rows, each a small upper-case label and a block name
 in a monospace pill: *at* the block the train stands in, or *crossing a
@@ -351,7 +352,8 @@ measured or not.
 maximum speed and full power are set and saved there ([STOCK.md](STOCK.md)).
 The throttle shows none of them and changes none.
 
-**The brake**, labelled *Brake*, is the left button of the row under the slider
+**The brake**, labelled *Brake*, is at the bottom of the left column, under the
+functions, and does not scroll with them
 (GLOSSARY.md, **Brake**, [#1916](https://github.com/rails49/rails49/issues/1916)).
 It is held, not latched:
 
@@ -391,7 +393,7 @@ It is held, not latched:
 - It is disabled while the train shunts (below). A hold under way as the
   train's row starts to say `shunting` ends there.
 
-**The button beside it** is the reverser where the train stands and the
+**The button under the slider** is the reverser where the train stands and the
 slider is at 0, and the stop everywhere else. The train stands where the
 `speed` of its row on `tc49/layout/state/speeds` is 0 or it has no row
 ([#1915](https://github.com/rails49/rails49/issues/1915)):
@@ -569,8 +571,8 @@ nothing.
 `tc49/layout/state/power` anything but `on`, or with no session answering, no
 gesture can be sent from this view and the reason stands where the controls
 are, on the selector, as a line under its header, and on the driving controls,
-in a box over the bottom of the area below the picture, with the functions and
-the slider column dimmed and the blocks, the clock and the signal still
+in a box over the bottom of the area below the picture, with the functions, the
+brake and the slider column dimmed and the blocks, the clock and the signal still
 readable, as `STILL` in `ui/src/model/throttle.ts` has them: *the railroad is
 draining — switch it on to drive* and *the track has no power — switch it on
 to drive*, or *no broker answering — is the bus running?* with no session
@@ -779,7 +781,8 @@ then, that the maximum speed mark sits at the train's `maximum`, at the top
 where a curve row's top is below it, and is not drawn with no row, that the speed asked reads as whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
-the new top, that the button beside the brake is the stop with the
+the new top, that the brake is in the left column after the function area and outside it,
+that the stop or reverser is the only button under the slider and is the stop with the
 slider above 0 or the train running, publishes 0 at once and leaves the
 reverser, and with the train standing or without a row and the slider at 0
 flips the reverser, publishes nothing and signs the next slider input the

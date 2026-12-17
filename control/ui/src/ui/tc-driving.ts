@@ -3,10 +3,10 @@
  * out as `docs/ui/images/throttle-mockup.html` draws a held panel
  * ([#968](https://github.com/rails49/control/issues/968)): the train's
  * picture across the top, and below it two columns — the clock, the blocks
- * the train is at and heading for, the signal it reads and its functions on
- * the left, and the train's speed, the slider and the two buttons under it on
- * the right, where a right thumb is. The same layout at every width a panel is
- * drawn at, 360–440 px (ADR-0089).
+ * the train is at and heading for, the signal it reads, its functions and the
+ * brake on the left, and the train's speed, the slider and the stop or
+ * reverser under it on the right, where a right thumb is. The same layout at
+ * every width a panel is drawn at, 360–440 px (ADR-0089).
  *
  * `tc-throttle` draws one in each panel whose throttle holds a train
  * (ADR-0089), and each owns its own train's slider and reverser: they are the
@@ -352,7 +352,7 @@ export class TcDriving extends LitElement {
             <tc-clock .time=${this.clock}></tc-clock>
             ${this.blocks(cab)} ${this.signal(cab)}
           </div>
-          ${this.functions(cab)}
+          ${this.functions(cab)} ${this.brake(cab)}
         </div>
         <div class="right">${this.driving(cab)}</div>
         ${still === null || cab.stopped !== null
@@ -634,7 +634,27 @@ export class TcDriving extends LitElement {
   }
 
   /**
-   * The speed, the slider and the two buttons under it.
+   * The brake is held and not latched (#1916), as a momentary function is:
+   * one frame with `braking` true as the pointer or the key goes down, the
+   * same on every slider input while it is held, and one with `braking`
+   * false as the hold ends. It ends as a momentary function's does, and as
+   * the rails go dead or the train starts to shunt, the brake being dead
+   * while it shunts (#1917). A forced stop ends it with no frame. Where the
+   * braked train comes to a stand the slider goes to 0 and sends nothing.
+   */
+  private brake(cab: Cab) {
+    return this.heldButton({
+      name: "brake",
+      label: "Brake",
+      pressed: this.braked !== null,
+      disabled: !this.live || cab.shunting,
+      hold: () => this.braking(cab.train),
+      letGo: () => this.unbraking(),
+    });
+  }
+
+  /**
+   * The speed, the slider and the button under it.
    *
    * The large reading is the train's speed (`Cab.speed`) in whole scale
    * km/h, with no sign, in amber while the train runs above its speed limit.
@@ -659,15 +679,7 @@ export class TcDriving extends LitElement {
    * keeps the km/h last sent and the thumb is drawn at the top of its
    * travel.
    *
-   * The brake is held and not latched (#1916), as a momentary function is:
-   * one frame with `braking` true as the pointer or the key goes down, the
-   * same on every slider input while it is held, and one with `braking`
-   * false as the hold ends. It ends as a momentary function's does, and as
-   * the rails go dead or the train starts to shunt, the brake being dead
-   * while it shunts (#1917). A forced stop ends it with no frame. Where the
-   * braked train comes to a stand the slider goes to 0 and sends nothing.
-   *
-   * The other button is the reverser where the train stands and the slider is at
+   * The button is the reverser where the train stands and the slider is at
    * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
    * in one press, what a person reaches for when something is wrong, the
    * reverser left as it is. Its `0` goes with `at_once`, so the train stops
@@ -729,27 +741,17 @@ export class TcDriving extends LitElement {
         )}
         <span class="thumb"><i></i><i></i><i></i></span>
       </div>
-      <div class="foot">
-        ${this.heldButton({
-          name: "brake",
-          label: "Brake",
-          pressed: this.braked !== null,
-          disabled: !this.live || cab.shunting,
-          hold: () => this.braking(cab.train),
-          letGo: () => this.unbraking(),
-        })}
-        <!-- // own control: the go/stop/reverse button -->
-        <button
-          class=${stops ? "go stop" : "go reverser"}
-          aria-label=${stops
-            ? "Stop"
-            : `${way}: press for ${this.reverse ? "Forward" : "Reverse"}`}
-          ?disabled=${!this.live}
-          @click=${() => (stops ? this.drive(cab.train, 0, true) : this.flip())}
-        >
-          ${stops ? SQUARE : this.reverse ? REVERSE : FORWARD}
-        </button>
-      </div>
+      <!-- // own control: the go/stop/reverse button -->
+      <button
+        class=${stops ? "go stop" : "go reverser"}
+        aria-label=${stops
+          ? "Stop"
+          : `${way}: press for ${this.reverse ? "Forward" : "Reverse"}`}
+        ?disabled=${!this.live}
+        @click=${() => (stops ? this.drive(cab.train, 0, true) : this.flip())}
+      >
+        ${stops ? SQUARE : this.reverse ? REVERSE : FORWARD}
+      </button>
     `;
   }
 

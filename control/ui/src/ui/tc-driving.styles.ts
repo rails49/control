@@ -11,11 +11,11 @@ const PAD = unsafeCSS(`${TRACK_PAD_PX}px`);
  * One train's driving controls (`tc-driving`), as
  * `docs/ui/images/throttle-mockup.html` draws a held panel (#968): the
  * picture across the top, the panel's full width at 16:9 with no margin, and
- * below it two columns — the clock, the blocks, the signal and the functions
- * on the left, and the speed, the slider and the two buttons under it on the
- * right, where a right thumb holding a phone is. Only the functions scroll.
- * Where the panel sits and how big it is are the throttle view's
- * (`tc-throttle.styles.ts`).
+ * below it two columns — the clock, the blocks, the signal, the functions and
+ * the brake on the left, and the speed, the slider and the stop or reverser
+ * under it on the right, where a right thumb holding a phone is. Only the
+ * functions scroll. Where the panel sits and how big it is are the throttle
+ * view's (`tc-throttle.styles.ts`).
  *
  * Colours are the page's, which follow the system's light or dark setting.
  * What lies over the picture is on the picture and not the page, so it is
@@ -283,11 +283,12 @@ export const drivingStyles = css`
     background: var(--chosen);
   }
 
+  /* No min-height: 0. In a short panel this column sets the row's height, and
+     the brake stays level with the stop. */
   .right {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    min-height: 0;
   }
 
   .reading {
@@ -441,17 +442,10 @@ export const drivingStyles = css`
     opacity: 0.7;
   }
 
-  /* The row under the slider: the brake, then the reverser while the train
-     stands and the slider is at 0, the stop otherwise. */
-  .foot {
+  /* The last of each column, level with each other. */
+  button.brake,
+  button.go {
     flex: none;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .foot button {
-    min-width: 0;
     height: 64px;
     display: grid;
     place-items: center;
@@ -506,6 +500,7 @@ export const drivingStyles = css`
   /* The rails not live: what drives is dimmed, the readout stays readable,
      and why sits over the bottom of the lower area. */
   .dead .functions,
+  .dead .brake,
   .dead .right {
     opacity: 0.4;
     pointer-events: none;

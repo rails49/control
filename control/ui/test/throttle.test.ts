@@ -1188,9 +1188,8 @@ describe("the maximum speed mark", () => {
 });
 
 /**
- * The button beside the brake under the slider (#968), which is the reverser
- * where the train stands and the slider is at 0, and the stop everywhere else
- * (#1915). The train stands where its row's `speed` is 0 or it has no row.
+ * The button under the slider (#968), which is the reverser where the train
+ * stands and the slider is at 0, and the stop everywhere else (#1915). The train stands where its row's `speed` is 0 or it has no row.
  */
 describe("the button under the slider", () => {
   it("publishes 0 at once above 0 and leaves the reverser", async () => {
@@ -2330,9 +2329,8 @@ describe("what a person can switch", () => {
 });
 
 /**
- * The brake beside the stop (#1916): held and not latched, as a momentary
- * function's button is. Each end of a hold sends the one frame that says the
- * brake is released.
+ * The brake (#1916): held and not latched, as a momentary function's button
+ * is. Each end of a hold sends the one frame that says the brake is released.
  */
 describe("the brake", () => {
   /** `goods` held at Reverse with the slider at 50 and running: the brake's
@@ -2365,13 +2363,21 @@ describe("the brake", () => {
     await settled(shell);
   }
 
-  it("is left of the stop, in one row as high as the one button was", async () => {
-    const { shell } = await ready();
-    const row = [...part(shell, ".foot")!.children];
-    expect(row.map((one) => one.className)).toEqual(["brake", "go stop"]);
-    expect(row[0]!.textContent!.trim()).toBe("Brake");
-    expect(rule(".foot")).toMatch(/grid-template-columns:\s*1fr 1fr/);
-    expect(rule(".foot button")).toMatch(/height:\s*64px/);
+  it("is under the functions and outside what scrolls, the stop alone under the slider", async () => {
+    const { shell, brake } = await ready();
+    const left = [...part(shell, ".left")!.children];
+    expect(left.map((one) => one.className)).toEqual(["readout", "functions", "brake"]);
+    expect(brake.textContent!.trim()).toBe("Brake");
+    expect(parts(shell, ".right button").map((one) => one.className)).toEqual(["go stop"]);
+    expect(part(shell, ".right")!.lastElementChild!.className).toBe("go stop");
+  });
+
+  it("is as high as the stop and dimmed over dead rails as the functions are", () => {
+    const button = rule("button.brake,\\s*button.go");
+    expect(button).toMatch(/flex:\s*none/);
+    expect(button).toMatch(/height:\s*64px/);
+    expect(rule(".right")).not.toMatch(/min-height/);
+    expect(rule(".dead .functions,\\s*.dead .brake,\\s*.dead .right")).toMatch(/opacity:\s*0\.4/);
   });
 
   it("sends the slider's signed value with braking true, and once false at its end", async () => {

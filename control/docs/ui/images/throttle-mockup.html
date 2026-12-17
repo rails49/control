@@ -160,7 +160,7 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 .fn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 50%, transparent); font-weight: 650; }
 .fn[aria-pressed="true"]::after { content: ""; position: absolute; top: 7px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
-.throttle { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.throttle { display: flex; flex-direction: column; gap: 10px; }
 .num { text-align: center; font: 700 36px/1 var(--font); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .num .u { margin-left: 2px; color: var(--muted); font-size: 16px; font-weight: 650; }
 .num.above { color: var(--amber); }
@@ -175,16 +175,15 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 .track .maximum-mark { position: absolute; left: 0; right: 0; height: 2px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--maximum) - 1px); border-left: 10px solid var(--ink); border-right: 10px solid var(--ink); }
 .thumb { position: absolute; left: 8px; right: 8px; height: 24px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--v) - 12px); display: flex; flex-direction: column; justify-content: center; gap: 3px; border-radius: 9px; background: var(--accent); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 80%, transparent); }
 .thumb i { display: block; width: 36%; height: 2px; margin: 0 auto; border-radius: 1px; background: var(--on-accent); opacity: 0.7; }
-.foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.brake { min-width: 0; height: 64px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--ink); font: 650 14px/1 var(--font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.brake { flex: none; height: 64px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--ink); font: 650 14px/1 var(--font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .brake[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); color: var(--accent-ink); }
 .brake:disabled, .fn:disabled { opacity: 0.4; cursor: default; }
-.act { min-width: 0; height: 64px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; cursor: pointer; transition: transform 80ms; }
+.act { flex: none; height: 64px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; cursor: pointer; transition: transform 80ms; }
 .act svg { width: 30px; height: 30px; pointer-events: none; }
 .act:active { transform: scale(0.97); }
 .act.stopping { background: var(--stop); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stop) 70%, transparent); }
 .act.rest { background: var(--surface-2); border-color: var(--line); color: var(--accent); }
-.panel.dead .fns, .panel.dead .throttle { opacity: 0.4; pointer-events: none; }
+.panel.dead .fns, .panel.dead .brake, .panel.dead .throttle { opacity: 0.4; pointer-events: none; }
 .still { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: 14px; font-weight: 650; text-align: center; }
 
 /* ---------- train selector ---------- */
@@ -435,11 +434,12 @@ class Panel {
         <div class="left">
           <div class="readout">${clockSVG()}<div class="blocks"></div><div class="signal"></div></div>
           <div class="fns"></div>
+          <button class="brake" type="button" aria-pressed="false">Brake</button>
         </div>
         <div class="throttle">
           <div><div class="num"><span class="v">0</span><span class="u">km/h</span></div><div class="under"><span class="asked"></span><span class="limit"></span></div><div class="dirl"></div></div>
           <div class="track" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0"><div class="fill"></div><div class="limit-line"></div><div class="maximum-mark"></div><div class="thumb"><i></i><i></i><i></i></div></div>
-          <div class="foot"><button class="brake" type="button" aria-pressed="false">Brake</button><button class="act" type="button"></button></div>
+          <button class="act" type="button"></button>
         </div>
         <p class="still" hidden>The track has no power — switch it on to drive.</p>
       </div>
