@@ -29,8 +29,6 @@ import {
   type CorpusRow,
   type ServedFindings,
 } from './serviceCorpus.js';
-// Shared with the editor and the findings queue, which bind keys to `window`
-// too — see `keyboard.ts` for why the rule has one home.
 import { isInsideOpenDialog, isTypingTarget } from './keyboard.js';
 import { GATE_REASON } from './tools.js';
 import { addPrepared, captureFilename } from './imageAdd.js';
@@ -62,15 +60,9 @@ import { setBasePath } from '@shoelace-style/shoelace/dist/utilities/base-path.j
 import '@shoelace-style/shoelace/dist/components/alert/alert.js';
 import '@shoelace-style/shoelace/dist/components/icon/icon.js';
 
-// Set the base path for Shoelace assets (icons, etc.)
 setBasePath('/shoelace');
 
-/**
- * The rail's views, each one click away (#87), with the current one marked
- * (#458). Setup, Label and Review show the editor; Live shows the live view.
- * Review is there only where the service serves a findings file, and Live
- * only while the box's own archive is open (#463).
- */
+/** In the rail's order. `_views` leaves out the ones not offered. */
 const VIEW_MODES = [
   { mode: 'live', icon: 'camera-video-fill', label: 'Live' },
   { mode: 'setup', icon: 'sliders', label: 'Setup' },
@@ -80,33 +72,27 @@ const VIEW_MODES = [
 
 export type ViewMode = (typeof VIEW_MODES)[number]['mode'];
 
-/** How long the sentence about a refused save shows before the page reloads (#381). */
+/** How long the notice of a 412 shows before the page reloads. */
 const RELOAD_MS = 3000;
 
-/** What a 412 on a service page says before the reload (#381). */
 const STALE_MESSAGE =
   'The archive was changed on another page. This page reloads, and the edits it had not saved are lost.';
 
-/** What a 412 on the create says before the reload (#382). */
 const CREATED_ELSEWHERE_MESSAGE =
   "Another page created this railroad's archive first. This page reloads, and the edits it had not saved are lost.";
 
-/** What the page says where no occupancy service answers at `/live`. */
 export const NO_SERVICE_MESSAGE =
   'This page found no occupancy service. The editor runs only as an occupancy service\'s page.';
 
-/** What a service page with no railroad loaded says (#382). */
 export const NO_RAILROAD_MESSAGE =
   'No railroad is loaded on this occupancy service. Load one in control, then reload this page.';
 
-/** What a service page with no archive says when the camera sends no picture to size one from (#382). */
 export const NO_FRAME_MESSAGE =
   "The occupancy service's camera sends no picture, so no archive can be started. Reload this page once it does.";
 
 /**
- * A new archive on `files` with an id of its own: scale N, no calibration and
- * no sensors, with `frame`, of size `resolution`, as its reference image. A
- * service page with no archive makes one (#382).
+ * A new uncalibrated archive on `files`, at scale N, with `frame`, of size
+ * `resolution`, as its reference image.
  */
 async function freshArchive(
   files: ServiceFiles,
@@ -122,7 +108,6 @@ async function freshArchive(
     layout: {
       name,
       scale: 'N',
-      // Uncalibrated is a real state, expressed as an empty point list.
       calibration: { points: [] },
     },
     camera: { resolution },
@@ -132,126 +117,90 @@ async function freshArchive(
   return archive;
 }
 
-/** No findings file open. */
 const NO_FINDINGS_FILES: FindingsFiles = { predictions: null, scoredPositions: null };
 
-/** What the page says when it cannot leave an archive whose edits did not save (#463). */
 const UNSAVED_MESSAGE = 'The edits on this archive are not saved yet, so no other archive was opened.';
 
 /**
- * Top-level application shell: look's band and rail around the current view.
- *
- * The page is an occupancy service's page (#381): it holds only the service's
- * archive, its camera is the service's, and edits save to the service by
- * themselves through a {@link ServiceSave} (10 s after the last one, and at
- * once on a view switch, a hidden tab or a settings dialog that closes). A
- * service that sends no `ETag` is read-only and editing is off. A service
- * with no archive gets a fresh one, which the first save creates there
- * (#382); with no railroad loaded the page says so and offers nothing. Where
- * no service answers at `/live`, the page says {@link NO_SERVICE_MESSAGE} and
- * offers nothing else.
- *
- * Where the service serves a findings file, the page loads both and offers
- * Review, which lists the box's copy of the corpus with each archive's count
- * of findings and opens the one picked (#463). While a corpus archive is open
- * there is no Live and no capture, a layout save keeps its id, and one command
- * goes back to the box's own archive. Picking a row of the statistics table
- * narrows the queue to the row's findings, lists each archive's count of
- * them, and opens the archive with the most where another is open (#465).
+ * The page: look's band and rail around the view picked. It holds the session,
+ * the archive's files and what saves them, and opens only archives on the
+ * occupancy service (`docs/UI.md` § An occupancy service is found at `/live`
+ * and read in one place). It has no properties and fires nothing.
  */
 @customElement('rr-app')
 export class RRApp extends LitElement {
-  /** The archive being edited, with its rules and history. */
+  /** Null with no archive open. */
   @state() private _session: EditSession | null = null;
   @state() private _viewMode: ViewMode = 'setup';
-  /** Whether the person has picked a view, which the page then does not change (#1873). */
+  /** Whether the person has picked a view, which the check at page start then leaves alone. */
   private _viewChosen = false;
 
   @query('rr-settings-dialog') private _settingsDialog!: RRSettingsDialog;
   @query('rr-reference-dialog') private _referenceDialog!: RRReferenceDialog;
 
-  /**
-   * The findings files the service serves, loaded at page start, or `null`
-   * before then (#463). The editor gets them in Review.
-   */
+  /** The findings files the service serves. Null until they have loaded. */
   @state() private _findings: ServedFindings | null = null;
-  /** The box's copy of the corpus, read on each switch to Review, or `null`. */
+  /** The box's copy of the corpus, read on each switch to Review. Null before then, or with no copy. */
   @state() private _corpus: Corpus | null = null;
-  /** Its archives with their counts of findings, most first, or `null` while they are counted. */
+  /** Most findings first. Null while they are counted. */
   @state() private _corpusRows: CorpusRow[] | null = null;
-  /**
-   * The copy's statistics table (#464), `null` while it is counted, or
-   * `undefined` where the service did not answer for it.
-   */
+  /** Null while it is counted, and undefined where it could not be read. */
   @state() private _statistics: StatisticsTable | null | undefined = null;
-  /** The path in the corpus of the corpus archive open, or `null` for the box's own archive. */
+  /** The path of the corpus archive open. Null for the box's own, and with none open. */
   @state() private _corpusOpen: string | null = null;
-  /** The row of the statistics table picked (#465), or `null`. */
+  /** The statistics row that narrows the queue and the list, or null. */
   @state() private _picked: CountRow | null = null;
-  /** The archives with their counts of the picked row's findings, or `null` while they are counted. */
+  /** {@link _corpusRows} for the row picked. */
   @state() private _pickedRows: CorpusRow[] | null = null;
-  /** The files the service named when it would not bring the copy to `main`, or `null`. */
+  /** The files not yet sent, which kept the service from bringing the copy to `main`, or null. */
   @state() private _unsent: string[] | null = null;
-  /** Whether the copy is being brought to `main`. */
   @state() private _bringing = false;
 
   /**
-   * The files of the archive on the occupancy service this session reads and
-   * writes (#333), or `null` with none open. They, `_session` and
-   * `_corpusOpen` change together (#1946), in {@link _open} and
-   * {@link _close}.
+   * Null with no archive open. This, `_session` and `_corpusOpen` change
+   * together, in {@link _open} and {@link _close}, or the band and the rail name
+   * another archive than the one on screen (#1946).
    */
   @state() private _files: ServiceFiles | null = null;
-  /** The number of the last request to open an archive, counted from 1 (#1946). */
+  /** The number of the last request to open an archive. */
   private _asked = 0;
-  /** The number of the request the page shows: no earlier one opens or closes an archive. */
+  /** The number of the request shown. An earlier one opens and closes nothing. */
   private _shown = 0;
 
-  /** What saves the archive open to the service, or `null` with none open (#333, #381). */
+  /** Null with no archive open. */
   private _serviceSave: ServiceSave | null = null;
 
   /**
-   * Whether a frame from the service is being added: by the editor's camera
-   * button (#381) or a new reference image (#461).
-   *
-   * A press while one is running does nothing: the add reads the archive and
-   * writes it, and two at once would interleave over one history entry.
+   * Whether a frame is being added or a new reference image taken. One at a
+   * time: two would interleave over one history entry.
    */
   private _addingFrame = false;
 
-  /**
-   * The occupancy service this origin serves, or `null` before the check at
-   * page start has found it (#331). Handed to the live view as both of its
-   * sources.
-   */
+  /** Null until the check at page start finds a service. */
   @state() private _service: LiveSources | null = null;
-  /** Whether the service's last answer for the box's archive said it has one (#1903). */
+  /** Whether the service last answered that the box has an archive. */
   @state() private _boxArchive = false;
-  /** Whether the check at page start found no occupancy service. */
   @state() private _noService = false;
-  /** What the service sent beyond L0 and L1 with the live view's last answer, or `null` (#1878). */
+  /** From the live view's last answer. Null before one, and from a failed one. */
   @state() private _liveDetails: ServiceDetails | null = null;
-  /** Whether the live view's Details panel is open. Closed each time Live opens. */
   @state() private _liveDetailsOpen = false;
-  /** Why the last write from the live view's rail did not take, or `null`. Kept until the next write. */
+  /** Why the last write from the live rail did not take, or null. */
   @state() private _liveRefusal: string | null = null;
   /**
-   * The calibration fit and the metadata still owed of the layout last drawn,
-   * worked out again only for another layout object (#1911). Every edit
-   * replaces `manifest.layout`.
+   * Worked out again only where `manifest.layout` is another object, as it is
+   * after every edit: in Live, each answer redraws the band.
    */
   private _checked: { layout: Layout; fit: CalibrationFit; missing: MissingRequirement[] } | null = null;
 
-  /** The service's camera, which the editor's camera button reads, or `null` before the service is found (#381). */
+  /** Null until a service is found. */
   private _camera: ServiceCamera | null = null;
-  /** Whether `_camera` is being watched: on a writable service page, in Label. */
   private _watching = false;
   /** Whether the service's last answer carried a frame, which enables the camera button. */
   @state() private _cameraReady = false;
 
-  /** Whether the page is about to reload after a 412, which nothing may hold up (#381). */
+  /** Set by a 412. The reload then asks nothing and waits for no save. */
   private _reloading = false;
-  /** What the editor says with no archive on a service page, or `null` for its own sentence (#382). */
+  /** What the editor says with no archive open, or null for its own sentence. */
   @state() private _emptyMessage: string | null = null;
 
   static styles = [
@@ -277,7 +226,7 @@ export class RRApp extends LitElement {
     `,
   ];
 
-  /** Shows `message`, as text, in a Shoelace `sl-alert` toast (#264). */
+  /** Shows `message` as text, never as HTML. */
   private _notify(message: string, variant: 'primary' | 'success' | 'danger' | 'warning' = 'primary', icon = 'info-circle', duration = 3000) {
     const alert = Object.assign(document.createElement('sl-alert'), { variant, closable: true, duration });
     const iconEl = Object.assign(document.createElement('sl-icon'), { slot: 'icon', name: icon });
@@ -286,17 +235,7 @@ export class RRApp extends LitElement {
     return alert.toast();
   }
 
-  /**
-   * A child's transient message, toasted here because this is where toasts
-   * live.
-   *
-   * `warning` rather than `danger`: everything that reaches this event is the
-   * editor **declining** to author something, which is the editor working. A
-   * red alert for a refused click would read as a failure the user has to fix.
-   *
-   * It stays up until the user closes it (#265), or for the detail's
-   * `duration` when it gives one.
-   */
+  /** A child's notice. It stays until closed, unless its detail gives a `duration`. */
   private _onNotify(e: CustomEvent<NotifyDetail>) {
     this._notify(e.detail.message, 'warning', 'exclamation-triangle', e.detail.duration ?? Infinity);
   }
@@ -309,29 +248,7 @@ export class RRApp extends LitElement {
     void this._lookForService();
   }
 
-  /**
-   * Ask whether this origin serves an occupancy service and, where it does,
-   * watch it and open the archive it serves (#331, #333). Where it has one,
-   * go to Live unless a view was picked (#1873).
-   * Where it has no archive, start a fresh one, or say that no railroad is
-   * loaded (#382); the page stays in the view it is in, Setup unless one was
-   * picked, and the rail offers no Live (#1903).
-   *
-   * Only a 2xx with a JSON content type, or a JSON 404 saying `archive/none`,
-   * is a service. Any other answer — a static host's HTML, another 404, a
-   * network failure — is no service, and the page says
-   * {@link NO_SERVICE_MESSAGE} and offers nothing else.
-   *
-   * The manifest's **`ETag` is read before the archive loads**, from the answer
-   * the check already has, and `R49Archive.load` reads the manifest again. A
-   * save landing between the two therefore leaves this page holding the older
-   * version, and this page's first save is refused rather than overwriting
-   * somebody's work — which is the right way round. An answer with no `ETag` is
-   * a service serving the archive read-only, and it opens that way.
-   *
-   * There is no command for any of this and no re-read: a newer copy is one
-   * page reload away.
-   */
+  /** Finds the occupancy service and opens its archive, in Live unless a view was picked. */
   private async _lookForService() {
     const found = await findService();
     if (found === null) {
@@ -347,12 +264,10 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * The box's own archive, as `found` says the service has it, for request
-   * `asked`: opened, or a fresh one, or no archive and the sentence that says
-   * why. What is open is saved again first, since it can be edited while the
-   * box's loads. It stays where that save or the load fails, where a later
-   * request has opened another archive, and where the box's archive is open
-   * already (#1946).
+   * Opens the box's own archive, as `found` describes it, for request `asked`.
+   * What is open is saved again after the load, since it can be edited
+   * meanwhile. It stays open where that save or the load fails, where a later
+   * request is shown, and where it is the box's already.
    */
   private async _openBox(found: FoundService, asked: number) {
     this._boxArchive = found.kind === 'archive';
@@ -370,28 +285,26 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * The box's own archive with its files, read or fresh, or the sentence for
-   * a box with none to open, or `null` where it will not load.
+   * The box's own archive, read or fresh. A string is the sentence to show where
+   * there is none to open. Null where it will not load.
    */
   private async _loadBox(
     found: FoundService
   ): Promise<{ archive: R49Archive; files: ServiceFiles; saved: boolean } | string | null> {
     if (found.kind === 'no-railroad') return NO_RAILROAD_MESSAGE;
     if (found.kind === 'no-archive') return await this._loadFresh(found.railroad ?? '');
+    // Read before the archive loads: a save that lands between the two makes the
+    // service refuse this page's first save, not lose the other page's.
     const files = new ServiceFiles(LIVE_BASE, readEtag(found.manifest));
     const archive = await this._loadServiceArchive(files);
     return archive && { archive, files, saved: true };
   }
 
-  /** Whether the box's own archive is open. */
   private get _boxOpen(): boolean {
     return this._session !== null && this._corpusOpen === null;
   }
 
-  /**
-   * Makes request `asked` the one shown, and answers true, unless a later
-   * request is (#1946).
-   */
+  /** Makes `asked` the request shown. False where a later one is. */
   private _claim(asked: number): boolean {
     if (asked < this._shown) return false;
     this._shown = asked;
@@ -399,10 +312,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Reads the box's copy of the corpus again, then counts each archive's
-   * findings (#463) and makes the statistics table (#464). A copy that will
-   * not read is logged and left as it was; a table that will not read is
-   * logged and left out.
+   * Reads the copy of the corpus again, then counts its findings and makes its
+   * statistics. A copy that will not read is left as it was.
    */
   private async _refreshCorpus() {
     let corpus: Corpus | null;
@@ -430,10 +341,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Picks a row of the statistics table (#465): the queue holds its findings,
-   * the list each archive's count of them, and the archive with the most
-   * opens where another is open. Where it is open already, the pick still
-   * counts as the last request (#1946). The row picked again clears the pick.
+   * Picks a statistics row and opens the archive with the most of its findings.
+   * The row picked again clears the pick.
    */
   private async _pickRow(row: CountRow) {
     if (this._picked?.key === row.key) {
@@ -446,13 +355,14 @@ export class RRApp extends LitElement {
     const most = rows?.[0];
     if (this._picked !== row || !most?.findings) return;
     if (most.path === this._corpusOpen) {
+      // Open already. The claim keeps an earlier request from replacing it.
       this._claim(asked);
       return;
     }
     await this._openCorpus(most.path, asked);
   }
 
-  /** Counts each archive's findings of `row`, and shows them while it is still picked. */
+  /** Shows the counts only while `row` is still picked. */
   private async _countPicked(row: CountRow): Promise<CorpusRow[] | null> {
     if (!this._corpus) return null;
     this._pickedRows = null;
@@ -462,23 +372,22 @@ export class RRApp extends LitElement {
     return rows;
   }
 
-  /** Clears the row picked (#465): the queue and the list are whole again. */
   private _clearRow() {
     this._picked = null;
     this._pickedRows = null;
   }
 
   /**
-   * Saves the archive open, and answers whether it may be left: false, with a
-   * toast, where an edit did not reach the service, and false while the page
-   * is about to reload. Where another archive opens during the save, the
-   * answer is for that one.
+   * Saves the archive open and returns whether it may be left: false, with a
+   * toast, while an edit is not saved, and false while the page is about to
+   * reload.
    */
   private async _leave(): Promise<boolean> {
     if (this._reloading) return false;
     const save = this._serviceSave;
     if (!save) return true;
     const left = await save.leave();
+    // Another archive opened during the save, and is now the one to leave.
     if (save !== this._serviceSave) return await this._leave();
     if (left) return true;
     if (!this._reloading) this._notify(UNSAVED_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
@@ -486,14 +395,10 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Opens the corpus archive at `path` (#463), once the archive open is
-   * saved, and saved again after the load, since it can be edited meanwhile
-   * (#1946). Its saves go to its own face, and keep its id. Request `asked`
-   * opens nothing where a later one has opened an archive, or where the page
-   * has gone to Live, which shows the box's. With `asked` null the archive
-   * open is read again, and opens nothing where it is no longer open. An
-   * archive edited while it is read again, the edit undone or not, is read
-   * once more.
+   * Opens the corpus archive at `path`, unless a later request is shown or the
+   * page has gone to Live. With `asked` null it reads the archive open again,
+   * unless another is open by then. What is open is saved before the load and
+   * again after it, since it can be edited meanwhile.
    */
   private async _openCorpus(path: string, asked: number | null = ++this._asked) {
     const dropped = () =>
@@ -501,6 +406,8 @@ export class RRApp extends LitElement {
     if (!(await this._leave())) return;
     try {
       let session, moves, loaded;
+      // An archive edited while it is read again is read once more, even where the
+      // edit was undone.
       do {
         session = this._session;
         moves = session?.history.moves;
@@ -515,10 +422,7 @@ export class RRApp extends LitElement {
     }
   }
 
-  /**
-   * Back to the box's own archive from a corpus archive (#463), once that is
-   * saved. The corpus archive stays open until the box's has loaded (#1946).
-   */
+  /** Opens the box's own archive. The corpus archive stays open until it has loaded. */
   private async _backToBox() {
     const asked = ++this._asked;
     if (!(await this._leave())) return;
@@ -531,10 +435,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Asks the service to bring its copy of the corpus to `main` (#463), once
-   * the archive open is saved. Review then shows the new commit, or lists the
-   * files the service names as not yet sent. A corpus archive open is read
-   * again, since `main` may have changed its files.
+   * Asks the service to bring its copy of the corpus to `main`. A corpus archive
+   * open is then read again, since `main` may have changed its files.
    */
   private async _bringToMain() {
     if (this._bringing) return;
@@ -559,11 +461,7 @@ export class RRApp extends LitElement {
     }
   }
 
-  /**
-   * The service's archive, through its list of files: the manifest, the
-   * sensors file and the label files now, and each image when something asks
-   * for it. `null`, with a toast, where it will not load.
-   */
+  /** Null, with a toast, where it will not load. */
   private async _loadServiceArchive(files: ServiceFiles): Promise<R49Archive | null> {
     try {
       return await R49Archive.load(files);
@@ -575,11 +473,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * A service with no archive (#382): a fresh archive bound to the service,
-   * named `name`, with the service's frame as its reference image. The
-   * settings dialog opens by itself, since it has no camera height, and the
-   * first save creates the archive on the service. {@link NO_FRAME_MESSAGE}
-   * where the camera sends no picture.
+   * A fresh archive named `name`, which the first save creates on the service, or
+   * the sentence to show where the camera sends no picture.
    */
   private async _loadFresh(name: string) {
     const frame = await this._camera!.next();
@@ -602,20 +497,16 @@ export class RRApp extends LitElement {
     super.disconnectedCallback();
   }
 
-  /**
-   * Whether the archive is a service's that takes writes: the service sent an
-   * `ETag`, or the first save creates it (#382).
-   */
+  /** Whether the archive takes writes: the service sent an `ETag`, or the first save creates it. */
   private get _writable(): boolean {
     return Boolean(this._files?.etag || this._files?.creating);
   }
 
-  /** Whether editing is off: the archive is a service's that sent no `ETag` (#381). */
+  /** Whether editing is off: the service sent no `ETag`. */
   private get _readOnly(): boolean {
     return this._files !== null && this._files.etag === null && !this._files.creating;
   }
 
-  /** Live opens with its Details panel closed, no refusal, and nothing from the service yet. */
   protected willUpdate(changed: PropertyValues) {
     if (changed.has('_viewMode')) {
       this._liveDetails = null;
@@ -624,10 +515,7 @@ export class RRApp extends LitElement {
     }
   }
 
-  /**
-   * Watch the service's camera while its button is on screen: on a writable
-   * service page, in Label, with the box's own archive open (#381, #458, #463).
-   */
+  /** Watches the service's camera only while the camera button is on screen. */
   protected updated() {
     const want =
       this._camera !== null && this._writable && this._viewMode === 'label' && this._corpusOpen === null;
@@ -637,56 +525,26 @@ export class RRApp extends LitElement {
     else this._camera!.stop();
   }
 
-  /** Saves at once when the tab is hidden (#381). */
   private _onVisibilityChange = () => {
     if (document.visibilityState === 'hidden') void this._serviceSave?.saveNow();
   };
 
-  /** Reloads the page. */
   private _reload() {
     location.reload();
   }
 
-  /**
-   * The act undo cannot cover: closing or reloading the tab (#49).
-   *
-   * All `beforeunload` may do is cancel and let the browser ask, in wording
-   * nobody can set. That generic dialog is accepted on the cost asymmetry
-   * `SPEC.md` § Undo and redo states: one extra click on a deliberate close,
-   * against a whole hand-labeling session, since the history is never
-   * persisted. The page saves by itself, and still asks while an edit has not
-   * reached the service; it does not ask on the reload after a 412, whose
-   * edits are lost on purpose.
-   *
-   * Registration is permanent and the predicate checked here, at fire time —
-   * `EditHistory` does not expose `isDirty`'s edges to add and remove on, and
-   * the bfcache eligibility that would buy is worthless in an app with no
-   * back-navigation to restore.
-   */
+  /** Asks before the tab closes or reloads while an edit has not reached the service. */
   private _onBeforeUnload = (event: BeforeUnloadEvent) => {
     if (this._reloading || !this._session?.history.isDirty) return;
     event.preventDefault();
-    // The legacy property stays alongside `preventDefault()` deliberately: the
-    // engines converged on the modern form at different times, and one still
-    // gating on `returnValue` would leave this guard silently inert in exactly
-    // the situation it exists for, with nothing to surface it. It is set
-    // **truthy, not `''`** — the legacy gate gives the dialog only when
-    // `returnValue` is *non-empty*, so the empty string is the value that means
-    // "do not ask" and would be the inert guard this line exists to prevent.
+    // Some engines read only this legacy property, and ask only where it is not
+    // empty.
     event.returnValue = true;
   };
 
   /**
-   * Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y, and Cmd/Ctrl+S, in the views that show the editor.
-   *
-   * The rail's Undo and Redo are not a duplicate of this: they carry the
-   * disabled state, which is the only honest signal that the stack has a
-   * bottom, and touch devices have no Cmd+Z at all.
-   *
-   * Cmd/Ctrl+S, with or without Shift, cancels the browser's Save Page
-   * everywhere in the editor, a field included, and saves to the service at
-   * once (#381), but saves nothing from inside an open dialog or on a key
-   * repeat (#326).
+   * Undo, redo and save, in the views that show the editor. Cmd/Ctrl+S works in a
+   * field too, and always cancels the browser's Save Page.
    */
   private _onKeyDown = async (event: KeyboardEvent) => {
     if (this._viewMode === 'live' || !this._session) return;
@@ -710,7 +568,6 @@ export class RRApp extends LitElement {
     }
   };
 
-  /** Undo and redo, which select the view and the image they change. See `EditSession.undo`. */
   private async _undo() {
     await this._session?.undo();
   }
@@ -720,11 +577,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Starts editing `archive`, dropping the previous session and its history,
-   * and saving it through `files` in place of the archive before, unless the
-   * page is about to reload. `corpus` is the path of a corpus archive (#463),
-   * or `null` for the box's own. Outside Live the page follows the open
-   * session's view, which an undo or a redo can move (#1905).
+   * Replaces the session, its files and its saves. `corpus` is the path of a
+   * corpus archive, or null for the box's own.
    */
   private _open(
     archive: R49Archive,
@@ -747,12 +601,13 @@ export class RRApp extends LitElement {
         ? new ServiceSave(session, files, outcome => this._onSave(outcome), () => this._settingsDialog.open)
         : null;
     session.subscribe(() => {
+      // An undo or a redo can move the session to another view.
       if (this._session === session && this._viewMode !== 'live') this._viewMode = session.view;
       this.requestUpdate();
     });
   }
 
-  /** Leaves no archive open, and the editor says `message` (#382, #1946). */
+  /** Leaves no archive open, and the editor says `message`. */
   private _close(message: string) {
     this._serviceSave?.stop();
     this._serviceSave = null;
@@ -762,12 +617,7 @@ export class RRApp extends LitElement {
     this._emptyMessage = message;
   }
 
-  /**
-   * What a save did (#333, #381): nothing is said of a save that landed. A
-   * refusal says what the service said, up until it is closed. A 412 reloads
-   * the page. A save that creates a fresh archive (#382) and gets a 412 says
-   * another page created it first.
-   */
+  /** Says nothing of a save that landed. */
   private _onSave(outcome: SaveOutcome) {
     switch (outcome.kind) {
       case 'saved':
@@ -785,11 +635,7 @@ export class RRApp extends LitElement {
     }
   }
 
-  /**
-   * A 412: the archive on the service changed since this page read it (#381),
-   * or another page created it first (#382). Say so in `message`, then reload,
-   * losing what was not saved. Nothing saves meanwhile.
-   */
+  /** Says `message`, stops saving and reloads the page, which loses what was not saved. */
   private _stale(message: string) {
     this._reloading = true;
     this._serviceSave?.stop();
@@ -797,10 +643,6 @@ export class RRApp extends LitElement {
     setTimeout(() => this._reload(), RELOAD_MS);
   }
 
-  /**
-   * The editor's camera button on a service page (#381): the service's next
-   * frame, added to the archive by {@link _addFrame}.
-   */
   private async _onFrameCapture() {
     const camera = this._camera;
     if (!camera || this._addingFrame) return;
@@ -825,28 +667,14 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * One frame from the service into the archive.
-   *
-   * The frame goes through the service's align first, so the stored picture is
-   * in the reference image's pose, and an align the service refuses adds
-   * nothing and says why (#410, `serviceAlign.ts`).
-   *
-   * It takes the editor's path exactly — `imageAdd.ts`'s `addPrepared`, so the
-   * orientation tag, the two refusals and the single history entry are the
-   * ones a picked file gets — and it is **one history entry**, which autosave
-   * writes (#381). What the live view draws does not change until that save,
-   * because it draws the service's own manifest (#331).
-   *
-   * The toast names the file, because a frame added with no visible result is
-   * indistinguishable from a button that did nothing. A refusal is the warning
-   * toast the editor's refusals get, in the same words. A read-only service
-   * adds nothing, and says so.
+   * Adds a frame from the service to the archive, in the reference image's pose
+   * and by the editor's own rules (`imageAdd.ts`). Toasts the file's name, or why
+   * nothing was added.
    */
   private async _addFrame(bytes: Blob) {
     if (this._addingFrame) return;
     const session = this._session;
     if (!session) {
-      // Nothing open to add to. Silence would read as a dead button.
       this._notify(
         'No layout is open, so the frame was not added.',
         'warning',
@@ -878,11 +706,6 @@ export class RRApp extends LitElement {
     }
   }
 
-  /**
-   * A view switch, which on a service page saves at once (#381). A view that
-   * shows the editor is the session's too (#458). A switch to Review reads
-   * the copy of the corpus again once the save is done (#463).
-   */
   private _onViewChange(e: CustomEvent<LookViewDetail>) {
     this._viewMode = e.detail.name as ViewMode;
     this._viewChosen = true;
@@ -891,17 +714,12 @@ export class RRApp extends LitElement {
     if (this._viewMode === 'review') void saved.then(() => this._refreshCorpus());
   }
 
-  /**
-   * Whether the rail offers Live: no corpus archive is open (#463), and the
-   * service answered that the box has an archive, or files are open that are
-   * not waiting for a first save to create them (#1903).
-   */
+  /** Live shows the box's archive, so the service must have one and no corpus archive be open. */
   private get _liveOffered(): boolean {
     if (this._corpusOpen !== null) return false;
     return this._boxArchive || (this._files !== null && !this._files.creating);
   }
 
-  /** The rail's views: Review only with a findings file served, Live only where {@link _liveOffered}. */
   private get _views() {
     return VIEW_MODES.filter(
       ({ mode }) => (mode !== 'review' || this._findings?.served) && (mode !== 'live' || this._liveOffered)
@@ -909,10 +727,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * Setup's New Reference Image (#461). Edits not yet saved go first, so that
-   * the sensors and the layout the new image keeps are the ones on screen. The
-   * dialog then names how many images under `images/` the service deletes, and
-   * asks. A save that did not land asks nothing: its toast says why.
+   * Saves first, so that the new image keeps the sensors and the layout on
+   * screen, then asks. Where the save did not land, its toast says why.
    */
   private async _askReference() {
     const session = this._session;
@@ -924,12 +740,8 @@ export class RRApp extends LitElement {
   }
 
   /**
-   * The confirm (#461): the camera's next picture goes to the service as the
-   * new reference image, with the layout as it is under a new id. Once the
-   * service takes it, the page opens the archive again: the new image alone,
-   * and Setup says that images from now on go to a new archive. A refusal
-   * changes nothing and says why; a 412 reloads, as a save's does. Where
-   * another archive was opened meanwhile, that one stays (#1946).
+   * Sends the camera's next picture to the service as the new reference image,
+   * with the layout under a new id, then opens the archive again.
    */
   private async _takeReference() {
     const session = this._session;
@@ -978,7 +790,6 @@ export class RRApp extends LitElement {
     }
   }
 
-  /** The settings dialog's edits. A read-only service takes none and says so (#381). */
   private async _onLayoutChange(e: CustomEvent<{ layout: LayoutSettings }>) {
     if (this._refuseReadOnly()) return;
     await this._session?.editLayout(e.detail.layout);
@@ -989,25 +800,14 @@ export class RRApp extends LitElement {
     await this._session?.setCameraHeight(e.detail.camera_height_mm);
   }
 
-  /** On a read-only service: says it takes no changes, and answers true. */
+  /** Returns whether the service is read-only, and says so where it is. */
   private _refuseReadOnly(): boolean {
     if (!this._readOnly) return false;
     this._notify(READ_ONLY_MESSAGE, 'warning', 'exclamation-triangle', Infinity);
     return true;
   }
 
-  /**
-   * An edit's phrase, qualified with the view when the step lands in another
-   * one, and with the image when it is not the one on screen — "delete car —
-   * img_3.jpg", "delete car — Label, img_3.jpg", "make block — Setup" (#1905).
-   *
-   * The disabled state says the stack has a bottom; this says *where* the next
-   * undo will land. Without it "nothing happened" and "it happened on an image
-   * you are not looking at" read identically, which is the whole reason the
-   * buttons are not a duplicate of Cmd+Z (`SPEC.md` § Undo and redo) — and on a
-   * touch device, where the labeling actually happens, there is no Cmd+Z to be
-   * a duplicate of.
-   */
+  /** Adds the view and the image where they are not those on screen: "Undo delete car — Label, img_3.jpg". */
   private _qualified(verb: string, label: string | null, entry: HistoryEntry | null): string {
     const session = this._session;
     if (!label || !session) return verb;
@@ -1020,15 +820,7 @@ export class RRApp extends LitElement {
     return where.length ? `${verb} ${label} — ${where.join(', ')}` : `${verb} ${label}`;
   }
 
-  /**
-   * The band: the UI name, the layout's name and scale, its DPT, where a save
-   * would land, and in Live the service delay.
-   *
-   * With no archive open there is no `look-about`: it would repeat the UI
-   * name. The scale is what the layout's geometry means (#52). The second
-   * `look-reading` names the occupancy service where the archive takes writes
-   * (#333), or the corpus archive open (#463). A read-only service stays quiet.
-   */
+  /** Says where a save lands, and nothing of it where the archive takes no writes. */
   private _renderBand(manifest: ManifestData | null) {
     const layout = manifest?.layout ?? null;
     const where = this._corpusOpen === null ? 'occupancy service' : `corpus ${this._corpusOpen}`;
@@ -1043,11 +835,6 @@ export class RRApp extends LitElement {
     </look-band>`;
   }
 
-  /**
-   * The service delay's median and max, with its mean and the start of its
-   * period in the tooltip, while the live view has `delays` from the service
-   * (#1879). Nothing otherwise.
-   */
   private _renderDelay() {
     const delays = this._liveDetails?.delays;
     if (delays === undefined) return nothing;
@@ -1060,11 +847,7 @@ export class RRApp extends LitElement {
     >`;
   }
 
-  /**
-   * The archive's DPT, with the fit residual as its tooltip once the fit is
-   * over-determined. With no calibration pair that resolves a scale it says
-   * "Not calibrated", and its tooltip says how to calibrate (#1857).
-   */
+  /** `residual` is null until the fit is over-determined, and the tooltip is then empty. */
   private _renderDpt({ dpt, residual }: CalibrationFit) {
     if (dpt === null) {
       return html`<look-reading
@@ -1076,7 +859,6 @@ export class RRApp extends LitElement {
     return html`<look-reading label=${fit}>DPT ${dpt.toFixed(1)}</look-reading>`;
   }
 
-  /** {@link _checked} for `manifest`'s layout. */
   private _check(manifest: ManifestData) {
     if (this._checked?.layout !== manifest.layout) {
       this._checked = {
@@ -1088,7 +870,6 @@ export class RRApp extends LitElement {
     return this._checked;
   }
 
-  /** The rail: the views, then the live view's controls or the editor's commands. */
   private _renderRail() {
     return html`<look-rail @look-view=${this._onViewChange}>
       ${this._views.map(
@@ -1103,20 +884,6 @@ export class RRApp extends LitElement {
     </look-rail>`;
   }
 
-  /**
-   * History and, while a manifest is loaded, the tools the view offers, and in
-   * Setup on the box's own archive the reference image's command. A read-only
-   * service has none of them (#381). The Corpus group: in Review, the command
-   * that brings the copy to `main`, and with a corpus archive open, the one
-   * that goes back to the box's archive (#463).
-   *
-   * **While DPT is unresolved the labeling tools are disabled and the reason
-   * is their tooltip** — car width is derived from DPT rather than stored
-   * (`SPEC.md` § Location Data), so an uncalibrated archive cannot render the
-   * width rectangle that is the only feedback telling a user whether their
-   * clicks cover the car. The gate is on **existence, never on completion**
-   * (`SPEC.md` § Labeling Workflow), and the editor enforces it too.
-   */
   private _renderEditorGroups() {
     const session = this._session;
     const editable = !this._readOnly;
@@ -1145,11 +912,6 @@ export class RRApp extends LitElement {
     `;
   }
 
-  /**
-   * The Corpus group (#463): in Review, the command that brings the copy to
-   * `main`, off while it runs; with a corpus archive open, the one that goes
-   * back to the box's own archive. Nothing where neither is.
-   */
   private _renderCorpusGroup() {
     const review = this._viewMode === 'review';
     if (!review && this._corpusOpen === null) return nothing;
@@ -1174,7 +936,6 @@ export class RRApp extends LitElement {
     </look-group>`;
   }
 
-  /** The live view's controls (#1878), while a service is found. */
   private _renderLiveRail() {
     if (this._service === null) return nothing;
     return html`<rr-live-rail
@@ -1185,7 +946,6 @@ export class RRApp extends LitElement {
     ></rr-live-rail>`;
   }
 
-  /** Setup's command that takes a new reference image (#461). */
   private _renderReference() {
     return html`<look-group label="Reference">
       <look-command
@@ -1221,7 +981,6 @@ export class RRApp extends LitElement {
     `;
   }
 
-  /** Review's list of the box's copy of the corpus (#463), with the statistics table under it (#464). */
   private _renderCorpus() {
     return html`<rr-corpus-list
       .commit=${this._corpus?.commit ?? null}
@@ -1243,7 +1002,6 @@ export class RRApp extends LitElement {
   }
 
   render() {
-    // Null until a manifest has actually been read (#52).
     let manifest: ManifestData | null = null;
     try {
       if (this._session) manifest = this._session.archive.getManifest();
@@ -1280,8 +1038,7 @@ export class RRApp extends LitElement {
                   @rr-frame-capture=${this._onFrameCapture}
                 ></rr-editor-view>
                 ${review ? this._renderCorpus() : nothing}`
-            // The live view is torn down when it leaves, which closes its
-            // connection to the service.
+            // Removed and not hidden, which closes its connection to the service.
             : html`<rr-live-view
                 .sources=${this._service}
                 .detailsOpen=${this._liveDetailsOpen}

@@ -76,92 +76,52 @@ import './rr-block-dialog.js';
 import './rr-context-menu.js';
 import './rr-findings-queue.js';
 
-/** A dialog open on a reference point: a new one, or an existing one. */
+/** What the calibration dialog is opened on. */
 type PendingCalibration = Extract<
   ClickResult,
   { kind: 'place-reference-point' } | { kind: 'edit-reference-point' }
 >;
 
-/**
- * Delete, the verb every object carries.
- *
- * It is why the editor needs no delete mode at all (`SPEC.md` § Right-click is
- * state-dependent). Reclassify — and the dotted class taxonomy as a submenu —
- * joins it when there are cars to reclassify. The `id` is what the editor
- * dispatches on and the label is what the user reads, so the same verb reads
- * correctly for each subject.
- */
 const CALIBRATION_ITEMS: readonly ContextMenuItem[] = [
   { id: 'delete', label: 'Delete calibration point' },
 ];
 
-/**
- * A sensor's verbs. Edit is here as well as on a click, because a click on an
- * object is not a verb anyone can see, and the menu is where one is looked for.
- */
 const SENSOR_ITEMS: readonly ContextMenuItem[] = [
   { id: 'edit', label: 'Edit sensor…' },
   { id: 'delete', label: 'Delete sensor' },
 ];
 
-/** What the block dialog is open on: the ends of a block to make, or the name of a block to rename. */
+/** The ends of a block to make, or the name of a block to rename. */
 type PendingBlock = { readonly ends: readonly [BlockEnd, BlockEnd] } | { readonly rename: string };
 
-/** The verbs a sensor of a block adds (#1897): removing the block leaves both its sensors. */
+/** Removing a block leaves both its sensors. */
 const BLOCK_SENSOR_ITEMS: readonly ContextMenuItem[] = [
   ...SENSOR_ITEMS,
   { id: 'rename-block', label: 'Rename block…' },
   { id: 'remove-block', label: 'Remove block' },
 ];
 
-/**
- * Prefix of a row that reclassifies the subject to one class:
- * `reclassify:<class>`.
- *
- * The class is in the id and the car is not, because the subject already holds
- * the car — the menu is opened on one body, and a body is one object however
- * many cars are coupled to it.
- */
+/** Prefix of a row that sets the car's class: `reclassify:<class>`. */
 const RECLASSIFY_ROW_PREFIX = 'reclassify:';
 
-/**
- * Prefix of a row that only **opens** a reclassify submenu.
- *
- * Its own prefix rather than a reclassify row with the class left off: an id
- * identifies a row, and two rows sharing one would defeat that the first time
- * something looked a row up. It also cannot be mistaken for a verb — the parse
- * below rejects it on the prefix alone.
- */
+/** Prefix of a row that only opens a submenu. The row in it that chooses the same class has the other. */
 const RECLASSIFY_GROUP_ROW_PREFIX = 'reclassify-group:';
 
-/** The class a `reclassify:` row names, or null for any other row. */
+/** Null for any other row. */
 function classOfReclassifyRow(id: string): string | null {
-  // A group row is opened rather than chosen, and its prefix is what says so.
   if (!id.startsWith(RECLASSIFY_ROW_PREFIX)) return null;
   return id.slice(RECLASSIFY_ROW_PREFIX.length) || null;
 }
 
 /**
- * The taxonomy as menu rows, for one car.
- *
- * Generated from the vocabulary in `@rails49/r49`'s data file (`vocabulary.ts`), so
- * a release adding a subtype there changes this menu at the version bump with **no code
- * edit** — and the root is not among them, because it is required in the
- * stored class and absent from the UI (detector's `SPEC.md` § Parameters
- * live in `config.yaml`).
- *
- * A subtype that has subtypes of its own is a submenu, and a submenu's first
- * row is that subtype itself: a row that opens something cannot also be chosen,
- * and "a loco whose kind I cannot tell from the photograph" is a real answer
- * that must stay reachable.
+ * The class taxonomy as rows. A class with subtypes opens a submenu, whose
+ * first row is the class itself: a row that opens something cannot be chosen.
  */
 function reclassifyItems(choices: readonly ClassChoice[]): ContextMenuItem[] {
   return choices.map(choice => {
     const id = `${RECLASSIFY_ROW_PREFIX}${choice.class}`;
     if (choice.children.length === 0) return { id, label: choice.name };
     return {
-      // The row that opens this subtype's submenu, distinct from the row inside
-      // it that selects the subtype — see {@link RECLASSIFY_GROUP_ROW_PREFIX}.
       id: `${RECLASSIFY_GROUP_ROW_PREFIX}${choice.class}`,
       label: choice.name,
       items: [{ id, label: `${choice.name} (unspecified)` }, ...reclassifyItems(choice.children)],
@@ -169,30 +129,13 @@ function reclassifyItems(choices: readonly ClassChoice[]): ContextMenuItem[] {
   });
 }
 
-/**
- * A car's verbs: delete, and reclassify when the taxonomy offers anything.
- *
- * Delete is the whole error-correction path for a label — deleting the middle
- * car of three leaves two cars and no residue, because a train is derived from
- * coincident endpoints and there is nothing else to clean up.
- *
- * Reclassify is **absent, not empty**, when the root has no subtypes: a
- * submenu that opens onto nothing is a worse answer than the absence of one,
- * which is the same rule that keeps a verbless object from opening a menu at
- * all.
- *
- * The rows name no car, because the subject is one (#45). They read the same
- * for a free car and for the middle of a twelve-car consist, which is what
- * naming the subject by its **body** rather than by a shared handle buys.
- */
+/** No reclassify row where the root class has no subtypes. */
 function carItems(): ContextMenuItem[] {
   const choices = classChoices();
 
   const items: ContextMenuItem[] = [{ id: 'delete', label: 'Delete' }];
   if (choices.length > 0) {
     items.push({
-      // A group row: opened, never chosen. Its class is the root's, so every
-      // group row in the tree is `reclassify-group:<class>` and each is unique.
       id: `${RECLASSIFY_GROUP_ROW_PREFIX}${rootClass()}`,
       label: 'Reclassify car',
       items: reclassifyItems(choices),
@@ -201,7 +144,7 @@ function carItems(): ContextMenuItem[] {
   return items;
 }
 
-/** The rows a menu offers for its subject; `block` is the block a sensor subject is an end of, or null. */
+/** `block` is the block a sensor subject is an end of, or null. */
 function itemsFor(subject: MenuSubject, block: string | null): readonly ContextMenuItem[] {
   switch (subject.kind) {
     case 'calibration':
@@ -240,99 +183,54 @@ function itemsFor(subject: MenuSubject, block: string | null): readonly ContextM
   }
 }
 
-/** Prefix of a checked point's row that sets its reason (#462); the rest is the reason. */
+/** Prefix of a row that sets a checked point's reason: `reason:<reason>`. */
 const REASON_ROW_PREFIX = 'reason:';
 
-/**
- * Whether a press or release is the primary button — the only one that authors.
- *
- * `button` is 0 for a left click, for a touch and for a pen tip, and 2 for a
- * right click; a `pointermove` reports -1, which is why only the ends of a
- * gesture are filtered. The editor reads it off `originalEvent` rather than
- * asking `rr-viewer` to, because which buttons mean something is the editor's
- * decision and the live view has no gestures at all.
- */
+/** A left click, a touch or a pen tip. Not for a `pointermove`, whose `button` is -1 whatever is held. */
 function isPrimaryButton(event: PointerEvent): boolean {
   return event.button <= 0;
 }
 
-/**
- * What a drag does to the **view** rather than to the manifest (#44), or `null`
- * for the drags that author.
- *
- * Decided once the pointer leaves the click slop, off where it was pressed:
- * whether an object is there, and whether the editor is zoomed.
- *
- * * `zoom-rect` — a plain drag from empty image while unzoomed, and a
- *   **Shift**-drag anywhere. Plain drag is the path that has to work on every
- *   engine and on touch, where the primary button is the only button; Shift is
- *   the desktop escape hatch for a frame with no empty pixel to start from.
- * * `pan` — a plain drag from empty image while zoomed. Making the plain
- *   gesture state-dependent is a real cost, accepted on the same grounds
- *   right-click already accepts it: the two states differ by something the
- *   image itself makes obvious.
- *
- * Neither writes to the manifest, so neither opens a history entry: zoom is
- * view state and never enters the stack (`SPEC.md` § Undo and redo names it).
- */
+/** A drag that changes the view and writes nothing to the archive. */
 type ViewGesture = 'zoom-rect' | 'pan';
 
-/**
- * The pointer gesture in flight: one press, its moves, and its end.
- *
- * Whether it is a click, a view gesture or a drag of an object is decided once
- * the pointer leaves the click slop, from the press position.
- */
+/** One press, its moves and its end. */
 interface LiveGesture {
-  /** Only this pointer drives the gesture; a second finger is ignored. */
+  /** A second finger has another, and is ignored. */
   readonly pointerId: number;
-  /** Where the press landed, in image pixels. Every delta is measured from here. */
+  /** The press in image pixels. */
   readonly origin: Point;
-  /**
-   * Where the press landed on the glass, in client pixels. Only a pan reads
-   * it: panning moves the transform image coordinates are reported through.
-   */
+  /** The press in client pixels, for a pan, which moves what image pixels are measured through. */
   readonly originClient: Point;
   /** Image pixels per screen pixel at the press. */
   readonly scale: number;
-  /** Shift held at the press: a zoom rect wherever the drag begins. A click reads it not at all. */
+  /** Held at the press. A click does not read it. */
   readonly shiftKey: boolean;
-  /** The zoom rect the press started on — what a pan's travel is applied to. */
+  /** The zoom at the press, which a pan moves. */
   readonly zoomAt: Rect | null;
-  /** What this drag does to the view, or null while it is a click or an object drag. */
+  /** Null for a click or the drag of an object. */
   view: ViewGesture | null;
-  /** The object drag, once the gesture is one. */
+  /** Null unless an object is dragged. */
   drag: Drag | null;
-  /**
-   * Set once the pointer leaves the click slop, and sticky: a drag walked back
-   * to where it started is still a drag, not a click.
-   */
+  /** Set once the pointer leaves the click slop, and kept: a drag back to its start is no click. */
   dragging: boolean;
 }
 
-/**
- * A transient message for the user, carried up to `rr-app`'s toast.
- *
- * The editor states its own refusals rather than swallowing them — a gesture
- * that does nothing and says nothing reads as a broken editor — but it does not
- * own a place to put them: toasts live in `rr-app`, so this goes up with every
- * other `rr-*` event. It is a **notice, not an error**: nothing failed, the
- * editor declined to author something.
- */
+/** A notice for `rr-app` to toast. */
 export interface NotifyDetail {
   /** Plain text. */
   readonly message: string;
-  /** How long the toast stays up, in ms; until closed when absent. */
+  /** In ms. The toast stays until closed when absent. */
   readonly duration?: number;
 }
 
-/** An image's blob URLs: full size for the viewer, a small copy for the strip. */
+/** Blob URLs: `full` for the viewer, `thumbnail` for the strip, null until it is made. */
 interface ImageUrls {
   full: string;
   thumbnail: string | null;
 }
 
-/** Revokes both of an image's URLs, and marks them revoked by emptying `full`. */
+/** Empties `full`, which marks the pair as revoked. */
 function revokeImageUrls(urls: ImageUrls) {
   URL.revokeObjectURL(urls.full);
   if (urls.thumbnail) URL.revokeObjectURL(urls.thumbnail);
@@ -340,169 +238,94 @@ function revokeImageUrls(urls: ImageUrls) {
   urls.thumbnail = null;
 }
 
-/** How long a notice from the session stays up, in ms (#324). */
+/** How long a notice from the session stays up. */
 const NOTICE_MS = 3000;
 
-/**
- * One notice for everything a read pass could not get (#333).
- *
- * Named rather than counted up to three, because the name is what tells the
- * person whether the image they are about to label is one of them.
- */
 function unreadNotice(filenames: readonly string[]): string {
   const what = filenames.length === 1 ? 'image' : 'images';
   return `Could not read ${filenames.length} ${what}: ${filenames.join(', ')}`;
 }
 
-/**
- * Main editor view: shows an archive's images and what is authored on them,
- * and turns pointer, dialog and menu events into calls on an `EditSession`.
- *
- * The session holds the editing rules and the state they depend on: the tool,
- * the chain, drags, and the image on screen. This element holds what is only
- * for display — dialogs and menus and what they are open on, zoom and pan, the
- * highlight after an undo, and blob URLs — and re-renders
- * whenever the session changes. See ADR 0017.
- *
- * Takes `session`, `cameraReady`, `capturable` (false drops the camera button,
- * for a corpus archive, #463), `readOnly` and `emptyMessage`, the
- * sentence shown with no archive in place of its own (#382). Takes
- * `findingsFiles` and `findingsRefusal`, and steps through the files' findings
- * with a `FindingsStepper` (#439, #440, `findingsQueue.ts`), zooming to each;
- * `findingsRow`, a row of the statistics table picked, narrows them to the
- * row's (#465). Emits `rr-notify` (`NotifyDetail`) when a
- * click is refused, and for `NOTICE_MS` with each notice the session sends
- * (`subscribeNotices`). Emits `rr-frame-capture` (no detail) when the camera
- * button is pressed.
- *
- * It shows what the session's view holds (#458): Setup the reference image
- * alone, with no thumbnail bar; Label every image, with the camera and file
- * buttons and the completeness control; Review every image, with the
- * findings queue. Setup says so once a save gave the archive a new id (#460).
- *
- * The camera button asks `rr-app` for the occupancy service's next frame
- * (#381), and the file button adds images from files. `readOnly` turns authoring off: a
- * click, a drag of a point, a right-click, the completeness control and the
- * thumbnail bar's add and delete. Zoom and pan stay.
- *
- * It owns the zoom (#44): a drag on empty image draws a rect to zoom to, or
- * pans once zoomed, a Shift-drag draws a rect wherever it begins, and the
- * wheel zooms in or out about the pointer (`geometry.ts` § `wheelZoomRect`). Zoom
- * writes nothing, survives an image change and a live chain, and a reveal pans
- * to keep what an undo changed on screen.
- */
-/** What a page on a read-only occupancy service says (#381). `rr-app` toasts it too. */
+/** `rr-app` toasts it too. */
 export const READ_ONLY_MESSAGE = 'This occupancy service does not accept changes.';
 
+/**
+ * An archive's images with what is authored on them, for Setup, Label and
+ * Review. It turns pointer, dialog and menu events into calls on an
+ * `EditSession`, which holds the editing rules and their state. This element
+ * holds only what is for display (ADR 0017).
+ *
+ * @fires rr-notify - A refused click, images that could not be read or added, or a notice from the session. Detail: {@link NotifyDetail}
+ * @fires rr-frame-capture - The camera button was pressed. No detail.
+ */
 @customElement('rr-editor-view')
 export class RREditorView extends LitElement {
-  /** The archive being edited, with its rules and history. Created by `rr-app`. */
+  /** Null with no archive open. */
   @property({ attribute: false }) session: EditSession | null = null;
-  /** Whether the service's answer carries a frame, which enables the camera button (#381). */
+  /** Whether the service's last answer carried a frame, which enables the camera button. */
   @property({ attribute: false }) cameraReady = false;
-  /** Whether editing is off, for a service that does not accept changes (#381). */
+  /** Turns authoring off. Zoom and pan stay. */
   @property({ attribute: false }) readOnly = false;
-  /** Whether Label offers the camera button: not on a corpus archive (#463). */
+  /** Whether Label has the camera button. False on a corpus archive. */
   @property({ attribute: false }) capturable = true;
-  /** What to say with no archive, in place of the editor's own sentence, or `null` (#382). */
+  /** Shown with no archive open, or null for the editor's own sentence. */
   @property({ attribute: false }) emptyMessage: string | null = null;
-  /**
-   * The findings files open beside the archive, from `rr-app` (#439, #440).
-   * The queue is made for each archive in turn.
-   */
   @property({ attribute: false }) findingsFiles: FindingsFiles = {
     predictions: null,
     scoredPositions: null,
   };
-  /** Why the last findings file was refused, or `null`. */
+  /** Why the last findings file was refused, or null. */
   @property({ attribute: false }) findingsRefusal: string | null = null;
-  /** The row of the statistics table picked, which narrows the queue (#465), or `null`. */
+  /** The statistics row that narrows the findings to its own, or null. */
   @property({ attribute: false }) findingsRow: CountRow | null = null;
-  /**
-   * Blob URLs for each image, by filename: the full-size image for the viewer,
-   * and a small copy for the thumbnail strip (#252), `null` until it is made.
-   */
+  /** By filename. */
   @state() private _imageUrls: Map<string, ImageUrls> = new Map();
-  /**
-   * The loaded image's size against the archive's, when the two are different
-   * **shapes**, and `null` whenever they agree.
-   *
-   * `camera.resolution` is one value for the whole archive while the images are
-   * per image (`SPEC.md` § Output encoding), so nothing binds an image's own
-   * dimensions to the frame its labels are authored in. The viewer draws the
-   * frame stretched over the photograph either way (#41), and the stretch is
-   * stated here, above the image it is about.
-   */
+  /** Set while the image on screen has another shape than `camera.resolution`. */
   @state() private _frameMismatch: ViewerMediaFrameDetail | null = null;
   /**
-   * Images whose bytes this session could not get: a read that failed, or a
-   * name the archive has no bytes under (#333). Not asked for again — see
-   * {@link _syncImageUrls} — and dropped when the name leaves the archive, or
-   * with the session.
+   * Images that could not be read, or that the archive has no bytes for. None is
+   * asked for again until its name leaves the archive.
    */
   private _unreadable = new Set<string>();
   /**
-   * The session a read pass is running for, or null when none is.
-   *
-   * The **session** and not a flag: a pass whose read is still awaiting the
-   * network when the archive is replaced must not hold the next session's pass
-   * shut, and must not clear a claim that is no longer its own.
+   * The session a read pass runs for, or null. Not a flag: a pass that still
+   * waits on an archive since replaced must not hold up the next session's.
    */
   private _reading: EditSession | null = null;
-  /** Stops listening to the session. */
   private _unsubscribe: (() => void) | null = null;
-  /** Stops listening to the session's notices. */
   private _unsubscribeNotices: (() => void) | null = null;
-  /** The reference point a dialog is open on, or null when none is. */
+  /** What the dialog was last opened on. Cleared by a commit, and not by a cancel. */
   private _pendingCalibration: PendingCalibration | null = null;
-  /** The sensor the dialog is open on, by `id`, or null when none is. */
+  /** As {@link _pendingCalibration}. */
   private _pendingSensor: { readonly id: string } | null = null;
-  /** What the block dialog is open on, or null when it is closed. */
+  /** As {@link _pendingCalibration}. */
   private _pendingBlock: PendingBlock | null = null;
-  /** The press in flight, or null between gestures. At most one at a time. */
+  /** The press in flight, or null. */
   private _gesture: LiveGesture | null = null;
-  /** What the context menu is open on, or null when it is closed. */
+  /** What the menu was last opened on. Cleared by a choice, and not by a dismissal. */
   private _menuSubject: MenuSubject | null = null;
-  /**
-   * Where the pointer last was, in whole image pixels, while a car chain is
-   * live: the rubber band's far end. Nothing follows the pointer while track
-   * is traced.
-   */
+  /** Where the pointer last was while a car chain is live, in whole image pixels. */
   @state() private _cursor: Point | null = null;
-  /**
-   * Where the pointer last was over the image, and its scale, under the
-   * track tool: the preview and the hover follow it (#324). Null once it
-   * leaves the image.
-   */
+  /** Where the pointer last was under the track tool. Null once it leaves the image. */
   @state() private _trackPointer: { readonly at: Point; readonly scale: number } | null = null;
-  /** The ruler's height field as typed, so a re-render keeps a half-typed number. */
+  /** As typed, so that a re-render keeps a half-typed number. */
   @state() private _rulerHeightText = '';
   /**
-   * The objects a reveal is pointing at, or `null` when none is. Held as ids
-   * and pixels and resolved on every render, so a later edit cannot leave the
-   * glow on the wrong object.
+   * What an undo or a redo changed, while it glows. Resolved on every render, so
+   * that a later edit cannot light another object.
    */
   @state() private _highlight: readonly HistoryHighlight[] | null = null;
-  /** Clears {@link _highlight}. Restarted by each reveal, cancelled on teardown. */
   private _highlightTimer: ReturnType<typeof setTimeout> | null = null;
-  /**
-   * The region of the authored frame on screen, or `null` for all of it (#44).
-   * View state: it never enters the history, it survives image changes, and
-   * it is dropped for a new archive.
-   */
+  /** The part of the frame on screen, or null for all of it. Kept from image to image. */
   @state() private _zoom: Rect | null = null;
-  /** The rect being dragged out, or null when none is. */
+  /** The rect being dragged out, or null. */
   @state() private _zoomPreview: Rect | null = null;
-  /**
-   * The viewer's viewport in screen pixels, as it last reported it, for the
-   * cap on how far a rect may zoom in. Zeros until the viewer has laid out.
-   */
+  /** In screen pixels. Zeros until the viewer has laid out. */
   private _viewport: Size = { width: 0, height: 0 };
-  /** Steps through the findings files' queue on the session's archive, or null with no session. */
+  /** Null with no session. */
   private _stepper: FindingsStepper | null = null;
-  /** Stops listening to the stepper. */
   private _unsubscribeStepper: (() => void) | null = null;
-  /** The finding the zoom was last set to, so it moves only when the finding does. */
+  /** The finding last zoomed to, so that the zoom moves only when the finding does. */
   private _framed: QueuedFinding | null = null;
 
   @query('rr-calibration-dialog') private _calibrationDialog!: RRCalibrationDialog;
@@ -663,7 +486,6 @@ export class RREditorView extends LitElement {
 
   protected willUpdate(changedProperties: Map<string, unknown>) {
     if (changedProperties.has('session')) {
-      // A new archive starts with no finding struck and no place in its queue.
       this._stepper = this.session && new FindingsStepper(this.session);
       this._listen();
       this._clearHighlight();
@@ -671,12 +493,9 @@ export class RREditorView extends LitElement {
       this._cursor = null;
       this._imageUrls.forEach(revokeImageUrls);
       this._imageUrls = new Map();
-      // What the last archive could not read says nothing about this one.
       this._unreadable = new Set();
-      // A pass still awaiting the old archive's bytes will see the session has
-      // changed and stand down; it must not hold the next pass shut until then.
+      // A pass that still waits on the old archive must not hold up this one's.
       this._reading = null;
-      // Zoom rects mean nothing on the next archive.
       this._fitZoom();
       this._framed = null;
       this._rulerHeightText = this.session ? String(this.session.ruler.heightMm) : '';
@@ -686,9 +505,7 @@ export class RREditorView extends LitElement {
       changedProperties.has('findingsFiles') ||
       changedProperties.has('findingsRow')
     ) {
-      // Another archive with the files kept, as when Review opens a corpus
-      // archive (#463), or another row picked (#465), goes to the queue's
-      // first finding as a file just opened does.
+      // Zooms to the first finding, as on a file just opened.
       const files = this.findingsFiles;
       const refused = this.findingsRefusal !== null;
       if (!refused && (files.predictions || files.scoredPositions)) this._framed = null;
@@ -698,10 +515,7 @@ export class RREditorView extends LitElement {
     this._frameFinding();
   }
 
-  /**
-   * Zooms to the current finding when it is another one than the zoom was last
-   * set to. Not while a drag is in progress; the update after its end does.
-   */
+  /** Zooms to the current finding where it is another one. A drag in progress puts it off until its end. */
   private _frameFinding() {
     if (this.session?.dragging) return;
     if (!this._stepper?.queue) {
@@ -718,7 +532,7 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /** The stepper changed. A step to another image leaves the glow and the frame warning behind. */
+  /** `selected` is true where the step went to another image. */
   private readonly _onStepperChange = (selected: boolean) => {
     if (selected) {
       this._clearHighlight();
@@ -731,19 +545,18 @@ export class RREditorView extends LitElement {
     this._stepper?.step(e.detail.delta);
   }
 
-  /** The label is right (#441): the stepper checks the current finding. */
+  /** The person says the current finding's label is right. */
   private async _onFindingsCheck() {
     if (this.readOnly) return;
     await this._stepper?.check();
   }
 
-  /** A reason for the point the last label-is-right set (#462). */
+  /** The reason goes to the point the last check set. */
   private async _onFindingsReason(e: CustomEvent<FindingsReasonDetail>) {
     if (this.readOnly) return;
     await this._stepper?.reason(e.detail.reason);
   }
 
-  /** The refusal of the last file, and the bar for the open files. */
   private _renderFindings() {
     const refusal = this.findingsRefusal
       ? html`<div class="findings-refusal">${this.findingsRefusal}</div>`
@@ -779,10 +592,7 @@ export class RREditorView extends LitElement {
     ></rr-findings-queue>`;
   }
 
-  /**
-   * The current finding's box and, for a miss, its label's ink, or its
-   * stretch, for the viewer.
-   */
+  /** What the viewer draws for the current finding: its box and a missed label's ink, or its stretch. */
   private _findingInks(labels: readonly { readonly id: string }[]) {
     const finding = this._stepper?.finding;
     const none = { detections: [], detectionInks: [], carInks: [], stretch: null };
@@ -807,8 +617,8 @@ export class RREditorView extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    // On the window, like `rr-app`'s undo shortcut: the viewer takes no focus,
-    // so a keystroke aimed at the labeling surface arrives on the body.
+    // On the window: the viewer takes no focus, so a key pressed over it goes to
+    // the body.
     window.addEventListener('keydown', this._onKeyDown);
     if (this.hasUpdated) this._listen();
   }
@@ -824,11 +634,9 @@ export class RREditorView extends LitElement {
     this._unsubscribeNotices = null;
     // An open drag would hold undo shut until the archive is replaced.
     if (this._gesture) void this._endGesture(this._gesture);
-    // A timer outliving the element would write state into a detached one.
     this._clearHighlight();
   }
 
-  /** Listens to the current session, and to no other. */
   private _listen() {
     this._unsubscribe?.();
     this._unsubscribe = this.session?.subscribe(this._onSessionChange) ?? null;
@@ -838,42 +646,20 @@ export class RREditorView extends LitElement {
     this._unsubscribeNotices = this.session?.subscribeNotices(message => this._notify(message, NOTICE_MS)) ?? null;
   }
 
-  /** Any change re-renders. After an undo or redo, the changed objects are shown. */
   private readonly _onSessionChange = (reveal: Reveal | null) => {
     if (reveal) this._showHighlight(reveal.highlights);
     this.requestUpdate();
   };
 
-  /** The archive's images, or none without a session. */
   private _images(): readonly Image[] {
     return this.session?.archive.getImages() ?? [];
   }
 
   /**
-   * Makes a blob URL and a thumbnail URL for each image that has none, and
-   * revokes those of images that are gone. Filenames are never reused, so a URL
-   * stays valid for as long as its image is in the list. Every full-size URL is
-   * made before any thumbnail, so the image on screen does not wait for the
-   * strip. An image that does not decode uses its full-size URL in the strip.
-   *
-   * **The image on screen is read first, and the screen is painted after each
-   * one** (#333). An archive on an occupancy service reads its images over the
-   * network, one request each, so reading them in manifest order and painting
-   * once at the end would leave the photograph the person is looking at waiting
-   * behind every image before it. The next image to read is chosen afresh on
-   * each turn, so selecting one that has not been read yet reads it next rather
-   * than at the end of the queue; the rest follow one at a time, because the
-   * thumbnail strip is made of them.
-   *
-   * **A read that fails costs that image and nothing else.** The pass goes on
-   * to the next one and ends with a single toast naming what it could not read
-   * — one for the pass, not one per image. A name that failed is not asked for
-   * again: `updated()` runs this after every render, and a retry per render
-   * would be an unbounded loop of failing requests behind an unbroken wall of
-   * toasts.
-   *
-   * One pass at a time, for the same reason: a `requestUpdate` inside it
-   * re-enters here through `updated()`.
+   * Makes each image's blob URLs and revokes those of images that are gone
+   * (`docs/UI.md` § An image is read when it is needed, and a read can fail). One
+   * pass runs at a time: this is called after every render, and asks for renders
+   * itself.
    */
   private async _syncImageUrls() {
     const session = this.session;
@@ -886,8 +672,7 @@ export class RREditorView extends LitElement {
       this._imageUrls.delete(filename);
       changed = true;
     }
-    // A name that leaves the archive takes its failure with it, so an image
-    // stored under that name later gets a read of its own.
+    // So that an image stored later under the same name is read.
     for (const filename of this._unreadable) {
       if (!filenames.has(filename)) this._unreadable.delete(filename);
     }
@@ -906,11 +691,8 @@ export class RREditorView extends LitElement {
           data = await session.archive.getImage(filename);
         } catch (err) {
           console.error(`Failed to read ${filename}`, err);
-          // Checked here too, and before anything is recorded: a read that
-          // rejects after the archive was replaced must not put the old
-          // archive's name into the new session's `_unreadable` — which would
-          // leave an image of the new one permanently unread — nor toast names
-          // from an archive nobody is looking at any more.
+          // Checked first: the old archive's name must not go into the new one's
+          // `_unreadable`.
           if (this.session !== session) return;
           this._unreadable.add(filename);
           unread.push(filename);
@@ -919,8 +701,7 @@ export class RREditorView extends LitElement {
         if (this.session !== session) return;
         if (this._imageUrls.has(filename)) continue;
         if (!data) {
-          // No bytes under that name: a hole in the archive, which
-          // `imageMismatches()` is the question for, and not a failed read.
+          // No bytes under the name is not a failed read, and gets no toast.
           this._unreadable.add(filename);
           continue;
         }
@@ -928,35 +709,25 @@ export class RREditorView extends LitElement {
         const urls: ImageUrls = { full: URL.createObjectURL(blob), thumbnail: null };
         this._imageUrls.set(filename, urls);
         made.set(urls, blob);
-        // After each one, so the photograph on screen appears as soon as it is
-        // here rather than when the last of them is.
+        // After each one, so that the image on screen does not wait for the rest.
         this.requestUpdate();
       }
     } finally {
-      // Only if this pass is still the one running: the archive may have been
-      // replaced while it was waiting, and the next session's pass owns the
-      // claim by then.
+      // The next session's pass may hold it by now.
       if (this._reading === session) this._reading = null;
     }
     if (unread.length > 0) this._notify(unreadNotice(unread));
 
     for (const [urls, blob] of made) {
       const thumbnail = await makeThumbnail(blob).catch(() => blob);
-      // Revoked while the thumbnail was made: the image went, or the session did.
+      // Revoked while the thumbnail was made.
       if (urls.full === '') continue;
       urls.thumbnail = URL.createObjectURL(thumbnail);
       this.requestUpdate();
     }
   }
 
-  /**
-   * The next image to read: the one on screen where it has no URL yet, else
-   * the first in manifest order that has none. `null` when there is nothing
-   * left to read.
-   *
-   * Asked again before every read, which is what lets a selection made while
-   * the pass is running jump the queue.
-   */
+  /** The image on screen first. Asked before every read, so that a new selection goes next. */
   private _nextToRead(): string | null {
     const wanted = (filename: string) =>
       !this._imageUrls.has(filename) && !this._unreadable.has(filename);
@@ -965,19 +736,7 @@ export class RREditorView extends LitElement {
     return this._images().find(image => wanted(image.filename))?.filename ?? null;
   }
 
-  /**
-   * Lights what an entry changed, for as long as {@link HIGHLIGHT_DURATION_MS}.
-   *
-   * The candidates are **kept as the history gave them** — ids and pixels — and
-   * resolved afresh on every render, so nothing here can go stale while the
-   * glow is up. What this does decide is whether there is anything to light at
-   * all: an entry whose object the apply removed (an undone *add*) resolves to
-   * nothing, and lights nothing rather than throwing.
-   *
-   * Nothing to light clears the glow rather than leaving the previous one up. A
-   * completeness toggle changes something the user can see in the checkbox, and
-   * a stale glow beside it would name the wrong edit.
-   */
+  /** Lights what an undo or a redo changed. With nothing left to light, it still clears the last glow. */
   private _showHighlight(highlights: readonly HistoryHighlight[]) {
     const { cars, sensors, calibration, trackClicks, blocks } = this._resolveHighlight(highlights);
     this._revealZoom(highlights);
@@ -990,21 +749,9 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * The history's candidates as the objects on screen now, dropping what is not
-   * there.
-   *
-   * The one place a highlight is resolved **for drawing**, run both when a
-   * reveal lands and on every render after it — {@link _highlightPoints} asks
-   * the same question for the zoom, and only at the moment a reveal lands,
-   * because a viewport does not follow the glow around. Both drop what the
-   * apply removed, and by the same rule.
-   *
-   * Cars and sensors stay ids, and blocks names, all the way to the viewer,
-   * so nothing about them can go stale. A calibration point has no id and the
-   * viewer can only address one by index, so the pixel becomes an index **here**
-   * rather than being stored as one: an edit arriving during the 1400 ms the
-   * glow is up — including another undo — renumbers the list, and an index
-   * resolved earlier would then light a different crosshair.
+   * The highlights as the viewer takes them, without those of objects that are
+   * gone. The viewer takes a calibration point by index, which is looked up on
+   * every render since an edit renumbers the points.
    */
   private _resolveHighlight(highlights: readonly HistoryHighlight[]): ViewerHighlight {
     const cars: string[] = [];
@@ -1040,23 +787,8 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * Brings what an undo changed into the zoomed view, or gives the zoom up.
-   *
-   * The navigation invariant needs this once the view can be a corner of a
-   * frame (`SPEC.md` § Undo and redo: undo may move the user, it may never
-   * change something they cannot see). Selecting the entry's image answers the
-   * case where the change is on another frame; it does not answer being zoomed
-   * into one corner and undoing an edit in another corner of the **same**
-   * image, which is the case zoom introduces.
-   *
-   * The bounds are the changed objects' **authored points** — a car's two ends,
-   * a sensor, a crosshair's pixel, the points a block runs through — and not the rectangle a car is drawn
-   * inside. The rectangle is derived from DPT and is the wider claim; what the
-   * reveal has to show is the geometry the entry actually moved.
-   *
-   * The decision itself is `geometry.ts` § `revealZoom`: unchanged when it is
-   * already on screen, panned at the same zoom where it fits, and fit where it
-   * does not.
+   * Moves the zoom to where it shows what an undo or a redo changed: the objects'
+   * authored points, not the rectangle a car is drawn in.
    */
   private _revealZoom(highlights: readonly HistoryHighlight[]) {
     if (this._zoom === null) return;
@@ -1065,13 +797,7 @@ export class RREditorView extends LitElement {
     this._zoom = revealZoom(this._zoom, boundsOfPoints(this._highlightPoints(highlights)), frame);
   }
 
-  /**
-   * Where the objects a reveal points at are, as points on the current image.
-   *
-   * Resolved the same way the glow is — by id for a car or a sensor, by pixel
-   * for a calibration point, by name for a block — and dropping what the apply removed, so an undone
-   * *add* moves the view no more than it lights anything.
-   */
+  /** The authored points of what is highlighted, without objects that are gone. */
   private _highlightPoints(highlights: readonly HistoryHighlight[]): Point[] {
     const points: Point[] = [];
     const calibrationPoints = this.session?.archive.getManifest().layout.calibration.points ?? [];
@@ -1105,30 +831,20 @@ export class RREditorView extends LitElement {
     return points;
   }
 
-  /** Whether some track has a click at `px`. */
   private _trackClickIsAt(px: Point): boolean {
     return this.session?.tracks.some(track => track.clicks?.some(click => samePoint(click, px))) ?? false;
   }
 
-  /** The block `name` as Setup draws it, or undefined where it is not on the list. */
   private _block(name: string) {
     return this.session?.blocks.find(block => block.name === name);
   }
 
-  /**
-   * Takes the glow off, wherever it is being taken off from — the timer, the
-   * next reveal, an image change, teardown.
-   *
-   * One method, because a leaked timer would clear a later reveal's highlight
-   * early.
-   */
   private _clearHighlight() {
     if (this._highlightTimer !== null) clearTimeout(this._highlightTimer);
     this._highlightTimer = null;
     this._highlight = null;
   }
 
-  /** Asks `rr-app` to show a transient message — see {@link NotifyDetail}. */
   private _notify(message: string, duration?: number) {
     this.dispatchEvent(
       new CustomEvent<NotifyDetail>('rr-notify', {
@@ -1139,7 +855,7 @@ export class RREditorView extends LitElement {
     );
   }
 
-  /** A thumbnail was chosen. The glow and the frame warning belong to the image being left. */
+  /** The glow and the frame warning belong to the image being left. */
   private _onImageSelect(e: CustomEvent) {
     const image = this._images()[e.detail.index];
     if (!image) return;
@@ -1148,49 +864,23 @@ export class RREditorView extends LitElement {
     this._frameMismatch = null;
   }
 
-  /**
-   * The viewer learned what the media actually is. Keep it only when it
-   * disagrees in shape with what the archive declares.
-   */
   private _onMediaFrame(e: CustomEvent<ViewerMediaFrameDetail>) {
     this._frameMismatch = e.detail.aspectMismatch ? e.detail : null;
   }
 
-  /**
-   * The viewer measured its box. Kept for the zoom cap, and for nothing else.
-   *
-   * Not reactive: no render reads it, and a resize already re-renders through
-   * the viewer's own state. It is read at the one moment a rect is authored.
-   */
   private _onViewport(e: CustomEvent<ViewerViewportDetail>) {
     this._viewport = { width: e.detail.width, height: e.detail.height };
   }
 
-  /**
-   * The unzoomed view, wherever it is asked for — the fit control, Escape, a
-   * new archive, a drag that selected the whole frame.
-   *
-   * The band goes with it: a band belongs to a gesture, and none is in flight
-   * by the time anything here runs.
-   */
   private _fitZoom() {
     this._zoom = null;
     this._zoomPreview = null;
   }
 
   /**
-   * Under the ruler, Backspace removes its last mark and Escape clears its
-   * marks (#415), unless the key is typed into a field or a dialog.
-   * Escape ends a live chain (#284), and drops the block tool's first end.
-   * Otherwise it fits — a desktop accelerator
-   * for the overlay control, never a substitute for it: the labeling device is
-   * a phone, which has no Escape at all.
-   *
-   * Nothing here asks whether a menu is open, and asking would not work:
-   * `rr-context-menu` listens on the document in the **capture** phase, so it
-   * has already closed by the time a listener out here runs. It therefore
-   * **swallows** the Escape that dismissed it, and one that arrives here is one
-   * no menu consumed.
+   * Escape clears the ruler's marks, else ends a live chain or drops the block
+   * tool's first end, else fits the zoom. An Escape that closed the menu does not
+   * arrive: `rr-context-menu` swallows it.
    */
   private readonly _onKeyDown = (event: KeyboardEvent) => {
     const session = this.session;
@@ -1211,16 +901,6 @@ export class RREditorView extends LitElement {
     } else if (this._zoom !== null) this._fitZoom();
   };
 
-  /**
-   * Images are added, from the picker or from the service's camera. The
-   * camera is `rr-app`'s to read (#381), so this asks it with
-   * `rr-frame-capture`. Picked files are prepared and judged by `imageAdd.ts`,
-   * as the camera button's frames are, and a refusal is toasted naming the files.
-   *
-   * The picker takes **several files in one pick** (#262) — the photographs of
-   * one session are chosen once, not once per photograph — and the whole pick
-   * is one history entry and at most one toast.
-   */
   private async _onImageAdd(e: CustomEvent) {
     const session = this.session;
     if (!session) return;
@@ -1248,11 +928,7 @@ export class RREditorView extends LitElement {
     if (image) await this.session?.deleteImage(image.filename);
   }
 
-  /**
-   * A press. Only the primary button authors. A press on the same `pointerId`
-   * as a live gesture means that gesture's end never arrived, so it is closed;
-   * a different `pointerId` is a second finger, and is ignored.
-   */
+  /** A press with the live gesture's own `pointerId` means that gesture's end was lost, so it is closed. */
   private _onViewerPointerDown(e: CustomEvent<ViewerPointerDetail>) {
     const event = e.detail.originalEvent;
     if (!isPrimaryButton(event)) return;
@@ -1276,15 +952,11 @@ export class RREditorView extends LitElement {
     };
   }
 
-  /** The authored frame — `camera.resolution` — or undefined with no session. */
+  /** `camera.resolution`, or undefined with no session. */
   private _frame(): FrameSize | undefined {
     return this.session?.archive.getManifest().camera.resolution;
   }
 
-  /**
-   * Motion. It moves the rubber band while a chain is live, and
-   * becomes a drag once it leaves the click slop.
-   */
   private _onViewerPointerMove(e: CustomEvent<ViewerPointerDetail>) {
     if (this.session?.chain?.tool === 'car') {
       this._cursor = { x: Math.round(e.detail.point.x), y: Math.round(e.detail.point.y) };
@@ -1304,15 +976,13 @@ export class RREditorView extends LitElement {
     this._applyDrag(gesture, e.detail);
   }
 
-  /** The pointer left the image: nothing follows it. */
   private _onViewerPointerLeave() {
     this._trackPointer = null;
   }
 
   /**
-   * Decides what a drag is, from where it was pressed: Shift always draws a
-   * zoom rect; otherwise an object under the press moves, and empty image
-   * draws a zoom rect while fit and pans while zoomed.
+   * Shift always draws a zoom rect. Otherwise an object under the press moves,
+   * and empty image draws a zoom rect while unzoomed and pans while zoomed.
    */
   private _beginDrag(gesture: LiveGesture) {
     if (!gesture.shiftKey && !this.readOnly) {
@@ -1322,11 +992,10 @@ export class RREditorView extends LitElement {
     gesture.view = gesture.shiftKey || gesture.zoomAt === null ? 'zoom-rect' : 'pan';
   }
 
-  /** One motion of a drag, dispatched on what it was decided to be. */
   private _applyDrag(gesture: LiveGesture, detail: ViewerPointerDetail) {
     switch (gesture.view) {
       case 'zoom-rect':
-        // The band follows the pointer exactly; the cap and the clamp apply when it lands.
+        // Capped and clamped only on release.
         this._zoomPreview = rectBetween(gesture.origin, detail.point);
         return;
       case 'pan':
@@ -1338,15 +1007,7 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /**
-   * Where a pan has taken the view: the pointer's travel on the **glass**,
-   * converted to frame pixels and applied to the rect the press started on.
-   *
-   * Screen coordinates rather than the image ones every other gesture uses, and
-   * this is the one place that is right: a pan moves the transform those
-   * coordinates are reported through, so measuring the travel in them would
-   * measure the pan's own effect.
-   */
+  /** Measured in client pixels: a pan moves what image pixels are measured through. */
   private _panTo(gesture: LiveGesture, detail: ViewerPointerDetail) {
     const from = gesture.zoomAt;
     const frame = this._frame();
@@ -1359,19 +1020,12 @@ export class RREditorView extends LitElement {
     this._zoom = panZoomRect(from, delta, frame);
   }
 
-  /**
-   * Where a zoom-rect gesture landed: the region drawn, capped and clamped.
-   *
-   * A rect that turned out to cover the whole frame is `null` rather than a
-   * rect — fit is the absence of a zoom (`geometry.ts` § `zoomRectFromDrag`).
-   */
   private _applyZoomRect(gesture: LiveGesture, detail: ViewerPointerDetail) {
     const frame = this._frame();
     if (!frame) return;
     this._zoom = zoomRectFromDrag(gesture.origin, detail.point, frame, this._viewport);
   }
 
-  /** The wheel zooms about the pointer: toward the screen in, away out to fit. */
   private _onViewerWheel(e: CustomEvent<ViewerWheelDetail>) {
     const { point, originalEvent } = e.detail;
     originalEvent.preventDefault();
@@ -1381,14 +1035,10 @@ export class RREditorView extends LitElement {
     this._zoom = wheelZoomRect(this._zoom, point, factor, frame, this._viewport);
   }
 
-  /**
-   * The end of a press: the end of a drag, or a click. A gesture that dragged
-   * never falls through to the click path, even if it ended back inside the
-   * slop.
-   */
+  /** A drag that ends back inside the click slop is not a click. */
   private async _onViewerPointerUp(e: CustomEvent<ViewerPointerDetail>) {
-    // One `pointerId` covers every mouse button, so a secondary release can
-    // carry the id of a left drag still in progress.
+    // One `pointerId` covers every mouse button, so another button's release can
+    // come during a left drag.
     if (!isPrimaryButton(e.detail.originalEvent)) return;
 
     const gesture = this._current(e);
@@ -1409,7 +1059,6 @@ export class RREditorView extends LitElement {
     await this._answer(result);
   }
 
-  /** Does what a click asked for: a dialog, or a notice. */
   private async _answer(result: ClickResult) {
     switch (result.kind) {
       case 'none':
@@ -1434,11 +1083,7 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /**
-   * Opens the block dialog on `pending`, offering `name`. Every sensor id but
-   * the block's own ends, `own`, goes with it: the dialog refuses a name whose
-   * sensor ids another sensor holds.
-   */
+  /** `own` is the sensor ids of the block's own ends, which its name may take. */
   private async _openBlockDialog(
     pending: PendingBlock,
     name: string | null,
@@ -1449,14 +1094,6 @@ export class RREditorView extends LitElement {
     await this._blockDialog.show(name, { taken: sensors.map(sensor => sensor.id).filter(id => !own.includes(id)) });
   }
 
-  /**
-   * Opens the dialog on a sensor, if it is still there.
-   *
-   * The layout's sensor ids go with it: the dialog refuses an id another sensor
-   * holds as the person types, and uniqueness is a property of the layout,
-   * which the dialog does not otherwise see. This sensor's own id is among them
-   * and is never refused (`sensorId.ts`).
-   */
   private async _openSensorDialog(id: string) {
     const session = this.session;
     const sensor = session?.sensor(id);
@@ -1468,10 +1105,7 @@ export class RREditorView extends LitElement {
     );
   }
 
-  /**
-   * The browser took the gesture away: what moved goes back, a pan returns to
-   * the rect it started on, and nothing is written.
-   */
+  /** Puts back what moved, or the zoom a pan started from. */
   private async _onViewerPointerCancel(e: CustomEvent<ViewerPointerDetail>) {
     const gesture = this._current(e);
     if (!gesture) return;
@@ -1482,12 +1116,7 @@ export class RREditorView extends LitElement {
     await this._endGesture(gesture);
   }
 
-  /**
-   * Right-click. The browser's own menu is suppressed for every right-click
-   * in the viewer. A live chain ends; otherwise a menu opens on whatever the
-   * session finds under the pointer, a checked point first while a findings
-   * file is open. Ignored while a press is in flight.
-   */
+  /** The browser's own menu is suppressed even where none opens here. */
   private async _onViewerContextMenu(e: CustomEvent<ViewerContextMenuDetail>) {
     e.detail.originalEvent.preventDefault();
     if (this._gesture || !this.session || this.readOnly) return;
@@ -1502,29 +1131,23 @@ export class RREditorView extends LitElement {
     if (!subject) return;
 
     this._menuSubject = subject;
-    // The menu is placed on the glass, in the frame the right-click was reported in.
     await this._contextMenu.show(
       { x: e.detail.originalEvent.clientX, y: e.detail.originalEvent.clientY },
       itemsFor(subject, subject.kind === 'sensor' ? this.session.blockOf(subject.id) : null)
     );
   }
 
-  /**
-   * Double-click, after its two clicks have run: on the click a live track
-   * chain goes on from, the gap to the next click is to be straight.
-   */
+  /** Comes after its two clicks have run. */
   private _onViewerDoubleClick(e: CustomEvent<ViewerDoubleClickDetail>) {
     if (this.readOnly) return;
     this.session?.doubleClick(e.detail.point, e.detail.imagePxPerScreenPx);
   }
 
-  /** A row was chosen. The menu has closed itself by the time this runs. */
   private async _onContextMenuSelect(e: CustomEvent<ContextMenuSelectDetail>) {
     const subject = this._menuSubject;
     this._menuSubject = null;
     if (!subject || !this.session) return;
 
-    // Only a car offers reclassify, so a row against any other subject is dropped.
     const cls = classOfReclassifyRow(e.detail.id);
     if (cls !== null) {
       if (subject.kind === 'car') await this.session.reclassifyCar(subject.id, cls);
@@ -1564,36 +1187,32 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /** Sets or removes the reason of the checked point at `px` on the image on screen. */
   private async _setReason(px: Point, reason: string | null) {
     const filename = this.session?.image?.filename;
     if (filename) await this.session!.setCheckedReason(filename, px, reason);
   }
 
-  /** Closes a gesture, ending its drag: one entry for what moved, or none. */
+  /** The end of a drag writes one entry for what moved, or none. */
   private async _endGesture(gesture: LiveGesture) {
     if (this._gesture === gesture) this._gesture = null;
     await gesture.drag?.end();
   }
 
-  /** The live gesture, if this event belongs to it. */
+  /** The gesture `e` belongs to, or null. */
   private _current(e: CustomEvent<ViewerPointerDetail>): LiveGesture | null {
     const gesture = this._gesture;
     if (!gesture || gesture.pointerId !== e.detail.originalEvent.pointerId) return null;
     return gesture;
   }
 
-  /** The click slop at the scale the gesture was pressed at. */
   private _slop(gesture: LiveGesture) {
     return { screenPx: CLICK_SLOP_SCREEN_PX, imagePxPerScreenPx: gesture.scale };
   }
 
-  /** The checkbox: the only control that writes `labeled_complete`. */
   private async _onCompleteToggle(e: Event) {
     await this.session?.setComplete((e.target as SlCheckbox).checked);
   }
 
-  /** The world position came back: write the reference point. */
   private async _onCalibrationCommit(e: CustomEvent<CalibrationCommitDetail>) {
     const pending = this._pendingCalibration;
     this._pendingCalibration = null;
@@ -1606,7 +1225,6 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /** The fields came back: write both as one entry, the name removed for `null`. */
   private async _onSensorCommit(e: CustomEvent<SensorCommitDetail>) {
     const pending = this._pendingSensor;
     this._pendingSensor = null;
@@ -1614,7 +1232,6 @@ export class RREditorView extends LitElement {
     await this.session?.editSensor(pending.id, e.detail);
   }
 
-  /** The name came back: make the block, or rename it. */
   private async _onBlockCommit(e: CustomEvent<BlockCommitDetail>) {
     const pending = this._pendingBlock;
     this._pendingBlock = null;
@@ -1623,15 +1240,6 @@ export class RREditorView extends LitElement {
     else await this.session?.renameBlock(pending.rename, e.detail.name);
   }
 
-  /**
-   * The frame-mismatch warning, or nothing when there is none.
-   *
-   * It names both sizes rather than saying "mismatch", because the two numbers
-   * are what tells the user which half is wrong: a re-cropped photo and a
-   * mis-typed `camera.resolution` read identically otherwise. It states the
-   * consequence too — the labels on this image are drawn through a stretch, so
-   * they are approximate and a car's rectangle is not square to the track.
-   */
   private _renderFrameMismatch() {
     const m = this._frameMismatch;
     if (!m) return '';
@@ -1645,21 +1253,6 @@ export class RREditorView extends LitElement {
     </div>`;
   }
 
-  /**
-   * The completeness control, for the image on screen.
-   *
-   * It sits **directly above the thumbnail bar**, which is where the same flag
-   * is read for every other image: the control and the readout it changes are
-   * adjacent, so what the checkbox does to the strip is visible in one glance
-   * rather than inferred.
-   *
-   * The label states what is being asserted rather than naming the field.
-   * `labeled_complete` is a claim about *absence* — no car in this image is
-   * unlabeled — and a checkbox reading "complete" invites the reading "I am
-   * done with this image", which is a different and much weaker claim. The
-   * consequence is stated with it, because it is the one thing that makes the
-   * assertion worth making carefully: only complete images are exported.
-   */
   private _renderCompleteness(image: Image) {
     return html`<div class="complete-bar">
       <sl-checkbox
@@ -1676,10 +1269,8 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * The rubber band, or null when no car chain is live: to where the pointer
-   * lands on the track, or red to the pointer when no track is near. Before
-   * the pointer has moved it is the anchor twice over, which draws the
-   * anchor's handle.
+   * Null with no car chain live. Before the pointer moves, both ends are the
+   * anchor, which draws its handle alone.
    */
   private _pendingCar(): PendingCar | null {
     const session = this.session;
@@ -1691,10 +1282,7 @@ export class RREditorView extends LitElement {
     return to ? { anchor: chain.end, to } : { anchor: chain.end, to: cursor, refused: true };
   }
 
-  /**
-   * The line drawn blue, or null: the one a track chain traces, or the one a
-   * drag of one of its clicks, or an insert into it, is changing (#324).
-   */
+  /** The line a chain traces or a drag changes, or null. */
   private _pendingTrack(): Track | null {
     const chain = this.session?.chain;
     if (chain?.tool === 'track') return chain.trace;
@@ -1702,19 +1290,14 @@ export class RREditorView extends LitElement {
     return held === null ? null : this.session!.tracks[held];
   }
 
-  /** The stored tracks, less the one drawn blue. */
+  /** Without the line {@link _pendingTrack} gives. */
   private _tracks() {
     const chain = this.session?.chain;
     const line = chain?.tool === 'track' ? chain.line : this.session!.heldLine;
     return this.session!.tracks.filter((_, i) => i !== line);
   }
 
-  /**
-   * What the track tool draws over the tracks, or null under another tool
-   * or while DPT does not resolve (#324): the ring while a line is traced,
-   * and what follows the pointer, which nothing does while a press is in
-   * flight.
-   */
+  /** Null under another tool, or while DPT does not resolve. Nothing follows the pointer during a press. */
   private _trackCues(manifest: ManifestData): TrackCues | null {
     const session = this.session!;
     if (session.tool !== 'track' || getDPT(manifest) === null) return null;
@@ -1726,11 +1309,7 @@ export class RREditorView extends LitElement {
     };
   }
 
-  /**
-   * What to do next with the track tool, while it is the tool and DPT
-   * resolves (`trackHint`). While the preview follows the pointer, why a
-   * click there would be refused.
-   */
+  /** While the preview follows the pointer, the refusal is that of a click there. */
   private _renderTrackHint(cues: TrackCues | null) {
     if (!cues) return '';
     const refusal = cues.preview ? cues.preview.refusal : this.session!.refusal;
@@ -1738,27 +1317,26 @@ export class RREditorView extends LitElement {
     return html`<div class="track-hint">${trackHint(trace, refusal)}</div>`;
   }
 
-  /** The zone being drawn, or null when no zone chain is live. */
+  /** Null with no zone chain live. */
   private _pendingZone(): readonly Point[] | null {
     const chain = this.session?.chain;
     return chain?.tool === 'zone' ? chain.points : null;
   }
 
-  /** The stored exclusion zones, less the one being drawn. */
+  /** Without the one being drawn. */
   private _zones() {
     const chain = this.session?.chain;
     const zone = chain?.tool === 'zone' ? chain.zone : null;
     return this.session!.zones.filter((_, i) => i !== zone);
   }
 
-  /** What to do next with the zone tool, while it is the tool (`zoneHint`). */
   private _renderZoneHint() {
     const session = this.session!;
     if (session.tool !== 'zone') return '';
     return html`<div class="zone-hint">${zoneHint(session.chain?.tool === 'zone')}</div>`;
   }
 
-  /** Each block as the viewer draws it: along its track with its label, and marked where it has no length. */
+  /** A block with no length is marked. */
   private _blocks(): BlockDrawing[] {
     return this.session!.blocks.map(block => ({
       name: block.name,
@@ -1768,14 +1346,13 @@ export class RREditorView extends LitElement {
     }));
   }
 
-  /** The ruler's marks, its legs and the label of its total, or null under another tool. */
+  /** Null under another tool. */
   private _ruler(ruler: RulerView | null): RulerDrawing | null {
     if (!ruler) return null;
     const { marks, legs, totalMm, heightMm } = ruler;
     return { marks, legs, label: totalMm === null ? null : `${totalMm} mm at ${heightMm} mm` };
   }
 
-  /** The height the ruler measures at, and why it is refused, while the ruler is the tool. */
   private _renderRulerBar(ruler: RulerView | null) {
     if (!ruler) return '';
     const { heightRefusal } = ruler;
@@ -1794,18 +1371,16 @@ export class RREditorView extends LitElement {
     </div>`;
   }
 
-  /** A height typed into the ruler's field. Text that is not a number changes nothing. */
+  /** Text that does not start with a number changes nothing. */
   private _onRulerHeight(e: Event) {
     this._rulerHeightText = (e.target as SlInput).value;
     const mm = Number.parseFloat(this._rulerHeightText);
     if (Number.isFinite(mm)) this.session?.setRulerHeight(mm);
   }
 
-  /** Zoom to fit, present only while zoomed. */
   private _renderFitControl() {
     if (this._zoom === null) return '';
-    // The tooltip names the accelerator; the button is the affordance. A phone
-    // has no Escape, and the labeling is done on a phone.
+    // A phone has no Escape key.
     return html`<sl-tooltip content="Zoom to fit (Esc)" placement="left">
       <sl-icon-button
         class="fit-control"

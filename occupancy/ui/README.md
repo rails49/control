@@ -224,10 +224,9 @@ rr-app                          ← shell: owns the editing session and the view
 
 ## State and data flow
 
-There is no Lit context and no shared store. `rr-app` creates one `EditSession` per archive on New,
-on Open, and on finding an archive an occupancy service serves ([#333]) (`editSession.ts`,
-ADR 0017), and passes it down as the `.session` property; the live view gets its
-`.archive`. Children report upward with bubbling `rr-*` custom events, and `rr-app` and the editor
+There is no Lit context and no shared store. `rr-app` creates one `EditSession` (`editSession.ts`,
+ADR 0017) for each archive it opens from the occupancy service ([#333]), and passes it to the
+editor as the `.session` property. The live view gets the service's `.sources` and no session. Children report upward with bubbling `rr-*` custom events, and `rr-app` and the editor
 both subscribe to the session:
 
 ```
@@ -319,10 +318,9 @@ The session goes on, and an edit made meanwhile goes with the next save. With no
 `emptyMessage` and nothing opens. `docs/UI.md` § A service with no archive gets a fresh one.
 
 `rr-notify` is a child's transient message, toasted here because this is where toasts live. A toast
-shows its message as text, never as HTML. It is raised at `warning`, never `danger`: everything that
-reaches it is the editor **declining** to author something, which is the editor working rather than
-failing. It stays up until the user closes it ([#265]), or for the detail's `duration` in ms when it
-gives one.
+shows its message as text, never as HTML. It is raised at `warning`: most of what reaches it is the
+editor declining to author something, and the rest names images that could not be read. It stays up until
+the user closes it ([#265]), or for the detail's `duration` in ms when it gives one.
 
 **Keyboard:** Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y, and Cmd/Ctrl+S, with or without Shift, which
 saves to the service at once, bound on `window`, **editor view only** ([#326], `docs/UI.md`
@@ -343,8 +341,8 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   archive it opens and stops the one before. It asks it to save, and to save before it leaves the
   archive, and toasts each outcome: a refusal says what the service said, up until it is closed, a
   network failure is the `Save failed` toast, and a 412 reloads. A save says nothing unless it fails.
-* The band names "occupancy service" in a `look-reading` where the archive took an `ETag`. A
-  read-only service names nothing and stays quiet.
+* The band says where a save lands in a `look-reading`: "occupancy service", or "corpus `<path>`"
+  with a corpus archive open ([#463]). Where the archive takes no writes it says nothing.
 * In Live, while the live view's last answer brought `delays`, the band's last `look-reading` is the
   service delay: "Service delay 45 / 212 ms", the median and the max ([#1879]). Its tooltip gives
   the median, the max, the mean and the local time of `since`, when the period began. With no
@@ -630,8 +628,7 @@ arithmetic it needs is in `geometry.ts`. The right-click is **not** `preventDefa
 whether the native menu is suppressed depends on editor state: `rr-editor-view` suppresses every
 right-click it hears, and `rr-live-view` does not listen at all.
 
-**Methods:** `getImageElement()` has no caller since the live view's frame check dropped its image branch, which
-could not run: the live view never sets `src`.
+**Methods:** `getImageElement()` returns the `<img>`. It has no caller.
 
 **Why one component for both modes.** `<img>` and the SVG both **cover the container**,
 and both fit their content into it by the same rule — `object-fit: contain` against
@@ -1241,7 +1238,8 @@ a `.new-archive` line once a save gave the archive a new id, or a new reference 
 
 **Emits:** `rr-notify` (`{ message }`) when a click is refused, such as the **car tool** clicking
 inside a car already labelled ([#43]), or when an image add is refused ([#255], [#260]) — one event
-per pick, however many of its files were refused ([#262]). `rr-app` owns the toast. Each notice the
+per pick, however many of its files were refused ([#262]) — and after a read pass with images it
+could not read ([#333]). `rr-app` owns the toast. Each notice the
 session sends (`subscribeNotices`: a track refusal, or what to do instead of a track click that did
 nothing) goes up as `{ message, duration: 3000 }` ([#324]). `rr-frame-capture` (no detail) when
 the camera button is pressed, for `rr-app` to add the service's next frame ([#381]).
@@ -1338,9 +1336,9 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
 * **Zone hint** (`.zone-hint`, [#1889]). Above the image while the zone tool is selected:
   `zoneHint`'s sentence, for a zone being drawn or not.
 * **Ruler bar** (`.ruler-bar`, [#415]). Above the image while the ruler is selected: the height the
-  ruler measures at, as typed, and the session's `heightRefusal` beside it. Text that is not a number
-  changes nothing. Under the ruler Backspace removes the last mark and Escape clears the marks,
-  unless the key is typed into a field or a dialog. The viewer gets the marks and
+  ruler measures at, as typed, and the session's `heightRefusal` beside it. Text that does not start
+  with a number changes nothing. Under the ruler Backspace removes the last mark and Escape clears
+  the marks, unless the key is typed into a field or a dialog. The viewer gets the marks and
   "`<total>` mm at `<height>` mm" once there is a total.
 * **Frame mismatch** (`.frame-warning`), from the viewer's `rr-media-frame`. Shown only when the
   loaded image is a different **shape** from `camera.resolution`, naming both sizes — the two

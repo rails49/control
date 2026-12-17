@@ -6,51 +6,35 @@ import '@shoelace-style/shoelace/dist/components/input/input.js';
 import '@shoelace-style/shoelace/dist/components/button/button.js';
 import type { SlInput } from '@shoelace-style/shoelace';
 
-/** What a committed dialog reports: the world coordinate the user typed. */
 export interface CalibrationCommitDetail {
-  /** Millimetres from the layout's arbitrary but fixed origin. */
+  /** In mm, from the layout's origin. */
   readonly world: WorldPoint;
 }
 
-/** Which gesture the dialog is completing. Wording only — the commit is identical. */
+/** Changes the wording only. */
 export type CalibrationDialogMode = 'place' | 'edit';
 
 const ORIGIN: WorldPoint = { x: 0, y: 0, z: 0 };
 
-/**
- * The three axes, in the order they are asked for.
- *
- * One list drives the fields, the reads and the assembled result, so an axis
- * cannot be rendered in one order and read back in another.
- */
+/** The order the fields are shown and read in. */
 const AXES = ['x', 'y', 'z'] as const;
 type Axis = (typeof AXES)[number];
 
 /**
- * Asks for a calibration point's world coordinate, in millimetres.
+ * Asks for a reference point's world coordinate, in mm. It knows neither the
+ * pixel nor the point: the editor keeps those. It has no properties and is
+ * opened with {@link show}.
  *
- * The second half of the calibration gesture: the click supplies the pixel, this
- * supplies the millimetres (`SPEC.md` § Reference points). It is deliberately
- * ignorant of both the pixel and the point's index — the editor holds those and
- * records the edit — so the same dialog serves placing and editing.
- *
- * The frame's origin and orientation are arbitrary but shared by every point in
- * the layout, so the fields carry no absolute meaning and are not validated
- * against anything: only the *differences* between points enter the fit.
- *
- * **Properties:** none. It is opened imperatively with {@link show}, because the
- * values it starts from belong to the gesture rather than to any parent state.
- *
- * @fires rr-calibration-commit - The user confirmed. Detail: {@link CalibrationCommitDetail}
+ * @fires rr-calibration-commit - The user confirmed. Detail: {@link CalibrationCommitDetail}. Cancelling fires nothing.
  */
 @customElement('rr-calibration-dialog')
 export class RRCalibrationDialog extends LitElement {
   @state() private _mode: CalibrationDialogMode = 'place';
-  /** Which field failed to parse, if any — the label, not the value. */
+  /** The refusal shown under the fields, or null. */
   @state() private _error: string | null = null;
 
   @query('look-dialog') private _dialog!: LookDialog;
-  /** The three coordinate fields, in {@link AXES} order. */
+  /** In {@link AXES} order. */
   @queryAll('sl-input') private _fields!: NodeListOf<SlInput>;
 
   static styles = [
@@ -83,16 +67,7 @@ export class RRCalibrationDialog extends LitElement {
   `,
   ];
 
-  /**
-   * Opens the dialog on a coordinate.
-   *
-   * The fields are written imperatively rather than bound, so reopening on the
-   * same values after the user typed something else still resets them — a
-   * value-bound field would see no change and keep the stale text.
-   *
-   * @param world Starting coordinate; the origin for a new point.
-   * @param options.mode Wording only: "Place" or "Edit".
-   */
+  /** Opens the dialog with the fields at `world`, and resolves once they can be typed into. */
   public async show(
     world: WorldPoint = ORIGIN,
     options: { mode?: CalibrationDialogMode } = {}
@@ -105,9 +80,7 @@ export class RRCalibrationDialog extends LitElement {
       this._fields[i].value = String(world[axis]);
     });
 
-    // Not awaited: sl-dialog's promise resolves on `sl-after-show`, i.e. when
-    // its opening animation finishes, and the caller is waiting only for the
-    // fields to be ready to type into.
+    // Not awaited: it resolves when the opening animation ends.
     void this._dialog.show();
     this._fields[0].focus();
   }
@@ -116,11 +89,7 @@ export class RRCalibrationDialog extends LitElement {
     this._dialog?.hide();
   }
 
-  /**
-   * Parses one field. Blank is a refusal, not a zero: the origin is a real
-   * position in the layout's frame, so reading an unanswered field as one would
-   * place a point somewhere specific with nothing saying so.
-   */
+  /** Null where the field is blank or not a number. Blank is not 0: the origin is a real position. */
   private _read(input: SlInput): number | null {
     const text = input.value.trim();
     if (text === '') return null;
@@ -151,7 +120,6 @@ export class RRCalibrationDialog extends LitElement {
     );
   }
 
-  /** Enter finishes the coordinate, which is how a three-field form is typed. */
   private _onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
