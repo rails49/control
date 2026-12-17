@@ -561,7 +561,7 @@ def test_a_train_is_served_with_the_model_whose_photo_it_shows(
     tmp_path: Path, backup: Backup
 ) -> None:
     """The model of its first locomotive, head first, and of its first car for
-    a train of wagons only (#2082)."""
+    a train without one."""
     catalogued(tmp_path)
     store = AssetStore(tmp_path)
     doc = {

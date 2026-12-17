@@ -1104,7 +1104,7 @@ decoder press published.
 `ui/test/photos.test.ts` mounts the same app against a camera, with
 `toJpeg` replaced: the photo route a model's, a car's and a train's card show,
 *No photo* where it did not load, the first car's photo on the card and in the
-editor of a train of wagons only, a dropped and a chosen file reaching
+editor of a train without a locomotive, a dropped and a chosen file reaching
 `PUT /catalogue/<model>/photo` as the conversion's output under `image/jpeg`
 once the view is left, a file that is no picture and one the browser cannot read refused in
 words, the frame while the camera is waited on and the disabled press with it, the

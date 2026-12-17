@@ -3,7 +3,7 @@
  * (ui/THROTTLE.md, [#207](https://github.com/rails49/control/issues/207)).
  *
  * No DOM, and nothing derived that an app already publishes. Which trains
- * there are to drive is the run's picture, which throttle holds each is
+ * are on the layout is the run's picture, which throttle holds each is
  * `layout`'s answer on `tc49/layout/state/taken`, which way a train points is
  * the scheduler's **facing**, the aspect it is reading is the dispatcher's,
  * what a person can switch on it is the railroad's roster, and which of those

@@ -257,7 +257,7 @@ export class TcApp extends LitElement {
     return this.session?.status ?? QUIET;
   }
 
-  /** The trains there are to drive, one cab each, as the session works them
+  /** The trains on the layout, one cab each, as the session works them
    *  out (`model/throttle.ts`). The throttle is a view of this app like the
    *  others and has no session: what it draws comes down here and its
    *  gestures go back the way the band's do (ui/THROTTLE.md). */

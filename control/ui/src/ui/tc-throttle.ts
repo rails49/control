@@ -55,8 +55,7 @@ import { throttleStyles } from "./tc-throttle.styles.js";
 export class TcThrottle extends LitElement {
   static override styles = throttleStyles;
 
-  /** The trains there are to drive, in the order they are offered: the ones
-   *  the railroad has placed (`model/throttle.ts`). */
+  /** The trains the railroad has placed, by name (`model/throttle.ts`). */
   @property({ attribute: false }) cabs: readonly Cab[] = [];
 
   /** The throttle id of panel slot `slot`, the same for the life of the

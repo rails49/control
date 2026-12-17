@@ -92,7 +92,7 @@ const PICTURE = {
   requests: [],
 };
 
-/** A train of wagons only, as the trains route answers it. */
+/** A train without a locomotive, as the trains route answers it. */
 const RAKE = trainDoc(300, { photo: "Hbis", locomotive: false });
 
 /** The toy railroad with `trains` on its roster in place of `STOCK`. */
@@ -397,9 +397,8 @@ function hidden(): void {
 }
 
 describe("the picker", () => {
-  /** The trains the railroad has placed, and nothing else about the layout:
-   *  `shunter` is on the roster and off the layout, so there is nothing here
-   *  for a throttle to move (ADR-0039). */
+  /** `shunter` is on the roster and off the layout at first, so there is
+   *  nothing for a throttle to move (ADR-0039). */
   it("has a card for each train with a locomotive the run has placed, and no list", async () => {
     const shell = await driving();
     expect(offered(shell)).toEqual(["goods"]);
@@ -735,6 +734,12 @@ describe("the train selector", () => {
     const button = await release(shell);
     expect(offered(shell)).toEqual([]);
     expect(button.textContent!.trim()).toBe("Release rake");
+    const before = written().length;
+    button.click();
+    await settled(shell);
+    expect(written().slice(before)).toEqual([
+      { topic: TAKE_WANTED, payload: { train: "rake", throttle: null } },
+    ]);
   });
 
   it("has Release disabled, and no close button, with no train", async () => {

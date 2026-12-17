@@ -188,7 +188,7 @@ describe("a card's photo", () => {
   });
 });
 
-describe("the photo of a train of wagons only", () => {
+describe("the photo of a train without a locomotive", () => {
   beforeEach(() => {
     store.documentOf = () => ({
       roster: "toy",

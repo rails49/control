@@ -3,12 +3,12 @@
  * [#967](https://github.com/rails49/control/issues/967)): what a panel of the
  * throttle view shows while its throttle holds no train, and what pressing
  * the picture of the train it holds opens over the whole panel. A card for
- * each placed train but those the roster says have no locomotive (#2082),
- * two across, every one of them a press: the panel's own train closes the
- * selector, a free one is taken, and one another throttle holds asks first,
- * in a dialog, since taking it releases it there. Another throttle is any id but this panel's, the panel beside it on
- * the same page included. Below the cards, Release gives the panel's train
- * back.
+ * each placed train but those the roster says have no locomotive, two across,
+ * every one of them a press: the panel's own train closes the selector, a free
+ * one is taken, and one another throttle holds asks first, in a dialog, since
+ * taking it releases it there. Another throttle is any id but this panel's,
+ * the panel beside it on the same page included. Below the cards, Release
+ * gives the panel's train back.
  *
  * A train is not picked here without being taken: there is no selection to
  * hold, only the press. What the panel shows next is `state/taken` coming

@@ -1090,8 +1090,9 @@ describe("what each mode draws", () => {
 
 /**
  * A block a train stands in shows the train's photo in place of its name,
- * the one the roster pane shows (#1018), and the name where there is none. A tap shows the name for a while; a press that
- * moves picks the train up, as a press on the name did.
+ * the one the roster pane shows (#1018), and the name where there is none. A
+ * tap shows the name for a while; a press that moves picks the train up, as a
+ * press on the name did.
  *
  * Driven through the run view's own machine with something painted, so the
  * tap and the drag are told apart by the same rules a person meets.
@@ -1245,7 +1246,7 @@ describe("a train's photo in its block", () => {
     expect(canvasStyles.cssText).toMatch(/\.photo\.taken,\s*\.name\.taken \{\s*opacity: 0\.45;/);
   });
 
-  it("shows the first car's photo for a train of wagons only, and the name where it does not load", async () => {
+  it("shows the first car's photo for a train without a locomotive, and the name where it does not load", async () => {
     const rake = { goods: trainDoc(400, { photo: "Hbis", locomotive: false }) };
     await running({ ...LIVE, photos: photos(rake, LIVE.blocks) });
     expect(shown("west")).toEqual({ photo: photoUrl("Hbis"), text: null });
