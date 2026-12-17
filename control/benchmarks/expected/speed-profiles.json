@@ -12,7 +12,7 @@
   "scenarios": [
     {
       "title": "1. Clear road",
-      "note": "Asked from a to d. Each block gives the defaults. The train runs at its maximum speed and makes a far stop in d.",
+      "note": "Asked from a to d, each block with the defaults. The train runs at its maximum speed and makes a far stop in d.",
       "rows": [
         [0.0, 1205, 1.0, 80.0, "caution"],
         [0.5, 1209, 11.0, 80.0, "caution"],
@@ -1070,7 +1070,7 @@
     },
     {
       "title": "7. A far stop, coming in below the block's stopping speed",
-      "note": "Asked from a to d. c gives a passing speed of 20, d a stopping speed of 40, and transits are 50 mm. The train comes into d at about 37, speeds up to 40 and makes a far stop from there.",
+      "note": "Asked from a to d, with transits of 50 mm, a passing speed of 20 in c and a stopping speed of 40 in d. The train comes into d at about 37, speeds up to 40 and makes a far stop from there.",
       "rows": [
         [0.0, 1205, 1.0, 80.0, "caution"],
         [0.5, 1209, 11.0, 80.0, "caution"],

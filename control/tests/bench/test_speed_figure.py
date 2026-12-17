@@ -8,6 +8,7 @@ import pytest
 from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from matplotlib.text import Text
 
 from tc49.bench.speed_figure import figure_of, key, rate_name
 from tc49.bench.speed_profiles import (
@@ -39,14 +40,15 @@ def names(figure: Figure, scenario: int) -> list[str]:
     return [text.get_text() for axes in panels(figure, scenario) for text in axes.texts]
 
 
+def in_bands(axes: Axes) -> list[Text]:
+    """The text in the band of each block."""
+    return [text for text in axes.texts if text.get_text().startswith("block ")]
+
+
 def band_names(figure: Figure, scenario: int, panel: int = 0) -> list[str]:
     """What stands in the bands of the blocks, in the panel against distance
     or, with `panel` 1, against time."""
-    return [
-        text.get_text()
-        for text in panels(figure, scenario)[panel].texts
-        if text.get_text().startswith("block ")
-    ]
+    return [text.get_text() for text in in_bands(panels(figure, scenario)[panel])]
 
 
 def test_the_distance_panels_of_1_to_8_share_one_x_axis(drawn: Figure) -> None:
@@ -103,10 +105,9 @@ def test_the_name_of_a_band_is_no_wider_than_its_block(drawn: Figure) -> None:
     for scenario in range(1, 9):
         axes = panels(drawn, scenario)[0]
         begins, ends = axes.transData.transform([(0, 0), (block, 0)])[:, 0]
-        for text in axes.texts:
-            if text.get_text().startswith("block "):
-                wide = text.get_window_extent(renderer).width
-                assert wide < ends - begins, f"{scenario}: {text.get_text()}"
+        for text in in_bands(axes):
+            wide = text.get_window_extent(renderer).width
+            assert wide < ends - begins, f"{scenario}: {text.get_text()}"
 
 
 def test_a_start_mid_block_has_its_block_in_the_panel_against_time(
