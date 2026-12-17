@@ -332,14 +332,7 @@ class Incremental:
         obstacles: list[dict[str, str]] = []
         for tried, route in enumerate(routes, start=1):
             increment = [route.transits[0], route.blocks[1]]
-            blocking = next(
-                (
-                    found
-                    for resource in increment
-                    if (found := state.obstacle(resource, req.train)) is not None
-                ),
-                None,
-            )
+            blocking = _increment_obstacle(req.train, route, 0, state)
             if blocking is None:
                 # The launch locks the first increment, and the first move
                 # follows once its transit is set (#1425) — so the state to

@@ -233,6 +233,44 @@ def test_a_route_back_onto_the_trains_own_tail_waits_for_the_tail() -> None:
     assert len(events(assembly.trace, "request_completed", rid="t-1")) == 1
 
 
+def test_a_route_back_into_the_trains_block_over_one_transit_waits_for_it() -> None:
+    """On a balloon of one block, joined end to end by one transit, the route
+    comes back into `x` while the train stands in it. The launch is refused
+    `held`, naming `x` and no holder, and nothing moves."""
+    layout = Layout.from_document(
+        {
+            "layout": "balloon",
+            "blocks": {"x": {"length": 1000}},
+            "connections": {"loop": {"transits": {"t": ["x.B", "x.A"]}}},
+        }
+    )
+    assembly = assemble_live(
+        layout, stock(t=500), {TRAIN: TrainSpec("x", "A-to-B")}, Incremental
+    )
+    check(assembly)
+    press(
+        assembly,
+        REQUEST_SUBMITTED,
+        {
+            "id": "t-1",
+            "train": TRAIN,
+            "depart": "x.B",
+            "dest": ["x.A"],
+            "via": [["x.A"]],
+        },
+    )
+
+    ticks(assembly, 5)
+
+    refused = events(assembly.trace, "grant_refused", rid="t-1")
+    assert refused
+    assert {(line["reason"], str(line["obstacles"])) for line in refused} == {
+        ("held", str([{"resource": "x", "holder": ""}]))
+    }
+    assert events(assembly.trace, "route_chosen", rid="t-1") == []
+    assert events(assembly.trace, "move_granted") == []
+
+
 def test_a_via_of_two_tracks_goes_through_the_one_no_idle_train_stands_on() -> None:
     assembly = railroad(p=TrainSpec("s1", "A-to-B"))
 
