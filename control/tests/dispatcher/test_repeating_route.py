@@ -88,7 +88,7 @@ def test_a_block_is_granted_a_second_time_once_it_is_released() -> None:
     tail_out = standing(3, ["C2", DOWN, "CW"])
     move = grant(tail_out)
 
-    assert move == Move("CW", BACK, "A1", [BACK, "A1"], [])
+    assert move == Move("CW", BACK, "A1", [BACK, "A1"])
     assert isinstance(move, Move)
     tail_out.table, _ = granting(tail_out.table, "t", move)
     assert Incremental(tail_out.layout, 2).reach_ahead("t", tail_out) == [OUT, "CE1"]
@@ -104,7 +104,7 @@ def test_a_transit_is_granted_a_second_time_once_it_is_released() -> None:
 
     tail_off = standing(4, ["CW", BACK, "A1"])
 
-    assert grant(tail_off) == Move("A1", OUT, "CE1", [OUT, "CE1"], [])
+    assert grant(tail_off) == Move("A1", OUT, "CE1", [OUT, "CE1"])
 
 
 def test_a_block_held_from_the_first_time_is_not_locked_ahead() -> None:
@@ -114,7 +114,7 @@ def test_a_block_held_from_the_first_time_is_not_locked_ahead() -> None:
 
     move = grant(state)
 
-    assert move == Move("C2", DOWN, "CW", [DOWN, "CW"], [])
+    assert move == Move("C2", DOWN, "CW", [DOWN, "CW"])
     assert isinstance(move, Move)
     table, _ = granting(state.table, "t", move)
     assert BACK not in table.locks
@@ -141,7 +141,7 @@ def test_the_tail_leaving_a_block_the_first_time_releases_it() -> None:
     """`t` is in C2, its tail still on `OUT` and in CE1, and holds CW ahead.
     The route comes to CE1 again over `OUT`. With the whole train in C2,
     CE1 and what lies behind it are released, and CW is not."""
-    move = Move("CE1", UP, "C2", [], [])
+    move = Move("CE1", UP, "C2", [])
     state = standing(2, [OUT, "CE1", UP, "C2"], ahead=[DOWN, "CW"])
     table = replace(
         state.table,

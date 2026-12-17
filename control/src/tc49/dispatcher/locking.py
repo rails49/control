@@ -302,7 +302,6 @@ class FullRoute:
             active.route.transits[i],
             into,
             locked=[],
-            ahead=[],
         )
 
     def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
@@ -377,7 +376,7 @@ class Incremental:
                 # already locked, as does a move granted again after `layout`
                 # took it back (#1499); report only what is newly locked.
                 newly = [r for r in (transit, into) if state.locks.get(r) != train]
-                return Move(active.route.blocks[i], transit, into, newly, [])
+                return Move(active.route.blocks[i], transit, into, newly)
             blocking = (
                 Refusal.UNSAFE,
                 *_unsafe_obstacle(active.route.blocks[i + 1 :], state, train),

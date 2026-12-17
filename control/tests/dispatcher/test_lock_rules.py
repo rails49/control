@@ -46,7 +46,7 @@ def a_state() -> Table:
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
     request = Request("t-1", "t", "yard_w.B", ("yard_e.A",), 0)
-    move = Move("yard_w", route.transits[0], "dn_w", [], [])
+    move = Move("yard_w", route.transits[0], "dn_w", [])
     return Table(
         layout,
         {

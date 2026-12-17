@@ -86,15 +86,9 @@ class Move:
     transit: str
     into: str
     locked: Sequence[str]  # resources newly locked for this move; [] under FullRoute
-    # The second increment, when it was obtained: a separate grant, published
-    # as its own lock_granted so a grant stays one transit with its far block
-    # (ADR-0029). Empty means it was not obtained, which is the `caution`
-    # aspect rather than an error.
-    ahead: Sequence[str]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "locked", _frozen_list(self.locked))
-        object.__setattr__(self, "ahead", _frozen_list(self.ahead))
 
 
 @dataclass(frozen=True)
@@ -1099,8 +1093,8 @@ def locking(
 ) -> tuple[Table, list[Effect]]:
     """Resources locked to an active train ahead of the move over them, in
     one `Granted` in the order given: a move's own transit and block, where
-    its points are not yet set (#1425). The train stays where it is, with no
-    move. The table given is left unchanged."""
+    its points are not yet set (#1425), or the second increment while a move
+    runs. The train's record is unchanged, and so is the table given."""
     new = _copied(table)
     for resource in resources:
         new.locks[resource] = train
@@ -1108,10 +1102,8 @@ def locking(
 
 
 def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]:
-    """A move granted to an active train: what it newly locks and what it
-    locks ahead, each in its own `Granted` where there is any, since a grant
-    is a transit with its far block and the second increment a separate one
-    (ADR-0029).
+    """A move granted to an active train: what it newly locks, in one
+    `Granted` where there is any.
 
     The move is outstanding and the train is crossing its transit, one block
     further along its route. The transit goes to the head of what the train
@@ -1125,13 +1117,9 @@ def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]
     list stays until this move's tail is in (#1171). The table given is left
     unchanged."""
     new = _copied(table)
-    for resource in (*move.locked, *move.ahead):
+    for resource in move.locked:
         new.locks[resource] = train
-    effects: list[Effect] = [
-        Granted(train, tuple(resources))
-        for resources in (move.locked, move.ahead)
-        if resources
-    ]
+    effects: list[Effect] = [Granted(train, tuple(move.locked))] if move.locked else []
     active = new.active[train]
     new.active[train] = replace(
         active, cur_index=active.cur_index + 1, outstanding=move

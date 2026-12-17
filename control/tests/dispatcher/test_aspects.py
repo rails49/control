@@ -160,7 +160,7 @@ def test_a_passed_signal_shows_stop_once_the_next_block_reads_occupied() -> None
     layout, _roster, _ = load("crossover-yard/meet")
     route = a_route(layout)
     state = a_state(layout, route, 3)
-    move = Move(route.blocks[0], route.transits[0], route.blocks[1], [], [])
+    move = Move(route.blocks[0], route.transits[0], route.blocks[1], [])
     active = Active(state.active["t"].request_id, route, 1, move)
     state.table = replace(state.table, active={"t": active})
 
