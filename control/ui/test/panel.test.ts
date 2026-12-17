@@ -262,6 +262,37 @@ describe("request layers", () => {
     expect(model.lit().legs.size).toBe(0);
   });
 
+  /** Each via end is an open diamond in the train's colour, which the canvas
+   *  reads off `train` (#2108). */
+  it("marks each via end of an admitted request with no route", () => {
+    const model = panel();
+    placed(model);
+    feed(model, submitted, {
+      event: "request_admitted",
+      id: "t1-1",
+      dest: ["c.A"],
+      via: [["b.A", "b.B"], ["c.B"]],
+      pruned: [],
+    });
+    expect(model.markers().filter((marker) => marker.role === "via")).toEqual([
+      { id: "t1-1", train: "t1", at: "b.A", role: "via" },
+      { id: "t1-1", train: "t1", at: "b.B", role: "via" },
+      { id: "t1-1", train: "t1", at: "c.B", role: "via" },
+    ]);
+  });
+
+  it("drops the via marks once the route is chosen", () => {
+    const model = panel();
+    placed(model);
+    feed(
+      model,
+      submitted,
+      { event: "request_admitted", id: "t1-1", dest: ["c.A"], via: [["b.A"]], pruned: [] },
+      { event: "route_chosen", id: "t1-1", route: ["a", "sw.main", "b", "jt.back", "c"] },
+    );
+    expect(model.markers()).toEqual([]);
+  });
+
   it("keeps a pruned end's reason when the picture is republished", () => {
     const model = panel();
     placed(model);
@@ -1153,6 +1184,26 @@ describe("the run's picture", () => {
       { id: "t1-7", train: "t1", at: "a.B", role: "depart" },
       { id: "t1-7", train: "t1", at: "b.A", role: "arrival" },
       { id: "t1-7", train: "t1", at: "c.A", role: "arrival" },
+    ]);
+  });
+
+  it("marks the via ends of a live request that has not been committed", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      occupied: { t1: ["a"] },
+      locks: { a: "t1" },
+      requests: [
+        { id: "t1-7", train: "t1", depart: "a.B", dest: ["c.A"], via: [["b.A", "b.B"], ["c.B"]] },
+      ],
+    });
+    expect(model.markers()).toEqual([
+      { id: "t1-7", train: "t1", at: "a.B", role: "depart" },
+      { id: "t1-7", train: "t1", at: "c.A", role: "arrival" },
+      { id: "t1-7", train: "t1", at: "b.A", role: "via" },
+      { id: "t1-7", train: "t1", at: "b.B", role: "via" },
+      { id: "t1-7", train: "t1", at: "c.B", role: "via" },
     ]);
   });
 
