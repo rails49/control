@@ -26,6 +26,7 @@ import {
   followed,
   listRows,
   misnamed,
+  misrouted,
   placeOf,
   same,
   tapped,
@@ -164,6 +165,36 @@ describe("an entry with a field typed", () => {
   it("is given no arrival ends where it is a turn-round", () => {
     expect(edited(TURN, "to", "b")).toBeNull();
   });
+
+  it("has its vias typed in route order: ends split at commas, vias at >", () => {
+    expect(edited(GOODS, "via", "b > c.A, d")).toEqual({ ...GOODS, via: [["b"], ["c.A", "d"]] });
+    expect(edited(GOODS, "via", " station_b_1 ,station_b_2>station_c_1 ")).toEqual({
+      ...GOODS,
+      via: [["station_b_1", "station_b_2"], ["station_c_1"]],
+    });
+  });
+
+  it("has no via once the field is emptied", () => {
+    expect(edited({ ...GOODS, via: [["c"]] }, "via", " ")).toEqual(GOODS);
+  });
+
+  it("is not changed by the vias it has, or by none where it has none", () => {
+    expect(edited({ ...GOODS, via: [["b", "c"], ["d"]] }, "via", "b,c > d")).toBeNull();
+    expect(edited(GOODS, "via", "")).toBeNull();
+  });
+
+  /** `misrouted` says why such vias are refused. */
+  it.each([
+    [" > b", [[], ["b"]]],
+    ["b >", [["b"], []]],
+    ["b > b", [["b"], ["b"]]],
+  ])("has the vias typed as %j, good or not", (words, via) => {
+    expect(edited(GOODS, "via", words)).toEqual({ ...GOODS, via });
+  });
+
+  it("is given no vias where it is a turn-round", () => {
+    expect(edited(TURN, "via", "b")).toBeNull();
+  });
 });
 
 describe("arrival ends typed", () => {
@@ -197,6 +228,43 @@ describe("arrival ends typed", () => {
     ["b.B, b", "b"],
   ])("are refused for a block named twice in %j, named", (words, block) => {
     expect(misnamed(BLOCKS, words)).toBe(`${block} is named twice`);
+  });
+});
+
+describe("vias typed", () => {
+  const BLOCKS = ["a", "b", "dn_e", "up_e"];
+
+  it.each(["", "  ", "a", "b.A > dn_e, up_e.B", "b > b", "b.A > b.B", "a > b,"])(
+    "are good as %j",
+    (words) => {
+      expect(misrouted(BLOCKS, words)).toBeNull();
+    },
+  );
+
+  it.each([">", "a >", "> a", "a > > b", "a > , > b", "a >  "])(
+    "are refused for a via that names no end in %j",
+    (words) => {
+      expect(misrouted(BLOCKS, words)).toBe("a via names no end");
+    },
+  );
+
+  it.each([
+    ["b.C", "b.C: the end is A or B"],
+    ["a > b.", "b.: the end is A or B"],
+  ])("are refused for an end other than A or B in %j", (words, why) => {
+    expect(misrouted(BLOCKS, words)).toBe(why);
+  });
+
+  it("are refused for a block the railroad does not have, named", () => {
+    expect(misrouted(BLOCKS, "a > z.A")).toBe("the railroad has no block z");
+  });
+
+  it.each([
+    ["dn_e, dn_e", "dn_e"],
+    ["a > dn_e.A, dn_e", "dn_e"],
+    ["up_e.A, up_e.B", "up_e"],
+  ])("are refused for a block named twice within one via in %j, named", (words, block) => {
+    expect(misrouted(BLOCKS, words)).toBe(`${block} is named twice`);
   });
 });
 
