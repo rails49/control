@@ -311,8 +311,8 @@ def test_on_placing_a_running_train_in_manual() -> None:
 
 def test_on_releasing_a_train_placed_while_running() -> None:
     """The same refused placement in `automatic`, then a throttle takes
-    `single` and lets it go. With the move ended on the bus, a release
-    writes 0 (ADR-0101), and `layout` left it running. The move now stands, and the
+    `single` and lets it go. With the move ended on the bus, the release was
+    to write 0 (ADR-0101), and `layout` left it running. The move now stands, and the
     release keeps its speed (#1062). Found by the state machine below.
     """
     bus, _app, _clock = assembled()

@@ -1172,11 +1172,11 @@ what a drop would cost:
   panel makes. A missing `throttle` is not a release: the frame is dropped.
   Released in `manual`, the train's traction is written `0.0`. In
   `automatic` with a move outstanding and `state/power` reading `on` or
-  `draining`, a running train keeps its speed where that is at or below its
-  speed limit and nothing is written, and is brought down to the limit where
-  it is above; where the last speed written for it is `0.0` or none, it is
+  `draining`, a running train goes on at the speed last asked of it where that
+  is at or below its speed limit, and goes to the limit where it is above;
+  where the last speed written for it is `0.0` or none, it is
   given its speed limit; a train braking for the target of a centered stop
-  brakes on. From then on the train is asked its limit as any train `layout`
+  brakes on. Once released, the train is asked its limit as any train `layout`
   drives is
   ([layout/README.md](../../control/docs/layout/README.md#the-traction-write)).
   In `automatic` otherwise, `0.0`

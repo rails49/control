@@ -10,10 +10,11 @@ The two edges are not symmetric, and that is the design. **Taking** a train
 writes nothing: it keeps whatever speed it had, and a person's first movement
 of the lever changes it. **Releasing** it writes what the driving mode makes
 of it: in `manual`, `0.0`; in `automatic` with a move outstanding, nothing
-where the train runs at or below its speed limit, and the limit where it
-stands (ADR-0101), the train being asked its limit from then on as
-any train `layout` drives is; in `automatic` with no move outstanding, `0.0`.
-A throttle not heard for 5 s is released the same way.
+where the speed asked of the train is at or below its speed limit, and the
+limit where it is above or the train stands, the train being asked its limit
+from then on as any train `layout` drives is (ADR-0101); in `automatic` with
+no move outstanding, `0.0`. A throttle not heard for 5 s is released the same
+way.
 
 A speed is reached under momentum (rails49/.github#90), so a test reads it
 after its steps (`runs`): 0.1 s for each km/h up.
