@@ -451,7 +451,8 @@ and it holds for both directions through it.
 up_w: { kind: block, length: 3200, passing_speed: 80, stopping_speed: 25, stop_position: centered }
 ```
 
-- `passing_speed`: scale km/h, a number above 0 and at most 500. A block that
+- `passing_speed`: scale km/h, a number above 0 and at most 500. It limits a
+  train while the block's far signal shows `caution` or `clear`. A block that
   gives none sets no limit.
 - `stopping_speed`: scale km/h, the same range. A block that gives none has
   30.
