@@ -9,16 +9,17 @@
 # front of the reader: "every accepted request completes, PROVIDED every train
 # blocking a pending request eventually receives a request of its own".
 #
-# `waiter` asks first for east_1, which `squatter` is sitting in. While
+# `waiter` asks first for loop_dn, which `squatter` is sitting in. While
 # squatter has yet to move its block is an obstacle, so waiter is refused at
 # every sweep — not deadlocked, not wedged, just not served. Squatter's own
-# request follows in the queue and runs it west; the moment it clears east_1,
-# waiter launches and completes. How *long* a blocker sits idle is submission
-# timing, which is the scheduler's (ADR-0047): the wait here is squatter's
-# whole journey, and the scenario's requests state no times to stretch it.
+# request follows in the queue and runs it west, over w_main, the first block
+# waiter needs; the moment its tail is in west_2, waiter launches and
+# completes. How *long* a blocker sits idle is submission timing, which is the
+# scheduler's (ADR-0047): the wait here is squatter's whole journey, and the
+# scenario's requests state no times to stretch it.
 #
 # The two latencies are the point. Both requests complete — the run drains —
-# but waiter's is several times squatter's, and the gap is entirely the wait,
+# but waiter's is about twice squatter's, and the gap is entirely the wait,
 # not the journey. Nothing but max per-request latency would show it: makespan
 # sees a run that finished, and the safety check sees a state that was safe
 # throughout.
@@ -28,10 +29,10 @@ layout: single-track-meet
 
 trains:
   waiter: { at: west_1, facing: A-to-B }
-  squatter: { at: east_1, facing: B-to-A }
+  squatter: { at: loop_dn, facing: B-to-A }
 
 requests:
-  - { train: waiter, from: west_1.B, to: [east_1.A] }
+  - { train: waiter, from: west_1.B, to: [loop_dn.A] }
   # squatter's own working, arriving late: until it does, nothing in the
-  # dispatcher will move squatter, and east_1 is unroutable-to.
-  - { train: squatter, from: east_1.A, to: [west_2.B] }
+  # dispatcher will move squatter, and loop_dn is unroutable-to.
+  - { train: squatter, from: loop_dn.A, to: [west_2.B] }

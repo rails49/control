@@ -115,6 +115,11 @@ class LockingStrategy(Protocol):
         """The active train's next move, or why it must wait."""
         ...
 
+    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
+        """What to lock beyond the block the train's outstanding move enters:
+        its second block with the transit into it, or [] where it gets none."""
+        ...
+
 
 def congested(state: ReadOnlyState, train: str) -> frozenset[str]:
     """The congested blocks route selection steers around (#33): blocks
@@ -300,19 +305,21 @@ class FullRoute:
             ahead=[],
         )
 
+    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
+        """Nothing: the launch locked the whole route."""
+        return []
+
 
 class Incremental:
     """Each grant locks the next transit plus block, gated by the
-    route-aware banker's safety check, and then asks for one increment more.
-    A launch tries up to `k` candidates and takes the first whose
-    post-launch state is safe; transit concurrency is admissibility at the
-    grant, never part of the deadlock check.
+    route-aware banker's safety check. A launch tries up to `k` candidates
+    and takes the first whose post-launch state is safe; transit concurrency
+    is admissibility at the grant, never part of the deadlock check.
 
-    The second increment is asked for and not required (ADR-0029): a train
-    that gets it holds two blocks beyond where it stands and is granted at
-    `clear`, one that does not at `caution`. Refusing the move
-    because the second increment was unavailable would make `caution`
-    unreachable, which is the aspect it exists to express."""
+    The second increment is asked for separately, while the move runs
+    (`reach_ahead`), and not required (ADR-0029): a train that gets it holds
+    two blocks beyond where it stands and its signal shows `clear`, one that
+    does not `caution`."""
 
     def __init__(self, layout: Layout, k: int) -> None:
         self._layout = layout
@@ -367,43 +374,40 @@ class Incremental:
             held[train] = []  # the increment is cur; nothing beyond it
             if safe(cur, rem, idle, held):
                 # The move after a launch re-grants the increment the launch
-                # already locked; report only what is newly locked.
+                # already locked, as does a move granted again after `layout`
+                # took it back (#1499); report only what is newly locked.
                 newly = [r for r in (transit, into) if state.locks.get(r) != train]
-                # Asked as if the first increment were locked, which is what
-                # it reads as: `obstacle` refuses a train for no lock of its
-                # own and `safety_view` skips the train. A move granted again
-                # after `layout` took it back still holds that increment, and
-                # reports none of it (#1499).
-                ahead = [
-                    resource
-                    for resource in self._reach_ahead(train, i, state)
-                    if state.locks.get(resource) != train
-                ]
-                return Move(active.route.blocks[i], transit, into, newly, ahead)
+                return Move(active.route.blocks[i], transit, into, newly, [])
             blocking = (
                 Refusal.UNSAFE,
                 *_unsafe_obstacle(active.route.blocks[i + 1 :], state, train),
             )
         return Refused(blocking[0], [{"resource": blocking[1], "holder": blocking[2]}])
 
-    def _reach_ahead(self, train: str, i: int, state: ReadOnlyState) -> list[str]:
-        """The second increment, asked for once the first is granted. Returns
-        what it locked, or [] — obstructed, unsafe, or a route with nothing
-        that far ahead. Never a refusal: the move has already been granted,
-        and an empty answer is what the `caution` aspect reports.
+    def reach_ahead(self, train: str, state: ReadOnlyState) -> list[str]:
+        """The second increment of a train with a move outstanding: the transit
+        and block after the block that move enters. [] where the train already
+        holds them, the route ends in that block, or they are obstructed or
+        unsafe. Never a refusal: an empty answer is what the `caution` aspect
+        reports.
 
-        The safety check is the same one the first increment passed, with the
-        train now standing at the far block and holding the one beyond it —
-        an ordinary grant made early (ADR-0026), so an ordinary check."""
-        route = state.active[train].route
-        if i + 1 >= len(route.transits):
-            return []  # the route ends within one block of here
-        transit, into = route.transits[i + 1], route.blocks[i + 2]
-        if _increment_obstacle(train, route, i + 1, state) is not None:
+        The safety check is the one the move passed, with the train at the far
+        block and holding the one beyond it: an ordinary grant made early
+        (ADR-0026), so an ordinary check."""
+        active = state.active[train]
+        route, i = active.route, active.cur_index
+        if i + 1 >= len(route.blocks):
+            return []  # the route ends in the block the move enters
+        transit, into = route.transits[i], route.blocks[i + 1]
+        if state.locks.get(transit) == train and not held_from_earlier(
+            transit, route.transits[:i], state.occupied.get(train, ())
+        ):
+            return []
+        if _increment_obstacle(train, route, i, state) is not None:
             return []
         cur, rem, idle, held = safety_view(state, skip=train)
-        cur[train] = route.blocks[i + 1]
-        rem[train] = list(route.blocks[i + 2 :])
+        cur[train] = route.blocks[i]
+        rem[train] = list(route.blocks[i + 1 :])
         held[train] = [into]
         if not safe(cur, rem, idle, held):
             return []

@@ -201,8 +201,9 @@ class Request:
     # (#836).
     revoking: frozenset[str] = frozenset()
     # The train's `priority_key` from the roster, taken at admission: where
-    # the request goes in the list, and nothing else (ADR-0080). The default
-    # is the key of a train with no priority.
+    # the request goes in the list (ADR-0080), and the order its started train
+    # is offered its next move and its second block in (`_by_priority`). The
+    # default is the key of a train with no priority.
     priority: tuple[int, int] = (1, 0)
     # The id of the train's request this one follows, which it starts where
     # that one ends (ADR-0080).
@@ -1144,8 +1145,7 @@ class Dispatcher:
 
     def _list(self, req: Request) -> None:
         """A new request into the list: after every request whose train has
-        the same priority or a higher one (ADR-0080). Priority does nothing
-        else."""
+        the same priority or a higher one (ADR-0080)."""
         at = 0
         for index, listed in enumerate(self._requests):
             if listed.priority <= req.priority:
@@ -2140,15 +2140,18 @@ class Dispatcher:
         self._publish_moving()
 
     def _grant(self) -> None:
+        """Three passes (DISPATCH.md, *Time model*): each started train with no
+        move outstanding offered its next move, then the waiting requests in
+        list order, then each started train with a move outstanding asking for
+        its second block. Locks are taken pass by pass, and `move_granted` and
+        `move` for every move granted wait for the last pass, so a grant's
+        aspect is the one its signal then shows (ADR-0025)."""
         state = self._state
-        # Active trains first, by request arrival then train id (DISPATCH.md).
+        granted: list[tuple[Active, Move]] = []
         # None is offered a move while the railroad runs without sensors: a
         # person drives it (#1314).
         if not state.without_sensors:
-            for train in sorted(
-                state.active,
-                key=lambda t: (self._request(state.active[t]).phase, t),
-            ):
+            for train in self._by_priority():
                 active = state.active[train]
                 if (
                     active.outstanding is not None
@@ -2160,7 +2163,9 @@ class Dispatcher:
                     # train at its route's last block has no next move: its
                     # tail is what it waits for (#1171).
                     continue
-                self._apply_move(active, self._strategy.grant(train, state))
+                taken = self._apply_move(active, self._strategy.grant(train, state))
+                if taken is not None:
+                    granted.append(taken)
         # The list in its order (ADR-0080): each waiting request is offered
         # the first claim in turn, and one that cannot start is skipped, so a
         # later one still starts where an earlier one cannot. A train's own
@@ -2228,17 +2233,56 @@ class Dispatcher:
                 )
             else:
                 waiting.add(req.train)
-                self._launch(req, result)
+                taken = self._launch(req, result)
+                if taken is not None:
+                    granted.append(taken)
+        if not state.without_sensors:
+            self._reach_ahead()
+        for active, move in granted:
+            self._announce(active, move)
 
-    def _launch(self, req: Request, launched: Launched) -> None:
+    def _by_priority(self) -> list[str]:
+        """The started trains, the highest priority first, then by the order
+        their requests were admitted, then by train id. The priority is the
+        one the request took at admission."""
+
+        def key(train: str) -> tuple[tuple[int, int], int, str]:
+            req = self._request(self._state.active[train])
+            return (req.priority, req.phase, train)
+
+        return sorted(self._state.active, key=key)
+
+    def _reach_ahead(self) -> None:
+        """Each started train with a move outstanding asks for its second
+        block, by priority (`_by_priority`). A train whose request is
+        cancelled, one on `state/overdue`, and one whose move enters a block
+        disputed or out of use do not ask. A second block not obtained
+        publishes nothing."""
+        state = self._state
+        for train in self._by_priority():
+            active = state.active[train]
+            if (
+                active.outstanding is None
+                or self._request(active).cancelled
+                or train in state.overdue
+                or active.outstanding.into in state.out_of_use
+                or active.outstanding.into in state.disputed_blocks
+            ):
+                continue
+            ahead = self._strategy.reach_ahead(train, state)
+            if ahead:
+                self._take(locking(state.table, train, ahead))
+
+    def _launch(self, req: Request, launched: Launched) -> tuple[Active, Move] | None:
         """A route taken: its locks, `route_chosen` and `lock_granted`, and
         the first move, at once where its transit is already on `state/set`
         and otherwise in the sweep that follows the row listing it (#1425).
-        Each transit locked is aligned as it is locked (`_locked`). While the
-        railroad runs without sensors there is no move: the train occupies the
-        whole route, every transit of which is locked and so aligned in route
-        order, but for one held back by a transit of the route it conflicts
-        with (#1314)."""
+        Returns that move where it is granted, as `_apply_move` does. Each transit
+        locked is aligned as it is locked (`_locked`). While the railroad runs
+        without sensors there is no move: the train occupies the whole route,
+        every transit of which is locked and so aligned in route order, but
+        for one held back by a transit of the route it conflicts with
+        (#1314)."""
         req.refused = None
         # The request stays where it is in the list, started (ADR-0080).
         self._publish(
@@ -2266,7 +2310,7 @@ class Dispatcher:
                     launched.locked,
                 )
             )
-            return
+            return None
         self._take(
             committing(
                 self._state.table, req.train, req.id, launched.route, launched.locked
@@ -2274,7 +2318,7 @@ class Dispatcher:
         )
         move = self._strategy.grant(req.train, self._state)
         assert isinstance(move, Move)  # the launch just granted the first increment
-        self._apply_move(self._state.active[req.train], move)
+        return self._apply_move(self._state.active[req.train], move)
 
     def _stopped(self, active: Active) -> str:
         """The end a train whose request is cancelled underway carries on by:
@@ -2296,7 +2340,13 @@ class Dispatcher:
         """The end of its arrival block a route comes in through."""
         return entered(self._state.layout, route)
 
-    def _apply_move(self, active: Active, result: Move | Refused) -> None:
+    def _apply_move(
+        self, active: Active, result: Move | Refused
+    ) -> tuple[Active, Move] | None:
+        """A strategy's answer for the train's next move, taken: a refusal
+        published, or the move's locks taken. Where the move is granted,
+        returns `active`, the train's record before the grant, with the move,
+        for `_announce`."""
         req = self._request(active)
         if isinstance(result, Refused):
             req.refused = result
@@ -2308,15 +2358,15 @@ class Dispatcher:
                     "obstacles": result.obstacles,
                 },
             )
-            return
+            return None
         req.refused = None
         if result.transit not in self._state.set:
             # The train waits for its points, which is no refusal. A transit
             # not yet locked is locked with its block alone, and so aligned;
-            # the move and the increment ahead follow the row that lists it.
+            # the move follows the row that lists it.
             if result.locked:
                 self._take(locking(self._state.table, req.train, result.locked))
-            return
+            return None
         if req.taken_back == result.transit:
             # The move `layout` took back, granted again. Its first grant
             # spent the transit's `align` and the train kept the lock, so
@@ -2324,8 +2374,14 @@ class Dispatcher:
             req.taken_back = None
             self._align(result.transit)
         self._take(granting(self._state.table, req.train, result))
-        # Read off the locks the move has just taken, from where the train
-        # stood: `active` is its record before the grant.
+        return active, result
+
+    def _announce(self, active: Active, result: Move) -> None:
+        """`move_granted` for a move granted in this sweep, and `move` unless
+        its aspect is `stop`. `active` is the train's record before the
+        grant."""
+        req = self._request(active)
+        # Read off the locks the train holds now, from where it stood.
         aspect = aspect_of(
             locked_ahead(
                 self._state.table,

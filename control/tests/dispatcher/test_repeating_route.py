@@ -80,14 +80,18 @@ def grant(state: State) -> Move | Refused:
 def test_a_block_is_granted_a_second_time_once_it_is_released() -> None:
     """`t` stands in CW with its tail still in A1. The move into A1 is
     refused `held`, naming A1 and no holder. With the tail out of A1 it is
-    granted."""
+    granted, and `OUT` and CE1 are its second block."""
     tail_in = standing(3, ["A1", OUT, "CE1", UP, "C2", DOWN, "CW"])
 
     assert grant(tail_in) == Refused("held", [{"resource": "A1", "holder": ""}])
 
     tail_out = standing(3, ["C2", DOWN, "CW"])
+    move = grant(tail_out)
 
-    assert grant(tail_out) == Move("CW", BACK, "A1", [BACK, "A1"], [OUT, "CE1"])
+    assert move == Move("CW", BACK, "A1", [BACK, "A1"], [])
+    assert isinstance(move, Move)
+    tail_out.table, _ = granting(tail_out.table, "t", move)
+    assert Incremental(tail_out.layout, 2).reach_ahead("t", tail_out) == [OUT, "CE1"]
 
 
 def test_a_transit_is_granted_a_second_time_once_it_is_released() -> None:
@@ -310,3 +314,26 @@ def test_a_train_waits_for_its_own_tail_and_holds_nothing_twice() -> None:
     for picture in named(said, "state/allocation"):
         occupying = picture["occupied"]["t"]
         assert len(set(occupying)) == len(occupying), occupying
+
+
+def test_a_block_held_from_the_first_time_is_the_second_block_once_released() -> None:
+    """`t`'s move into CW is granted at `caution` with its tail still in A1,
+    which the route comes to again after CW: A1 is refused as its second
+    block, with no `grant_refused`. The reading that shows the tail out of A1
+    gives it `BACK` and A1 while the move into CW still runs (#2093)."""
+    bus, said = started()
+    reads(bus, "A1.A", "CE1.B", "CE1.A", "C2.A")
+
+    assert named(said, "move_granted")[-1]["into"] == "CW"
+    assert named(said, "move_granted")[-1]["aspect"] == "caution"
+
+    reads(bus, "A1.A", "CE1.B", "CE1.A", occupied=False)
+
+    assert all(BACK not in each["resources"] for each in named(said, "lock_granted"))
+
+    reads(bus, "C2.A", occupied=False)
+
+    assert named(said, "lock_released")[-1]["resources"] == ["A1", OUT, UP]
+    assert named(said, "lock_granted")[-1]["resources"] == [BACK, "A1"]
+    assert moved(said)[-1] == ("CW", False)
+    assert named(said, "grant_refused") == []
