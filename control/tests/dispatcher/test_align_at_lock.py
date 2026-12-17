@@ -77,8 +77,9 @@ def aligned_before_each_grant(trace: str) -> list[list[str]]:
 
 
 def test_an_incremental_launch_aligns_the_first_transit_and_the_one_ahead() -> None:
-    """The launch locks the first transit and the first grant locks the
-    increment ahead: both are aligned before the first `move_granted`."""
+    """The launch locks the first transit, and the sweep of the first grant
+    locks the increment ahead before it publishes the grant: both are aligned
+    before the first `move_granted`."""
     spans = aligned_before_each_grant(trace_of(Incremental, "looper"))
 
     assert spans[0] == LOOP[:2]
@@ -86,7 +87,7 @@ def test_an_incremental_launch_aligns_the_first_transit_and_the_one_ahead() -> N
 
 def test_a_grant_aligns_only_the_transit_it_locks_ahead() -> None:
     """Each later grant is over a transit aligned when it was locked ahead,
-    and aligns the next one. The way back through j1 is held back, so the
+    and its sweep aligns the next one. The way back through j1 is held back, so the
     grant before it aligns nothing."""
     spans = aligned_before_each_grant(trace_of(Incremental, "looper"))
 

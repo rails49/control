@@ -151,8 +151,8 @@ def test_a_two_block_route_is_not_locked_whole_at_its_launch() -> None:
     whole route at its launch, and `north` is refused the station-A transit
     until `south` has arrived.
 
-    `Incremental` asks for the increment ahead with the first grant, and the
-    first grant waits for its transit to be set (#1425). So `north` launches
+    `Incremental` asks for the increment ahead once the first move is
+    granted, and that move waits for its transit to be set (#1425). So `north` launches
     in the same sweep as `south`, over a station-A transit that conflicts
     with `south`'s second, and `south` waits in CE1 while `north` crosses.
     The two runs overlap and `Incremental` finishes first.
