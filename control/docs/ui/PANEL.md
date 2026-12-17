@@ -587,17 +587,25 @@ committed. **Held** (from `lock_granted` / `lock_released`):
 the locked stretch of that route lit as locked, and the signals described
 below.
 
-**A committed route lights from its train's tail onward.** Its blocks, the
+**A committed route lights from where its train stands onward.** The route
+ahead is worked out from `standing`, the index in `route` that
+`state/allocation` gives a started request, and never from the name of the
+block the train is in: a route may come to a block or a transit twice
+([#2107](https://github.com/rails49/rails49/issues/2107)). Its blocks, the
 legs of the symbols its transits cross, and the wires those transits are
-drawn over light from the first entry on the train's `occupied` list to the
-arrival end it is committed to. The part the train has left is not lit as
-committed: the dispatcher counts only a train's remaining route, so that
-track is free for another train, and it draws as whatever else holds it — a
-lock, another train's route, or plain track and a free block
-([#1423](https://github.com/rails49/control/issues/1423)). Where none of the
-train's entries is on its route, the whole route lights. A train launched
-and not yet moved occupies its origin, the route's first entry, so its route
-lights whole too. Without the wires a route through a junction reads as
+drawn over light from `standing` to the arrival end it is committed to. A
+train crossing out of its block has left it, and its route lights from the
+first entry from `standing` on that is on its `occupied` list. The part the
+train has left is not lit as committed: the dispatcher counts only a train's
+remaining route, so that track is free for another train, and it draws as
+whatever else holds it — a lock, another train's route, or plain track and a
+free block ([#1423](https://github.com/rails49/control/issues/1423)). A
+route `route_chosen` gives has no `standing` until the next picture, and the
+whole of it lights. Track the train still occupies and its route comes to
+again ahead of it draws occupied, the stronger of its two claims. The
+throttle's road ahead is counted from `standing` too, and a block there
+that the train holds for an earlier visit reads committed, not locked.
+Without the wires a route through a junction reads as
 scattered lit frogs, and a route across a joint (a way crossing no symbol that
 declares a transit) lights nothing at all between its two blocks.
 
