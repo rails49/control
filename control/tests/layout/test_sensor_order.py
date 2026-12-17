@@ -30,6 +30,9 @@ from tests.layout.test_arrival import (
 )
 
 PASS_TIMED = "tc49/layout/pass_timed"
+RISING = 0.242
+"""What the first step up from 60 km/h writes, in the turn a higher speed is
+asked: 60.5 km/h."""
 
 
 def through_x(y_far: str = "stop") -> Rig:
@@ -79,15 +82,17 @@ def test_the_pass_is_timed_from_the_entry_report_after_x_far_read() -> None:
 
 
 def test_after_x_far_has_reported_the_entry_report_counts() -> None:
-    """Past `x.B` the limit is the 60 km/h of `y`. The entry report counts,
-    so it starts the far stop in `y`, whose far end shows `stop`: the first
-    step of the slowing toward creep speed."""
+    """`y.B` shows `stop`, so past `x.B` the limit is the train's maximum
+    speed: the first step up, 60.5 km/h. The entry report counts, so it
+    starts the far stop in `y`: the next step is down."""
     rig = through_x()
     reads(rig.bus, FAR, "occupied")
+    assert rig.takes_out() == given(RISING)
 
     reads(rig.bus, "y.A", "occupied")
+    rig.runs(0.1)
 
-    assert rig.wrote() == given(SLOWING)
+    assert [speed < RISING for _addr, speed in rig.wrote()] == [True]
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
@@ -114,17 +119,21 @@ def test_a_train_placed_in_x_counts_the_entry_report() -> None:
 
 
 def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
+    """The train starts past `x.B` toward its maximum speed, `y.B` showing
+    `stop`. The entry report starts the far stop in `y`: the next step is
+    down."""
     rig = crossing()
     rig.shows({"x.B": "clear", "y.B": "stop"})
     rig.read(ENTRY)
     rig.read(FAR)
     onward(rig)
     rig.runs(6.0)
-    rig.takes_out()
+    [*_steps, (_addr, rising)] = rig.takes_out()
 
     reads(rig.bus, "y.A", "occupied")
+    rig.runs(0.1)
 
-    assert rig.wrote() == given(SLOWING)
+    assert [speed < rising for _addr, speed in rig.wrote()] == [True]
 
 
 def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
@@ -136,29 +145,33 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
     rig.read(ENTRY)
     onward(rig)
     rig.runs(6.0)
-    rig.takes_out()
+    [*_steps, (_addr, rising)] = rig.takes_out()
 
     reads(rig.bus, "y.A", "occupied")
+    rig.runs(0.1)
 
-    assert rig.wrote() == given(SLOWING)
+    assert [speed < rising for _addr, speed in rig.wrote()] == [True]
 
 
 def test_an_entry_report_out_of_order_leaves_the_train_at_the_stopping_speed() -> None:
-    """`y.A` reports with the head short of `x.B`, and `x.B` reports after.
-    Once the level at `y.A` has stood the front is in `y` with no count of
-    how far it has run there: its limit is the stopping speed of `y`, 30
-    km/h where `y` gives none, and not the 60 of its passing speed. It slows
-    from 60 at its deceleration, 1.5 km/h a step, the first a half step, and
-    with no count it does not creep."""
+    """`y.A` reports with the head short of `x.B`, and `x.B` reports after:
+    the front is past `x.B`, and with `y.B` at `stop` the train starts up
+    toward its maximum speed, to 63.5 km/h in the confirm time. Once the
+    level at `y.A` has stood the front is in `y` with no count of how far it
+    has run there: its limit is the stopping speed of `y`, 30 km/h where `y`
+    gives none. It slows at its deceleration, 1.5 km/h a step, and with no
+    count it does not creep."""
     rig = through_x()
     reads(rig.bus, "y.A", "occupied")
     reads(rig.bus, FAR, "occupied")
-    assert rig.wrote() == []
+    assert rig.takes_out() == given(RISING)
 
     rig.runs(10.0)
 
     written = [speed for _addr, speed in rig.wrote()]
-    assert written == pytest.approx([0.237 - 0.006 * n for n in range(20)] + [0.12])
+    assert written == pytest.approx(
+        [0.246, 0.250, 0.254, *(0.248 - 0.006 * n for n in range(22)), 0.12]
+    )
 
 
 # -- Y's far sensor before the head is in Y -----------------------------------
