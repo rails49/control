@@ -143,5 +143,9 @@ class Replay:
     def _publish_drag(self, request: RequestSpec) -> None:
         self._bus.publish(
             REQUEST_WANTED,
-            {"train": request.train, "dest": arrival_ends(request.arrivals)},
+            {
+                "train": request.train,
+                "dest": arrival_ends(request.arrivals),
+                "via": [arrival_ends(via) for via in request.vias],
+            },
         )
