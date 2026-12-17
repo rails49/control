@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { render, svg } from 'lit';
 import { renderZone, renderPendingZone, zoneMarkerStyles } from '../src/zoneMarker.js';
 import type { ZoneSymbolSize } from '../src/zoneMarker.js';
@@ -7,6 +7,15 @@ import type { ZoneSymbolSize } from '../src/zoneMarker.js';
 function renderSvg(template: ReturnType<typeof svg>): SVGElement {
   const container = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   render(template, container);
+  return container;
+}
+
+/** The same, in the document with the zone rules, so computed styles resolve. */
+function renderStyled(template: ReturnType<typeof svg>): SVGElement {
+  const style = document.createElement('style');
+  style.textContent = zoneMarkerStyles.cssText;
+  const container = renderSvg(template);
+  document.body.replaceChildren(style, container);
   return container;
 }
 
@@ -26,19 +35,32 @@ describe('zoneMarkerStyles', () => {
 });
 
 describe('renderZone', () => {
+  afterEach(() => document.body.replaceChildren());
+
   it('draws the zone as a polygon through its points', () => {
-    const el = renderSvg(renderZone(zone, size, false));
-    const polygon = el.querySelector('g.zone polygon')!;
-    expect(polygon.getAttribute('points')).toBe('100,100 400,100 250,300');
-    expect(polygon.getAttribute('stroke-width')).toBe(String(size.strokePx));
+    for (const outlined of [false, true]) {
+      const el = renderSvg(renderZone(zone, size, outlined));
+      expect(el.querySelector('g.zone polygon')!.getAttribute('points')).toBe('100,100 400,100 250,300');
+    }
   });
 
-  it('draws no dots without points', () => {
-    const el = renderSvg(renderZone(zone, size, false));
+  it('gives a zone that is not outlined a translucent white fill, no stroke and no dots', () => {
+    const el = renderStyled(renderZone(zone, size, false));
+    const style = getComputedStyle(el.querySelector('polygon')!);
+    expect(style.fill).toMatch(/^rgba\(255, 255, 255, 0\.\d+\)$/);
+    expect(style.stroke).toBe('');
     expect(el.querySelectorAll('circle.point')).toHaveLength(0);
   });
 
-  it('draws a dot at each point with points, a dotPx across', () => {
+  it('draws an outlined zone with a dark wash and an outline, strokePx wide', () => {
+    const polygon = renderStyled(renderZone(zone, size, true)).querySelector('polygon')!;
+    const style = getComputedStyle(polygon);
+    expect(style.fill).toBe('rgba(15, 23, 42, 0.4)');
+    expect(style.stroke).not.toBe('');
+    expect(polygon.getAttribute('stroke-width')).toBe(String(size.strokePx));
+  });
+
+  it('draws a dot at each point of an outlined zone, a dotPx across', () => {
     const el = renderSvg(renderZone(zone, size, true));
     const dots = [...el.querySelectorAll('g.zone circle.point')];
     expect(dots.map(d => [Number(d.getAttribute('cx')), Number(d.getAttribute('cy'))])).toEqual([

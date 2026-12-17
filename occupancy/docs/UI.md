@@ -167,9 +167,11 @@ id. Setup shows no warning for a sensor in a zone.
 
 `rr-editor-view` hands the viewer the stored zones, less the one a chain is drawing, which it
 passes as `pendingZone`, and sets `zonePoints` while the zone tool is selected. `zoneMarker.ts`
-draws each zone as a closed polygon with a dark wash under the tracks, a dot at each point under
-the zone tool, and the zone being drawn in blue. Setup, Label and Review all draw the zones; the
-editor shows `zoneHint`'s sentence above the image while the zone tool is selected.
+draws each zone as a closed polygon under the tracks: a white wash with no outline, so the photo in
+it is faint and everything drawn over it is not. Under the zone tool a zone has a slate outline, a
+dark wash and a dot at each point instead, and the zone being drawn is blue. Setup, Label and Review
+all draw the zones; the editor shows `zoneHint`'s sentence above the image while the zone tool is
+selected.
 
 The **block tool** (#1897) makes a [block](../GLOSSARY.md#occupancy): the two sensors `<name>.A`
 and `<name>.B` on one track, and the name in the archive's list of blocks (r49 FORMAT § The sensors

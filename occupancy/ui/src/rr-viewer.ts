@@ -512,7 +512,10 @@ export class RrViewer extends LitElement {
    * `pendingTrack`. The editor leaves that zone out of `zones`.
    */
   @property({ attribute: false }) pendingZone: readonly Point[] | null = null;
-  /** Whether zones show a dot at each point. The editor sets it while the zone tool is chosen. */
+  /**
+   * Whether zones show an outline, a dark wash and a dot at each point, in
+   * place of the white wash. The editor sets it while the zone tool is chosen.
+   */
   @property({ attribute: false }) zonePoints = false;
   /** The blocks Setup draws (#1897), each along its track with its label. Empty elsewhere. */
   @property({ attribute: false }) blocks: readonly BlockDrawing[] = [];
