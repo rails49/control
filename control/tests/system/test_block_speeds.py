@@ -9,8 +9,8 @@ block's passing speed is the limit while the signal at its far end shows
 starts from standstill in it with that signal at `stop`. A train that enters
 a block whose far signal shows `stop` slows toward creep speed from the
 entry report (#1885). Past a far sensor, until the next entry sensor
-reports, the limit is the next block's, by the aspect of that block's far
-signal.
+reports, the limit is the higher of the two blocks' passing speeds, whatever
+either far signal shows (#2113).
 """
 
 import logging
@@ -43,15 +43,16 @@ def test_a_train_passes_a_block_at_its_passing_speed_and_slows_in_the_next() -> 
     signal at `b.B` shows `caution` and the one at `c.B` shows `stop`. The
     train's maximum speed is 60 km/h, `b` gives a passing speed of 40 and
     `c` a stopping speed of 20. The train stands over `a.B`, so it starts at
-    the 40 of `b`. It enters `c` at 60 and slows toward creep speed, not to
-    the stopping speed of `c` (#1885)."""
+    its 60, as `a` gives no passing speed, and slows to the 40 of `b` from
+    `b.A`. It enters `c` at 60 and slows toward creep speed, not to the
+    stopping speed of `c` (#1885)."""
     railroad = Railroad(
         fields={"b": {"passing_speed": 40}, "c": {"stopping_speed": STOPPING_KMH}},
         maximum=60,
     )
     railroad.requests("c.A")
     steps(railroad, 8.0)
-    assert kmh(railroad) == 40.0
+    assert kmh(railroad) == 60.0
 
     reached: list[float] = []
     for end in ("b.A", "b.B", "c.A"):
@@ -89,8 +90,10 @@ def test_a_block_the_train_stops_in_does_not_hold_it_to_its_passing_speed() -> N
 def test_a_block_the_train_passes_holds_it_to_its_passing_speed() -> None:
     """The train is asked into `d.A`, and `c` gives a passing speed of 20.
     Its head in `b` locks `d` too, so `c.B` shows `caution` before the front
-    reaches `b.B`: from there the train slows to 20, keeps it through `c`,
-    and goes back to its 60 at `c.B`."""
+    reaches `b.B`. Past `b.B` the limit is the higher of the passing speeds
+    of `b`, which gives none, and `c`: the train keeps its 60 to `c.A`. From
+    there it slows to 20, keeps it through `c`, and goes back to its 60 at
+    `c.B`."""
     railroad = Railroad(fields={"c": {"passing_speed": 20}}, maximum=60)
     railroad.requests("d.A")
     steps(railroad, 8.0)
@@ -98,13 +101,14 @@ def test_a_block_the_train_passes_holds_it_to_its_passing_speed() -> None:
     steps(railroad, 8.0)
     assert kmh(railroad) == 60.0
 
+    railroad.written.clear()
     railroad.read("b.B")
     steps(railroad, 8.0)
-    assert kmh(railroad) == 20.0
-    railroad.written.clear()
+    assert railroad.written == []
+
     railroad.read("c.A")
     steps(railroad, 8.0)
-    assert railroad.written == []
+    assert kmh(railroad) == 20.0
 
     railroad.read("c.B")
     steps(railroad, 8.0)

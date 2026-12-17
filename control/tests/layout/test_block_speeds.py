@@ -216,8 +216,8 @@ def test_a_passing_speed_above_the_maximum_speed_is_held_to_it() -> None:
 
 
 def test_leaving_for_a_block_with_the_same_passing_speed_it_holds_that_speed() -> None:
-    """Past `a.B` the limit is the 40 km/h of `b`, so the train runs on at
-    40 to `b.A` and through it."""
+    """Past `a.B` the limit is the higher of the 40 km/h of `a` and of `b`,
+    so the train runs on at 40 to `b.A` and through it."""
     rig = Rig(a={"passing_speed": 40}, b={"passing_speed": 40})
     rig.shows(a="clear", b="clear")
     rig.moves("b")
@@ -233,7 +233,8 @@ def test_leaving_for_a_block_with_the_same_passing_speed_it_holds_that_speed() -
 
 
 def test_leaving_for_a_faster_block_it_runs_up_to_that_blocks_passing_speed() -> None:
-    """From the 40 km/h of `a` to the 60 of `b`, at `a.B`, and no further."""
+    """From the 40 km/h of `a` to the 60 of `b`, the higher of the two, at
+    `a.B`, and no further."""
     rig = Rig(a={"passing_speed": 40}, b={"passing_speed": 60})
     rig.shows(a="clear", b="clear")
     rig.moves("b")
@@ -248,13 +249,75 @@ def test_leaving_for_a_faster_block_it_runs_up_to_that_blocks_passing_speed() ->
     assert max(written) == 60.0
 
 
+# The passing speed of `a`, that of `b`, None where the block gives none, and
+# the limit with the front past `a.B` and short of `b.A` (#2113).
+TRANSIT = [
+    (None, 20.0, 80.0),
+    (20.0, None, 80.0),
+    (40.0, 20.0, 40.0),
+    (20.0, 40.0, 40.0),
+    (20.0, 20.0, 20.0),
+]
+
+
+def passing(kmh: float | None) -> dict[str, float]:
+    """A block's fields with passing speed `kmh`, or none."""
+    return {} if kmh is None else {"passing_speed": kmh}
+
+
+def in_the_transit(
+    a: float | None, b: float | None, aspect: str
+) -> tuple[Rig, list[float]]:
+    """`express` run up to the limit in `a`, whose far signal shows `clear`,
+    `b.B` showing `aspect`; then its front past `a.B` and 12 s on. The rig,
+    and the speed the train had at that report with each one written after
+    it, which are taken out."""
+    rig = Rig(a=passing(a), b=passing(b))
+    rig.shows(a="clear", b=aspect)
+    rig.moves("b")
+    rig.runs(12.0)
+    at_the_far_sensor = rig.kmh()[-1]
+    rig.reads("a.B")
+    rig.runs(12.0)
+    return rig, [at_the_far_sensor, *rig.kmh()]
+
+
+@pytest.mark.parametrize("aspect", ["stop", "clear"])
+@pytest.mark.parametrize(("a", "b", "limit"), TRANSIT)
+def test_past_the_far_sensor_the_limit_is_the_higher_of_the_two_passing_speeds(
+    a: float | None, b: float | None, limit: float, aspect: str
+) -> None:
+    """A train below the limit speeds up to it, and one at it is written
+    nothing, whatever `b.B` shows."""
+    _rig, written = in_the_transit(a, b, aspect)
+
+    assert written[-1] == limit
+    assert max(written) == limit
+
+
+@pytest.mark.parametrize(("a", "b"), [(a, b) for a, b, _limit in TRANSIT])
+def test_in_the_transit_a_change_of_the_next_far_signal_writes_nothing(
+    a: float | None, b: float | None
+) -> None:
+    rig, _written = in_the_transit(a, b, "stop")
+
+    rig.shows(a="clear", b="caution")
+    rig.runs(1.0)
+    rig.shows(a="clear", b="clear")
+    rig.runs(1.0)
+    rig.shows(a="clear")
+    rig.runs(1.0)
+
+    assert rig.kmh() == []
+
+
 # -- at the entry sensor's first report ----------------------------------------
 
 
 def at_maximum(**fields: dict[str, float]) -> Rig:
     """`express` moved into `b` and run up to its maximum speed, 80 km/h,
     in `a`, which gives no passing speed and whose far signal shows `clear`.
-    Its front then reaches `a.B`, and the limit is that of `b`. The steps
+    Its front then reaches `a.B`, where the limit stays 80. The steps
     up to 80, and the one in the turn of that report, are taken out."""
     rig = Rig(**fields)
     rig.shows(a="clear")
@@ -267,30 +330,26 @@ def at_maximum(**fields: dict[str, float]) -> Rig:
 
 
 @pytest.mark.parametrize("aspect", ["clear", "caution"])
-def test_past_the_far_sensor_it_slows_to_the_next_blocks_passing_speed_once_its_far_signal_leaves_stop(
+def test_past_the_far_sensor_it_keeps_its_maximum_speed_and_slows_to_the_passing_speed_from_the_entry_report(
     aspect: str,
 ) -> None:
-    """Past `a.B` with `b.B` at `stop` the train keeps its 80 km/h. The
-    frame that takes `b.B` from `stop` makes the 40 km/h of `b` its limit:
-    15 km/h per second, 0.75 km/h in the turn of that frame, then 1.5 km/h a
-    step, a step each 0.1 s, and 40 km/h 2.7 s after the frame. The entry
-    sensor's first report, in the turn after, changes nothing."""
-    rig = at_maximum(b={"passing_speed": 40})
-    assert rig.kmh() == []
-
+    """`a` gives no passing speed, so past `a.B` the limit is the train's
+    maximum speed, 80 km/h, whatever `b.B` shows. The entry sensor's first
+    report makes the 20 km/h of `b` its limit: 15 km/h per second, 0.75 km/h
+    in the turn of that report, then 1.5 km/h a step, a step each 0.1 s, and
+    20 km/h 4 s after the report."""
+    rig = at_maximum(b={"passing_speed": 20})
     rig.shows(b=aspect)
-    assert rig.kmh() == [79.25]
+    assert rig.kmh() == []
 
     rig.reads("b.A")
-    assert rig.kmh() == []
+    assert rig.kmh() == [79.25]
     rig.runs(0.1)
     assert rig.kmh() == [77.75]
+    rig.runs(3.8)
+    assert rig.kmh()[-1] == 20.75
     rig.runs(0.1)
-    assert rig.kmh() == [76.25]
-    rig.runs(2.4)
-    assert rig.kmh()[-1] == 40.25
-    rig.runs(0.1)
-    assert rig.kmh() == [40.0]
+    assert rig.kmh() == [20.0]
 
     rig.runs(1.0)
     assert rig.kmh() == []
@@ -319,25 +378,6 @@ def test_toward_a_far_signal_at_stop_it_is_not_held_to_the_passing_speed() -> No
     rig.runs(1.3)
 
     assert rig.kmh() == near([79.70275 - 0.59443 * n for n in range(14)])
-
-
-def test_past_the_far_sensor_it_goes_to_its_maximum_speed_once_the_next_far_signal_shows_stop() -> (
-    None
-):
-    """Past `a.B` at the 40 km/h of `b`, whose far signal shows `clear`.
-    That signal goes to `stop`, so the train will not pass `b`: its limit is
-    its maximum speed, and it runs up to 80 (#2087)."""
-    rig = Rig(a={"passing_speed": 40}, b={"passing_speed": 40})
-    rig.shows(a="clear", b="clear")
-    rig.moves("b")
-    rig.runs(5.0)
-    rig.reads("a.B")
-    assert rig.kmh()[-1] == 40.0
-
-    rig.shows()
-    rig.runs(7.0)
-
-    assert rig.kmh()[-1] == 80.0
 
 
 def started_toward_80(seconds: float, **fields: dict[str, float]) -> Rig:
@@ -528,9 +568,11 @@ def test_with_a_further_move_it_runs_up_to_its_maximum_speed_from_the_far_sensor
 def test_with_two_moves_acted_on_the_limit_follows_the_front_block_by_block() -> None:
     """Both moves are acted on with the train standing in `a`. It runs at
     the 20 km/h of `a` to `a.B` and at the 40 of `b` from there to `b.B`.
-    `c.B` shows `stop`, so the 60 of `c` is no limit: it runs at 80 to `c.A`,
-    and from there slows at one rate to creep speed at the creep point, 5.944
-    km/h per second, so 32.149 km/h 8 s after the report."""
+    From there to `c.A` the limit is the higher of 40 and the 60 of `c`,
+    whatever `c.B` shows. `c.B` shows `stop`, so from `c.A` the train slows
+    from 60 at one rate to creep speed at the creep point, 920 mm in:
+    (104.167² − 17.361²) ÷ (2 × 920) = 5.733 mm/s², 3.302 km/h per second,
+    so 33.416 km/h 8 s after the report."""
     rig = Rig(
         a={"passing_speed": 20},
         b={"passing_speed": 40},
@@ -548,7 +590,7 @@ def test_with_two_moves_acted_on_the_limit_follows_the_front_block_by_block() ->
         written += rig.kmh()
         reached.append(written[-1])
 
-    assert reached == near([20.0, 40.0, 40.0, 80.0, 32.1485])
+    assert reached == near([20.0, 40.0, 40.0, 60.0, 33.4158])
 
 
 def from_a_to_c(**fields: dict[str, float]) -> list[float]:
@@ -913,7 +955,8 @@ def test_a_frame_that_leaves_its_limit_as_it_was_does_not_raise_a_released_train
 
 def test_a_released_train_is_asked_its_limit_at_the_next_sensor_it_reaches() -> None:
     """Released at 20 km/h between `a.B` and `b.A`, below the limit there,
-    the 40 of `b`, it keeps the 20. The entry sensor of `b` asks the 40."""
+    80, as `a` gives no passing speed, it keeps the 20. The entry sensor of
+    `b` asks the 40 of `b`."""
     rig = Rig(b={"passing_speed": 40})
     rig.shows(a="clear", b="clear")
     takes(rig.bus, TRAIN)

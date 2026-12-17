@@ -144,15 +144,6 @@ class Rig:
         self.runs(12.0)
         assert self.speed == 80.0
 
-    def at_passing_speed(self, kmh: float) -> None:
-        """`express` moved into `b` and running at `kmh`, the passing speed
-        `b` gives, its front past `a.B`. `b.B` shows `caution` or `clear`
-        (#1884)."""
-        reads(self.bus, "a.B", "occupied")
-        self.moves("b")
-        self.runs(12.0)
-        assert self.speed == kmh
-
     def enters(self) -> None:
         """`b.A`'s first `occupied` report: `written` starts here."""
         self.written = [(self.clock.now, self.speed)]
@@ -298,12 +289,12 @@ def test_a_far_report_that_stands_stops_a_creeping_train_at_once() -> None:
 
 
 def test_a_far_report_that_stands_stops_a_train_at_30_at_once() -> None:
-    """`b.B` shows `clear`, so the train runs at the 30 km/h of `b`, and the
-    move ends in `b`. No braking: `0.0` in the turn the confirm time ends,
-    with no step between."""
+    """`b.B` shows `clear`, so from the entry report the train slows from 80
+    to the 30 km/h of `b`, and the move ends in `b`. No braking: `0.0` in the
+    turn the confirm time ends, with no step between."""
     rig = Rig(passing_speed=30)
     rig.shows(b="clear")
-    rig.at_passing_speed(30)
+    rig.at_maximum()
     rig.enters()
     rig.runs(8.0)
     assert rig.speed == 30.0

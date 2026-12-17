@@ -913,12 +913,6 @@ class LayoutInterface:
             return None if onward.left else onward.exit
         return entered.far if entered is not None else None
 
-    def _next_far(self, train: str) -> str | None:
-        """The far sensor of the block the front comes into next, where it is past
-        the far sensor of the one before. None elsewhere."""
-        _entered, onward = self._front(train)
-        return onward.far if onward is not None and onward.left else None
-
     def _front(self, train: str) -> tuple[_Crossing | None, _Crossing | None]:
         """The last of the train's crossings with the head in, and the first after
         it with the head not in."""
@@ -953,9 +947,17 @@ class LayoutInterface:
         ):
             return min(self._stopping_speed(standing), maximum)
         else:
-            far = self._next_far(train)
-        if far is None:
-            return maximum
+            _entered, onward = self._front(train)
+            if onward is None or not onward.left:
+                return maximum
+            passing = self._layout.passing_speed
+            return min(
+                max(
+                    passing.get(block_of(onward.exit), maximum),
+                    passing.get(block_of(onward.far), maximum),
+                ),
+                maximum,
+            )
         if self._aspects.get(far, Aspect.STOP) != Aspect.STOP:
             limit = self._layout.passing_speed.get(block_of(far), maximum)
         elif stopping:
