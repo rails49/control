@@ -731,7 +731,7 @@ Two structural facts fall out of the model and surprise people:
   leaving `station_a_2.B` returns to `line_yellow.A`. A train goes out, through
   the station, and comes back facing the other way without ever backing up. A
   request with no via cannot use it — no block comes twice between two points
-  of a request, and the return leg would revisit `line_yellow` — so turning a
+  of a request, and the way back would revisit `line_yellow` — so turning a
   train is two requests, or one with a via in the station. Autoreverse
   wiring is an electrical concern of the railroad and leaves no trace in either
   document.

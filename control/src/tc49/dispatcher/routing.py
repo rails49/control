@@ -47,15 +47,15 @@ def candidates(
         point: int,
         start: int,
     ) -> None:
-        """`point` indexes the point this stretch heads for and `start` the
-        block it began in."""
+        """`point` indexes the point the route heads for from the last one,
+        and `start` the block of that last point."""
         since = 0 if no_repeat else start
         for transit, end_across in layout.transits_at(exit_end):
             block_across = block_of(end_across)
             arrives = end_across in points[point]
             closes = loops and arrives and block_across == blocks[start]
             if transit in transits[since:]:
-                continue  # a stretch holds no block or transit twice
+                continue  # none twice between two consecutive points
             if block_across in blocks[since:] and not closes:
                 continue  # ... but with a via, may end in the block it began in
             if not short_blocks and layout.blocks[block_across] < train_length:

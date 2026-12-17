@@ -38,7 +38,7 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
   in the block it began in. Across points a block or transit may come again,
   so a loop is one request. A request with no via holds no block or transit
   twice, so without a via a reversing loop turns a train over two requests:
-  the loop needs no reversal, but the second leg would revisit the loop's own
+  the loop needs no reversal, but the way back would revisit the loop's own
   blocks
   ([LAYOUT.md](../store/LAYOUT.md#reading-a-layout)).
 - **Event-driven** — the dispatcher reacts to bus events and never reads a
