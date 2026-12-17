@@ -430,6 +430,11 @@ function viasIn(words: string): string[][] {
   return words.split(">").map(endsIn);
 }
 
+/** Vias as the Via field writes them: `b_1, b_2 > c_1`. */
+export function viaWords(via: readonly (readonly string[])[]): string {
+  return via.map((ends) => ends.join(", ")).join(" > ");
+}
+
 /** Whether two entries are equal in every field of the document, vias left
  *  out being none, a dwell left out being 0 and a description left out being
  *  empty: the scheduler's
