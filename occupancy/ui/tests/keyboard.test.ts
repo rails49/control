@@ -38,6 +38,12 @@ describe('isTypingTarget', () => {
     expect(isTypingTarget(keyEvent('z', [host]))).toBe(false);
   });
 
+  it('is false for a checkbox, which takes no text', () => {
+    const node = document.createElement('input');
+    node.type = 'checkbox';
+    expect(isTypingTarget(keyEvent('z', [node]))).toBe(false);
+  });
+
   it('is false over ordinary content, so shortcuts still work', () => {
     expect(isTypingTarget(keyEvent('j', [document.createElement('div')]))).toBe(false);
     expect(isTypingTarget(keyEvent('j', []))).toBe(false);
