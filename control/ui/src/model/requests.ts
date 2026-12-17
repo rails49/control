@@ -32,6 +32,8 @@ export interface Listed {
   /** `null` on a request chained `after` an earlier one. */
   depart: EndRef | null;
   dest: EndRef[];
+  /** The ends of each via, in route order; absent or empty for none. */
+  via?: EndRef[][];
   after?: string;
   /** Present once the request has started. */
   route?: string[];
@@ -59,6 +61,8 @@ export interface RequestRow {
    *  the train. Empty where the one it follows is no longer listed. */
   from: EndRef[];
   to: EndRef[];
+  /** The ends of each via, in route order, on a request with any. */
+  via?: EndRef[][];
   state: "waiting" | "underway";
   /** The id of the request this one follows, on a chained request. */
   after?: string;
@@ -82,7 +86,7 @@ export function requestRows(
 ): RequestRow[] {
   const byId = new Map(requests.map((request) => [request.id, request]));
   const listed = new Set(requests.map((request) => request.train));
-  return requests.map(({ id, train, depart, dest, after, route, refused, cancelling }) => ({
+  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling }) => ({
     id,
     train,
     from:
@@ -92,6 +96,7 @@ export function requestRows(
           ? []
           : (byId.get(after)?.dest ?? []),
     to: dest,
+    ...(via === undefined || via.length === 0 ? {} : { via }),
     state: route === undefined ? "waiting" : "underway",
     ...(after === undefined ? {} : { after }),
     ...(refused === undefined || refused.obstacles.length === 0

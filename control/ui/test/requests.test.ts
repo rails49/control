@@ -50,6 +50,15 @@ describe("the rows", () => {
     ]);
   });
 
+  it("carry a request's vias, and none on a request with none", () => {
+    const [plain, through] = requestRows([
+      { id: "g1", train: "goods", depart: "a.B", dest: ["b.A"], via: [] },
+      { id: "l1", train: "local", depart: "d.A", dest: ["a.B"], via: [["b.A", "b.B"], ["c.A"]] },
+    ]);
+    expect(plain).not.toHaveProperty("via");
+    expect(through!.via).toEqual([["b.A", "b.B"], ["c.A"]]);
+  });
+
   /** A chained request starts where the one it follows ends, and that one
    *  is in the list for as long as it has not. */
   it("gives a chained request whose earlier one is gone no start", () => {
