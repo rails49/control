@@ -30,13 +30,16 @@ ride on `align`
 this app throws what it is told and holds no table of its own.
 
 *Subscribes* `tc49/layout/align`, `tc49/layout/move`,
-`tc49/layout/power_wanted`, `tc49/layout/driving_wanted`,
+`tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`,
+`tc49/layout/driving_wanted`, `tc49/layout/settings_wanted`,
+`tc49/layout/railroad_wanted`, `tc49/layout/clock_wanted`,
 `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`,
 `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`,
 `tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/dispatch/state/allocation`, read once as it starts,
 `tc49/schedule/state/facing`, `tc49/occupancy/state/block_lengths`,
+`tc49/curves/state/curve/<addr>`,
 `tc49/layout/sensor`, `tc49/layout/state/device/#` and
 `tc49/layout/state/wanted/function/#`, the function rows it writes, read back.
 
@@ -48,7 +51,11 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/state/taken`, `tc49/layout/state/functions`,
 `tc49/layout/state/unknown_sensors`, `tc49/layout/state/overdue`,
 `tc49/layout/state/forced_stops`,
-`tc49/layout/state/settled/sensor/<block>.<end>`, `tc49/layout/pass_timed`,
+`tc49/layout/state/settled/sensor/<block>.<end>`, `tc49/layout/state/set`,
+`tc49/layout/state/speeds`, `tc49/layout/state/settings`,
+`tc49/layout/state/railroad`, `tc49/layout/state/clock`,
+`tc49/layout/alive_confirmed`, `tc49/layout/move_withdrawn`,
+`tc49/layout/pass_timed`,
 `tc49/layout/cv_asked` and `tc49/layout/cv_answered`.
 
 The facing is the one topic here that is nobody's hardware and nobody's
@@ -159,9 +166,8 @@ acted on as it has stood, and a train standing for its far sensor is given its
 speed back as the clear hold ends. It gives the reading at which the next step
 of a speed changing under momentum is to be written as well, a braking's steps
 among them (*The traction write* below).
-A detector publishes a level *change* and nothing
-else, so an owner that called `settle()` on a message alone would sit on a
-quiet railroad holding an arrival nobody was told about. With neither, the
+A level stands by the clock, so an owner that called `settle()` on a message
+alone would act on it only at the next report. With neither, the
 wait lasts one period, 0.1 s, which is the resolution of what else `settle()`
 does by the clock: the sensor silence, the arrival allowance, the point gap
 and the throttle silence. The suite drives the clock rather than sleeping
@@ -266,9 +272,9 @@ A held or kept command meets all three at the moment it is acted on and not at t
 moment it arrived, since the railroad can move under it while it waits.
 
 **Every payload is read and never trusted**
-([BUS.md](../../../bus/docs/BUS.md#event-inventory), rule 4). Nine topics from six
-publishers reach this app and it answers none of them — it reports observations
-— so a frame that cannot be read is **dropped**, silently and to the trace, and
+([BUS.md](../../../bus/docs/BUS.md#event-inventory), rule 4). The app
+answers only a `withdraw_wanted` it takes and a `cv_wanted`, and otherwise
+reports observations, so a frame that cannot be read is **dropped**, silently and to the trace, and
 so is a command the layout contradicts: one naming a transit this railroad does
 not hold, or one whose transit reaches neither end of the block the command says
 the train is entering. Either way the command names no near end for a train to
@@ -1197,9 +1203,9 @@ gives it: `tc49/layout/function_wanted` `{train, throttle, function, on}`
 ([#849](https://github.com/rails49/control/issues/849)). A frame that cannot be
 read, or whose `throttle` does not hold the train, is dropped. Otherwise this
 app writes `tc49/layout/state/wanted/function/<addr>/<number>` with
-`{addr, function: <number>, value: <on>}` for the first car in the train's
-order that has an address and declares a function of that name, on that car's
-first number for it. Which way the train runs is not asked. A train the roster
+`{addr, function: <number>, value: <on>}` for every car of the train that has
+an address and declares a function of that name, on that car's first number for
+it ([#1097](https://github.com/rails49/control/issues/1097)). Which way the train runs is not asked. A train the roster
 does not name, or a name no addressed car declares, is dropped with a log
 line. A press is accepted at any power and in either driving mode: a light is
 not a wheel, and the row waits for the supply.
@@ -1207,8 +1213,8 @@ not a wheel, and the row waits for the supply.
 Besides the build's writes below, nothing else writes a function row, with one
 exception: when this app lets go of a train (a release, `take_wanted` with
 `throttle: null`, a silent throttle), each of the train's **momentary**
-functions that `state/functions` says is on is written off, on the row a press
-of its name writes ([#998](https://github.com/rails49/control/issues/998)).
+functions that `state/functions` says is on is written off, on each row a press
+of its name writes that is on ([#998](https://github.com/rails49/control/issues/998)).
 Nobody holds its button any more, so the off its throttle sends later is
 dropped as not the holder's, and on the real locomotive the horn would keep
 sounding. Latching functions, `train_removed`, a cut and a restart leave the
@@ -1227,7 +1233,7 @@ the throttle shows, leave it out
 ([rails49/.github#116](https://github.com/rails49/.github/issues/116)).
 
 `tc49/layout/state/functions` says which of each train's functions are on, by
-name: the `value` of the row a press of that name writes, absent where there is
+name: on where any row a press of that name writes is on, absent where there is
 no such row. This app reads the rows back, its own writes and the retained ones
 a bus that outlived it hands over at start, so a light a decoder still has on
 shows on after a restart. A row that cannot be read, or that no press would
@@ -1410,37 +1416,37 @@ carries it out, in `src/tc49/layout/interface.py`. Which press is applied,
 when a drain ends, and which word is held over the supply is `TrackPower` in
 `src/tc49/lib/power.py`, which the simulator uses too.
 
-At start-up the constructor (`__init__`, :326) does this, in this order:
+At start-up the constructor (`__init__`) does this, in this order:
 
-1. Subscribes to the event topics, `power_wanted` among them (:428), so no
+1. Subscribes to the event topics, `power_wanted` among them, so no
    press is lost while it starts.
-2. Writes `wanted/track: off`, then `state/power: off` (:450-451).
-3. Writes `0.0` on every retained `wanted/traction` row (:465,
-   `_traction_rest` at :778).
-4. Subscribes to the state rows, `tc49/dispatch/state/moving` (:474) and the
-   device rows (:476) among them. A supply row kept by a bus that outlived
+2. Writes `wanted/track: off`, then `state/power: off`.
+3. Writes `0.0` on every retained `wanted/traction` row
+   (`_traction_rest`).
+4. Subscribes to the state rows, `tc49/dispatch/state/moving` and the
+   device rows among them. A supply row kept by a bus that outlived
    the app then replaces the start-up `off` rather than being overwritten
    by it.
 
 That start-up `off` is not a command, and `TrackPower` never sees it: until
 the first press `state/power` is the fold's.
 
-`_on_power_wanted` (:1142) asks `TrackPower.answer` for the word to apply
+`_on_power_wanted` asks `TrackPower.answer` for the word to apply
 over the fold, and returns where it is `None`: a press that cannot be read,
 `stopped` among them, and a `draining` while `state/power` is not `on`.
-`_on_moving` (:1121) hands each `tc49/dispatch/state/moving` frame to
+`_on_moving` hands each `tc49/dispatch/state/moving` frame to
 `TrackPower.moving`, which keeps the latest by its stamp, reads one it cannot
 read as a train moving, and answers `off` where it ends a drain. A drain
 pressed while nothing moves is answered `off` at once.
 
-`_apply` (:1160) carries out the word:
+`_apply` carries out the word:
 
 - `off`, a person's emergency stop or the end of a drain: `_traction_rest`
   first, so the zeros reach a translator before the word does, then the
   driving mode set `manual` and stated on `state/driving` (#1848), then
   `wanted/track: off`.
 - `draining`: nothing written to the hardware. The supply stays on.
-- `on`: `wanted/track: on`, then `_resume` (:1189), which writes each train
+- `on`: `wanted/track: on`, then `_resume`, which writes each train
   with a move outstanding and no throttle its speed limit, so a train a cut
   left between blocks carries on. In `manual` that is only a train whose
   crossing this app was driving (`_Crossing.driving`): it finishes its move
@@ -1449,17 +1455,17 @@ pressed while nothing moves is answered `off` at once.
 
 Each calls `_publish_power`.
 
-`_on_device` (:1214) keeps the latest `device/track` value and the latest
+`_on_device` keeps the latest `device/track` value and the latest
 `device/link/<id>` value per id, each by its stamp, and calls
-`_publish_power`. `_folded` (:1411) answers `off` unless every link it has
-heard reads `up`, and the supply's value otherwise. `_publish_power` (:1445)
+`_publish_power`. `_folded` answers `off` unless every link it has
+heard reads `up`, and the supply's value otherwise. `_publish_power`
 puts `TrackPower.stated` over that value — `draining` through a drain, and
 `off` from a cut until the next `on` — and publishes `state/power` only when
 it changes.
 
-`_cross` (:580) acts on a `move` while `state/power` reads `on` or
-`draining`, and keeps one that arrives while it reads `off` (:638). When
-`_publish_power` next states `on`, `_carry_out_kept` (:1472) puts each kept
+`_cross` acts on a `move` while `state/power` reads `on` or
+`draining`, and keeps one that arrives while it reads `off`. When
+`_publish_power` next states `on`, `_carry_out_kept` puts each kept
 move back through `_cross`, under the same checks.
 
 ## What is not here yet
