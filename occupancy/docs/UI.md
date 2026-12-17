@@ -206,11 +206,9 @@ block along its track through `wayAlong`, the shorter way round on a closed trac
 no length straight from `A` to `B`. `rr-editor-view` hands the viewer the blocks in Setup alone,
 each with `blockLabel`'s label, `c3: 412 mm` or `c3: no length, not on one track`, and the first
 end; `blockMarker.ts` draws a band over the track, orange, or red and dashed with no length.
-The label sits on the band, on a dark box, halfway along the longest part of the block the pane
-shows. `visibleFrameRect` gives that part of the image from the zoom, and `placeLineLabel` turns the
-text to the track, keeps it upright and moves it straight inward from the pane's edge. A label too
-large for the pane stays centred. `rr-viewer` draws every band, then every label, then the sensors
-and calibration points.
+The label sits on the band, on a dark box, where `SPEC.md` § Blocks puts it: `visibleFrameRect` gives
+what the pane shows of the image, and `placeLineLabel` places the label in it. `rr-viewer` draws
+every band before any label.
 
 The picker takes **several files in one pick** (#262), and the pick — not the file — is the unit:
 `addPickedFiles` prepares and judges each file in filename order, hands what survives to
@@ -727,9 +725,9 @@ README table:
   vocabulary, and nothing could produce a `MarkerData` once the live view stopped classifying
   points. Do not reintroduce it: L0 is a box and L1 is a state on the sensor that already exists.
 * Labels flip inwards at a frame edge through the shared `placeLabel`. A block's label does not use
-  it: it sits on the block's band (`placeLineLabel`). Nor does a sensor's
-  name: it sits to the right of the diamond, level with the sensor, and goes on the left near the
-  right edge (#420).
+  it: it sits on the block's band (`placeLineLabel`). Nor does a sensor's name: it
+  sits to the right of the diamond, level with the sensor, and goes on the left near the right edge
+  (#420).
 * `checkedMarker.ts` draws a checked point (#441) as a white tick in a dark disc. White stands
   apart from the crosshair's cyan, the sensor's amber, the car's magenta, the track's green and the
   findings' colours, and no other marker draws a tick.

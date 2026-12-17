@@ -11,33 +11,33 @@ export interface LineLabelPlacement {
 
 /**
  * Centres a label of `box` on the line through `points`, halfway along its
- * longest part inside `view` and turned to the line there. A label that would
+ * longest stretch inside `view` and turned to the line there. A label that would
  * cross an edge of `view` moves straight inward until it fits; one that cannot
- * fit stays on the line. Null where no part of the line is inside `view`.
+ * fit stays on the line. Null where none of the line is inside `view`.
  */
 export function placeLineLabel(points: readonly Point[], box: Size, view: Rect): LineLabelPlacement | null {
-  const parts = partsInside(points, view);
-  if (parts.length === 0) return null;
-  const longest = parts.reduce((best, part) => (drawnLength(part) > drawnLength(best) ? part : best));
+  const stretches = stretchesInside(points, view);
+  if (stretches.length === 0) return null;
+  const longest = stretches.reduce((best, next) => (drawnLength(next) > drawnLength(best) ? next : best));
   const { at, degrees } = halfwayAlong(longest);
   return { at: movedInside(at, degrees, box, view), degrees };
 }
 
-/** The parts of the line through `points` that lie inside `view`, each a line of its own. */
-function partsInside(points: readonly Point[], view: Rect): Point[][] {
-  const parts: Point[][] = [];
+/** The stretches of the line through `points` that lie inside `view`, each a line of its own. */
+function stretchesInside(points: readonly Point[], view: Rect): Point[][] {
+  const stretches: Point[][] = [];
   let joined = false;
   for (const [i, b] of points.slice(1).entries()) {
     const a = points[i];
     const span = spanInside(a, b, view);
     if (span) {
       const end = between(a, b, span.to);
-      if (joined) parts[parts.length - 1].push(end);
-      else parts.push([between(a, b, span.from), end]);
+      if (joined) stretches[stretches.length - 1].push(end);
+      else stretches.push([between(a, b, span.from), end]);
     }
     joined = span?.to === 1;
   }
-  return parts;
+  return stretches;
 }
 
 /** The fractions of the way from `a` to `b` between which it is inside `view`, or null where it never is. */
