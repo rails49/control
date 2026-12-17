@@ -178,14 +178,16 @@ def request(
     route: list[str] | None = None,
     dest: list[str] | None = None,
     after: str | None = None,
+    standing: int = 0,
 ) -> dict[str, Any]:
+    """A request entry; one with a `route` stands at index `standing` of it."""
     return {
         "id": rid,
         "train": train,
         "depart": None if after else "west_1.B",
         "dest": dest or ["east_1.A"],
         **({} if after is None else {"after": after}),
-        **({} if route is None else {"route": route}),
+        **({} if route is None else {"route": route, "standing": standing}),
     }
 
 
@@ -4312,7 +4314,7 @@ def test_no_signal_shows_proceed_out_of_a_disputed_block() -> None:
         ALLOCATION: allocation(
             {"t1": "w_main"},
             locks={"w_main": "t1", "west_switch.to_up": "t1", "loop_up": "t1"},
-            requests=[request(route=ROUTE)],
+            requests=[request(route=ROUTE, standing=2)],
         )
     }
     on = [
@@ -4603,7 +4605,10 @@ def test_a_train_placed_at_its_arrival_keeps_its_chained_request() -> None:
     assert breaches_over(
         adr_0049_placed_has_no_request,
         MEET,
-        arrival_rows(CHAINED | {"route": ["east_1", "east_throat.to_1", "e_main"]})
+        arrival_rows(
+            CHAINED
+            | {"route": ["east_1", "east_throat.to_1", "e_main"], "standing": 0}
+        )
         | WITHOUT,
         arrived,
     )
