@@ -1,0 +1,27 @@
+# reversing-loops/loop — a route that comes to a block twice (#2106).
+#
+# `t1` leaves C1 by its B end into CW and asks for C3a through A1. A1 is a
+# reversing loop off CW: the train enters it by A1.A and leaves by A1.B, both
+# from CW's A end, so it comes back into CW turned and runs on into C3a by
+# C3a.B. The route is C1, CW, A1, CW, C3a: CW twice. Its second visit waits
+# for the train's own tail to leave CW, which the dispatcher refuses `held`
+# with no holder until it has.
+#
+# `t2` runs from A2 to C2 on blue 1 at the same time. Its transit out of A2
+# crosses the junction at station-A that `t1` needs into A1, so `t1` waits
+# for it, and each grant to `t2` asks the deadlock check with `t1`'s
+# remaining route, which still comes to CW twice.
+#
+# Under `FullRoute` the chooser offers no route with a repeat, so `t1`'s
+# request is rejected `unreachable` and only `t2` runs.
+
+scenario: loop
+layout: reversing-loops
+
+trains:
+  t1: { at: C1, facing: A-to-B }
+  t2: { at: A2, facing: B-to-A }
+
+requests:
+  - { train: t1, from: C1.B, to: [C3a.B], via: [A1] }
+  - { train: t2, from: A2.A, to: [C2] }
