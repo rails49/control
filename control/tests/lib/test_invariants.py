@@ -115,13 +115,16 @@ from tc49.lib.invariants import (
     cross_app,
 )
 from tc49.lib.layout import Layout
+from tc49.store import AssetStore
 from tests.generate import LAYOUTS, ROSTERS
+from tests.harness import ASSETS
 from tests.layout.railroad import document, railroad, stock
 
 MEET = "single-track-meet"
 YARD = "crossover-yard"
 BENCH = "bench"
 REPORTING = "bench-reporting"
+LOOPS = "reversing-loops"
 
 
 def reporting() -> Layout:
@@ -134,8 +137,26 @@ def reporting() -> Layout:
     return Layout.from_document(drawn)
 
 
-RAILROADS = {**LAYOUTS, BENCH: railroad(), REPORTING: reporting()}
-STOCK = {**ROSTERS, BENCH: stock(), REPORTING: stock()}
+def loops() -> Layout:
+    """The bench's railroad with a reversing loop: `CW.A` joins both ends of
+    `A1`, so a route comes to `CW` twice."""
+    layout = AssetStore(ASSETS).get(LOOPS)
+    assert isinstance(layout, Layout)
+    return layout
+
+
+RAILROADS = {
+    **LAYOUTS,
+    BENCH: railroad(),
+    REPORTING: reporting(),
+    LOOPS: loops(),
+}
+STOCK = {
+    **ROSTERS,
+    BENCH: stock(),
+    REPORTING: stock(),
+    LOOPS: AssetStore(ASSETS).roster(LOOPS),
+}
 
 # single-track-meet, terminal to terminal across the loop: west_1, w_main,
 # loop_up, e_main, east_1, arriving by east_1.A.
@@ -730,6 +751,155 @@ def test_a_train_refused_its_next_move_lights_nothing_in_the_aspects() -> None:
         adr_0093_aspects_along_the_locks, MEET, rows | refused | lit, []
     )
     assert breaches_over(adr_0093_aspects_along_the_locks, MEET, rows | stopped, [])
+
+
+# reversing-loops, from C1 round the loop through A1 and on to CE1: CW at
+# index 2 and again at index 6.
+LOOP = [
+    "C1",
+    "j4.C1_B__CW_B",
+    "CW",
+    "j1.A1_A__CW_A",
+    "A1",
+    "j1.A1_B__CW_A",
+    "CW",
+    "j4.C3a_B__CW_B",
+    "C3a",
+    "j3.C3a_A__C3b_B",
+    "C3b",
+    "j5.C3b_A__CE1_A",
+    "CE1",
+]
+FIRST, SECOND = 2, 6
+"""The indices in LOOP of t1's two visits to CW."""
+
+ON_FROM_CW = LOOP[SECOND - 2 :]
+"""LOOP from A1 on: CW once, at index 2."""
+
+C3A_LOCKED = {"CW": "t1", "j4.C3a_B__CW_B": "t1", "C3a": "t1"}
+"""t1's own block and the next one on from CW's second visit, with the
+transit into it."""
+
+TWO_ON = C3A_LOCKED | {"j3.C3a_A__C3b_B": "t1", "C3b": "t1"}
+
+
+def looped(
+    standing: int,
+    locks: dict[str, str],
+    route: list[str] | None = None,
+    trains: dict[str, str] | None = None,
+) -> Rows:
+    """t1 recorded in the block at index `standing` of LOOP, or of `route`,
+    its cars in that block, holding `locks`, with every transit of LOOP set
+    and power on."""
+    route = route or LOOP
+    trains = trains or {"t1": route[standing]}
+    return {
+        ALLOCATION: {
+            **allocation(
+                trains,
+                locks=locks,
+                requests=[request(route=route, dest=["CE1.A"], standing=standing)],
+            ),
+            "occupied": {"t1": [route[standing]]},
+        },
+        SET: {"transits": sorted(e for e in LOOP if "." in e)},
+        POWER: {"power": "on"},
+    }
+
+
+def test_every_invariant_holds_at_a_second_visit_as_on_a_route_without_one() -> None:
+    """t1 in CW the second time round, two ahead locked and the signals lit
+    for them, breaches nothing, as on the route that reaches CW once."""
+    lit = {
+        ASPECTS: {"aspects": {"CW.B": "clear", "C3a.A": "caution"}},
+        point("107"): {"addr": "107", "position": "closed"},
+        point("108"): {"addr": "108", "position": "thrown"},
+        point("112"): {"addr": "112", "position": "closed"},
+    }
+    looping = looped(SECOND, TWO_ON) | lit
+    once = looped(2, TWO_ON, route=ON_FROM_CW) | lit
+
+    for invariant in INVARIANTS:
+        assert invariant.breaches(view(LOOPS, looping)) == []
+        assert invariant.breaches(view(LOOPS, once)) == []
+    for history in HISTORY_INVARIANTS:
+        assert breaches_over(history.breaches, LOOPS, looping, []) == []
+        assert breaches_over(history.breaches, LOOPS, once, []) == []
+
+
+def test_two_blocks_ahead_counts_from_the_visit_the_train_is_at() -> None:
+    """A1, behind t1 at its second visit to CW, is no block held ahead of it;
+    at the first visit it is, with C3a and C3b, three. Three past the second
+    visit are three ahead."""
+    behind = TWO_ON | {"A1": "t1"}
+    three = TWO_ON | {"j5.C3b_A__CE1_A": "t1", "CE1": "t1"}
+
+    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, behind))) == []
+    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(FIRST, behind)))
+    assert adr_0026_two_blocks_ahead(view(LOOPS, looped(SECOND, three)))
+
+
+def test_a_block_with_its_transit_counts_from_the_visit_the_train_is_at() -> None:
+    """A1, behind t1 at its second visit to CW, held without the transit into
+    it is no block held ahead; at the first visit it is. C3a without its
+    transit is one ahead of the second visit."""
+    behind = C3A_LOCKED | {"A1": "t1"}
+    bare = {"CW": "t1", "C3a": "t1"}
+
+    assert adr_0029_block_with_its_transit(view(LOOPS, looped(SECOND, behind))) == []
+    assert adr_0029_block_with_its_transit(view(LOOPS, looped(FIRST, behind)))
+    assert adr_0029_block_with_its_transit(view(LOOPS, looped(SECOND, bare)))
+
+
+def test_the_aspects_light_from_the_visit_the_train_is_at() -> None:
+    """C3a locked on from CW's second visit: CW.B shows `caution` with t1
+    there, and `stop` with t1 at the first visit, where the move on is into
+    A1 and nothing past CW is locked with its transit."""
+    caution = {ASPECTS: {"aspects": {"CW.B": "caution"}}}
+    stopped: Rows = {ASPECTS: {"aspects": {}}}
+    aspects = adr_0093_aspects_along_the_locks
+
+    assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | caution, []) == []
+    assert breaches_over(aspects, LOOPS, looped(SECOND, C3A_LOCKED) | stopped, [])
+    assert breaches_over(aspects, LOOPS, looped(FIRST, C3A_LOCKED) | stopped, []) == []
+    assert breaches_over(aspects, LOOPS, looped(FIRST, C3A_LOCKED) | caution, [])
+
+
+def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
+    """With t1 in A1, CW lies behind it and ahead again: a placement there is
+    onto its route. With t1 at its second visit to CW, A1 lies only behind
+    it and C3a ahead."""
+    free = adr_0080_placed_into_a_free_block
+    in_a1 = looped(4, {"A1": "t1"}, trains={"t1": "A1", "t2": "C6"})
+    in_cw = looped(SECOND, {"CW": "t1"}, trains={"t1": "CW", "t2": "C6"})
+
+    assert breaches_over(free, LOOPS, in_a1, [placed("t2", "C1")]) == []
+    assert breaches_over(free, LOOPS, in_a1, [placed("t2", "CW")])
+    assert breaches_over(free, LOOPS, in_cw, [placed("t2", "A1")]) == []
+    assert breaches_over(free, LOOPS, in_cw, [placed("t2", "C3a")])
+
+
+@pytest.mark.parametrize(
+    "standing",
+    [None, "6", True, 5, 14, -2],
+    ids=["missing", "a string", "a boolean", "a transit", "past the end", "negative"],
+)
+def test_a_request_with_a_route_and_no_readable_standing_is_passed_over(
+    standing: object,
+) -> None:
+    """Its route arrives by CE1.A, which it does not name; it is not read, so
+    nothing says so."""
+    entry = request(route=LOOP, dest=["CE1.B"], standing=SECOND)
+    if standing is None:
+        del entry["standing"]
+    else:
+        entry["standing"] = standing
+    rows = {ALLOCATION: allocation({"t1": "CW"}, requests=[entry])}
+
+    assert adr_0007_route_ends_at_an_arrival(view(LOOPS, rows)) == []
+    entry["standing"] = SECOND
+    assert adr_0007_route_ends_at_an_arrival(view(LOOPS, rows))
 
 
 @pytest.mark.parametrize(
@@ -4606,8 +4776,7 @@ def test_a_train_placed_at_its_arrival_keeps_its_chained_request() -> None:
         adr_0049_placed_has_no_request,
         MEET,
         arrival_rows(
-            CHAINED
-            | {"route": ["east_1", "east_throat.to_1", "e_main"], "standing": 0}
+            CHAINED | {"route": ["east_1", "east_throat.to_1", "e_main"], "standing": 0}
         )
         | WITHOUT,
         arrived,
