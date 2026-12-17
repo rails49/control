@@ -492,23 +492,26 @@ def locked_ahead(
     `set_transits`, or that is out of use or disputed, and none at all where
     `standing` is out of use or disputed, since no train is let out of one
     (#1152, #1160, #1164, #1496). A block locked without its transit is one
-    the train occupies, not one it holds ahead (#1230). `set_transits` is what
+    the train occupies, not one it holds ahead (#1230). So is a block the
+    route came to at an earlier position that is still on the train's
+    `occupied` list: it is held from that time. `set_transits` is what
     `tc49/layout/state/set` lists: the transits whose points are set
     (#1425)."""
     out = state.out_of_use
     disputes = state.disputed_blocks
     if route.blocks[standing] in out or route.blocks[standing] in disputes:
         return 0
+    occupying = state.occupied.get(train, ())
     depth = 0
-    for block, transit in zip(
-        route.blocks[standing + 1 :], route.transits[standing:], strict=True
-    ):
+    for at in range(standing + 1, len(route.blocks)):
+        block, transit = route.blocks[at], route.transits[at - 1]
         if (
             state.locks.get(block) != train
             or state.locks.get(transit) != train
             or transit not in set_transits
             or block in out
             or block in disputes
+            or (block in occupying and block in route.blocks[:at])
         ):
             break
         depth += 1
@@ -1496,15 +1499,19 @@ def _tail_in(draft: _Draft, train: str, at: int) -> list[Effect]:
 
 def _entered_ahead(draft: _Draft, train: str) -> set[str]:
     """The blocks on the train's route from the one it is granted into on,
-    each with the transit into it locked to the train."""
+    each with the transit into it locked to the train. A transit the route
+    crossed at an earlier position that is still on the train's `occupied`
+    list is held from that time, and does not count."""
     active = draft.active.get(train)
     if active is None:
         return set()
     route = active.route
+    occupying = draft.occupied[train]
     return {
         route.blocks[i]
         for i in range(max(active.cur_index, 1), len(route.blocks))
-        if draft.locks.get(route.transits[i - 1]) == train
+        if draft.locks.get(transit := route.transits[i - 1]) == train
+        and not (transit in occupying and transit in route.transits[: i - 1])
     }
 
 
