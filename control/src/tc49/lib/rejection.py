@@ -27,7 +27,8 @@ class Reason(StrEnum):
     """Why the dispatcher rejected a request outright rather than queuing it,
     in the order admission reaches them: the payload could not be read as a
     request at all, it names stock or track the railroad does not have, it
-    names a train that is known but off the layout, it names a train listed
+    names a via while the railroad runs without sensors, it names a train
+    that is known but off the layout, it names a train listed
     crossing with no request of its own while the railroad runs by its
     sensors (#1326), it departs from where the train is not standing, no
     arrival end survives pruning — none fits, asked only while the railroad's
@@ -40,6 +41,7 @@ class Reason(StrEnum):
     MALFORMED = "malformed"
     UNKNOWN_TRAIN = "unknown_train"
     UNKNOWN_BLOCK = "unknown_block"
+    VIA_WITHOUT_SENSORS = "via_without_sensors"
     NO_ORIGIN = "no_origin"
     CROSSING = "crossing"
     WRONG_ORIGIN = "wrong_origin"
