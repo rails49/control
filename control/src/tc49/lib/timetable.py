@@ -46,6 +46,7 @@ from typing import Any, cast
 
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.layout import FACINGS, as_mapping, check_keys
+from tc49.lib.vias import read_vias
 
 _TIME = re.compile(r"(?:(0|[1-9][0-9]*)d)?([01][0-9]|2[0-3]):([0-5][0-9])")
 _FIELDS = {"timetable", "layout", "start", "repeat", "trains", "entries"}
@@ -353,15 +354,13 @@ def read_entry(doc: object, where: str = "entry") -> Entry:
 
 
 def _vias(said: object, where: str) -> tuple[tuple[str, ...], ...]:
-    if not isinstance(said, list):
-        raise TypeError(f"{where}: 'via' is {said!r}, not a list of vias")
-    vias: list[tuple[str, ...]] = []
-    for item in cast(list[object], said):
-        ends = cast(list[object], item) if isinstance(item, list) else [item]
-        if not ends:
-            raise ValueError(f"{where}: a via in 'via' is [], not one or more ends")
-        vias.append(tuple(_text(end, f"{where}: an end in 'via'") for end in ends))
-    return tuple(vias)
+    try:
+        vias = read_vias(said)
+    except (TypeError, ValueError) as error:
+        raise type(error)(f"{where}: {error}") from None
+    return tuple(
+        tuple(_text(end, f"{where}: an end in 'via'") for end in ends) for ends in vias
+    )
 
 
 def segment(name: str, what: str) -> str:
