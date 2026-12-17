@@ -122,8 +122,8 @@ class Run:
     """The block the train is asked to and makes a far stop in, None where it
     makes none."""
     shares_axis: bool = False
-    """Whether its distance panel has one x axis with the other runs that say
-    so."""
+    """Whether its distance panel has the x axis that all runs with this set
+    have in common."""
 
 
 class Line:
@@ -396,7 +396,7 @@ def four_blocks(
 def clear_road() -> Run:
     return four_blocks(
         "1. Clear road",
-        "Asked from a to d. Each block gives the defaults. The train runs at its"
+        "Asked from a to d, each block with the defaults. The train runs at its"
         " maximum speed and makes a far stop in d.",
         56,
     )
@@ -458,8 +458,8 @@ def centered() -> Run:
 def comes_in_slowly() -> Run:
     return four_blocks(
         "7. A far stop, coming in below the block's stopping speed",
-        "Asked from a to d. c gives a passing speed of 20, d a stopping speed of"
-        " 40, and transits are 50 mm. The train comes into d at about 37, speeds"
+        "Asked from a to d, with transits of 50 mm, a passing speed of 20 in c and"
+        " a stopping speed of 40 in d. The train comes into d at about 37, speeds"
         " up to 40 and makes a far stop from there.",
         81,
         transit_mm=50,

@@ -158,6 +158,7 @@ def test_9_slows_for_the_stop_signal_of_c_then_goes_to_its_passing_speed() -> No
     assert len(slowing) > 1
     assert all(later < earlier for earlier, later in pairwise(slowing))
     assert after[0] > 20.0
+    assert all(later <= earlier for earlier, later in pairwise(after))
     assert set(after[after.index(20.0) :]) == {20.0}
 
 

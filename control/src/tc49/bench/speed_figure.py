@@ -134,8 +134,8 @@ def _free(
     after: float | None = None,
 ) -> bool:
     """Whether `name` at `place` beside `at` covers no point of `curve` and
-    stays inside the panel, and right of `after` on the x axis where that is
-    given."""
+    stays inside the panel's sides and bottom, and right of `after` on the x
+    axis where that is given."""
     per_pixel = 72 / axes.figure.dpi
 
     def along(x: float) -> float:
@@ -171,7 +171,7 @@ def _placed(
     _label(axes, name, at, (across, up), ha=ha, color=INK, covers=not free)
 
 
-def _settings(given: dict[str, float | str]) -> list[str]:
+def _given_lines(given: dict[str, float | str]) -> list[str]:
     """What a scenario gives a block, as its band names it, a line each."""
     return [
         words.format(given[field])
@@ -252,9 +252,10 @@ def _headed(
 ) -> None:
     """The top of a panel: a strip of the aspect of the far signal ahead of
     the front with each aspect named, and under it each block as a band with
-    its name and what the scenario gives it, and each transit named. `where`
-    is a sample's place on the x axis, `spans` each block's extent there and
-    `transits` each transit's."""
+    its name and what the scenario gives it, and each transit named. A name is
+    left out where its stretch is too narrow for it. `where` is a sample's place
+    on the x axis, `spans` each block's extent there and `transits` each
+    transit's."""
     left, right = axes.get_xlim()
     wide = right - left
     for name, (entry, far) in spans.items():
@@ -264,8 +265,8 @@ def _headed(
         axes.axvspan(entry, far, ymax=0.94, color=BAND, linewidth=0)
         if far - entry <= 0.06 * wide:
             continue
-        settings = _settings(run.given[name]) if far - entry > 0.15 * wide else []
-        _named(axes, entry, far, top, "\n".join([f"block {name}", *settings]))
+        lines = _given_lines(run.given[name]) if far - entry > 0.15 * wide else []
+        _named(axes, entry, far, top, "\n".join([f"block {name}", *lines]))
     for begins, ends in transits:
         begins, ends = max(begins, left), min(ends, right)
         if ends - begins > 0.05 * wide:
