@@ -75,7 +75,7 @@ export interface SourceLayout {
 export interface ResultSource {
   /**
    * Resolves to why the source cannot answer, as the message to show, or `null`
-   * when it can. After a {@link close} it starts a new session.
+   * when it can. May be called again after a {@link close}.
    */
   open(): Promise<string | null>;
   close(): void;

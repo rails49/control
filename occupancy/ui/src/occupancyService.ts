@@ -73,7 +73,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
   let pause = 0;
   let events: EventSource | null = null;
   let reopening: ReturnType<typeof setTimeout> | null = null;
-  /** How many times `events` has connected in this session. */
+  /** How many times `events` has connected since `open()`. */
   let connects = 0;
 
   const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));

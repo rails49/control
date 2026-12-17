@@ -104,7 +104,10 @@ const BLOCK_SENSOR_ITEMS: readonly ContextMenuItem[] = [
 /** Prefix of a row that sets the car's class: `reclassify:<class>`. */
 const RECLASSIFY_ROW_PREFIX = 'reclassify:';
 
-/** Prefix of a row that only opens a submenu. The row in it that chooses the same class has the other. */
+/**
+ * Prefix of a row that only opens a submenu. Its id must differ from that of
+ * the row that chooses the same class.
+ */
 const RECLASSIFY_GROUP_ROW_PREFIX = 'reclassify-group:';
 
 /** Null for any other row. */
@@ -186,7 +189,7 @@ function itemsFor(subject: MenuSubject, block: string | null): readonly ContextM
 /** Prefix of a row that sets a checked point's reason: `reason:<reason>`. */
 const REASON_ROW_PREFIX = 'reason:';
 
-/** A left click, a touch or a pen tip. Not for a `pointermove`, whose `button` is -1 whatever is held. */
+/** A left click, a touch or a pen tip. Not for a `pointermove`, whose `button` is -1 unless a button changed. */
 function isPrimaryButton(event: PointerEvent): boolean {
   return event.button <= 0;
 }
@@ -196,11 +199,11 @@ type ViewGesture = 'zoom-rect' | 'pan';
 
 /** One press, its moves and its end. */
 interface LiveGesture {
-  /** A second finger has another, and is ignored. */
+  /** A second finger has another id, and is ignored. */
   readonly pointerId: number;
   /** The press in image pixels. */
   readonly origin: Point;
-  /** The press in client pixels, for a pan, which moves what image pixels are measured through. */
+  /** The press in client pixels. A pan moves the image, so it cannot be measured in image pixels. */
   readonly originClient: Point;
   /** Image pixels per screen pixel at the press. */
   readonly scale: number;
@@ -246,7 +249,7 @@ function unreadNotice(filenames: readonly string[]): string {
   return `Could not read ${filenames.length} ${what}: ${filenames.join(', ')}`;
 }
 
-/** `rr-app` toasts it too. */
+/** Shown in the editor, and toasted by `rr-app`. */
 export const READ_ONLY_MESSAGE = 'This occupancy service does not accept changes.';
 
 /**
@@ -270,6 +273,7 @@ export class RREditorView extends LitElement {
   @property({ attribute: false }) capturable = true;
   /** Shown with no archive open, or null for the editor's own sentence. */
   @property({ attribute: false }) emptyMessage: string | null = null;
+  /** The findings files to step through. Both are null outside Review. */
   @property({ attribute: false }) findingsFiles: FindingsFiles = {
     predictions: null,
     scoredPositions: null,
@@ -304,7 +308,10 @@ export class RREditorView extends LitElement {
   private _gesture: LiveGesture | null = null;
   /** What the menu was last opened on. Cleared by a choice, and not by a dismissal. */
   private _menuSubject: MenuSubject | null = null;
-  /** Where the pointer last was while a car chain is live, in whole image pixels. */
+  /**
+   * The rubber band's far end, in image pixels: the pointer, or the chain's end
+   * until the pointer moves. Null with no chain live.
+   */
   @state() private _cursor: Point | null = null;
   /** Where the pointer last was under the track tool. Null once it leaves the image. */
   @state() private _trackPointer: { readonly at: Point; readonly scale: number } | null = null;
@@ -877,9 +884,8 @@ export class RREditorView extends LitElement {
   }
 
   /**
-   * Escape clears the ruler's marks, else ends a live chain or drops the block
-   * tool's first end, else fits the zoom. An Escape that closed the menu does not
-   * arrive: `rr-context-menu` swallows it.
+   * An Escape that closed the menu does not arrive here: `rr-context-menu`
+   * swallows it.
    */
   private readonly _onKeyDown = (event: KeyboardEvent) => {
     const session = this.session;
@@ -979,10 +985,6 @@ export class RREditorView extends LitElement {
     this._trackPointer = null;
   }
 
-  /**
-   * Shift always draws a zoom rect. Otherwise an object under the press moves,
-   * and empty image draws a zoom rect while unzoomed and pans while zoomed.
-   */
   private _beginDrag(gesture: LiveGesture) {
     if (!gesture.shiftKey && !this.readOnly) {
       gesture.drag = this.session?.beginDrag(gesture.origin, gesture.scale) ?? null;
@@ -1006,7 +1008,6 @@ export class RREditorView extends LitElement {
     }
   }
 
-  /** Measured in client pixels: a pan moves what image pixels are measured through. */
   private _panTo(gesture: LiveGesture, detail: ViewerPointerDetail) {
     const from = gesture.zoomAt;
     const frame = this._frame();

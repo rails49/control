@@ -109,8 +109,8 @@ export class RRContextMenu extends LitElement {
 
   private readonly _onDocumentKeyDown = (event: Event) => {
     if (!(event instanceof KeyboardEvent) || event.key !== 'Escape') return;
-    // Swallowed, or the editor acts on the same Escape. It could not ask whether
-    // a menu is open: by then `hide()` has run.
+    // Swallowed, or the editor acts on the same Escape: the menu is already
+    // closed when the editor hears it.
     event.stopPropagation();
     this.hide();
   };

@@ -225,9 +225,10 @@ rr-app                          ← shell: owns the editing session and the view
 ## State and data flow
 
 There is no Lit context and no shared store. `rr-app` creates one `EditSession` (`editSession.ts`,
-ADR 0017) for each archive it opens from the occupancy service ([#333]), and passes it to the
-editor as the `.session` property. The live view gets the service's `.sources` and no session. Children report upward with bubbling `rr-*` custom events, and `rr-app` and the editor
-both subscribe to the session:
+ADR 0017) for each archive it opens from the occupancy service ([#333]), and passes it to the editor
+as the `.session` property. The live view gets the service's `.sources` and no session. Children
+report upward with bubbling `rr-*` custom events, and `rr-app` and the editor both subscribe to the
+session:
 
 ```
         .session ↓                    ↑ rr-* events (bubbles: true, composed: true)

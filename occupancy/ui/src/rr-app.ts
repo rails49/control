@@ -296,8 +296,9 @@ export class RRApp extends LitElement {
   ): Promise<{ archive: R49Archive; files: ServiceFiles; saved: boolean } | string | null> {
     if (found.kind === 'no-railroad') return NO_RAILROAD_MESSAGE;
     if (found.kind === 'no-archive') return await this._loadFresh(found.railroad ?? '');
-    // Read before the archive loads: a save that lands between the two makes the
-    // service refuse this page's first save, not lose the other page's.
+    // The `ETag` is read before the archive loads. A save that lands between the
+    // two then makes the service refuse this page's first save, which would
+    // otherwise overwrite it.
     const files = new ServiceFiles(LIVE_BASE, readEtag(found.manifest));
     const archive = await this._loadServiceArchive(files);
     return archive && { archive, files, saved: true };
@@ -824,7 +825,6 @@ export class RRApp extends LitElement {
     return where.length ? `${verb} ${label} — ${where.join(', ')}` : `${verb} ${label}`;
   }
 
-  /** Says where a save lands, and nothing of it where the archive takes no writes. */
   private _renderBand(manifest: ManifestData | null) {
     const layout = manifest?.layout ?? null;
     const where = this._corpusOpen === null ? 'occupancy service' : `corpus ${this._corpusOpen}`;
@@ -1010,6 +1010,7 @@ export class RRApp extends LitElement {
     try {
       if (this._session) manifest = this._session.archive.getManifest();
     } catch (e) {
+      // Not reached: `EditSession` reads the manifest when it is made.
     }
     const layout: Layout | null = manifest?.layout ?? null;
 
