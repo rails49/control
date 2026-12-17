@@ -48,6 +48,7 @@ NAMED_SCENARIOS = [
     "reversing-loops/saturation",
     "reversing-loops/obstacle",
     "reversing-loops/flexibility",
+    "reversing-loops/loop",
     "reversing-loops-v0/meet",
     "reversing-loops-v0/saturation",
     "reversing-loops-v0/obstacle",
