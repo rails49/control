@@ -6,19 +6,15 @@ import { grab, grabRadius, NONE, NO_TRACK_NOTICE } from './chain.js';
 import type { Chain, ChainContext, ChainTool, ChainView, ClickResult } from './chain.js';
 import { rootClass } from './vocabulary.js';
 
-/** Node id for the car ids this tool mints; sensor and label ids are separate namespaces. */
+/** `make_id` node for car ids. Each kind of id has a node of its own. */
 const CAR_NODE_ID = 5;
 
-/** Why the car tool refused a click on a coupling (#43). */
 export const ALREADY_LABELED =
   'That pixel is already inside a labeled car — a car is labeled once.';
 
 /**
- * The car tool's click with no chain live (#33). A free car end continues a
- * chain from it, a coupling is refused, and a click on a car's body splits it
- * there. Empty image starts a chain on the nearest track, and is refused with
- * no track near. A sensor or reference point under the pointer is the
- * session's.
+ * The car tool's click with no chain live. On a sensor or a reference point it
+ * returns null and leaves the click to the session.
  */
 export const carTool: ChainTool = (ctx, at, scale) => {
   const image = ctx.image();
@@ -46,11 +42,9 @@ export const carTool: ChainTool = (ctx, at, scale) => {
 };
 
 /**
- * A chain of cars on one image. Each click writes the car from the last dot
- * to the point on the nearest track, so the coupling it makes is exact by
- * construction. The last
- * dot is the far end of the last car it wrote that is still there, else the
- * car end it continues, else its first click.
+ * A chain of cars on one image. Its last dot is the far end of the last car it
+ * wrote that is still there, else the car end it continues, else its first
+ * click.
  */
 class CarChain implements Chain {
   readonly tool = 'car';
@@ -117,11 +111,9 @@ class CarChain implements Chain {
 }
 
 /**
- * Splits car `id` in two at the point on its axis nearest `at`, moved onto
- * the track, as one entry.
- * The second half gets a new id and keeps everything else, and a proposal's
- * halves are both corrected. A split within the grab radius of either end does
- * nothing.
+ * Splits car `id` at the point on its axis nearest `at`, moved onto the track,
+ * as one entry. The second half gets a new id. Does nothing within the grab
+ * radius of either end.
  */
 async function splitCar(
   ctx: ChainContext,

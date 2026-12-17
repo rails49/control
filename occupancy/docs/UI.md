@@ -11,18 +11,13 @@ are gone for good — and rebuilt one ticket at a time: calibration points (plac
 context menu), the tools and calibration gate, sensor authoring, car authoring, chaining,
 reclassify, and the completeness affordance are all built. Every authoring surface v4 asks for
 exists, but the editor is not finished — check GitHub Issues for what is open. **A missing
-affordance is usually a deferral, not a bug.** One gap is deliberate and stated in the code: a
-click **inside a car already labelled on this image** starts no car *while idle* — it would stack a
-second box on the vehicle being aimed at — and it says so rather than doing nothing visibly (#43).
-That is the whole width rectangle, `geometry.ts` § `carCovering`, generalising the older rule that a
-click on a car *end* starts nothing — and the end handle now gives the **same reason**, because a
-handle sits inside the same rectangle and two wordings would read as two rules. Under another tool a
-car end stays silent: no car was being authored, so there is nothing to explain. A chain's second
-click lands wherever it is aimed, existing end included; that is how a car is coupled onto a train
-already drawn. Only the click that **starts** a
-chain is checked: a drag may still take an endpoint into another car, and an archive that already
-contains overlapping cars opens and edits unchanged — this gates authoring, and adds no validation
-at the format layer.
+affordance is usually a deferral, not a bug.** With no chain live, the car tool's click on a car
+already labelled on this image starts no second car over it (#43). On the car's body, its whole
+width rectangle (`geometry.ts` § `carCovering`), the click splits the car there. On a free end it
+continues a chain from that end, which is how a car is coupled onto a train already drawn. On a
+coupling it is refused with a notice. Only this click is checked: a chain's later click or a drag
+may still take an end into another car, and an archive that already contains overlapping cars opens
+and edits unchanged — this gates authoring, and adds no validation at the format layer.
 
 Two more refusals the editor states out loud are at the **image add** (#255, #260). A picked or
 captured JPEG's EXIF orientation tag is set to 1 in the bytes the archive holds — the browser
@@ -482,8 +477,8 @@ tool's are under [What the editor builds](#what-the-editor-builds).
 * A **coupling renders as one shared handle**, derived by `rr-viewer` from exact coincidence
   (`geometry.ts` § `couplerPoints` — the same rule the hit-test grabs by); the cars leave their own
   handles off at those ends. Dragging it is one entry moving every end under it.
-* A second click on the **anchor's own pixel** writes no car — a zero-length span has neither an
-  axis nor two ends — and the chain stays where it was.
+* A second click **within the grab radius of the anchor** writes no car, and the chain stays where it
+  was.
 
 ## The vocabulary (#35)
 
@@ -718,7 +713,7 @@ a requirement rather than taste (`SPEC.md` § Reference points: authored by diff
 different things); README carries the exact exports and glyphs. Two rules that don't show in the
 README table:
 
-* `renderCar` takes the **DPT**, not a width — the 2.09 derivation lives in `geometry.ts`, and a
+* `renderCar` takes the **DPT**, not a width — the 2.09 derivation lives in `detection.ts`, and a
   caller passing a number would be a second place to get it wrong. A `null` DPT draws the chord and
   handles with **no rectangle**: there is no derived width to claim, and authored cars must stay
   visible after a calibration point is deleted. `renderDetection`, beside it in the same module,

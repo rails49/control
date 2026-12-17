@@ -8,45 +8,14 @@ import { HIGHLIGHT_CLASS } from './highlight.js';
 import type { CoupledEnds, FrameSize } from './geometry.js';
 
 /**
- * Car rendering for SVG: the chord between the two clicked ends, the
- * translucent width rectangle derived from DPT, and a handle at each end.
- *
- * A module rather than a custom element, like `calibrationMarker.ts` and
- * `sensorMarker.ts` — custom elements break the SVG namespace when nested
- * inside `<svg>`. Its exports **must be used together**: `carMarkerStyles` in
- * the host's `static styles`, `renderCar` once per label, `renderCoupler` once
- * per coupling, `renderPendingCar` for the chain in flight and
- * `renderDetection` once per L0 box.
- *
- * **A detection lives here too, and that is deliberate** (#85). It is the same
- * object seen from the other side — a car the model predicted rather than one a
- * human authored — so it shares the ink and the winding rule, and the two can
- * be drawn in one picture and compared by eye. Giving it its own module would
- * mean a second copy of the magenta literal, which is the same mistake the car
- * width made before `carWidthPx` had one home.
- *
- * **The rectangle is the reason the car tool is gated on calibration.** A car
- * is two free clicks on the visible ends (`SPEC.md` § Authoring cars), and
- * nothing about those two clicks says whether the label actually covers the
- * car — the width does, and the width is *derived* from DPT rather than stored
- * (2.09 track widths, in every scale). Drawing it is therefore not decoration:
- * it is the only feedback the labeler gets.
- *
- * Magenta, against the calibration crosshair's cyan and the sensor diamond's
- * amber. The three objects are authored by three tools and mean three different
- * things, so `SPEC.md` § Reference points' requirement that they be
- * unmistakable extends to this one — and the colour is picked to be rare in a
- * photograph of a layout, where green foliage and amber ballast are not.
+ * Rendering for SVG of a car, a coupling, the car a chain would write next, and
+ * a detection. The exports must be used together (`docs/UI.md` § Markers are
+ * modules, not elements).
  */
 
 /**
- * The two custom properties a detection's ink override sets, or `''` for none.
- *
- * Both or neither: an override that moved only `--car-ink` would leave the
- * wash off, and one that moved only the wash would put a coloured fill inside
- * a pink outline. They are written here rather than at the call site so the
- * pairing cannot come apart — the same reason every module in this directory
- * exports its renderer and its styles together.
+ * Sets the ink and the fill together: one alone is a fill of one colour inside
+ * an outline of another.
  */
 function detectionInk(ink: string | null): string {
   if (!ink) return '';
@@ -172,44 +141,23 @@ export const carMarkerStyles: CSSResult = css`
 `;
 
 /**
- * How big to draw a car — **one world size and one screen size**, exactly as
- * `SensorSymbolSize` splits them.
- *
- * The rectangle is a world size and is not passed as a width: it is passed as
- * the **DPT it is derived from**, because that derivation is the invariant
- * (`geometry.ts` § `carWidthPx`) and a caller handing over a width would be a
- * second place the 2.09 could be got wrong. `null` is a real state — a
- * calibration point can be deleted at any time, and the cars already labelled
- * have to stay on screen — and it means no rectangle, since there is then no
- * width to claim.
- *
- * The handles are a screen size: they are where the user grabs, and a grab
- * target belongs to the pointing device rather than to the photograph.
+ * The rectangle is a world size, derived from the DPT. The handles and the
+ * label are screen sizes.
  */
 export interface CarSymbolSize {
-  /** The layout's DPT, or `null` when calibration resolves none. */
+  /** `null` when calibration resolves none: then no rectangle is drawn. */
   readonly dpt: number | null;
-  /** Endpoint handle diameter, constant on screen at any zoom. */
+  /** Endpoint handle diameter in image pixels, constant on screen. */
   readonly handlePx: number;
-  /** Warning label font size, constant on screen at any zoom. */
+  /** Warning label font size in image pixels, constant on screen. */
   readonly labelPx: number;
 }
 
-/** A car with two free ends — the shape of a car that is not in a train. */
 const NO_COUPLED_ENDS: CoupledEnds = { p0: false, p1: false };
 
 /**
- * A car whose stored `class` names no entry of the authored vocabulary.
- *
- * `class` is a plain string at the format layer and deliberately unvalidated at
- * parse time (`SPEC.md` § Format), so a pruned or mistyped class opens fine and
- * has to be **visible** instead — a class that matches no entry of
- * `detector.classes` is dropped from the training export, which is the
- * unlabeled-car-as-background failure the completeness rule exists to prevent.
- *
- * The caller decides *what* is wrong and this module decides how it looks —
- * `text` is the offending class rather than a sentence, because a typo is the
- * likely cause and the labeler needs to read it.
+ * A car whose class names no entry of the vocabulary. The caller decides that;
+ * the car is drawn red with the class beside it.
  */
 export interface CarWarning {
   /** The offending class, drawn beside the car. */
@@ -222,31 +170,9 @@ export interface CarWarning {
 /**
  * A car as its chord, its width rectangle, and a handle at each free end.
  *
- * The group carries `data-label-id` rather than an index: labels are keyed by
- * `id` throughout the editor, because applying a history snapshot replaces the
- * objects wholesale (`SPEC.md` § Undo and redo).
- *
- * A **coupled** end draws no handle here. The coupling renders as *one* shared
- * handle (#33) and this is the half of that which stays out of its way: two
- * circles stacked on the same pixel would only ever look like one, and would
- * leave the shared handle unable to say it is shared. Nothing about the
- * coupling is stored either way — it is the coincidence, and
- * {@link renderCoupler} draws what the coincidence means.
- *
- * A car whose class the vocabulary does not name draws in the warning ink and
- * carries the offending class as a label — see {@link CarWarning}. It is still
- * a car, drawn whole: the archive opens, and hiding the label would hide the
- * one thing that needs fixing.
- *
- * @param car The label, in image pixels.
- * @param size The DPT the rectangle is derived from, and the handle size — see
- *   {@link CarSymbolSize}.
- * @param coupled Which ends a shared handle covers. Both free by default.
- * @param warning The non-conformance to show, or `null` when the class is one
- *   the authored vocabulary names.
- * @param highlighted Whether a reveal is pointing at this car (#37). The glow
- *   is `highlight.ts`'s and sits on the same group as everything else said
- *   about the car, so one label is one element.
+ * @param coupled Which ends a shared handle covers ({@link renderCoupler}).
+ *   They get no handle here.
+ * @param highlighted Whether a reveal points at this car (`highlight.ts`).
  */
 export function renderCar(
   car: CarLabel,
@@ -255,12 +181,8 @@ export function renderCar(
   warning: CarWarning | null = null,
   highlighted = false,
   /**
-   * Recolours this one label (#87). `null` is the authored pink. The editor's
-   * findings queue passes a miss's colour for the label the model missed.
-   *
-   * Ignored when `warning` is set: a class the vocabulary does not name is a
-   * fact about the archive rather than about any model's opinion of it, and it
-   * must stay legible whoever is drawing.
+   * The ink in place of the default, or `null`. Ignored with `warning`, which
+   * must stay legible.
    */
   ink: string | null = null
 ): SVGTemplateResult {
@@ -288,13 +210,8 @@ export function renderCar(
 }
 
 /**
- * The offending class, drawn beside the car's midpoint.
- *
- * The midpoint rather than an end, because a car is identified by the span
- * rather than by either end, and an end may be a coupling shared with a
- * neighbour whose own label would then sit on top of this one. The size is a
- * **screen** size like every other annotation here: it is text about the car,
- * not a measurement of it.
+ * At the midpoint: an end may be a coupling shared with a neighbour, whose own
+ * label would sit on top of this one.
  */
 function renderWarningLabel(
   car: CarLabel,
@@ -302,7 +219,6 @@ function renderWarningLabel(
   warning: CarWarning
 ): SVGTemplateResult {
   const mid = { x: (car.p0.x + car.p1.x) / 2, y: (car.p0.y + car.p1.y) / 2 };
-  // Marked as a warning, and then the class itself: a typo is the likely cause.
   const text = `⚠ ${warning.text}`;
   const placement = placeLabel(mid, text, size.labelPx, size.labelPx * 0.7, warning.frame);
 
@@ -319,27 +235,12 @@ function renderWarningLabel(
   `;
 }
 
-/**
- * How much wider a coupling's handle is than a free end's.
- *
- * It covers two cars' ends and drags both, so it is the one grab target on the
- * overlay that is worth more than the object under it — and it has to be
- * recognisable *as* a coupling from across the frame, since that is the only
- * confirmation a labeler gets that a chain actually joined.
- */
+/** Of a free end's handle. */
 const COUPLER_HANDLE_RATIO = 1.5;
 
 /**
- * The one shared handle a coupling renders as.
- *
- * Drawn once per coincident pixel however many car ends meet there, which is
- * the whole claim: dragging it moves every end it covers, as one history entry,
- * so a train survives editing (`SPEC.md` § Authoring cars). It is a **screen**
- * size like the handles it replaces — it is where the pointer grabs, and a grab
- * target belongs to the pointing device rather than to the photograph.
- *
- * @param at The shared pixel, from `geometry.ts`'s `couplerPoints`.
- * @param size The same sizes the cars around it are drawn at.
+ * The one handle of a coupling, at a pixel from `couplerPoints`. Drawn once
+ * however many car ends meet there.
  */
 export function renderCoupler(at: Point, size: CarSymbolSize): SVGTemplateResult {
   return svg`
@@ -349,15 +250,9 @@ export function renderCoupler(at: Point, size: CarSymbolSize): SVGTemplateResult
   `;
 }
 
-/**
- * The chain in flight: an anchor, and where the next click would put the far
- * end of the car.
- *
- * View state and never a label — nothing here is in the manifest, and an
- * abandoned chain leaves it untouched (`SPEC.md` § Undo and redo).
- */
+/** The next car of a live chain. View state, never in the manifest. */
 export interface PendingCar {
-  /** The end already clicked — the last click of the chain, or its first. */
+  /** The dot the next car starts from. */
   readonly anchor: Point;
   /** Where the next click would land, in image pixels. Equals `anchor` before the pointer moves. */
   readonly to: Point;
@@ -366,18 +261,8 @@ export interface PendingCar {
 }
 
 /**
- * The rubber band: the car the next click would write, drawn dashed.
- *
- * It is what makes a live chain visible, and that visibility is what pays for
- * right-click and undo meaning something different while one is in progress
- * (`SPEC.md` § Right-click is state-dependent). So it draws the whole car it
- * would commit — the chord *and* the derived width rectangle — rather than a
- * bare line: the rectangle is the only feedback that a label covers the car,
- * and seeing it before the click is worth more than seeing it after.
- *
- * The anchor keeps a handle even when the band has no length, so the first
- * click of a chain shows where it landed. The rectangle collapses onto the
- * point until the pointer moves, because a span with no length has no axis.
+ * The car the next click would write, dashed. Until the pointer moves its
+ * rectangle has no length, and only the handle shows.
  */
 export function renderPendingCar(pending: PendingCar, size: CarSymbolSize): SVGTemplateResult {
   const { anchor, to, refused } = pending;
@@ -397,35 +282,12 @@ export function renderPendingCar(pending: PendingCar, size: CarSymbolSize): SVGT
 }
 
 /**
- * One L0 detection: the model's own oriented box, as a solid outline. Neither
- * its class nor its confidence is drawn.
- *
- * **The corners come from `detection.ts`'s `boxCorners`, not from
- * `geometry.ts`'s `carCorners`.** They are two different claims and the
- * difference is the width. An authored car has no stored width — it is derived
- * from DPT, which is why `renderCar` takes the DPT and not a number — while a
- * detection carries the width the model predicted, and L0 is defined as the
- * pose *exactly as emitted* (`SPEC.md` § Occupancy Output). Substituting the
- * derived width here would draw a box the model never produced and hide the
- * error the raw one shows. L1's normalization is the occupancy service's.
- *
- * Nothing about a detection is in the manifest, so — like the rubber band —
- * this draws pure view state. There is no `id` to key on either: the 300-slot
- * buffer is re-decoded every frame and a box has no identity across frames.
- *
- * @param detection The detection, in the frame `detect` was asked to report in.
+ * One L0 detection as an outline, at the width the model gave and not the
+ * DPT-derived one, so the model's error shows.
  */
 export function renderDetection(
   detection: Detection,
-  /**
-   * Recolours this one box and gives it a translucent wash (#87).
-   *
-   * `null` is the live view: the shared car ink, unfilled. The editor's findings
-   * queue passes the finding's colour, which is what lets a box say *what
-   * kind* of disagreement it is without reading the panel beside it. Drawing
-   * every box in one ink is right where they are the only thing on screen and
-   * wrong where they sit on top of the labels they are being read against.
-   */
+  /** The outline's ink, with a translucent fill of it. `null` is the default ink and no fill. */
   ink: string | null = null
 ): SVGTemplateResult {
   const corners = boxCorners(detection);

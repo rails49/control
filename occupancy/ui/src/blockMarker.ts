@@ -7,14 +7,9 @@ import { HIGHLIGHT_CLASS } from './highlight.js';
 import { placeLineLabel } from './lineLabel.js';
 
 /**
- * Block rendering for SVG: a wide band along the track from end `A` to end
- * `B`, and a label on it. A block with no length is marked: red and dashed.
- * The block tool's first end is a dot.
- *
- * The exports must be used together: `blockMarkerStyles` in the host's
- * `static styles`, `renderBlockBand` for every block before `renderBlockLabel`
- * for any, so no band covers a label, and `renderPendingBlock` for the first
- * end.
+ * Block rendering for SVG. The exports must be used together (`docs/UI.md` §
+ * Markers are modules, not elements), with `renderBlockBand` for every block
+ * before `renderBlockLabel` for any, so no band covers a label.
  */
 
 export const blockMarkerStyles: CSSResult = css`
@@ -53,7 +48,7 @@ export const blockMarkerStyles: CSSResult = css`
   }
 `;
 
-/** What Setup draws of a block: its name, the points it runs through, its label, and whether it is marked. */
+/** What Setup draws of a block. `marked` is a block with no length. */
 export interface BlockDrawing {
   readonly name: string;
   readonly points: readonly Point[];
@@ -69,10 +64,7 @@ export interface BlockSymbolSize {
   readonly labelPx: number;
 }
 
-/**
- * A block's band, three strokes wide and, where marked, dashed. `highlighted`
- * is whether a reveal points at the block.
- */
+/** A block's band, dashed where marked. `highlighted` is whether a reveal points at the block. */
 export function renderBlockBand(block: BlockDrawing, size: BlockSymbolSize, highlighted = false): SVGTemplateResult {
   const width = size.strokePx * 3;
   return svg`
@@ -87,8 +79,8 @@ export function renderBlockBand(block: BlockDrawing, size: BlockSymbolSize, high
 }
 
 /**
- * A block's label on a dark box, on its band as `placeLineLabel` puts it.
- * `view` is the part of the image on screen; a block outside it gets no label.
+ * A block's label, on its band where `placeLineLabel` puts it. `view` is the
+ * part of the image on screen; a block outside it gets no label.
  */
 export function renderBlockLabel(
   block: BlockDrawing,
