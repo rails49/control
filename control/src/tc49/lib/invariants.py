@@ -687,14 +687,15 @@ def adr_0039_unplaced_has_no_facing(view: View) -> list[str]:
 
 def _both_listed(
     layout: Layout,
-    entering: Mapping[str, str],
+    next_move: tuple[str, str] | None,
     transit: str,
     listed: frozenset[str],
 ) -> bool:
-    """Whether both sensors of the block a route's `transit` enters are listed.
-    A crossing no route carries is a restored hint, and `layout` drives no move
-    for it to have stopped."""
-    into = entering.get(transit)
+    """Whether both sensors of the block `transit` enters are listed, where
+    `next_move` is the transit out of the block the train's route records it
+    in and the block beyond. A crossing no route carries is a restored hint,
+    and `layout` drives no move for it to have stopped."""
+    into = next_move[1] if next_move is not None and next_move[0] == transit else None
     ends = None if into is None else transit_ends(layout, into, transit)
     return ends is not None and ends[0] in listed and opposite_end(ends[0]) in listed
 
@@ -720,9 +721,13 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     listed = _listed(view)
     overdue_trains = _overdue(view)
     held = taken(view.rows.get(TAKEN))
-    entering = {
-        journey.train: dict(zip(journey.transits, journey.blocks[1:]))
+    next_moves = {
+        journey.train: (
+            journey.transits[journey.standing],
+            journey.blocks[journey.standing + 1],
+        )
         for journey in _journeys(view)
+        if journey.standing < len(journey.transits)
     }
     crossing = sorted(
         train
@@ -730,7 +735,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
         if train not in overdue_trains
         and (
             train in held
-            or not _both_listed(view.layout, entering.get(train, {}), transit, listed)
+            or not _both_listed(view.layout, next_moves.get(train), transit, listed)
         )
     )
     return [f"moving reads false with {crossing} crossing"] if crossing else []
