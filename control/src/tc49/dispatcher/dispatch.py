@@ -238,7 +238,7 @@ def departs_elsewhere(depart: str | None, expected: str | None) -> bool:
     return block_of(depart) != expected
 
 
-def emptied(pruned: Sequence[Mapping[str, object]]) -> Reason:
+def emptied_reason(pruned: Sequence[Mapping[str, object]]) -> Reason:
     """The rejection for a request whose arrival ends, or the ends of one of
     its vias, `pruned` left none of, before reachability is asked."""
     if any(p["reason"] == Reason.NO_FIT for p in pruned):
@@ -1055,7 +1055,7 @@ class Dispatcher:
             else:
                 pruned.append({"end": end, "reason": cause})
         if not surviving:
-            self._reject(rid, emptied(pruned), request.train)
+            self._reject(rid, emptied_reason(pruned), request.train)
             return
         vias: list[tuple[str, ...]] = []
         for index, via in enumerate(request.vias):
@@ -1069,7 +1069,7 @@ class Dispatcher:
                     dropped.append({"end": end, "reason": cause, "via": index})
             pruned += dropped
             if not kept:
-                self._reject(rid, emptied(dropped), request.train)
+                self._reject(rid, emptied_reason(dropped), request.train)
                 return
             vias.append(tuple(kept))
 
