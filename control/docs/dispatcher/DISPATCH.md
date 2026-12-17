@@ -232,7 +232,10 @@ need different information:
   the block cannot fit the train, or if the end appears in no connection — a
   terminal block's dead end, which no route can ever enter through. Both are
   facts about the layout and the train, so both are decidable the moment the
-  request arrives. A stated departure block is checked here too, against where
+  request arrives. The ends of each via are pruned by the same two rules. A
+  via left with no end rejects the request as an emptied set of arrival ends
+  does: `no_fit` where any of its ends was pruned `no_fit`, otherwise
+  `no_entry`. A stated departure block is checked here too, against where
   the train actually stands: every feasibility check is the dispatcher's,
   whatever the scheduler happens to know
   ([ADR-0028](../adr/0028-the-scheduler-knows-where-trains-stand.md)).
@@ -256,10 +259,12 @@ need different information:
   One with no readable id is dropped — every rejection is addressed by id, and the frame
   is a line in the trace by virtue of having been published
   ([ADR-0034](../adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
-- Arrival ends not reachable from the origin are pruned wherever the origin
-  is known: an end is reachable where a whole route through the vias reaches
-  it. The ends of a via are not pruned, so a via end no route can pass leaves
-  fewer routes, and a request left with none is rejected `unreachable`. The
+- Via ends and arrival ends not reachable from the origin are pruned
+  wherever the origin is known: a via end is reachable where a whole route
+  goes through it to an arrival end, and an arrival end where a whole route
+  through the vias reaches it. A via in a terminal block, or one a route could
+  only leave by the end it came in through, has no route through it. A via or
+  a set of arrival ends this empties rejects the request `unreachable`. The
   origin is known everywhere except behind a request of the same train that
   is **still pending**. Behind an **active** route the origin is known:
   a route is fixed once chosen
@@ -283,7 +288,8 @@ need different information:
   it waited is refused rather than routed from.
 
 Either stage rejects the request if it empties the set. The admission stage
-records what it dropped, with reasons, on `request_admitted`
+records what it dropped, with reasons, on `request_admitted`, an end dropped
+from a via with that via's index
 ([BUS.md](../../../bus/docs/BUS.md#event-inventory)) — that is where an authoring
 slip shows up, so a mistyped end is visible when it is made instead of
 silently narrowing the experiment. The launch stage records nothing unless it rejects,
