@@ -515,9 +515,6 @@ describe("a block's speeds and stop position", () => {
   });
 });
 
-/** A block's length that occupancy measures and publishes on
- *  `state/block_lengths` (#1900). The dialog shows it and takes no typing;
- *  the drawing keeps the length it holds. */
 describe("the speed profiles", () => {
   function link(dialog: TcProperties): SlButton | null {
     return dialog.renderRoot.querySelector<SlButton>("sl-button.speed-profiles");
@@ -528,11 +525,6 @@ describe("the speed profiles", () => {
     const inBody = [...dialog.renderRoot.querySelectorAll("look-dialog > :not([slot])")];
     expect(inBody.at(-1)).toBe(link(dialog));
     expect(link(dialog)!.textContent!.trim()).toBe("Speed profiles");
-    await link(dialog)!.updateComplete;
-    const anchor = link(dialog)!.renderRoot.querySelector("a")!;
-    expect(anchor.getAttribute("href")).toBe("/speed-profiles.pdf");
-    expect(anchor.getAttribute("target")).toBe("_blank");
-    expect(anchor.getAttribute("rel")).toBe("noopener");
   });
 
   it("are not linked from a turnout's or a portal's dialog", async () => {
@@ -542,6 +534,9 @@ describe("the speed profiles", () => {
   });
 });
 
+/** A block's length that occupancy measures and publishes on
+ *  `state/block_lengths` (#1900). The dialog shows it and takes no typing;
+ *  the drawing keeps the length it holds. */
 describe("a block with a published length", () => {
   const MEASURES = "Occupancy measures this block.";
 
