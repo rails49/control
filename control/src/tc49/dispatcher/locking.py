@@ -155,8 +155,11 @@ def _launchable(
     origin: str,
     depart: str,
     state: ReadOnlyState,
+    no_repeat: bool = False,
 ) -> list[Route] | Refused | None:
-    """The routes a launch may try, or what it answers without trying one.
+    """The whole routes a launch may try through the request's vias, or what
+    it answers without trying one. With `no_repeat`, only those that hold no
+    block or transit twice.
 
     None is unreachable, which the request is rejected for, and it is asked
     with the blocks out of use left in: a request a failed sensor stands in the
@@ -174,10 +177,10 @@ def _launchable(
     length = state.roster[req.train]
     busy = congested(state, req.train)
     out = state.out_of_use
-    short = state.short_blocks
     stuck = out | ({origin} & state.disputed_blocks)
-    if origin not in stuck:
-        around = candidates(
+
+    def routes_around(avoided: AbstractSet[str]) -> list[Route]:
+        return candidates(
             layout,
             origin,
             depart,
@@ -185,19 +188,20 @@ def _launchable(
             length,
             k,
             busy,
-            out | _parked(state, req.train),
-            short_blocks=short,
+            avoided,
+            vias=[frozenset(via) for via in req.vias],
+            short_blocks=state.short_blocks,
+            no_repeat=no_repeat,
         )
+
+    if origin not in stuck:
+        around = routes_around(out | _parked(state, req.train))
         if around:
             return around
-    routes = candidates(
-        layout, origin, depart, req.arrivals, length, k, busy, out, short_blocks=short
-    )
+    routes = routes_around(out)
     if routes and origin not in stuck:
         return routes
-    every = candidates(
-        layout, origin, depart, req.arrivals, length, k, busy, short_blocks=short
-    )
+    every = routes_around(frozenset())
     if not every:
         return None
     block = next(b for b in every[0].blocks if b in stuck)
@@ -254,7 +258,9 @@ class FullRoute:
     def launch(
         self, req: Request, origin: str, depart: str, state: ReadOnlyState
     ) -> Launched | Refused | None:
-        routes = _launchable(self._layout, self._k, req, origin, depart, state)
+        routes = _launchable(
+            self._layout, self._k, req, origin, depart, state, no_repeat=True
+        )
         if routes is None or isinstance(routes, Refused):
             return routes
         reason = ""
