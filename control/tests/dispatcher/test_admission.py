@@ -25,6 +25,7 @@ from tests.harness import events, load, press, stock
 
 REQUESTS = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
+SETTINGS_WANTED = "tc49/layout/settings_wanted"
 
 GOOD: Payload = {
     "id": "freight_1-1",
@@ -110,6 +111,65 @@ def test_a_payload_that_is_not_a_request_is_answered_malformed(
     for rid, payload in payloads.items():
         submit(assembly, cast(Payload, payload))
         assert reason(assembly, rid) == "malformed", payload
+
+
+def test_a_via_that_is_not_a_list_of_lists_of_ends_is_answered_malformed(
+    assembly: Assembly,
+) -> None:
+    payloads = {
+        "bad-1": {**GOOD, "id": "bad-1", "via": "up_w.A"},  # a string
+        "bad-2": {**GOOD, "id": "bad-2", "via": ["up_w.A"]},  # a list of strings
+        "bad-3": {**GOOD, "id": "bad-3", "via": [["up_w.A"], []]},  # an empty via
+        "bad-4": {**GOOD, "id": "bad-4", "via": [["up_w.A", 7]]},  # not all ends
+    }
+    for rid, payload in payloads.items():
+        submit(assembly, cast(Payload, payload))
+        assert reason(assembly, rid) == "malformed", payload
+
+
+def test_a_via_block_the_layout_does_not_have_is_answered(
+    assembly: Assembly,
+) -> None:
+    submit(assembly, {**GOOD, "via": [["up_w.A"], ["siding_9.A"]]})
+    assert reason(assembly, "freight_1-1") == "unknown_block"
+
+
+def test_a_via_without_sensors_is_answered_and_none_is_admitted(
+    assembly: Assembly,
+) -> None:
+    """The railroad runs without sensors: a request with a via is rejected
+    `via_without_sensors`, and the same request with none is admitted."""
+    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
+
+    submit(assembly, {**GOOD, "via": [["up_w.A"]]})
+    submit(assembly, {**GOOD, "id": "freight_1-2"})
+
+    assert reason(assembly, "freight_1-1") == "via_without_sensors"
+    assert events(assembly.trace, "request_admitted", rid="freight_1-2")
+
+
+def test_request_admitted_and_the_allocation_carry_the_via(
+    assembly: Assembly,
+) -> None:
+    """As submitted, and `[]` for a request with none."""
+    submit(assembly, {**GOOD, "via": [["up_w.A", "dn_w.A"]]})
+    submit(
+        assembly,
+        {
+            "id": "express_2-1",
+            "train": "express_2",
+            "depart": "up_e.A",
+            "dest": ["up_w.B"],
+        },
+    )
+
+    [admitted] = events(assembly.trace, "request_admitted", rid="freight_1-1")
+    [plain] = events(assembly.trace, "request_admitted", rid="express_2-1")
+    assert admitted["via"] == [["up_w.A", "dn_w.A"]]
+    assert plain["via"] == []
+    picture = assembly.bus.last_values["tc49/dispatch/state/allocation"]
+    vias = {request["id"]: request["via"] for request in picture["requests"]}
+    assert vias == {"freight_1-1": [["up_w.A", "dn_w.A"]], "express_2-1": []}
 
 
 def test_a_payload_with_no_readable_id_publishes_nothing(assembly: Assembly) -> None:

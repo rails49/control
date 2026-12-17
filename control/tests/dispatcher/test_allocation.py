@@ -58,6 +58,7 @@ def test_a_live_request_carries_what_the_panel_marks_it_with() -> None:
         # dn_w.A survives admission nowhere: entering dn_w through A means
         # coming off yard_w, and yard_w is unreachable from yard_e.
         "dest": ["dn_w.B"],
+        "via": [],
     }
 
 

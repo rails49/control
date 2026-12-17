@@ -132,6 +132,7 @@ from tc49.lib.payload import (
     placement,
     power,
     readable_id,
+    requested_vias,
     said_short_blocks,
     said_without_sensors,
     set_transits,
@@ -183,6 +184,8 @@ class Request:
     depart: str | None
     arrivals: tuple[str, ...]  # surviving arrival ends
     phase: int  # sweeps run when admitted; the arrival-order key
+    # The ends of each via, in route order, as admitted; () where it names none.
+    vias: tuple[tuple[str, ...], ...] = ()
     # The block its newest move enters, where the request has been cancelled
     # before that move ended: nothing further is granted for it, and it retires
     # as `request_cancelled` at that move's end, the end of a request (ADR-0049,
@@ -506,6 +509,7 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
                 "train": request.train,
                 "depart": request.depart,
                 "dest": list(request.arrivals),
+                "via": [list(via) for via in request.vias],
                 **({} if request.after is None else {"after": request.after}),
                 **(
                     {
@@ -729,6 +733,7 @@ class Submission:
     depart: str | None
     dest: tuple[str, ...]
     after: str | None = None
+    vias: tuple[tuple[str, ...], ...] = ()
 
 
 def submission(payload: Payload, rid: str) -> Submission | None:
@@ -740,19 +745,21 @@ def submission(payload: Payload, rid: str) -> Submission | None:
     which only a request carries, is read here. A request with `after` states
     no end: its `depart` is `null`, the end being the dispatcher's once the
     request it follows has arrived (ADR-0080). An `after` that is not a
-    non-empty id, or that comes with a stated end, states no request."""
+    non-empty id, or that comes with a stated end, states no request, and so
+    does a `via` that `requested_vias` cannot read."""
     wanted = gesture(payload)
-    if wanted is None:
+    vias = requested_vias(payload)
+    if wanted is None or vias is None:
         return None
     depart = payload.get("depart")
     after = payload.get("after")
     if after is not None:
         if not isinstance(after, str) or not after or depart is not None:
             return None
-        return Submission(rid, wanted.train, None, wanted.arrivals, after)
+        return Submission(rid, wanted.train, None, wanted.arrivals, after, vias)
     if not isinstance(depart, str):
         return None
-    return Submission(rid, wanted.train, depart, wanted.arrivals)
+    return Submission(rid, wanted.train, depart, wanted.arrivals, vias=vias)
 
 
 class Dispatcher:
@@ -991,6 +998,9 @@ class Dispatcher:
         if self._names_no_such_block(request):
             self._reject(rid, Reason.UNKNOWN_BLOCK, request.train)
             return
+        if request.vias and self._state.without_sensors:
+            self._reject(rid, Reason.VIA_WITHOUT_SENSORS, request.train)
+            return
         if request.train not in self._state.block_of:
             # Known but off the layout (ADR-0039): a train nothing placed,
             # one adoption could not place (#164), or one a person has
@@ -1023,7 +1033,7 @@ class Dispatcher:
         pruned: list[dict[str, str]] = []
         for end in request.dest:
             block = block_of(end)
-            if block == expected:
+            if block == expected and not request.vias:
                 # Possibly degenerate — the request names the block the train
                 # stands in, accepted whichever end it names (DISPATCH.md);
                 # the first launch attempt decides.
@@ -1054,10 +1064,11 @@ class Dispatcher:
             origin, depart = launch
             reachable: list[str] = []
             for end in surviving:
-                # An end in the origin block is the degenerate case: it has no
-                # route to look for, and the launch stage decides it.
-                if block_of(end) == origin or self._reaches(
-                    origin, depart, end, request.train
+                # With no via, an end in the origin block is the degenerate
+                # case: it has no route to look for, and the launch stage
+                # decides it.
+                if (block_of(end) == origin and not request.vias) or self._reaches(
+                    origin, depart, end, request.train, request.vias
                 ):
                     reachable.append(end)
                 else:
@@ -1075,11 +1086,17 @@ class Dispatcher:
             self._phases,
             priority=self._priority[request.train],
             after=request.after,
+            vias=request.vias,
         )
         self._list(admitted)
         self._bus.publish(
             "tc49/dispatch/request_admitted",
-            {"id": rid, "dest": surviving, "pruned": pruned},
+            {
+                "id": rid,
+                "dest": surviving,
+                "via": [list(via) for via in request.vias],
+                "pruned": pruned,
+            },
         )
         if request.after is not None and request.after in self._finished:
             # The request it follows ended before this one arrived, which a
@@ -1164,11 +1181,12 @@ class Dispatcher:
 
     def _names_no_such_block(self, request: Submission) -> bool:
         """Whether the request names track the layout does not have — its
-        arrival blocks, and the departure block where it states one. A fact
-        only the dispatcher holds, so it is answered rather than raised, and
-        it is not `wrong_origin`: the train is not standing there, but
+        arrival and via blocks, and the departure block where it states one. A
+        fact only the dispatcher holds, so it is answered rather than raised,
+        and it is not `wrong_origin`: the train is not standing there, but
         neither is anything else."""
         blocks = [block_of(end) for end in request.dest]
+        blocks += [block_of(end) for via in request.vias for end in via]
         if request.depart is not None and "." in request.depart:
             blocks.append(block_of(request.depart))
         return any(block not in self._state.layout.blocks for block in blocks)
@@ -1215,14 +1233,23 @@ class Dispatcher:
         )
         return None if depart is None else (origin, depart)
 
-    def _reaches(self, origin: str, depart: str, end: str, train: str) -> bool:
-        """Whether any route out of `origin` by `depart` arrives at `end`.
+    def _reaches(
+        self,
+        origin: str,
+        depart: str,
+        end: str,
+        train: str,
+        vias: tuple[tuple[str, ...], ...],
+    ) -> bool:
+        """Whether any whole route out of `origin` by `depart` through `vias`
+        arrives at `end`.
 
-        A pure function of layout, origin, departure end, arrival end, train
-        length and `short_blocks`: asked with no block out of use, `candidates`
-        prunes only on fit, which that setting lifts, and on the simple-path
-        rule, congestion enters solely as a sort key and `k` only caps the
-        list, so one route is all this has to find. `short_blocks` changes at
+        A pure function of layout, origin, departure end, vias, arrival end,
+        train length and `short_blocks`: asked with no block out of use,
+        `candidates` prunes only on fit, which that setting lifts, and on the
+        rule against a repeat between points, congestion enters solely as a
+        sort key and `k` only caps the list, so one route is all this has to
+        find. `short_blocks` changes at
         run time: turned off between admission and the launch, it can leave
         the request with no route to any end admitted, and the launch rejects
         it `unreachable`.
@@ -1235,6 +1262,7 @@ class Dispatcher:
                 (end,),
                 self._state.roster[train],
                 1,
+                vias=[frozenset(via) for via in vias],
                 short_blocks=self._state.short_blocks,
             )
         )
@@ -2126,11 +2154,11 @@ class Dispatcher:
                 self._reject(req.id, Reason.WRONG_ORIGIN)
                 self._ending(req, None)
                 continue
-            if any(block_of(end) == origin for end in req.arrivals):
+            if not req.vias and any(block_of(end) == origin for end in req.arrivals):
                 # Degenerate: already standing in an arrival block, whichever
-                # end that arrival names. Empty route, complete in this phase.
-                # The train did not move, so the request chained after it
-                # leaves the way this one would have.
+                # end that arrival names, and no via. Empty route, complete in
+                # this phase. The train did not move, so the request chained
+                # after it leaves the way this one would have.
                 self._requests.remove(req)
                 self._publish(
                     "route_chosen", {"id": req.id, "route": [origin], "k_tried": 0}
