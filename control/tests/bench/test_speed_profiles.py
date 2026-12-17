@@ -102,26 +102,43 @@ def test_1_runs_at_its_maximum_speed_and_makes_a_far_stop_in_d() -> None:
     assert stands_at(1, far)
 
 
-def test_2_is_held_to_the_passing_speed_up_to_the_far_sensor_of_b() -> None:
-    _, far = sensors("b")
-    assert max(speeds(2, 0, far)) == 20.0
+def in_transit(scenario: int, left: str, entered: str) -> list[float]:
+    """The speeds while the front is past `left`'s far sensor and short of
+    `entered`'s entry sensor."""
+    (_, far), (entry, _) = sensors(left), sensors(entered)
+    return speeds(scenario, far, entry)
+
+
+def slows_to(kmh: float, written: list[float]) -> bool:
+    """Whether `written` comes down to `kmh` and stays there."""
+    return written[-1] == kmh and written == sorted(written, reverse=True)
+
+
+def test_2_speeds_up_in_the_transit_to_b_and_slows_to_its_passing_speed_in_it() -> None:
+    assert all(
+        earlier < later for earlier, later in pairwise(speeds(2, 0, sensors("b")[0]))
+    )
+    assert slows_to(20.0, speeds_in(2, "b"))
     assert set(speeds_in(2, "c")) == {80.0}
 
 
-def test_3_passes_c_at_its_passing_speed_between_two_stretches_at_80() -> None:
+def test_3_is_at_80_up_to_c_and_slows_to_its_passing_speed_in_it() -> None:
     assert set(speeds_in(3, "b")) == {80.0}
-    assert set(speeds_in(3, "c")) == {20.0}
-    (_, far), (d, _) = sensors("c"), sensors("d")
-    assert speeds(3, far, d)[-1] == 80.0
+    assert set(in_transit(3, "b", "c")) == {80.0}
+    assert slows_to(20.0, speeds_in(3, "c"))
+    assert in_transit(3, "c", "d")[-1] == 80.0
 
 
-def test_4_passes_b_at_40_and_c_at_20() -> None:
-    assert set(speeds_in(4, "b")) == {40.0}
-    assert set(speeds_in(4, "c")) == {20.0}
+def test_4_is_at_40_in_the_transit_before_c_and_slows_to_20_in_it() -> None:
+    assert slows_to(40.0, speeds_in(4, "b"))
+    assert set(in_transit(4, "b", "c")) == {40.0}
+    assert slows_to(20.0, speeds_in(4, "c"))
 
 
-def test_5_passes_b_at_20_and_c_at_40() -> None:
-    assert set(speeds_in(5, "b")) == {20.0}
+def test_5_speeds_up_from_20_to_40_in_the_transit_before_c() -> None:
+    assert slows_to(20.0, speeds_in(5, "b"))
+    rising = in_transit(5, "b", "c")
+    assert 20.0 < rising[0] < rising[-1] == 40.0
     assert set(speeds_in(5, "c")) == {40.0}
 
 

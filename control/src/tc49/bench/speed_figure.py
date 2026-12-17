@@ -133,10 +133,11 @@ def _free(
     curve: list[tuple[float, float]],
     after: float | None = None,
 ) -> bool:
-    """Whether `name` at `place` beside `at` covers no point of `curve` and
-    stays inside the panel's sides and bottom, and right of `after` on the x
-    axis where that is given."""
+    """Whether `name` at `place` beside `at` covers no point of `curve` and no
+    name already in the panel, and stays inside the panel's sides and bottom,
+    and right of `after` on the x axis where that is given."""
     per_pixel = 72 / axes.figure.dpi
+    taken = [text.get_window_extent() for text in axes.texts]
 
     def along(x: float) -> float:
         return float(axes.transData.transform((x, 0))[0]) * per_pixel
@@ -153,6 +154,13 @@ def _free(
         and not any(
             begins < x * per_pixel < begins + wide and low < y * per_pixel < low + 12
             for x, y in axes.transData.transform(curve).tolist()
+        )
+        and not any(
+            box.x0 * per_pixel < begins + wide
+            and begins < box.x1 * per_pixel
+            and box.y0 * per_pixel < low + 12
+            and low < box.y1 * per_pixel
+            for box in taken
         )
     )
 
@@ -210,21 +218,21 @@ def _curve(run: Run, where: Callable[[Sample], float]) -> list[tuple[float, floa
 
 
 def _limits(axes: Axes, run: Run, where: Callable[[Sample], float]) -> None:
-    """Name each stretch of the limit above its end, where the name fits in
-    the stretch clear of the train's speed. `where` is a sample's place on the
-    x axis."""
+    """Name each stretch of the limit above its end, or else below it, where
+    the name fits in the stretch clear of the train's speed and of the other
+    names. `where` is a sample's place on the x axis."""
     curve = _curve(run, where)
     for limit, shown in itertools.groupby(run.samples, lambda sample: sample.limit):
         stretch = list(shown)
         begins, ends = where(stretch[0]), where(stretch[-1])
         name = None if limit is None else _limit_name(limit, run)
-        place = (-3, 3, "right")
-        if (
-            limit is not None
-            and name is not None
-            and _free(axes, name, (ends, limit), place, curve, after=begins)
-        ):
-            _label(axes, name, (ends, limit), place[:2], ha="right")
+        if limit is None or name is None:
+            continue
+        places: list[Place] = [(-3, 3, "right"), (-3, -11, "right")]
+        for place in places:
+            if _free(axes, name, (ends, limit), place, curve, after=begins):
+                _label(axes, name, (ends, limit), place[:2], ha="right")
+                break
 
 
 def _named(axes: Axes, begins: float, ends: float, top: float, name: str) -> None:
@@ -333,7 +341,6 @@ def _against_distance(axes: Axes, run: Run, extent: tuple[float, float]) -> None
     ]
     _headed(axes, run, top, lambda sample: sample.front, run.blocks, transits)
     _dashed(axes, fronts, [_limit(sample) for sample in run.samples])
-    _limits(axes, run, lambda sample: sample.front)
     if run.far_stop is not None:
         creep = momentum.CREEP_SPEED_KMH
         entry, far = run.blocks[run.far_stop]
@@ -348,6 +355,7 @@ def _against_distance(axes: Axes, run: Run, extent: tuple[float, float]) -> None
         fronts, [sample.speed for sample in run.samples], color=SPEED, linewidth=2
     )
     _full_power(axes, run, lambda sample: sample.front)
+    _limits(axes, run, lambda sample: sample.front)
     axes.set_xlabel("front of the train, mm along the line", color=INK_2, fontsize=8)
 
 
@@ -443,7 +451,6 @@ def _against_time(axes: Axes, run: Run) -> None:
         ]
         _headed(axes, run, top, lambda sample: sample.at, spans, transits)
         _dashed(axes, times, [_limit(sample) for sample in samples])
-        _limits(axes, run, lambda sample: sample.at)
         if run.far_stop is not None:
             creep = momentum.CREEP_SPEED_KMH
             entered, stopped = spans[run.far_stop]
@@ -468,6 +475,8 @@ def _against_time(axes: Axes, run: Run) -> None:
     axes.plot(times, speeds, color=SPEED, linewidth=2)
     _rates(axes, run)
     _full_power(axes, run, lambda sample: sample.at)
+    if not run.throttle:
+        _limits(axes, run, lambda sample: sample.at)
     axes.set_xlabel("seconds", color=INK_2, fontsize=8)
 
 
@@ -564,18 +573,19 @@ def _header(figure: Figure, high: float, driven: int) -> None:
             " short of the next block's entry sensor."
         ),
         (
-            "Under amber or green the limit is the passing speed of the block"
-            " whose far signal that is, in the block and in the transit before"
-            " it."
+            "In a block the limit is its passing speed under amber or green, and"
+            " under red the train's maximum speed, or the block's stopping speed"
+            " where that applies."
         ),
         (
-            "Under red it is the train's maximum speed, or the block's stopping"
-            " speed where that applies."
+            "In a transit it is the higher of the two blocks' passing speeds,"
+            " whatever the signal shows. A block that gives none counts as the"
+            " train's maximum speed."
         ),
         (
-            "A block's passing speed does not limit a train that stops in it. Its"
-            " stopping speed does not limit a train that passes it, or one that"
-            " comes in above it for a far stop."
+            "Inside a block, its passing speed does not limit a train that stops"
+            " in it. Its stopping speed does not limit a train that passes it, or"
+            " one that comes in above it for a far stop."
         ),
     ]
     down = 0.87
