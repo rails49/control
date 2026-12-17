@@ -500,22 +500,22 @@ topic states.
 An **enum** is a field whose values are a closed set the contract names.
 Each set has one home:
 
-| field | home in `tc49.lib` |
+| field | home |
 | --- | --- |
-| `driving` | `inventory`, `DRIVINGS` |
-| `power` | `inventory`, `POWERS` |
-| `power` on `device/track` | `inventory`, `SUPPLY` |
-| `occupancy` | `inventory`, `OCCUPIED`, `CLEAR`, `UNKNOWN` |
-| `position` | `inventory`, `CLOSED`, `THROWN` |
-| `track` on a CV request | `inventory`, `CV_TRACKS` |
-| `action` on `decoder_wanted` and on `state/setup` | `inventory`, `DecoderAction` |
-| `state` on `state/setup` | `inventory`, `SetupState` |
-| `aspect` | `inventory`, `Aspect` |
-| `link` | `inventory`, `Link` |
-| `reason` on `grant_refused` | `inventory`, `Refusal` |
-| `reason` on `request_rejected`, and on `request_admitted`'s `pruned` | `rejection` |
-| `reason` on `placement_refused` | `rejection`, `PlacementRefusal` |
-| `reason` on `request_cancelled` | `cancellation` |
+| `driving` | `bus.inventory`, `DRIVINGS` |
+| `power` | `bus.inventory`, `POWERS` |
+| `power` on `device/track` | `bus.inventory`, `SUPPLY` |
+| `occupancy` | `bus.inventory`, `OCCUPIED`, `CLEAR`, `UNKNOWN` |
+| `position` | `bus.inventory`, `CLOSED`, `THROWN` |
+| `track` on a CV request | `bus.inventory`, `CV_TRACKS` |
+| `action` on `decoder_wanted` and on `state/setup` | `bus.inventory`, `DecoderAction` |
+| `state` on `state/setup` | `bus.inventory`, `SetupState` |
+| `aspect` | `bus.inventory`, `Aspect` |
+| `link` | `bus.inventory`, `Link` |
+| `reason` on `grant_refused` | `bus.inventory`, `Refusal` |
+| `reason` on `request_rejected`, and on `request_admitted`'s `pruned` | `tc49.lib.rejection` |
+| `reason` on `placement_refused` | `tc49.lib.rejection`, `PlacementRefusal` |
+| `reason` on `request_cancelled` | `tc49.lib.cancellation` |
 
 The closed set goes wherever the field goes: `power` is an enum on
 `tc49/layout/state/power` and on the `power_wanted` gesture that asks to move
@@ -536,9 +536,9 @@ what a drop would cost:
 - A `point_wanted` whose `position` is neither value is dropped.
 - A CV request whose `track` is neither value cannot be read: `layout` answers
   it `failed` where its `id` can be read and drops it where it cannot.
-- A `decoder_wanted` whose `action` is none of the three is dropped. A setup
-  row whose `action` or `state` is none of its three is dropped, and the row
-  read last for that address stands.
+- A `decoder_wanted` whose `action` is neither value is dropped. A setup row
+  whose `action` or `state` is outside its set is dropped, and the row read
+  last for that address stands.
 - Any `link` but `up` reads as not up, and the railroad's power folds to
   `off`.
 - An unreadable `state/moving` reads as `true`, so it never ends a drain:
@@ -2390,18 +2390,18 @@ publishes nothing, and each translator's own doc says which those are.
 `layout` does not subscribe it.
 It is for a UI, for a person to read, and nothing branches on it.
 
-Two of the observed rows are published today, both by a translator:
-`device/track` and `device/link`, the two `state/power` is folded from. What
-`layout` takes readings from is `tc49/layout/sensor`, whose publisher is a
-detector and lives outside this repository — until one does, a person supplies the readings a
+Three of the observed rows are published today, all by a translator:
+`device/track` and `device/link`, the two `state/power` is folded from, and
+`device/point`. What `layout` takes readings from is `tc49/layout/sensor`,
+whose publisher is a detector and lives outside this repository — until one does, a person supplies the readings a
 physical run has no other source of, typing them a line at a time at a client
 of the broker like the camera that will replace it, which repeats each typed
 level once a second
 ([#315](https://github.com/rails49/control/issues/315),
 [#379](https://github.com/rails49/control/issues/379),
-[bench/detector.py](../../control/src/tc49/bench/detector.py)); `device/point` and
-`device/refused` are declared and written by nobody, the second being each
-translator's own implementation issue. How long
+[bench/detector.py](../../control/src/tc49/bench/detector.py));
+`device/refused` is declared and written by nobody, being each translator's
+own implementation issue. How long
 a new level is held before it is acted on is `layout`'s own work: an
 `occupied` for the installation's confirm time and a `clear` for its clear
 hold, both on `state/settings`. What a reader above the layout interface gets
