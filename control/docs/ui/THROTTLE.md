@@ -252,10 +252,12 @@ stands until its throttle sends `0`, which is *Reset*
 train itself (ADR-0084, ADR-0088). A train no
 throttle holds stands at its signal in `manual` and is driven at its speed
 limit in `automatic`. So a release writes `0.0` in `manual`; in `automatic`
-mid-move the train keeps the person's speed where that is at or below its
-speed limit and is brought down to the limit where it is above, or is given
-the limit where it stands (ADR-0081, ADR-0083); in `automatic` with no move
-outstanding, `0.0`.
+mid-move the train keeps its speed at the release where that is at or below
+its speed limit and is brought down to the limit where it is above, or is
+given the limit where it stands (ADR-0081, ADR-0083), and is then asked its
+limit as any train `layout` drives is
+([layout/README.md](../layout/README.md#the-traction-write)); in `automatic`
+with no move outstanding, `0.0`.
 
 **Taking a train** — its card pressed — publishes one `take_wanted` naming the
 train and the id of the panel it was pressed in. The gesture names who should hold the train rather than asking
@@ -284,8 +286,8 @@ held train is dropped stays, which is why the release goes first.
 
 The release writes **one frame and no speed of its own**. `layout` decides what
 a release is worth on the rails — `0.0` in `manual`; in `automatic` mid-move,
-the speed the person left held to the speed limit, or the limit where the
-train stands (SYSTEM.md,
+the speed at the release held to the speed limit, or the limit where the
+train stands, and from then on the limit wherever `layout` asks it (SYSTEM.md,
 *Who drives*); a zero from here would be a second party deciding how fast the
 railroad drives it.
 
@@ -463,9 +465,11 @@ anybody, when a train is taken, when the run takes the train off the layout,
 when a train comes to a stand with its brake held, when a forced stop ends
 without *Reset*, as where a person places the train, and when `state/power`
 reads `off`. The reverser keeps its position through
-all of these except a take. A train released in `automatic` mid-move keeps the
-person's speed until the move ends, `layout`'s decision and not this view's;
-the slider here is at 0 because the panel's throttle no longer drives it.
+all of these except a take. A train released in `automatic` mid-move is
+`layout`'s to drive: running, it keeps its speed at the release, held to its
+speed limit, and is then asked its limit as any train `layout` drives is
+([layout/README.md](../layout/README.md#the-traction-write)). The slider here
+is at 0 because the panel's throttle no longer drives it.
 
 **At a forced stop** the overlay (above) comes and the panel lets go of what a
 hand had hold of. A drag of the slider ends. A held brake ends without a

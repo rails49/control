@@ -1850,10 +1850,11 @@ reversing a running train writes `0.0` until the throttle sends `0` or `layout` 
 ([ADR-0084](adr/0084-a-reverser-moves-only-with-the-lever-at-0.md),
 [ADR-0088](adr/0088-a-stop-the-layout-writes-frees-the-reverser-as-the-throttles-0-does.md)). Released
 in `manual`, a train is written `0.0`. Released in `automatic` mid-move, it
-keeps the speed the person left where that is at or below its speed limit and
+keeps its speed at the release where that is at or below its speed limit and
 is brought down to the limit where it is above, or is given its limit if it
-stands
-([ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md),
+stands. From then on it is asked its limit, up or down, as any train `layout`
+drives is ([layout/README.md](layout/README.md#the-traction-write),
+[ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md),
 [#1659](https://github.com/rails49/control/issues/1659));
 with no move outstanding, or over dead rails, it is written `0.0`. Switching to `manual`, a train `layout` is
 driving finishes its move and then stands; switching to `automatic`, each

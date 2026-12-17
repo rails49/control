@@ -465,9 +465,11 @@ commands ride the bus as gestures that take a train, keep it held, turn its
 speed, brake it, put it in shunting and switch its functions. A throttle holds
 at most one train, and at most one throttle holds a train, which it drives at
 any time, granted move or not.
-Released, the train stops in manual driving mode; in automatic it keeps its
-speed until its move ends, and is driven on if it stands
-([THROTTLE.md](docs/ui/THROTTLE.md), ADR-0089).
+Released, the train stops in manual driving mode. In automatic, mid-move, it
+keeps its speed at the release, held to its **speed limit**, or is given the
+limit if it stands, and the app then drives it as any other
+([layout/README.md](docs/layout/README.md#who-drives-and-a-persons-throttle),
+[THROTTLE.md](docs/ui/THROTTLE.md), ADR-0089).
 _Avoid_: cab, controller, regulator, traction (what a decoder does with a
 speed), driver (an app)
 
