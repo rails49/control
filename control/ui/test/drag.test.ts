@@ -282,6 +282,7 @@ describe("the run view's machine", () => {
       showName: (block) => {
         named.push(block);
       },
+      now: () => 0,
     });
     return { sent, lifted, thrown, pressed, named, it };
   }
@@ -534,6 +535,7 @@ describe("the run view's machine", () => {
         pressWidget: () => undefined,
         onRoster: () => false,
         showName: () => undefined,
+        now: () => 0,
       });
       it.down(SW, at(OVER_CANVAS));
       painting = { ...POINTS, offered: new Map() };
@@ -737,6 +739,184 @@ describe("the run view's machine", () => {
     it("is not taken hold of in a block its name is not in", () => {
       const { it } = machine(CROSSING);
       expect(it.down(on("b", 0.5), press)).toBe("quiet");
+    });
+  });
+
+  /**
+   * A hold during a drag marks a via (#2109): the pointer still over a block
+   * for half a second, by the measure the canvas uses for a long press. The
+   * machine reads the time from the clock it is handed, and the canvas calls
+   * `tick` when `wake` says to.
+   */
+  describe("a hold during a drag", () => {
+    /** `a` with `t1` in it, and free `b`, `c` and `d` below it, each x 0…6. */
+    const FOUR: Painted = {
+      ...PAINTED,
+      drawing: {
+        ...DRAWING,
+        symbols: {
+          ...DRAWING.symbols,
+          c: { kind: "block", at: [0, 4], length: 1000 },
+          d: { kind: "block", at: [0, 6], length: 1000 },
+        },
+      },
+    };
+    const onC = (along: number) => ({ x: along * 6, y: 4.5 });
+    const onD = (along: number) => ({ x: along * 6, y: 6.5 });
+
+    /** A machine over four blocks, its clock at `clock.now`, with a drag
+     *  from `t1` already carried off its block. */
+    function dragging(touch = false) {
+      const clock = { now: 0 };
+      const sent: Drop[] = [];
+      const it = schedulingMachine(new Drag(), {
+        painted: () => FOUR,
+        submit: (drop) => {
+          sent.push(drop);
+        },
+        remove: () => undefined,
+        throwPoint: () => undefined,
+        pressWidget: () => undefined,
+        onRoster: () => false,
+        showName: () => undefined,
+        now: () => clock.now,
+      });
+      it.down(on("a", 0.5), { ...press, touch, screen: { x: 0, y: 0 } });
+      /** The pointer moved to `point`, `screen` pixels across, at `ms`. */
+      const move = (point: { x: number; y: number }, screen: number, ms: number) => {
+        clock.now = ms;
+        it.moved(point, { x: screen, y: 0 });
+      };
+      /** The canvas's timer ran out at `ms`. */
+      const tick = (ms: number) => {
+        clock.now = ms;
+        return it.tick!();
+      };
+      return { it, sent, move, tick };
+    }
+
+    it("marks a block the pointer rests on for half a second, and not sooner", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.5), 100, 1000);
+      expect(it.wake).toBe(500);
+      expect(tick(1400)).toBe("quiet");
+      expect(it.marks?.via).toBeUndefined();
+      expect(tick(1500)).toBe("render");
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.A", "b.B"] });
+    });
+
+    it("marks the end an outer third names, and the bare block for the middle", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.1), 100, 0);
+      tick(500);
+      move(onC(0.9), 200, 1000);
+      tick(1500);
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.A", "c.B"] });
+    });
+
+    it("unmarks a marked block on a second hold, after the pointer has strayed", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.5), 100, 0);
+      tick(500);
+      move(on("b", 0.9), 200, 1000);
+      expect(tick(1500)).toBe("render");
+      expect(it.marks?.via).toBeUndefined();
+    });
+
+    it("marks once however long the pointer rests", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.5), 100, 0);
+      tick(500);
+      expect(it.wake).toBeNull();
+      expect(tick(2000)).toBe("quiet");
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.A", "b.B"] });
+    });
+
+    it("keeps resting through a wobble within a finger's slop", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.5), 100, 0);
+      move(on("b", 0.52), 110, 300);
+      expect(it.wake).toBe(200);
+      tick(500);
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.A", "b.B"] });
+    });
+
+    it("marks nothing on the train's own block or on bare paper", () => {
+      const { it, move, tick } = dragging();
+      move({ x: 20, y: 20 }, 100, 0);
+      tick(500);
+      move(on("a", 0.9), 200, 1000);
+      tick(1500);
+      expect(it.marks?.via).toBeUndefined();
+    });
+
+    it("begins no hold before the press has strayed", () => {
+      const { it, move } = dragging(true);
+      move(on("a", 0.5), 5, 0);
+      expect(it.wake).toBeNull();
+    });
+
+    it("marks with a finger as with a mouse", () => {
+      const { it, move, tick } = dragging(true);
+      move(on("b", 0.1), 100, 0);
+      tick(500);
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.A"] });
+    });
+
+    it("drops with the vias in the order they were marked", () => {
+      const { it, sent, move, tick } = dragging();
+      move(onC(0.1), 100, 0);
+      tick(500);
+      move(on("b", 0.5), 200, 1000);
+      tick(1500);
+      move(onD(0.9), 300, 2000);
+      it.up(onD(0.9), { x: 300, y: 0 });
+      expect(sent).toEqual([{ train: "t1", block: "d", dest: ["d.B"], via: ["c.A", "b"] }]);
+    });
+
+    it("drops a loop on the train's own block with one via marked", () => {
+      const { it, sent, move, tick } = dragging();
+      move(onC(0.9), 100, 0);
+      tick(500);
+      move(on("a", 0.5), 200, 1000);
+      expect(it.marks?.target).toEqual({ block: "a", ends: ["A", "B"] });
+      it.up(on("a", 0.5), { x: 200, y: 0 });
+      expect(sent).toEqual([{ train: "t1", block: "a", dest: ["a.A", "a.B"], via: ["c.B"] }]);
+    });
+
+    it("drops nothing on the train's own block with no via marked", () => {
+      const { it, sent, move, tick } = dragging();
+      move(on("b", 0.5), 100, 0);
+      tick(500);
+      move(on("b", 0.5), 200, 1000);
+      tick(1500);
+      move(on("a", 0.5), 300, 2000);
+      it.up(on("a", 0.5), { x: 300, y: 0 });
+      expect(sent).toEqual([]);
+    });
+
+    it("drops what a drag drops with no hold, with no via", () => {
+      const { it, sent, move, tick } = dragging();
+      move(onC(0.5), 100, 0);
+      tick(400);
+      move(on("b", 0.9), 200, 400);
+      it.up(on("b", 0.9), { x: 200, y: 0 });
+      expect(sent).toEqual([{ train: "t1", block: "b", dest: ["b.B"] }]);
+    });
+
+    it("draws no via once the drag is dropped or abandoned", () => {
+      const { it, move, tick } = dragging();
+      move(on("b", 0.5), 100, 0);
+      tick(500);
+      it.up(on("b", 0.5), { x: 100, y: 0 });
+      expect(it.marks).toBeNull();
+      it.down(on("a", 0.5), press);
+      expect(it.marks?.via).toBeUndefined();
+      move(on("b", 0.5), 100, 1000);
+      tick(1500);
+      it.left();
+      expect(it.marks).toBeNull();
+      expect(it.wake).toBeNull();
     });
   });
 

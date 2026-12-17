@@ -177,6 +177,8 @@ export class TcCanvas extends LitElement {
   } | null = null;
   /** The pointer whose long press opened the menu, until it lifts. */
   private menuOpenedBy: number | null = null;
+  /** The timer that calls the machine's `tick` when its `wake` runs out. */
+  private waking: ReturnType<typeof setTimeout> | null = null;
 
   private watch = new ResizeObserver(() => this.square());
 
@@ -192,6 +194,8 @@ export class TcCanvas extends LitElement {
     this.naming = new Set();
     this.stopHolding();
     this.menuOpenedBy = null;
+    if (this.waking !== null) clearTimeout(this.waking);
+    this.waking = null;
     super.disconnectedCallback();
   }
 
@@ -949,8 +953,14 @@ export class TcCanvas extends LitElement {
   private reach(): unknown {
     const reach = this.machine.marks?.reach;
     if (reach === undefined) return nothing;
+    const via = this.machine.marks?.via;
+    const colour = via === undefined ? undefined : this.running?.colours.get(via.train);
+    const vias = (via?.at ?? []).map((end) => {
+      const at = anchorAt(this.document, end);
+      return at === null ? nothing : diamond(at.x, at.y, colour);
+    });
     const { from, to } = reach;
-    return svg`<line class="reach" x1=${from.x} y1=${from.y} x2=${to.x} y2=${to.y} />`;
+    return svg`${vias}<line class="reach" x1=${from.x} y1=${from.y} x2=${to.x} y2=${to.y} />`;
   }
 
   // --- gestures -----------------------------------------------------------
@@ -959,11 +969,26 @@ export class TcCanvas extends LitElement {
    *  outcome that drew something, a wire in progress wants the pointer: the
    *  wireline starts at the press before the first move arrives. */
   private apply(outcome: Outcome, point: Point): void {
+    this.wake();
     if (outcome === "quiet") return;
     if ((this.editing?.pendingFrom ?? null) !== null) this.pointer = point;
     if (outcome === "picked") this.picked();
     else if (outcome === "changed") this.changed();
     else this.requestUpdate();
+  }
+
+  /** The timer for the machine's `tick`, set again for the `wake` it names
+   *  now. */
+  private wake(): void {
+    if (this.waking !== null) clearTimeout(this.waking);
+    this.waking = null;
+    const wait = this.machine.wake ?? null;
+    if (wait === null) return;
+    this.waking = setTimeout(() => {
+      this.waking = null;
+      if (this.machine.tick?.() !== "quiet") this.requestUpdate();
+      this.wake();
+    }, wait);
   }
 
   private down(event: PointerEvent): void {

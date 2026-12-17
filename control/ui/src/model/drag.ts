@@ -40,11 +40,14 @@ const TOUCH_SLOP = 12;
 const TOUCH_REACH = 1;
 
 /** What a drop asks for: one block, and the ends the train may enter through
- *  — one for an outer third, both for the middle. */
+ *  — one for an outer third, both for the middle. `via` lists the vias marked
+ *  on the way, in the order marked, each a block end or a bare block for
+ *  either end; it is absent where none was marked. */
 export interface Drop {
   train: string;
   block: string;
   dest: EndRef[];
+  via?: string[];
 }
 
 interface Held {
@@ -58,6 +61,27 @@ interface Held {
 export class Drag {
   private held: Held | null = null;
   private proposal: Drop | null = null;
+  /** The vias marked so far, in the order marked: a block and the ends its
+   *  hold named, one for an outer third, both for the middle. */
+  private marked: { block: string; ends: EndRef[] }[] = [];
+
+  /** The ends of every via marked so far, in the order marked. */
+  get vias(): EndRef[] {
+    return this.marked.flatMap(({ ends }) => ends);
+  }
+
+  /** A hold at `point`: marks the block under it as a via, or unmarks it
+   *  where it is marked. Nothing on bare paper or on the train's own blocks.
+   *  `true` where the marks changed. */
+  mark(drawing: Drawing, review: Review, point: Point): boolean {
+    if (this.held === null) return false;
+    const block = blockAt(drawing, review, point);
+    if (block === null || this.held.own.includes(block)) return false;
+    const kept = this.marked.filter((via) => via.block !== block);
+    if (kept.length < this.marked.length) this.marked = kept;
+    else this.marked.push({ block, ends: endsOf(drawing, block, point) });
+    return true;
+  }
 
   /** The train being dragged, where one is. */
   get train(): string | null {
@@ -123,10 +147,12 @@ export class Drag {
   cancel(): void {
     this.held = null;
     this.proposal = null;
+    this.marked = [];
   }
 
   /** What a drop at `point` asks for: the block under it in thirds, or
-   *  nothing where the drop is one of the train's own blocks or bare paper. */
+   *  nothing on bare paper, or on one of the train's own blocks while no via
+   *  is marked. */
   private proposed(
     drawing: Drawing,
     review: Review,
@@ -134,8 +160,14 @@ export class Drag {
   ): Drop | null {
     if (this.held === null) return null;
     const block = blockAt(drawing, review, point);
-    if (block === null || this.held.own.includes(block)) return null;
-    return { train: this.held.train, block, dest: endsOf(drawing, block, point) };
+    if (block === null) return null;
+    const dest = endsOf(drawing, block, point);
+    if (this.marked.length === 0) {
+      if (this.held.own.includes(block)) return null;
+      return { train: this.held.train, block, dest };
+    }
+    const via = this.marked.map(({ block, ends }) => (ends.length === 1 ? ends[0]! : block));
+    return { train: this.held.train, block, dest, via };
   }
 }
 
@@ -181,6 +213,8 @@ export interface Gestures {
   pressWidget(name: string): void;
   /** Whether a screen point is over the roster pane. */
   onRoster(screen: Point): boolean;
+  /** The time in milliseconds, which a hold is measured on. */
+  now(): number;
   /** A tap on a block carrying a train: the train's name, shown there in
    *  place of its photo for a while (#1018). */
   showName(block: string): void;
@@ -227,11 +261,15 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
   /** The block a train was taken hold of in, while the press may still be a
    *  tap on it. */
   let tapped: { block: string; screen: Point; touch: boolean } | null = null;
+  /** Where a drag's pointer came to rest and since when, once it has left the
+   *  press; `done` once the hold there has marked or unmarked. */
+  let rest: { point: Point; screen: Point; since: number; done: boolean } | null = null;
   /** The press and the drag both dropped, nothing submitted. */
   function abandon(): Outcome {
     pressed = null;
     widget = null;
     tapped = null;
+    rest = null;
     if (drag.train === null) return "quiet";
     drag.cancel();
     return "render";
@@ -241,6 +279,7 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
       pressed = null;
       widget = null;
       tapped = null;
+      rest = null;
       const now = painted();
       if (now === null) return "quiet";
       const name = pressableAt(now.drawing, point);
@@ -274,6 +313,11 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
       if (tapped !== null && strayed(tapped, screen)) tapped = null;
       const now = painted();
       if (now === null || drag.train === null) return "quiet";
+      // The hold that marks a via is measured as a long press is, so it begins
+      // only once the press has strayed and no menu can open (#1275).
+      if (tapped === null && (rest === null || strayed({ screen: rest.screen, touch: true }, screen))) {
+        rest = { point, screen, since: view.now(), done: false };
+      }
       drag.moved(now.drawing, now.review, point);
       return "render";
     },
@@ -283,6 +327,7 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
       pressed = null;
       const tap = tapped;
       tapped = null;
+      rest = null;
       const on = widget;
       widget = null;
       if (now !== null && on !== null) {
@@ -332,6 +377,7 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
       pressed = null;
       widget = null;
       tapped = null;
+      rest = null;
       const standing =
         now === null
           ? null
@@ -340,16 +386,29 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
     },
     shift: () => STILL,
     get marks() {
-      const { from, to, drop } = drag;
-      if (from === null || to === null) return null;
-      if (drop === null || painted() === null) return { reach: { from, to } };
+      const { from, to, drop, train, vias } = drag;
+      if (from === null || to === null || train === null) return null;
+      const via = vias.length === 0 ? {} : { via: { train, at: vias } };
+      if (drop === null || painted() === null) return { reach: { from, to }, ...via };
       return {
         reach: { from, to },
         target: {
           block: drop.block,
           ends: drop.dest.map((end) => (end.endsWith(".A") ? "A" : "B")),
         },
+        ...via,
       };
+    },
+    get wake() {
+      if (rest === null || rest.done) return null;
+      return Math.max(0, rest.since + HELD_FOR - view.now());
+    },
+    tick: () => {
+      const now = painted();
+      if (now === null || rest === null || rest.done) return "quiet";
+      if (view.now() - rest.since < HELD_FOR) return "quiet";
+      rest.done = true;
+      return drag.mark(now.drawing, now.review, rest.point) ? "render" : "quiet";
     },
   };
 }

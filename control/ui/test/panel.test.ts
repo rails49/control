@@ -1488,6 +1488,14 @@ describe("gestures", () => {
     });
   });
 
+  it("carries the vias a drag marked, in order (#2109)", () => {
+    expect(panel().compose("t1", ["b.A"], ["c.B", "d"])).toEqual({
+      train: "t1",
+      dest: ["b.A"],
+      via: ["c.B", "d"],
+    });
+  });
+
   it("composes for a train it has been shown nothing about", () => {
     // Filter-free to the end (#67): the panel refusing a drop would be the
     // panel judging a request, and the scheduler drops what it cannot
