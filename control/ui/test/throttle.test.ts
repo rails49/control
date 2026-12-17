@@ -892,16 +892,16 @@ describe("the slider", () => {
     expect(parts(shell, ".track .tick.lit")).toHaveLength(8);
   });
 
-  it("reads the speed asked as whole km/h and which way the reverser is set", async () => {
+  it("gives the speed asked in whole km/h and which way the reverser is set", async () => {
     const shell = await driving();
     await held(shell);
-    expect(reads(shell, ".asked")).toBe("asked 0");
+    expect(standing(lever(shell)!)).toBe(0);
     expect(reverser(shell)).toBe("forward");
 
     await reversed(shell);
     await moved(shell, 35);
     expect(written().at(-1)).toMatchObject({ payload: { speed: -35 } });
-    expect(reads(shell, ".asked")).toBe("asked 35");
+    expect(standing(lever(shell)!)).toBe(35);
     expect(lever(shell)!.getAttribute("aria-valuetext")).toBe("35 km/h Reverse");
     expect(reverser(shell)).toBe("reverse");
   });
@@ -950,7 +950,7 @@ describe("the slider", () => {
     const track = lever(shell)!;
     expect(written().length).toBe(before);
     expect(top(track)).toBe(120);
-    expect(reads(shell, ".asked")).toBe("asked 200");
+    expect(standing(track)).toBe(200);
     expect(track.getAttribute("style")).toContain("--value: 1");
 
     await key(shell, "ArrowDown");
@@ -992,27 +992,31 @@ async function running(shell: TcApp, speed: number): Promise<void> {
 }
 
 /**
- * The train's speed is the large reading and the speed asked is in small type
- * under it (#1915), with *assumed* by them while no curve row has measured
- * the top speed the slider runs to (#1635).
+ * The train's speed is the large reading and its limit is in small type under
+ * it (#1915), with *assumed* by them while no curve row has measured the top
+ * speed the slider runs to (#1635). The speed asked is in no text.
  */
 describe("the speeds", () => {
-  it("shows the train's speed and the speed asked, and no maximum, top or tuning fields", async () => {
+  it("shows the train's speed and its limit, and no speed asked, maximum, top or tuning fields", async () => {
     const shell = await driving();
     await held(shell);
     await running(shell, 37.4);
     await moved(shell, 60);
 
     expect(reads(shell, ".reading")).toBe("37km/h");
-    expect(reads(shell, ".asked")).toBe("asked 60");
+    expect(reads(shell, ".limit")).toBe("limit 40");
+    expect(standing(lever(shell)!)).toBe(60);
+    for (const root of [throttling(shell), columns(shell)[0]!]) {
+      expect(root.renderRoot.textContent).not.toContain("60");
+    }
     for (const gone of [".maximum", ".top", ".tuning", "input"]) {
       expect(part(shell, gone), gone).toBeNull();
     }
   });
 
-  it("keeps two lines for the speed asked and the limit, so the track stays where it is", () => {
+  it("keeps one line for the limit, so the track stays where it is with no row", () => {
     expect(rule(".under")).toMatch(/line-height:\s*17px/);
-    expect(rule(".under")).toMatch(/min-height:\s*34px/);
+    expect(rule(".under")).toMatch(/min-height:\s*17px/);
   });
 
   it("reads a negative speed without a sign", async () => {
@@ -1022,12 +1026,12 @@ describe("the speeds", () => {
     expect(reads(shell, ".reading")).toBe("42km/h");
   });
 
-  it("reads 0 for a train with no row, the speed asked shown all the same", async () => {
+  it("reads 0 for a train with no row, wherever the slider is", async () => {
     const shell = await driving();
     await held(shell);
     await moved(shell, 35);
     expect(reads(shell, ".reading")).toBe("0km/h");
-    expect(reads(shell, ".asked")).toBe("asked 35");
+    expect(standing(lever(shell)!)).toBe(35);
   });
 
   /** The top is the train's throttle maximum, 250 km/h where `state/speeds`
