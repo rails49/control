@@ -228,8 +228,9 @@ export class TcDriving extends LitElement {
   @state() private braked: string | null = null;
 
   /** Whether the pointer last went down on the button under the slider as
-   *  the brake: the click that follows it coming up is the brake's, and does
-   *  not flip the reverser. */
+   *  the brake: the click that follows it coming up, in the same task, is the
+   *  brake's and does not flip the reverser. False again once that task is
+   *  over, whether a click came or not. */
   private brakeClick = false;
 
   /** The root this panel was drawn in, where an off it says as it is removed
@@ -653,13 +654,19 @@ export class TcDriving extends LitElement {
    * held and not latched, everywhere else. The brake is held and let go of
    * as a momentary function's button is (`heldButton`). It is one button for
    * both, so the click that follows the brake's pointer coming up lands here
-   * and flips nothing (`brakeClick`). A press of the reverser flips it and
-   * sends nothing.
+   * and flips nothing (`brakeClick`). A timer of 0, set as the pointer comes
+   * up, is cancelled or loses its capture, clears `brakeClick` after that
+   * click has had its turn. A press of the reverser flips it and sends
+   * nothing.
    */
   private underSlider(cab: Cab) {
     const brake = this.braked !== null || this.slider > 0 || cab.speed !== 0;
     const way = this.reverse ? "Reverse" : "Forward";
     const letGo = () => this.unbraking();
+    const pointerGone = () => {
+      this.unbraking();
+      setTimeout(() => (this.brakeClick = false));
+    };
     const key = (act: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {
       this.brakeClick = false;
       if (!brake || !HOLD_KEYS.has(event.key)) return;
@@ -679,9 +686,9 @@ export class TcDriving extends LitElement {
           (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
           this.braking(cab);
         }}
-        @pointerup=${letGo}
-        @pointercancel=${letGo}
-        @lostpointercapture=${letGo}
+        @pointerup=${pointerGone}
+        @pointercancel=${pointerGone}
+        @lostpointercapture=${pointerGone}
         @keydown=${key((event) => {
           if (!event.repeat) this.braking(cab);
         })}
