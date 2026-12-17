@@ -12,7 +12,8 @@
  *
  * Then the speed graph of a locomotive's model and car, through the screen
  * (#1636, #1646): where *Speed graph* shows, what the dialog opens at, and
- * what *Apply* and *Cancel* leave in the four fields.
+ * what *Apply* and *Cancel* leave in the four fields. And the link to the
+ * speed profiles beside it (#2088).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,9 +22,10 @@ import "../src/ui/tc-app.js";
 import type { RosterDoc } from "../src/model/store.js";
 import { readRoster, readTrains, saveRoster } from "../src/model/store.js";
 import type { TcApp } from "../src/ui/tc-app.js";
+import type SlButton from "@shoelace-style/shoelace/dist/components/button/button.js";
 import type SlRange from "@shoelace-style/shoelace/dist/components/range/range.js";
 import { mounted, serving, settled, stocking, tabbed, type Answers } from "./support/shell.js";
-import { brokering, loads, stored, unbrokered } from "./support/session.js";
+import { brokering, loads, said, stored, unbrokered } from "./support/session.js";
 
 /** A car for each of the two Krokodils, and a rake of anonymous hoppers behind
  *  one of them: `cars` holds what there is something to say about, and the
@@ -225,6 +227,26 @@ describe("the speed graph", () => {
       ["Re 460 001", true],
       ["EW 1", false],
     ]);
+  });
+
+  it("has the speed profiles linked beside it, also while track power is on", async () => {
+    const shell = await opened();
+    await said(shell, "tc49/layout/state/power", { power: "on" });
+    for (const [list, name] of [
+      ["models", "Re 460"],
+      ["cars", "Re 460 001"],
+    ] as const) {
+      await chosen(shell, list, name);
+      const graph = part(shell, "sl-button.speed-graph") as SlButton;
+      expect(graph.disabled).toBe(true);
+      const link = graph.nextElementSibling as SlButton;
+      expect(link.textContent!.trim()).toBe("Speed profiles");
+      expect(link.disabled).toBe(false);
+      const anchor = link.renderRoot.querySelector("a")!;
+      expect(anchor.getAttribute("href")).toBe("/speed-profiles.pdf");
+      expect(anchor.getAttribute("target")).toBe("_blank");
+      expect(anchor.getAttribute("rel")).toBe("noopener");
+    }
   });
 
   it("opens at the values in force: the car's own where set, else its model's", async () => {

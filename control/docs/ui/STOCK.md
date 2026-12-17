@@ -316,6 +316,11 @@ writes them when it is left. It never writes
 the maximum speed. A field whose slider has not moved is left as it was.
 **Cancel** and the dialog's close change nothing.
 
+**Speed profiles**, a link right of *Speed graph*, opens the figure of the
+speed profiles (GLOSSARY.md, **Speed profiles**) as a PDF in a new tab. The
+figure is the same for every locomotive. The link works while track power is
+on.
+
 **Decoder**: a switch. Turning it on with no functions adds F0 *Headlights*;
 turning it off drops the functions, a function being a bit on a decoder and
 the store refusing functions on a model without one (`lib/stock.py`).

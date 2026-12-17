@@ -57,6 +57,7 @@ import {
 } from "../model/drawing.js";
 import { STOPPING_SPEED_KMH, lengthTrouble, speedTrouble } from "../model/rules.js";
 import { PINS, type Kind } from "../symbols.generated.js";
+import { speedProfiles } from "./speed-profiles.js";
 import { propertiesStyles } from "./tc-properties.styles.js";
 
 /** A block's two speeds, the keys its spec holds them under. */
@@ -246,6 +247,7 @@ export class TcProperties extends LitElement {
         <sl-option value="far">At the far sensor</sl-option>
         <sl-option value="centered">Centered</sl-option>
       </sl-select>
+      ${speedProfiles()}
     `;
   }
 
