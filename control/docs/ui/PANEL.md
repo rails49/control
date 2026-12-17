@@ -855,7 +855,8 @@ where it stands.
 | a roster row | a block | place the train there, or move it there by hand |
 | a train's marker | the roster pane | take the train off the layout |
 | a train's marker | another block | a request for that train |
-| a train's marker | its own block | nothing: the cancel gesture |
+| a train's marker | its own block, a via marked | a loop request back to that block |
+| a train's marker | its own block, no via marked | nothing: the cancel gesture |
 
 Deciding by the run's state instead would make one motion mean two things
 depending on a word in the band, and would cost queuing a request while the
@@ -874,7 +875,29 @@ half for the A end, the B half for the B end, the whole body for both
 ([#896](https://github.com/rails49/control/issues/896)). The shade is on the
 block itself, not a ring at its pin, so among blocks close together it cannot
 read as a neighbour's. Dropping on the train's own
-block abandons the drag and writes nothing. The departure end is never part
+block abandons the drag and writes nothing, unless a via is marked.
+
+**Holding still during the drag marks a via**
+([#2109](https://github.com/rails49/rails49/issues/2109)). Once the pointer
+has left the train's block by more than the slop, resting over a block for
+half a second, within 12 screen pixels as for a long press, marks that block
+as a via. The third held over names an end as for a drop: an outer third the
+end the train enters by, the middle third either end. Holding again over a
+marked block unmarks it. One hold changes the mark once; the next begins after
+the pointer has moved more than 12 pixels. A hold over the train's own block
+or over bare paper does nothing. A via marked this way is one block, and a
+drag may mark any number of them. While the drag is in flight each marked end
+is drawn as the open diamond of a via end, in the train's colour. The drop
+adds `via` to `request_wanted`: the vias in the order marked, each
+`<block>.A`, `<block>.B` or the bare block. A drop on the train's own block
+with a via marked asks for that block, which is the loop: out through the vias
+and back. A drag with no hold publishes `{train, dest}` with no `via`. With a
+finger the hold marks a via and opens no menu: the long press that opens the
+menu ends when the finger leaves the press, and the hold begins only then.
+A pause of half a second over the drop block before the release is a hold,
+so that block is marked as a via too.
+
+The departure end is never part
 of the gesture: it is the train's **facing** end, which the scheduler holds
 and the dispatcher never sees ([ADR-0019](../adr/0019-facing-is-scheduler-state.md)). Neither is the
 request id, which the scheduler mints. One drag names one
