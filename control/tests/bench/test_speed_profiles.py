@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tc49.bench.speed_profiles import profiles, recorded
+from tc49.bench.speed_profiles import clear_road, profiles, recorded
 from tests.harness import ROOT
 
 COMMITTED = ROOT / "benchmarks" / "expected" / "speed-profiles.json"
@@ -35,122 +35,140 @@ def test_the_example_train_accelerates_at_20_and_slows_at_35() -> None:
     assert (given["acceleration"], given["deceleration"]) == (20.0, 35.0)
 
 
-def test_a_changed_creep_speed_moves_the_rows_of_scenario_2(
+def test_the_twelve_scenarios_and_their_order() -> None:
+    assert [each["title"] for each in committed()["scenarios"]] == [
+        "1. Clear road",
+        "2. The first block gives a passing speed",
+        "3. The second block gives a passing speed",
+        "4. A passing speed, then a lower one",
+        "5. A passing speed, then a higher one",
+        "6. A centered stop, at the block's stopping speed",
+        "7. A far stop, coming in below the block's stopping speed",
+        "8. Starting from mid-block, in a block that gives a passing speed",
+        "9. Behind a slower train: the far signal leaves stop",
+        "10. A short block",
+        "11. A throttle: lever, coasting and brake",
+        "12. A throttle in shunting",
+    ]
+
+
+def test_a_changed_creep_speed_moves_the_rows_of_a_far_stop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr("tc49.layout.momentum.CREEP_SPEED_KMH", 5.0)
-    now = json.loads(recorded(profiles()))["scenarios"][1]
-    assert now["rows"] != committed()["scenarios"][1]["rows"]
+    (now,) = json.loads(recorded([clear_road()]))["scenarios"]
+    assert now["rows"] != committed()["scenarios"][0]["rows"]
 
 
 # --- what each committed scenario shows ---------------------------------------
 #
-# A row of scenarios 1 to 8 is [seconds, front, speed, limit, aspect], and of
-# 9 and 10 [seconds, speed, lever].
+# A row of scenarios 1 to 10 is [seconds, front, speed, limit, aspect], and of
+# 11 and 12 [seconds, speed, lever].
 
 
 def rows(scenario: int) -> list[list[Any]]:
     return committed()["scenarios"][scenario - 1]["rows"]
 
 
-def sensors(block: str) -> tuple[int, int]:
+def sensors(block: str, transit: int | None = None) -> tuple[int, int]:
     """Where the entry sensor and the far sensor of `block` are, in mm along
     a line of blocks `a`, `b` and so on, each of the parameters' length, with
-    a transit of the parameters' length between two."""
+    `transit` mm between two, the parameters' where None."""
     given = committed()["parameters"]
-    entry = "abcdef".index(block) * (given["block_mm"] + given["transit_mm"])
+    between = given["transit_mm"] if transit is None else transit
+    entry = "abcdef".index(block) * (given["block_mm"] + between)
     return entry, entry + given["block_mm"]
+
+
+def speeds(scenario: int, begins: float, ends: float) -> list[float]:
+    """The speeds while the front is from `begins` to `ends`."""
+    return [speed for _, front, speed, *_ in rows(scenario) if begins <= front <= ends]
 
 
 def speeds_in(scenario: int, block: str) -> list[float]:
     """The speeds while the front is between `block`'s two sensors."""
-    entry, far = sensors(block)
-    return [speed for _, front, speed, _, _ in rows(scenario) if entry <= front <= far]
+    return speeds(scenario, *sensors(block))
 
 
-def test_1_runs_at_maximum_speed_and_makes_a_far_stop_in_f() -> None:
-    (c, _), (f, far) = sensors("c"), sensors("f")
-    assert {speed for _, front, speed, _, _ in rows(1) if c <= front <= f} == {80.0}
-    _, front, speed, _, _ = rows(1)[-1]
+def stands_at(scenario: int, far: int) -> bool:
+    """Whether the train ends standing, its front at the sensor at `far`."""
+    _, front, speed, *_ = rows(scenario)[-1]
+    return speed == 0.0 and far <= front <= far + 20
+
+
+def test_1_runs_at_its_maximum_speed_and_makes_a_far_stop_in_d() -> None:
+    (b, _), (d, far) = sensors("b"), sensors("d")
+    assert set(speeds(1, b, d)) == {80.0}
+    assert stands_at(1, far)
+
+
+def test_2_is_held_to_the_passing_speed_up_to_the_far_sensor_of_b() -> None:
+    _, far = sensors("b")
+    assert max(speeds(2, 0, far)) == 20.0
+    assert set(speeds_in(2, "c")) == {80.0}
+
+
+def test_3_passes_c_at_its_passing_speed_between_two_stretches_at_80() -> None:
+    assert set(speeds_in(3, "b")) == {80.0}
+    assert set(speeds_in(3, "c")) == {20.0}
+    (_, far), (d, _) = sensors("c"), sensors("d")
+    assert speeds(3, far, d)[-1] == 80.0
+
+
+def test_4_passes_b_at_40_and_c_at_20() -> None:
+    assert set(speeds_in(4, "b")) == {40.0}
+    assert set(speeds_in(4, "c")) == {20.0}
+
+
+def test_5_passes_b_at_20_and_c_at_40() -> None:
+    assert set(speeds_in(5, "b")) == {20.0}
+    assert set(speeds_in(5, "c")) == {40.0}
+
+
+def test_6_holds_the_stopping_speed_in_d_and_stands_at_its_middle() -> None:
+    assert speeds_in(6, "d").count(40.0) > 1
+    entry, far = sensors("d")
+    front_at = (entry + far + committed()["parameters"]["train_mm"]) / 2
+    _, front, speed, *_ = rows(6)[-1]
     assert speed == 0.0
-    assert far <= front <= far + 20
+    assert front_at - 20 <= front <= front_at + 20
 
 
-def test_2_only_slows_from_the_entry_sensor_of_b_to_creep_speed() -> None:
-    slowing = speeds_in(2, "b")
-    assert all(later <= earlier for earlier, later in pairwise(slowing))
-    assert slowing[0] > 10.0
-    assert slowing[-1] == 10.0
+def test_7_comes_into_d_below_its_stopping_speed_and_speeds_up_to_it() -> None:
+    entry, far = sensors("d", transit=50)
+    in_d = speeds(7, entry, far)
+    assert in_d[0] < 40.0
+    # It is at 40 for 0.1 s, between two rows.
+    assert max(in_d) == pytest.approx(40.0, abs=0.5)
+    assert stands_at(7, far)
 
 
-def test_3_is_held_to_the_stopping_speed_in_b() -> None:
-    assert max(speeds_in(3, "b")) <= 30.0
+def test_8_starts_mid_block_and_is_held_to_the_passing_speed_of_a() -> None:
+    assert rows(8)[0][1] == 800
+    assert max(speeds_in(8, "a")) == 20.0
+    assert set(speeds_in(8, "b")) == {80.0}
 
 
-def test_4_slows_for_the_stop_signal_of_c_and_speeds_up_once_it_leaves_stop() -> None:
+def test_9_slows_for_the_stop_signal_of_c_then_goes_to_its_passing_speed() -> None:
     entry, far = sensors("c")
-    in_c = [row for row in rows(4) if entry <= row[1] <= far]
+    in_c = [row for row in rows(9) if entry <= row[1] <= far]
     slowing = [speed for *_, speed, _, aspect in in_c if aspect == "stop"]
     after = [speed for *_, speed, _, aspect in in_c if aspect != "stop"]
     assert in_c[0][4] == "stop" and in_c[-1][4] != "stop"
     assert len(slowing) > 1
     assert all(later < earlier for earlier, later in pairwise(slowing))
-    assert after[0] > slowing[-1]
-    assert all(later >= earlier for earlier, later in pairwise(after))
+    assert after[0] > 20.0
+    assert set(after[after.index(20.0) :]) == {20.0}
 
 
-def before(scenario: int, block: str) -> list[list[Any]]:
-    """The rows while the front is in the transit into `block`."""
-    entry, _ = sensors(block)
-    transit = committed()["parameters"]["transit_mm"]
-    return [row for row in rows(scenario) if entry - transit < row[1] < entry]
-
-
-def test_6_slows_to_the_passing_speed_of_c_in_the_transit_before_it() -> None:
-    in_transit = before(6, "c")
-    assert {(limit, aspect) for *_, limit, aspect in in_transit} == {(20.0, "caution")}
-    slowing = [speed for _, _, speed, _, _ in in_transit]
-    assert slowing[0] > 20.0 and slowing[-1] == 20.0
-    assert all(later <= earlier for earlier, later in pairwise(slowing))
-    assert set(speeds_in(6, "c")) == {20.0}
-
-
-def test_6_goes_back_to_its_maximum_speed_from_the_far_sensor_of_c() -> None:
-    in_transit = before(6, "d")
-    assert {(limit, aspect) for *_, limit, aspect in in_transit} == {(80.0, "stop")}
-    assert in_transit[-1][2] == 80.0
-
-
-def test_7_runs_the_transit_into_c_at_its_maximum_speed_and_stops_in_c() -> None:
-    """`c` gives the passing speed of scenario 6, and its far signal shows
-    `stop`."""
-    in_transit = before(7, "c")
-    assert {tuple(row[2:]) for row in in_transit} == {(80.0, 80.0, "stop")}
-    slowing = speeds_in(7, "c")
-    assert slowing[0] > 70.0
-    assert all(later <= earlier for earlier, later in pairwise(slowing))
-    _, far = sensors("c")
-    _, front, speed, _, _ = rows(7)[-1]
-    assert speed == 0.0
-    assert far <= front <= far + 20
-
-
-def test_8_stands_with_its_middle_at_the_middle_of_c() -> None:
-    entry, far = sensors("c")
-    front_at = (entry + far + committed()["parameters"]["train_mm"]) / 2
-    _, front, speed, _, _ = rows(8)[-1]
-    assert speed == 0.0
-    assert front_at - 20 <= front <= front_at + 20
-
-
-def test_9_coasts_at_5_km_h_per_second_once_the_lever_is_lowered() -> None:
-    coasting = [(at, speed) for at, speed, lever in rows(9) if speed > lever == 40.0]
+def test_11_coasts_at_5_km_h_per_second_once_the_lever_is_lowered() -> None:
+    coasting = [(at, speed) for at, speed, lever in rows(11) if speed > lever == 40.0]
     (began, fastest), (ended, slowest) = coasting[0], coasting[-1]
     assert fastest > 75.0 and slowest < 45.0
     rate = (fastest - slowest) / (ended - began)
     assert rate == pytest.approx(5.0, abs=0.05)
 
 
-def test_10_never_passes_30_while_shunting() -> None:
+def test_12_never_passes_30_while_shunting() -> None:
     shunting_until = 10.0
-    assert max(speed for at, speed, _ in rows(10) if at < shunting_until) == 30.0
+    assert max(speed for at, speed, _ in rows(12) if at < shunting_until) == 30.0
