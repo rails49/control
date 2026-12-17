@@ -215,6 +215,29 @@ def _standing_refusal(train: str, state: ReadOnlyState) -> Refused | None:
     return Refused(Refusal.HELD, [{"resource": block, "holder": ""}])
 
 
+def _increment_obstacle(
+    train: str, route: Route, i: int, state: ReadOnlyState
+) -> tuple[str, str, str] | None:
+    """Why `train` cannot lock the transit at position `i` of `route` and the
+    block beyond it, as `State.obstacle` answers, for the first of the two
+    that has an answer; None if it can.
+
+    A transit or block the route came to at an earlier position and that is
+    still on the train's `occupied` list is one it has not released from
+    that time: the answer is `held`, naming it, with holder ""."""
+    occupying = state.occupied.get(train, ())
+    for resource, earlier in (
+        (route.transits[i], route.transits[:i]),
+        (route.blocks[i + 1], route.blocks[: i + 1]),
+    ):
+        if resource in earlier and resource in occupying:
+            return (Refusal.HELD, resource, "")
+        found = state.obstacle(resource, train)
+        if found is not None:
+            return found
+    return None
+
+
 class FullRoute:
     """The baseline: launch locks the entire route or refuses; grant walks
     the already-locked route, asking only that the block it moves into does
@@ -337,14 +360,7 @@ class Incremental:
         active = state.active[train]
         i = active.cur_index
         transit, into = active.route.transits[i], active.route.blocks[i + 1]
-        blocking = next(
-            (
-                found
-                for resource in (transit, into)
-                if (found := state.obstacle(resource, train)) is not None
-            ),
-            None,
-        )
+        blocking = _increment_obstacle(train, active.route, i, state)
         if blocking is None:
             cur, rem, idle, held = safety_view(state, skip=train)
             cur[train] = into  # mid-transit: the far block (Lemma 1)
@@ -384,7 +400,7 @@ class Incremental:
         if i + 1 >= len(route.transits):
             return []  # the route ends within one block of here
         transit, into = route.transits[i + 1], route.blocks[i + 2]
-        if any(state.obstacle(r, train) is not None for r in (transit, into)):
+        if _increment_obstacle(train, route, i + 1, state) is not None:
             return []
         cur, rem, idle, held = safety_view(state, skip=train)
         cur[train] = route.blocks[i + 1]
