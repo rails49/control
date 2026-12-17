@@ -287,6 +287,12 @@ be standing at.
 
 ## The traction write
 
+![Speed of a train in nine situations, against where its front is and against time](speed-profiles.svg)
+
+The figure shows the speed this app writes to a train in nine situations, on
+a line of blocks with a model of the train in place of the track, and
+`uv run tc49 speed-profiles` draws it again.
+
 On a `move` it acts on, this app publishes
 `tc49/layout/state/wanted/traction/<addr>` for every car of the train that has
 an address, at the train's speed limit where its front is, and

@@ -271,9 +271,16 @@ src/tc49/
                             `tc49 readings --broker … --railroad … --store …`
                             publishes what a person types;
                             `tc49 generate` rewrites every TypeScript
-                            file the UI is handed rather than keeps by hand
+                            file the UI is handed rather than keeps by hand;
+                            `tc49 speed-profiles` records the speed profiles
+                            and draws their figure
                 sweep.py    the seeded workload generator and the fixed grid
                 metrics.py  metrics(trace) -> Metrics
+                speed_profiles.py  profiles() — `layout`, the scheduler and
+                            the dispatcher on a line of blocks with a model of
+                            the train, run through nine scenarios
+                speed_figure.py  draw — the figure of those runs, with
+                            matplotlib, a development dependency
   stop_test/    plan.py     Plan — what one stop test does
                 program.py  StopTest — drive a train between two blocks on a
                             throttle and measure each stop; refusal
@@ -308,7 +315,9 @@ bench/                      the harness's inputs, the store `tc49 bench`,
   catalogue/                <model>.yaml — what a product is
   scenarios/<layout>/       <scenario>.scenario.yaml — the harness's placement
                             and request lists
-benchmarks/expected/        <name>.json — golden numbers, asserted in pytest
+benchmarks/expected/        <name>.json — golden numbers, asserted in pytest;
+                            speed-profiles.json — the rows of the speed
+                            profiles, asserted the same way
 out/                        sweep JSONL, gitignored
 ```
 
@@ -391,7 +400,7 @@ tests/
   dispatcher/  test_routing  test_safety  test_incremental
                test_request_list  test_main
   bench/       test_metrics  test_sweep  test_cli  test_benchmarks
-               test_detector  test_readings
+               test_detector  test_readings  test_speed_profiles
   simulator/   test_move  test_power  test_placement  test_pacing  test_live
                test_reading  test_cv_request  test_main
   layout/      test_align  test_move  test_aspects  test_power  test_reading
