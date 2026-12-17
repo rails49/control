@@ -25,6 +25,7 @@ dev = [
     "hypothesis>=6.165.8",
     "pytest-xdist>=3.8.0",
     "rails49-testing",
+    "matplotlib>=3.11.2",
 ]
 
 [build-system]
