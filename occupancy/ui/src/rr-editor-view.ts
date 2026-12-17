@@ -494,7 +494,6 @@ export class RREditorView extends LitElement {
       this._imageUrls.forEach(revokeImageUrls);
       this._imageUrls = new Map();
       this._unreadable = new Set();
-      // A pass that still waits on the old archive must not hold up this one's.
       this._reading = null;
       this._fitZoom();
       this._framed = null;
@@ -1037,8 +1036,8 @@ export class RREditorView extends LitElement {
 
   /** A drag that ends back inside the click slop is not a click. */
   private async _onViewerPointerUp(e: CustomEvent<ViewerPointerDetail>) {
-    // One `pointerId` covers every mouse button, so another button's release can
-    // come during a left drag.
+    // One `pointerId` covers every mouse button, so the release can be another
+    // button's.
     if (!isPrimaryButton(e.detail.originalEvent)) return;
 
     const gesture = this._current(e);
@@ -1380,7 +1379,6 @@ export class RREditorView extends LitElement {
 
   private _renderFitControl() {
     if (this._zoom === null) return '';
-    // A phone has no Escape key.
     return html`<sl-tooltip content="Zoom to fit (Esc)" placement="left">
       <sl-icon-button
         class="fit-control"

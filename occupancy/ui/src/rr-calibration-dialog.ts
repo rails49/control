@@ -67,7 +67,7 @@ export class RRCalibrationDialog extends LitElement {
   `,
   ];
 
-  /** Opens the dialog with the fields at `world`, and resolves once they can be typed into. */
+  /** Opens the dialog with the fields at `world`. Resolves before the dialog is on screen. */
   public async show(
     world: WorldPoint = ORIGIN,
     options: { mode?: CalibrationDialogMode } = {}

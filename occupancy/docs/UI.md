@@ -983,7 +983,7 @@ nothing and says why.
 `serviceCamera.next()` asks `latest` with `after` set to the last `frame_id` it saw, and asks again
 on an answer repeating that id, so the frame is newer than any the page has seen. Its `watch` asks
 every `WATCH_INTERVAL_MS` whether the answer carries a frame, which is what disables the button; it
-runs only while the editor is shown on a writable service page. It decodes nothing.
+runs only in Label, on the box's own archive, where that takes writes. It decodes nothing.
 
 `bin/live-stub.mjs` is a stand-in service for checking this by hand on a device, and serves the built
 page from the same origin because `/live` has to be. It is not the service — occupancy-service
@@ -1320,11 +1320,12 @@ built files into `ui/node_modules` at each install, and the gate installs on eve
 * `rr-app` declares the chrome on look's elements. `look-band` names the UI, "occupancy", and holds
   `look-about` (the layout's name and scale, absent with nothing loaded), a `look-reading` with the
   archive's DPT, or "Not calibrated", while one is loaded (#1857), a `look-reading` naming
-  the occupancy service where the archive takes writes, in Live the service delay's `look-reading`
+  the occupancy service, or the corpus archive open, where the archive takes writes, in Live the service delay's `look-reading`
   (§ Frames and results come from sources, #1879), and `look-gear` for the settings dialog.
   `look-rail` holds the four views, then, in Setup, Label and Review, History and, while a
-  manifest is loaded, Tools, and in Review the Review group. Live has the Live group (§ Frames and results come from sources). A read-only service has no History, Tools or
-  Review (#381). The page with no service has the band alone, with no gear and no rail.
+  manifest is loaded, Tools, in Setup Reference, and in Review or with a corpus archive open Corpus.
+  Live has the Live group (§ Frames and results come from sources). A read-only service has no
+  History, Tools or Reference (#381). The page with no service has the band alone, with no gear and no rail.
 * The rail is `rr-app`'s and the tool state is the session's. The rail reads the tool, whether DPT
   resolves and the image on screen from the session, and a press calls `session.selectTool`.
 * Status text is a toast, `rr-app`'s own `sl-alert`. There is no unsaved mark and no source link.

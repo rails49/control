@@ -233,7 +233,7 @@ export function occupancyService(base: string = LIVE_BASE): FrameSource & Result
     stream.onopen = () => {
       connects++;
       // The first connect follows the read in `open()`, and reads again only
-      // where that one failed.
+      // where no layout is held.
       if (connects > 1 || layout === null) void refresh();
     };
     stream.onerror = () => {
