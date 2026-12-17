@@ -101,9 +101,8 @@ class Run:
     blocks: dict[str, tuple[float, float]]
     """Block to where its entry sensor and its far sensor are, in mm along the
     line."""
-    passing: dict[str, float]
-    """Block to the passing speed it gives, a block that gives none left
-    out."""
+    given: dict[str, dict[str, float | str]]
+    """Block to what the scenario gives it, empty where it gives nothing."""
     stopping: dict[str, float]
     """Block to its stopping speed."""
     maximum: float
@@ -122,6 +121,9 @@ class Run:
     far_stop: str | None = None
     """The block the train is asked to and makes a far stop in, None where it
     makes none."""
+    shares_axis: bool = False
+    """Whether its distance panel has one x axis with the other runs that say
+    so."""
 
 
 class Line:
@@ -136,10 +138,13 @@ class Line:
         standing: dict[str, str],
         stock: dict[str, dict[str, float]] | None = None,
         driving: str = "automatic",
+        transit_mm: float = TRANSIT_MM,
+        mid_block: bool = False,
     ) -> None:
         """`blocks` is each block to what it gives, a length of `BLOCK_MM`
         where it gives none. `standing` is train to the block it stands in,
-        its front just past that block's far sensor. `stock` is train to the
+        its front just past that block's far sensor. With `mid_block`
+        `express` stands in the middle of its block. `stock` is train to the
         fields of its locomotive that differ from `PARAMETERS`."""
         self._names = list(blocks)
         layout = Layout.from_document(
@@ -162,12 +167,7 @@ class Line:
             far = entry + layout.blocks[name]
             self._sensors[f"{name}.A"], self._sensors[f"{name}.B"] = entry, far
             spans[name] = (entry, far)
-            entry = far + TRANSIT_MM
-        passing = {
-            name: float(given["passing_speed"])
-            for name, given in blocks.items()
-            if "passing_speed" in given
-        }
+            entry = far + transit_mm
         self._layout = layout
 
         self._by_addr = {str(3 + nth): train for nth, train in enumerate(standing)}
@@ -199,7 +199,7 @@ class Line:
             note,
             driving == "manual",
             spans,
-            passing,
+            blocks,
             {
                 name: layout.stopping_speed.get(name, STOPPING_SPEED_KMH)
                 for name in self._names
@@ -217,6 +217,10 @@ class Line:
         self._speed = dict.fromkeys(standing, 0.0)
         self._readings: dict[str, str] = {}
         after = self._names.index(standing[EXPRESS]) + 1
+        if mid_block:
+            entry, far = spans[standing[EXPRESS]]
+            self._front[EXPRESS] = entry + (far - entry + express.length) / 2
+            after -= 1
         self._next = self._names[min(after, len(self._names) - 1)]
         """The block whose far signal is the next ahead of `express`'s front."""
         self._lever = 0.0
@@ -364,63 +368,135 @@ def blocks(
     return {name: given.get(name, {}) for name in names}
 
 
+def four_blocks(
+    title: str,
+    note: str,
+    seconds: float,
+    *,
+    transit_mm: float = TRANSIT_MM,
+    mid_block: bool = False,
+    **given: dict[str, float | str],
+) -> Run:
+    """`express` asked from a to d with nothing else on the line. `given` is
+    as in `blocks`."""
+    line = Line(
+        title,
+        note,
+        blocks("abcd", **given),
+        {EXPRESS: "a"},
+        transit_mm=transit_mm,
+        mid_block=mid_block,
+    )
+    line.requests(EXPRESS, "d.A")
+    run = line.runs(seconds)
+    run.shares_axis = True
+    return run
+
+
 def clear_road() -> Run:
-    line = Line(
-        "1. Clear road: two blocks locked ahead all the way",
-        "Asked from a to f. Nothing else on the line. The train runs at its"
-        " maximum speed and makes a far stop in f.",
-        blocks("abcdef"),
-        {EXPRESS: "a"},
+    return four_blocks(
+        "1. Clear road",
+        "Asked from a to d. Each block gives the defaults. The train runs at its"
+        " maximum speed and makes a far stop in d.",
+        56,
     )
-    line.requests(EXPRESS, "f.A")
-    return line.runs(81)
 
 
-def next_block_only() -> Run:
-    line = Line(
-        "2. Only the next block: its far signal shows stop",
-        "Asked from a to b. The train slows at one rate from b's entry sensor"
-        " to creep speed at the creep point, and is stopped at the far sensor.",
-        blocks("abc"),
-        {EXPRESS: "a"},
+def first_block_passing() -> Run:
+    return four_blocks(
+        "2. The first block gives a passing speed",
+        "Asked from a to d. b gives a passing speed of 20: the train starts up"
+        " to 20 and speeds up to 80 from b's far sensor.",
+        95,
+        b={"passing_speed": 20},
     )
-    line.requests(EXPRESS, "b.A")
-    return line.runs(30)
+
+
+def second_block_passing() -> Run:
+    return four_blocks(
+        "3. The second block gives a passing speed",
+        "Asked from a to d. c gives a passing speed of 20: the train slows to 20"
+        " in the transit before c and speeds up to 80 in the transit to d.",
+        94,
+        c={"passing_speed": 20},
+    )
+
+
+def lower_passing() -> Run:
+    return four_blocks(
+        "4. A passing speed, then a lower one",
+        "Asked from a to d. b gives a passing speed of 40 and c one of 20: the"
+        " train slows from 40 to 20 in the transit before c.",
+        108,
+        b={"passing_speed": 40},
+        c={"passing_speed": 20},
+    )
+
+
+def higher_passing() -> Run:
+    return four_blocks(
+        "5. A passing speed, then a higher one",
+        "Asked from a to d. b gives a passing speed of 20 and c one of 40: the"
+        " train speeds up from 20 to 40 in the transit before c.",
+        107,
+        b={"passing_speed": 20},
+        c={"passing_speed": 40},
+    )
+
+
+def centered() -> Run:
+    return four_blocks(
+        "6. A centered stop, at the block's stopping speed",
+        "Asked from a to d, whose stop position is centered and stopping speed"
+        " 40. The train slows to 40 in d, holds it until its tail is in, then"
+        " brakes for the middle of the block.",
+        48,
+        d={"stop_position": "centered", "stopping_speed": 40},
+    )
 
 
 def comes_in_slowly() -> Run:
-    line = Line(
-        "3. Only the next block, coming in at or below its stopping speed",
-        "As 2, with an acceleration of 1 km/h per second. The train comes"
-        " into b below b's stopping speed, 30, so that is its limit: it"
-        " speeds up to 30 and slows from there.",
-        blocks("abc"),
-        {EXPRESS: "a"},
-        stock={EXPRESS: {"acceleration": 1.0}},
+    return four_blocks(
+        "7. A far stop, coming in below the block's stopping speed",
+        "Asked from a to d. c gives a passing speed of 20, d a stopping speed of"
+        " 40, and transits are 50 mm. The train comes into d at about 37, speeds"
+        " up to 40 and makes a far stop from there.",
+        81,
+        transit_mm=50,
+        c={"passing_speed": 20},
+        d={"stopping_speed": 40},
     )
-    line.requests(EXPRESS, "b.A")
-    return line.runs(66)
+
+
+def from_mid_block() -> Run:
+    return four_blocks(
+        "8. Starting from mid-block, in a block that gives a passing speed",
+        "Asked from a to d, standing centered in a, which gives a passing speed"
+        " of 20. The train runs at 20 to a's far sensor, then speeds up to 80.",
+        68,
+        mid_block=True,
+        a={"passing_speed": 20},
+    )
 
 
 def signal_clears() -> Run:
     line = Line(
-        "4. Behind a slower train: the far signal leaves stop while the train"
-        " slows for it",
-        "Asked from a to d, while a train in d leaves for f at 12 km/h. c's"
-        " far signal shows stop until that train is out of d, then the train"
-        " goes back to its limit.",
-        blocks("abcdef"),
+        "9. Behind a slower train: the far signal leaves stop",
+        "Asked from a to d, while a train in d leaves for f at 12 km/h. c gives a"
+        " passing speed of 20: the train slows for c's far signal, and goes to 20"
+        " once the train ahead is out of d and the signal leaves stop.",
+        blocks("abcdef", c={"passing_speed": 20}),
         {EXPRESS: "a", LOCAL: "d"},
         stock={LOCAL: {"max_speed": 12.0}},
     )
     line.requests(LOCAL, "f.A")
     line.requests(EXPRESS, "d.A")
-    return line.runs(59)
+    return line.runs(67)
 
 
 def short_block() -> Run:
     line = Line(
-        "5. A short block",
+        "10. A short block",
         "Asked from a to c, 450 mm long, with a deceleration of 10 km/h per"
         " second. The train slows at the rate the distance needs: its own"
         " deceleration does not enter a far stop.",
@@ -432,48 +508,9 @@ def short_block() -> Run:
     return line.runs(32)
 
 
-def passes_block() -> Run:
-    line = Line(
-        "6. Passing a block that gives a passing speed",
-        "Asked from a to d. c gives a passing speed of 20, the limit from b's"
-        " far sensor to c's far sensor while c's far signal shows caution."
-        " The train slows in the transit before c.",
-        blocks("abcde", c={"passing_speed": 20}),
-        {EXPRESS: "a"},
-    )
-    line.requests(EXPRESS, "d.A")
-    return line.runs(93)
-
-
-def stops_in_block() -> Run:
-    line = Line(
-        "7. Stopping in a block that gives a passing speed",
-        "As 6, asked from a to c. c's far signal shows stop, so c's passing"
-        " speed of 20 is no limit: the train runs the transit into c at its"
-        " maximum speed and makes a far stop in c.",
-        blocks("abcde", c={"passing_speed": 20}),
-        {EXPRESS: "a"},
-    )
-    line.requests(EXPRESS, "c.A")
-    return line.runs(42)
-
-
-def centered() -> Run:
-    line = Line(
-        "8. A centered stop",
-        "Asked from a to c, whose stop position is centered. The train runs"
-        " at the stopping speed until its tail is in, then brakes for the"
-        " middle of the block.",
-        blocks("abcd", c={"stop_position": "centered"}),
-        {EXPRESS: "a"},
-    )
-    line.requests(EXPRESS, "c.A")
-    return line.runs(37)
-
-
 def lever() -> Run:
     line = Line(
-        "9. A throttle: lever, coasting and brake",
+        "11. A throttle: lever, coasting and brake",
         "Manual driving, no move. Lever to 80, down to 40, brake held and"
         " released, lever to 0.",
         blocks("ab", b={"length": 200000}),
@@ -496,7 +533,7 @@ def lever() -> Run:
 def shunting() -> Run:
     speed = momentum.SHUNTING_SPEED_KMH
     line = Line(
-        "10. A throttle in shunting",
+        "12. A throttle in shunting",
         f"Manual driving. Shunting on: lever to {speed:g} and to 0. Shunting off:"
         f" lever to {speed:g} and to 0.",
         blocks("ab", b={"length": 200000}),
@@ -516,16 +553,18 @@ def shunting() -> Run:
 
 
 def profiles() -> list[Run]:
-    """The ten scenarios, run, in the figure's order."""
+    """The twelve scenarios, run, in the figure's order."""
     return [
         clear_road(),
-        next_block_only(),
+        first_block_passing(),
+        second_block_passing(),
+        lower_passing(),
+        higher_passing(),
+        centered(),
         comes_in_slowly(),
+        from_mid_block(),
         signal_clears(),
         short_block(),
-        passes_block(),
-        stops_in_block(),
-        centered(),
         lever(),
         shunting(),
     ]

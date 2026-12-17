@@ -149,6 +149,7 @@ def _free(
     return (
         along(left if after is None else after) <= begins
         and begins + wide <= along(right)
+        and low >= float(axes.transAxes.transform((0, 0))[1]) * per_pixel
         and not any(
             begins < x * per_pixel < begins + wide and low < y * per_pixel < low + 12
             for x, y in axes.transData.transform(curve).tolist()
@@ -170,6 +171,20 @@ def _placed(
     _label(axes, name, at, (across, up), ha=ha, color=INK, covers=not free)
 
 
+def _settings(given: dict[str, float | str]) -> list[str]:
+    """What a scenario gives a block, as its band names it, a line each."""
+    return [
+        words.format(given[field])
+        for field, words in (
+            ("length", "length {} mm"),
+            ("passing_speed", "passing speed {}"),
+            ("stopping_speed", "stopping speed {}"),
+            ("stop_position", "{}"),
+        )
+        if field in given
+    ]
+
+
 def _limit_name(limit: float, run: Run) -> str | None:
     """The limit's name and value, None where it equals none or more than one
     of the train's maximum speed, a passing speed and a stopping speed of the
@@ -178,7 +193,10 @@ def _limit_name(limit: float, run: Run) -> str | None:
         name
         for name, values in (
             ("maximum speed", [run.maximum]),
-            ("passing speed", run.passing.values()),
+            (
+                "passing speed",
+                [given.get("passing_speed") for given in run.given.values()],
+            ),
             ("stopping speed", run.stopping.values()),
         )
         if limit in values
@@ -234,7 +252,7 @@ def _headed(
 ) -> None:
     """The top of a panel: a strip of the aspect of the far signal ahead of
     the front with each aspect named, and under it each block as a band with
-    its name and the passing speed it gives, and each transit named. `where`
+    its name and what the scenario gives it, and each transit named. `where`
     is a sample's place on the x axis, `spans` each block's extent there and
     `transits` each transit's."""
     left, right = axes.get_xlim()
@@ -246,10 +264,8 @@ def _headed(
         axes.axvspan(entry, far, ymax=0.94, color=BAND, linewidth=0)
         if far - entry <= 0.06 * wide:
             continue
-        label = f"block {name}"
-        if name in run.passing and far - entry > 0.19 * wide:
-            label += f"\npassing speed {run.passing[name]:g}"
-        _named(axes, entry, far, top, label)
+        settings = _settings(run.given[name]) if far - entry > 0.15 * wide else []
+        _named(axes, entry, far, top, "\n".join([f"block {name}", *settings]))
     for begins, ends in transits:
         begins, ends = max(begins, left), min(ends, right)
         if ends - begins > 0.05 * wide:
@@ -295,13 +311,22 @@ def _full_power(axes: Axes, run: Run, where: Callable[[Sample], float]) -> None:
             return
 
 
-def _against_distance(axes: Axes, run: Run) -> None:
+def _extent(run: Run) -> tuple[float, float]:
+    """Where a distance panel of `run` alone begins and ends, in mm along the
+    line."""
+    first, last = run.samples[0].front, run.samples[-1].front
+    ends_in = max(far for entry, far in run.blocks.values() if entry <= last)
+    return first, max(last, ends_in)
+
+
+def _against_distance(axes: Axes, run: Run, extent: tuple[float, float]) -> None:
+    """`extent` is where the panel begins and ends, in mm along the line,
+    without its margins."""
     highest = _highest(run)
     top = highest * HEADROOM
     _styled(axes, top, highest)
     fronts = [sample.front for sample in run.samples]
-    ends_in = max(far for entry, far in run.blocks.values() if entry <= fronts[-1])
-    axes.set_xlim(fronts[0] - 60, max(fronts[-1], ends_in) + 80)
+    axes.set_xlim(extent[0] - 60, extent[1] + 80)
     transits = [
         (far, entry) for (_, far), (entry, _) in itertools.pairwise(run.blocks.values())
     ]
@@ -365,7 +390,7 @@ def _rates(axes: Axes, run: Run) -> None:
                 (
                     [(6, 4, "left"), (-6, -11, "right")]
                     if first < 0
-                    else [(6, -11, "left"), (-6, 4, "right")]
+                    else [(6, -11, "left"), (-6, 4, "right"), (6, -3, "left")]
                 ),
                 curve,
             )
@@ -403,9 +428,12 @@ def _against_time(axes: Axes, run: Run) -> None:
         top = highest * HEADROOM
         _styled(axes, top, highest)
         spans = {
-            name: (run.passed[f"{name}.A"], run.passed.get(f"{name}.B", times[-1]))
+            name: (
+                run.passed.get(f"{name}.A", 0.0),
+                run.passed.get(f"{name}.B", times[-1]),
+            )
             for name in run.blocks
-            if f"{name}.A" in run.passed
+            if f"{name}.A" in run.passed or f"{name}.B" in run.passed
         }
         transits = [
             (run.passed.get(f"{here}.B", 0.0), run.passed[f"{there}.A"])
@@ -430,7 +458,7 @@ def _against_time(axes: Axes, run: Run) -> None:
     if any(run.ahead):
         axes.plot(times, run.ahead, color=AHEAD, linewidth=2)
         axes.text(
-            times[-1] * 0.3,
+            times[-1] * 0.25,
             max(run.ahead) + top * 0.02,
             "the train ahead",
             color=INK,
@@ -457,8 +485,8 @@ def key() -> list[tuple[str, str]]:
         (
             "a block's properties",
             (
-                "passing speed (none unless the scenario says), stopping speed"
-                f" {STOPPING_SPEED_KMH:g}, stop position {FAR}"
+                f"passing speed none, stopping speed {STOPPING_SPEED_KMH:g}, stop"
+                f" position {FAR}, unless the scenario says"
             ),
         ),
         (
@@ -484,7 +512,10 @@ def key() -> list[tuple[str, str]]:
         ),
         (
             "the example",
-            f"blocks {BLOCK_MM} mm, transits {TRANSIT_MM} mm, train {TRAIN_MM} mm",
+            (
+                f"blocks {BLOCK_MM} mm and transits {TRANSIT_MM} mm unless the"
+                f" scenario says, train {TRAIN_MM} mm"
+            ),
         ),
     ]
 
@@ -540,6 +571,11 @@ def _header(figure: Figure, high: float, driven: int) -> None:
             "Under red it is the train's maximum speed, or the block's stopping"
             " speed where that applies."
         ),
+        (
+            "A block's passing speed does not limit a train that stops in it. Its"
+            " stopping speed does not limit a train that passes it, or one that"
+            " comes in above it for a far stop."
+        ),
     ]
     down = 0.87
     for words in legend:
@@ -554,7 +590,7 @@ def _header(figure: Figure, high: float, driven: int) -> None:
         line(0.165, down, numbers)
 
 
-HEADER_IN = 3.95
+HEADER_IN = 4.14
 """The height of the header above the first row of panels, in inches."""
 
 
@@ -567,12 +603,29 @@ def figure_of(runs: list[Run]) -> Figure:
     high = 3.1 * rows + HEADER_IN - 0.5
     figure = Figure(figsize=(15, high), facecolor=SURFACE)
     grid = figure.add_gridspec(
-        rows, 2, hspace=0.72, wspace=0.12, top=1 - HEADER_IN / high, bottom=0.6 / high
+        rows,
+        2,
+        hspace=0.72,
+        wspace=0.12,
+        left=0.065,
+        right=0.97,
+        top=1 - HEADER_IN / high,
+        bottom=0.6 / high,
     )
     _header(figure, high, len(driven))
+    along = [
+        end
+        for run in driven
+        if run.shares_axis
+        for end in itertools.chain(*run.blocks.values())
+    ]
     for row, run in enumerate(driven):
         by_distance = figure.add_subplot(grid[row, 0])
-        _against_distance(by_distance, run)
+        _against_distance(
+            by_distance,
+            run,
+            (min(along), max(along)) if run.shares_axis else _extent(run),
+        )
         _against_time(figure.add_subplot(grid[row, 1]), run)
         _titled(by_distance, run)
     for column, run in enumerate(by_throttle):
