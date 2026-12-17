@@ -410,8 +410,9 @@ _Avoid_: direction, facing (the train's, about its block)
 
 **Priority**:
 Where a train's new request goes in the list of waiting requests: after every
-request of the same or a higher priority, lowest number highest
-([GOALS.md](docs/GOALS.md#dispatching)).
+request of the same or a higher priority, lowest number highest. Among started
+trains, the order in which each is offered its next move and asks for its
+second block ([GOALS.md](docs/GOALS.md#dispatching)).
 _Avoid_: rank, class, weight
 
 **Roster**:
