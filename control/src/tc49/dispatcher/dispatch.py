@@ -238,6 +238,14 @@ def departs_elsewhere(depart: str | None, expected: str | None) -> bool:
     return block_of(depart) != expected
 
 
+def emptied(pruned: Sequence[Mapping[str, object]]) -> Reason:
+    """The rejection for a request whose arrival ends, or the ends of one of
+    its vias, `pruned` left none of, before reachability is asked."""
+    if any(p["reason"] == Reason.NO_FIT for p in pruned):
+        return Reason.NO_FIT
+    return Reason.NO_ENTRY
+
+
 @dataclass
 class State:
     """The dispatcher's state: the lock table and what else it reads. Each
@@ -1030,45 +1038,64 @@ class Dispatcher:
             return
 
         surviving: list[str] = []
-        pruned: list[dict[str, str]] = []
+        pruned: list[dict[str, str | int]] = []
         for end in request.dest:
-            block = block_of(end)
-            if block == expected and not request.vias:
+            if block_of(end) == expected and not request.vias:
                 # Possibly degenerate — the request names the block the train
                 # stands in, accepted whichever end it names (DISPATCH.md);
                 # the first launch attempt decides.
                 surviving.append(end)
-            elif (
-                not self._state.short_blocks
-                and self._state.roster[request.train] > self._state.layout.blocks[block]
-            ):
-                pruned.append({"end": end, "reason": Reason.NO_FIT})
-            elif end not in self._state.layout.end_connection:
-                pruned.append({"end": end, "reason": Reason.NO_ENTRY})
-            else:
+                continue
+            cause = self._unenterable(end, request.train)
+            if cause is None:
                 surviving.append(end)
+            else:
+                pruned.append({"end": end, "reason": cause})
         if not surviving:
-            self._reject(
-                rid,
-                (
-                    Reason.NO_FIT
-                    if any(p["reason"] == Reason.NO_FIT for p in pruned)
-                    else Reason.NO_ENTRY
-                ),
-                request.train,
-            )
+            self._reject(rid, emptied(pruned), request.train)
             return
+        vias: list[tuple[str, ...]] = []
+        for index, via in enumerate(request.vias):
+            dropped: list[dict[str, str | int]] = []
+            kept: list[str] = []
+            for end in via:
+                cause = self._unenterable(end, request.train)
+                if cause is None:
+                    kept.append(end)
+                else:
+                    dropped.append({"end": end, "reason": cause, "via": index})
+            pruned += dropped
+            if not kept:
+                self._reject(rid, emptied(dropped), request.train)
+                return
+            vias.append(tuple(kept))
 
         launch = self._launch_to_come(request)
         if launch is not None:
             origin, depart = launch
+            for index, via in enumerate(vias):
+                kept = []
+                for end in via:
+                    through = (*vias[:index], (end,), *vias[index + 1 :])
+                    if self._reaches(
+                        origin, depart, tuple(surviving), request.train, through
+                    ):
+                        kept.append(end)
+                    else:
+                        pruned.append(
+                            {"end": end, "reason": Reason.UNREACHABLE, "via": index}
+                        )
+                if not kept:
+                    self._reject(rid, Reason.UNREACHABLE, request.train)
+                    return
+                vias[index] = tuple(kept)
             reachable: list[str] = []
             for end in surviving:
                 # With no via, an end in the origin block is the degenerate
                 # case: it has no route to look for, and the launch stage
                 # decides it.
-                if (block_of(end) == origin and not request.vias) or self._reaches(
-                    origin, depart, end, request.train, request.vias
+                if (block_of(end) == origin and not vias) or self._reaches(
+                    origin, depart, (end,), request.train, tuple(vias)
                 ):
                     reachable.append(end)
                 else:
@@ -1086,7 +1113,7 @@ class Dispatcher:
             self._phases,
             priority=self._priority[request.train],
             after=request.after,
-            vias=request.vias,
+            vias=tuple(vias),
         )
         self._list(admitted)
         self._bus.publish(
@@ -1094,7 +1121,7 @@ class Dispatcher:
             {
                 "id": rid,
                 "dest": surviving,
-                "via": [list(via) for via in request.vias],
+                "via": [list(via) for via in vias],
                 "pruned": pruned,
             },
         )
@@ -1191,6 +1218,19 @@ class Dispatcher:
             blocks.append(block_of(request.depart))
         return any(block not in self._state.layout.blocks for block in blocks)
 
+    def _unenterable(self, end: str, train: str) -> Reason | None:
+        """Why the train can never enter a block by `end`: `no_fit` where it
+        does not fit and the settings do not say `short_blocks`, `no_entry`
+        where nothing connects at that end; None where it can."""
+        if (
+            not self._state.short_blocks
+            and self._state.roster[train] > self._state.layout.blocks[block_of(end)]
+        ):
+            return Reason.NO_FIT
+        if end not in self._state.layout.end_connection:
+            return Reason.NO_ENTRY
+        return None
+
     def _has_pending(self, train: str) -> bool:
         """Whether a request of the train's own is still waiting, which is
         what makes both where it will stand and where it will depart from a
@@ -1237,14 +1277,14 @@ class Dispatcher:
         self,
         origin: str,
         depart: str,
-        end: str,
+        arrivals: tuple[str, ...],
         train: str,
         vias: tuple[tuple[str, ...], ...],
     ) -> bool:
         """Whether any whole route out of `origin` by `depart` through `vias`
-        arrives at `end`.
+        arrives at one of `arrivals`.
 
-        A pure function of layout, origin, departure end, vias, arrival end,
+        A pure function of layout, origin, departure end, vias, arrival ends,
         train length and `short_blocks`: asked with no block out of use,
         `candidates` prunes only on fit, which that setting lifts, and on the
         rule against a repeat between points, congestion enters solely as a
@@ -1259,7 +1299,7 @@ class Dispatcher:
                 self._state.layout,
                 origin,
                 depart,
-                (end,),
+                arrivals,
                 self._state.roster[train],
                 1,
                 vias=[frozenset(via) for via in vias],
