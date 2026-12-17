@@ -2,8 +2,9 @@
 with the recorder's own `line`.
 
 In it `express` jumps four times: to 30 km/h as it starts, to 44 km/h after
-a curve row, from 40 to 26.5 km/h in three steps of 4.5 km/h after its far
-signal goes to `stop`, and to 0 from 24.5 km/h at its far sensor's report.
+a timed pass, and a curve row that is not listed, from 40 to 26.5 km/h in
+three steps of 4.5 km/h after its far signal goes to `stop`, and to 0 from
+24.5 km/h at its far sensor's report.
 `freight` runs clean: up to 9 km/h a step at a time, with one step 2.1 km/h
 by the rounding, and a stop from creep speed at its far sensor. Both
 trains' rates are 20 km/h per second, 2.0 km/h a step.
@@ -57,11 +58,6 @@ def test_each_jump_is_listed_with_what_came_before_it_for_its_train() -> None:
             '     -0.500  tc49/layout/pass_timed {"train":"express","block":"b",'
             '"entry":"b.A","seconds":1.5,"length":600,"cars":2,"addr":"3",'
             '"fraction":0.3}'
-        ),
-        (
-            '     -0.300  tc49/curves/state/curve/3 {"at":3.2,"addr":"3",'
-            '"points":[[0.5,120.0],[1.0,240.0]],"measured":120.0,"measurements":4,'
-            '"top":240.0}'
         ),
         "",
         (

@@ -14,8 +14,7 @@ relative to it:
 - a sensor's report where its level changed, in a block the train holds or
   occupies;
 - a change of the aspect of an end of such a block, the ends that changed;
-- the train's `move`, `throttle_wanted` and `pass_timed`;
-- every curve row, whatever its address.
+- the train's `move`, `throttle_wanted` and `pass_timed`.
 
 A block bears on the train where the train holds it, occupies it or stands in
 it in any `tc49/dispatch/state/allocation` of those seconds or the last one
@@ -52,7 +51,6 @@ from tc49.recorder.trip import (
 
 SPEEDS = "tc49/layout/state/speeds"
 ASPECTS = "tc49/dispatch/state/aspects"
-CURVE = "tc49/curves/state/curve/"
 OF_THE_TRAIN = (
     MOVE,
     "tc49/layout/throttle_wanted",
@@ -92,10 +90,9 @@ class Jump:
 
 @dataclass
 class Seen:
-    """A message that may bear on a train: one naming `train`, one about the
-    block ends `ends`, or one bearing on every train where both are empty.
-    `shown` is what is printed for its payload: for an aspects row, the
-    aspects that changed, by end."""
+    """A message that may bear on a train: one naming `train`, or one about
+    the block ends `ends`. `shown` is what is printed for its payload: for an
+    aspects row, the aspects that changed, by end."""
 
     message: Message
     shown: object
@@ -139,7 +136,7 @@ class Window:
             ends = [end for end in seen.ends if block_of(end) in blocks]
             if seen.message.topic == ASPECTS and ends:
                 found.append((seen.message, {e: fields(seen.shown)[e] for e in ends}))
-            elif ends or seen.train == train or (not seen.ends and seen.train is None):
+            elif ends or seen.train == train:
                 found.append((seen.message, seen.shown))
         return found
 
@@ -219,8 +216,6 @@ def report(messages: Sequence[Message], before: float) -> str:
             window.seen.append(
                 Seen(message, message.payload, train=str(row.get("train")))
             )
-        elif topic.startswith(CURVE) and not message.retained:
-            window.seen.append(Seen(message, message.payload))
     if not found:
         return "no jump\n"
     out = [f"{len(found)} jump{'' if len(found) == 1 else 's'}"]
