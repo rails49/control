@@ -270,15 +270,25 @@ def test_a_person_says_a_request_has_arrived_by_its_id() -> None:
     assert TOPICS[ARRIVAL_WANTED].fields == ("id",)
 
 
-def test_a_request_may_follow_an_earlier_one_of_its_train() -> None:
+def test_a_request_may_name_vias_and_follow_an_earlier_one_of_its_train() -> None:
     assert TOPICS[REQUEST_SUBMITTED].fields == (
         "id",
         "train",
         "depart",
         "dest",
+        "via",
         "after",
     )
     assert REQUEST_SUBMITTED not in INBOUND
+
+
+def test_an_admitted_request_carries_its_vias() -> None:
+    assert TOPICS["tc49/dispatch/request_admitted"].fields == (
+        "id",
+        "dest",
+        "via",
+        "pruned",
+    )
 
 
 def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
