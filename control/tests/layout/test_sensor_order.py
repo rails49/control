@@ -48,6 +48,14 @@ def through_x(y_far: str = "stop") -> Rig:
     return rig
 
 
+def slows_at_the_entry_report(rig: Rig, running: float) -> bool:
+    """Whether the one step after `y.A` reports is down from `running`, the
+    last speed written: the report counted and began the far stop in `y`."""
+    reads(rig.bus, "y.A", "occupied")
+    rig.runs(0.1)
+    return [speed < running for _addr, speed in rig.wrote()] == [True]
+
+
 def timed(seen: list[tuple[str, Payload]], block: str) -> list[Payload]:
     return [payload for _topic, payload in seen if payload["block"] == block]
 
@@ -89,10 +97,7 @@ def test_after_x_far_has_reported_the_entry_report_counts() -> None:
     reads(rig.bus, FAR, "occupied")
     assert rig.takes_out() == given(RISING)
 
-    reads(rig.bus, "y.A", "occupied")
-    rig.runs(0.1)
-
-    assert [speed < RISING for _addr, speed in rig.wrote()] == [True]
+    assert slows_at_the_entry_report(rig, RISING)
 
 
 def test_with_x_far_unknown_the_entry_report_counts() -> None:
@@ -130,10 +135,7 @@ def test_a_train_stopped_at_x_far_counts_the_entry_report() -> None:
     rig.runs(6.0)
     [*_steps, (_addr, rising)] = rig.takes_out()
 
-    reads(rig.bus, "y.A", "occupied")
-    rig.runs(0.1)
-
-    assert [speed < rising for _addr, speed in rig.wrote()] == [True]
+    assert slows_at_the_entry_report(rig, rising)
 
 
 def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> None:
@@ -147,10 +149,7 @@ def test_a_train_whose_head_came_in_under_x_far_counts_the_entry_report() -> Non
     rig.runs(6.0)
     [*_steps, (_addr, rising)] = rig.takes_out()
 
-    reads(rig.bus, "y.A", "occupied")
-    rig.runs(0.1)
-
-    assert [speed < rising for _addr, speed in rig.wrote()] == [True]
+    assert slows_at_the_entry_report(rig, rising)
 
 
 def test_an_entry_report_out_of_order_leaves_the_train_at_the_stopping_speed() -> None:

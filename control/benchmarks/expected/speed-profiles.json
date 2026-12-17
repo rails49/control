@@ -2,7 +2,7 @@
   "parameters": {
     "scale": "N",
     "block_mm": 1200,
-    "between_blocks_mm": 600,
+    "transit_mm": 600,
     "train_mm": 400,
     "acceleration": 30.0,
     "deceleration": 45.0,

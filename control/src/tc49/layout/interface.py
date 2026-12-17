@@ -913,7 +913,7 @@ class LayoutInterface:
             return None if onward.left else onward.exit
         return entered.far if entered is not None else None
 
-    def _entering(self, train: str) -> str | None:
+    def _next_far(self, train: str) -> str | None:
         """The far sensor of the block the front comes into next, where it is past
         the far sensor of the one before. None elsewhere."""
         _entered, onward = self._front(train)
@@ -953,7 +953,7 @@ class LayoutInterface:
         ):
             return min(self._stopping_speed(standing), maximum)
         else:
-            far = self._entering(train)
+            far = self._next_far(train)
         if far is None:
             return maximum
         if self._aspects.get(far, Aspect.STOP) != Aspect.STOP:

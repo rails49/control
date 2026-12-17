@@ -274,7 +274,7 @@ def test_past_the_far_sensor_it_slows_to_the_next_blocks_passing_speed_once_its_
     frame that takes `b.B` from `stop` makes the 40 km/h of `b` its limit:
     15 km/h per second, 0.75 km/h in the turn of that frame, then 1.5 km/h a
     step, a step each 0.1 s, and 40 km/h 2.7 s after the frame. The entry
-    sensor's first report, in the turn after, changes nothing (#2087)."""
+    sensor's first report, in the turn after, changes nothing."""
     rig = at_maximum(b={"passing_speed": 40})
     assert rig.kmh() == []
 
@@ -690,8 +690,8 @@ def test_the_far_signal_going_to_stop_at_the_passing_speed_never_raises_it() -> 
     """At the 40 km/h of `b`, whose far signal goes from `caution` to
     `stop`. The limit is then the train's maximum speed, 80, and the train
     is written no speed above 40: it slows at one rate from where the count
-    puts it, half a step in the turn of the frame, then the same each step
-    (#2087)."""
+    puts it, half a step in the turn of the frame, then the same each
+    step."""
     rig = in_b("caution", b={"passing_speed": 40})
 
     rig.shows(b="stop")
@@ -702,6 +702,28 @@ def test_the_far_signal_going_to_stop_at_the_passing_speed_never_raises_it() -> 
     assert 0.0 < falling[1] < 1.5
     assert falling[0] == pytest.approx(falling[1] / 2, abs=0.001)
     assert falling[1:] == pytest.approx([falling[1]] * (len(falling) - 1), abs=0.001)
+
+
+def test_a_move_onward_and_then_its_aspect_frame_write_no_speed_above_the_one_it_has() -> (
+    None
+):
+    """The dispatcher publishes a move and then the aspects. Slowing in its
+    far stop in `b`, the train is first asked its maximum speed, `b.B` still
+    showing `stop`, and then the 20 km/h of `b`, in one turn: it goes on down
+    to 20 at its deceleration, and no step is up."""
+    rig = in_b("stop", b={"passing_speed": 20})
+    rig.runs(0.1)
+    [*_steps, running] = rig.kmh()
+    assert running > 20.0
+
+    rig.moves("c")
+    rig.shows(b="caution")
+    rig.runs(5.0)
+
+    written = rig.kmh()
+    assert written == sorted(written, reverse=True)
+    assert written[0] < running
+    assert written[-1] == 20.0
 
 
 def test_a_train_that_came_in_slowly_slows_at_one_rate_from_where_it_is_at_stop() -> (

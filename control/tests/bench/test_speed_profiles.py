@@ -53,7 +53,7 @@ def sensors(block: str) -> tuple[int, int]:
     a line of blocks `a`, `b` and so on, each of the parameters' length, with
     a transit of the parameters' length between two."""
     given = committed()["parameters"]
-    entry = "abcdef".index(block) * (given["block_mm"] + given["between_blocks_mm"])
+    entry = "abcdef".index(block) * (given["block_mm"] + given["transit_mm"])
     return entry, entry + given["block_mm"]
 
 
@@ -97,7 +97,7 @@ def test_4_slows_for_the_stop_signal_of_c_and_speeds_up_once_it_leaves_stop() ->
 def before(scenario: int, block: str) -> list[list[Any]]:
     """The rows while the front is in the transit into `block`."""
     entry, _ = sensors(block)
-    transit = committed()["parameters"]["between_blocks_mm"]
+    transit = committed()["parameters"]["transit_mm"]
     return [row for row in rows(scenario) if entry - transit < row[1] < entry]
 
 
@@ -118,7 +118,7 @@ def test_6_goes_back_to_its_maximum_speed_from_the_far_sensor_of_c() -> None:
 
 def test_7_runs_the_transit_into_c_at_its_maximum_speed_and_stops_in_c() -> None:
     """`c` gives the passing speed of scenario 6, and its far signal shows
-    `stop` (#2087)."""
+    `stop`."""
     in_transit = before(7, "c")
     assert {tuple(row[2:]) for row in in_transit} == {(80.0, 80.0, "stop")}
     slowing = speeds_in(7, "c")

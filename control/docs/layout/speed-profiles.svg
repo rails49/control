@@ -19225,7 +19225,7 @@ z
     <use xlink:href="#DejaVuSans-57" transform="translate(6390.3125 0)"/>
     <use xlink:href="#DejaVuSans-11" transform="translate(6429.515625 0)"/>
    </g>
-   <!-- Under red it is the train's maximum speed, or the block's stopping speed where that applies (3 and 8). -->
+   <!-- Under red it is the train's maximum speed, or the block's stopping speed where that applies. -->
    <g style="fill: #666666" transform="translate(70.2 130.733438) scale(0.09 -0.09)">
     <use xlink:href="#DejaVuSans-38"/>
     <use xlink:href="#DejaVuSans-51" transform="translate(73.1875 0)"/>
@@ -19318,17 +19318,7 @@ z
     <use xlink:href="#DejaVuSans-4c" transform="translate(4478.140625 0)"/>
     <use xlink:href="#DejaVuSans-48" transform="translate(4505.921875 0)"/>
     <use xlink:href="#DejaVuSans-56" transform="translate(4567.453125 0)"/>
-    <use xlink:href="#DejaVuSans-3" transform="translate(4619.546875 0)"/>
-    <use xlink:href="#DejaVuSans-b" transform="translate(4651.328125 0)"/>
-    <use xlink:href="#DejaVuSans-16" transform="translate(4690.34375 0)"/>
-    <use xlink:href="#DejaVuSans-3" transform="translate(4753.96875 0)"/>
-    <use xlink:href="#DejaVuSans-44" transform="translate(4785.75 0)"/>
-    <use xlink:href="#DejaVuSans-51" transform="translate(4847.03125 0)"/>
-    <use xlink:href="#DejaVuSans-47" transform="translate(4910.40625 0)"/>
-    <use xlink:href="#DejaVuSans-3" transform="translate(4973.890625 0)"/>
-    <use xlink:href="#DejaVuSans-1b" transform="translate(5005.671875 0)"/>
-    <use xlink:href="#DejaVuSans-c" transform="translate(5069.296875 0)"/>
-    <use xlink:href="#DejaVuSans-11" transform="translate(5108.3125 0)"/>
+    <use xlink:href="#DejaVuSans-11" transform="translate(4619.546875 0)"/>
    </g>
    <!-- Scale N. Blocks 1200 mm, transits 600 mm. Train 400 mm, maximum speed 80 km/h, acceleration 30 and deceleration 45 km/h per second, full power 33 %. -->
    <g style="fill: #666666" transform="translate(70.2 144.233438) scale(0.09 -0.09)">
