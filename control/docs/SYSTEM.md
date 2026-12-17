@@ -946,8 +946,8 @@ publish `tc49/layout/clock_wanted` with that time of day on day 0
 While the timetable is `running` and Record is on:
 
 - a drag the scheduler composes at clock time _c_ adds an entry at the
-  start plus ((_c_ − start) mod repeat), rounded down to the minute, with the train and `to` as the gesture gave it, a bare block
-  still bare. The entry is `out` in round ⌊(_c_ − start) / repeat⌋, 0 with
+  start plus ((_c_ − start) mod repeat), rounded down to the minute, with the train, `to` and `via` as the gesture gave them, a bare block
+  still bare. A drag with vias is one entry with its `via`. The entry is `out` in round ⌊(_c_ − start) / repeat⌋, 0 with
   the clock before the start, and carries the id of the request the drag
   made;
 - a turn-round the scheduler applies adds an entry with `turn: true` that
@@ -1113,9 +1113,10 @@ It **loads** a timetable and **releases** its entries on the fast clock
   ended, been rejected, cancelled or skipped, so its first entry of a round
   waits for its last of the round before. Each waits for the dwell of the
   train's entry before it where that one ended by arrival. The dwell runs
-  on the clock from the arrival, across midnight too. An entry with `to` is composed as a drag of
-  its train to those arrival ends, so it has a drag's id and departure end,
-  a bare block goes out as both of its ends, and it chains after the
+  on the clock from the arrival, across midnight too. The arrival is where
+  the entry ends: a via adds no dwell and no time. An entry with `to` is composed as a drag of
+  its train to those arrival ends through its `via`, as one request, so it has a drag's id and departure end,
+  a bare block, in `to` or in a via, goes out as both of its ends, and it chains after the
   train's latest request in flight, a person's included. A turn-round is
   the reversal a person's gesture makes, and
   waits while its train has a request in flight. An entry for a train off

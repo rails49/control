@@ -1509,11 +1509,14 @@ payload is read defensively, and one that fails the read is dropped.
   ([#1368](https://github.com/rails49/control/issues/1368), [#1373](https://github.com/rails49/control/issues/1373)).
 - `tc49/schedule/entry_wanted` — browser-writable — `was`: an entry as
   `state/timetable` lists it, with the document's fields only: `at`, `train`,
-  `to` or `turn`, and `dwell` and `description` where it has them. `now`: an
+  `to` or `turn`, and `via`, `dwell` and `description` where it has them. `now`: an
   entry in the same form, or `null` to delete. Entries carry no id, so `was`
   names the entry by what it reads now.
   - The scheduler changes the first entry equal to `was` in every field, a
-    `dwell` left out being 0 and a `description` left out being empty.
+    `dwell` left out being 0, a `via` left out being empty and a
+    `description` left out being empty. So a `was` that differs from the
+    entry only in `via` names no entry, and a `now` that differs only in
+    `via` changes it. A `via` of one end reads as a list of that end.
   - `at` in `was` and `now` is text in the time form
     ([LAYOUT.md](../../control/docs/store/LAYOUT.md#timetable-schema)).
   - A changed `at` moves the entry to its place in the order, after the last
@@ -1632,8 +1635,12 @@ payload is read defensively, and one that fails the read is dropped.
     ([#1674](https://github.com/rails49/control/issues/1674), [#1670](https://github.com/rails49/control/issues/1670)).
   - `entries`: the entries in order of `at`, each with the document's fields
     ([LAYOUT.md](../../control/docs/store/LAYOUT.md#timetable-schema)): `at`, text in the time
-    form, `train`, `to` or `turn`, and `dwell` and `description` where it has
-    them. A recorded drag at clock time _c_ is at `start` plus
+    form, `train`, `to` or `turn`, and `via`, `dwell` and `description` where
+    it has them. `via` is a list in route order, each via a list of ends as
+    `to` writes them: `[["station_b_1", "station_b_2"]]`. An entry with `via`
+    is released as one `request_submitted` with that `via`, a bare block as
+    both of its ends, and its dwell is stood where it ends, not at a via. A
+    recorded drag with vias is one entry with its `via`. A recorded drag at clock time _c_ is at `start` plus
     ((_c_ − `start`) mod `repeat`), rounded down to the minute: `1d00:01`
     with a start of 23:58 and the clock at 00:01. Each also has
     - `state`: `later`, `held`, `out`, `ended`, `rejected`, `cancelled` or
