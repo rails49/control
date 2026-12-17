@@ -432,6 +432,10 @@ interface Request {
   phase: "requested" | "admitted" | "committed" | "rejected";
   reason?: string;
   route?: string[];
+  /** The index in `route` of the block the train is recorded in, from
+   *  `state/allocation`. Absent on a route `route_chosen` gave and no
+   *  picture has yet. */
+  standing?: number;
   /** Why the dispatcher last refused it a launch or a move, as the picture
    *  carries it until it is granted one (#1117). */
   refused?: Refused;
@@ -848,6 +852,7 @@ export class Panel {
             dest: EndRef[];
             after?: string;
             route?: string[];
+            standing?: number;
             refused?: unknown;
             cancelling?: unknown;
           }[];
@@ -1585,14 +1590,16 @@ export class Panel {
 
   /**
    * The part of a request's route still ahead of its train, which is all a
-   * committed route lights (ui/PANEL.md, #1423): from the first entry on the
-   * train's `occupied` list, or the whole route where none of them is on it.
+   * committed route lights (ui/PANEL.md): from `standing`, or from the route's
+   * start before a picture gives it, moved on to the first entry from there on
+   * the train's `occupied` list, which skips a block the train has left.
    */
   private remaining(request: Request): string[] {
     const route = request.route ?? [];
+    const at = request.standing ?? 0;
     const listed = this.occupied.get(request.train) ?? [];
-    const from = route.findIndex((resource) => listed.includes(resource));
-    return from === -1 ? route : route.slice(from);
+    const from = route.findIndex((resource, index) => index >= at && listed.includes(resource));
+    return route.slice(from === -1 ? at : from);
   }
 
   /**
@@ -1680,6 +1687,9 @@ export class Panel {
    * in the order it would run them, with how strong a claim the dispatcher
    * has on each: `locked` where it holds the lock and the train may move,
    * `committed` where the route is chosen and the claim is not made yet.
+   * Counted from `standing`, or from the route's start before a picture gives
+   * it. A block the train occupies, or meets earlier on this list, holds its
+   * lock for that earlier visit and is `committed` here.
    *
    * The same two words and the same ledger the picture lights a route with
    * (ui/PANEL.md), read a train at a time because a person driving by hand
@@ -1689,26 +1699,22 @@ export class Panel {
    * way it is going.
    */
   ahead(): Map<string, Ahead[]> {
-    const where = new Map<string, string | null>();
-    for (const { train, block } of this.placed()) where.set(train, block);
     const found = new Map<string, Ahead[]>();
     for (const request of this.requests.values()) {
       if (request.phase !== "committed") continue;
       const route = request.route ?? [];
-      const standing = where.get(request.train) ?? null;
-      const at = standing === null ? -1 : route.indexOf(standing);
+      const at = request.standing ?? 0;
+      const met = new Set(this.occupied.get(request.train) ?? []);
       found.set(
         request.train,
         route
           .slice(at + 1)
           .filter((resource) => resource in this.layout.blocks)
-          .map((block) => ({
-            block,
-            claim:
-              this.locks.get(block) === request.train
-                ? ("locked" as const)
-                : ("committed" as const),
-          })),
+          .map((block) => {
+            const locked = this.locks.get(block) === request.train && !met.has(block);
+            met.add(block);
+            return { block, claim: locked ? ("locked" as const) : ("committed" as const) };
+          }),
       );
     }
     return found;
@@ -1737,14 +1743,9 @@ export class Panel {
     }
     const holder = this.locks.get(block);
     if (holder !== undefined && holder !== train) return false;
-    const where = new Map<string, string | null>();
-    for (const one of this.placed()) where.set(one.train, one.block);
     return ![...this.requests.values()].some((request) => {
       if (request.phase !== "committed" || request.train === train) return false;
-      const route = request.route ?? [];
-      const standing = where.get(request.train) ?? null;
-      const at = standing === null ? 0 : Math.max(route.indexOf(standing), 0);
-      return route.slice(at).includes(block);
+      return (request.route ?? []).slice(request.standing ?? 0).includes(block);
     });
   }
 
