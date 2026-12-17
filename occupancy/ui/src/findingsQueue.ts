@@ -10,8 +10,8 @@
  * findings file says how the editor uses it.
  */
 
-import { getDPT, inExclusionZone } from '@rails49/r49';
-import type { CarLabel, Image, ManifestData, Point } from '@rails49/r49';
+import { getDPT, inExclusionZone, spansOutsideZones } from '@rails49/r49';
+import type { CarLabel, ExclusionZone, Image, ManifestData, Point } from '@rails49/r49';
 import type { Detection, Frame } from './detection.js';
 import { polygonIoU } from './detection.js';
 import {
@@ -44,8 +44,10 @@ export interface DetectorFinding {
    * label, taken as the file's floor where none is.
    */
   readonly score: number;
-  /** The matcher's result: the label, the box, or both. */
+  /** The matcher's result: the label, the box, or both. The label is cut as {@link labelsOutsideZones} cuts it. */
   readonly match: Finding;
+  /** Which of its car's parts outside the exclusion zones the label is, from 0. 0 for a phantom. */
+  readonly part: number;
 }
 
 /** The classifier's kinds of finding. */
@@ -184,9 +186,10 @@ function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'tra
  * listed side by side, never merged with each other.
  *
  * An entry of this archive for an image it no longer holds gives nothing.
- * An archive whose DPT does not resolve gives no findings. A detector finding
- * whose {@link findingCentre} is in one of the layout's exclusion zones is left
- * out, and so is a scored position in one. A finding that a checked point of
+ * An archive whose DPT does not resolve gives no findings. The detector's boxes
+ * are matched against the labels' parts outside the layout's exclusion zones. A
+ * phantom whose box's centre is in a zone is left out, and so is a scored
+ * position in one. A finding that a checked point of
  * its image covers ({@link covers}) is left out and counted.
  *
  * @param struck Keys of classifier findings struck for the session, from
@@ -237,8 +240,8 @@ export function findingsQueue(
   };
   const zones = manifest.layout.exclusion_zones ?? [];
   if (files.predictions && row === null) {
-    detectorFindings(files.predictions, predicted, imageOf, dpt)
-      .filter(finding => !inExclusionZone(zones, findingCentre(finding)))
+    detectorFindings(files.predictions, predicted, imageOf, dpt, zones)
+      .filter(finding => finding.kind !== 'phantom' || !inExclusionZone(zones, findingCentre(finding)))
       .forEach(add);
   }
   if (files.scoredPositions) {
@@ -318,21 +321,30 @@ function findingCentre(finding: QueuedFinding): Point {
   return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
 }
 
+/** Each label's parts outside `zones`, each a label with the whole one's id. */
+function labelsOutsideZones(labels: readonly CarLabel[], zones: readonly ExclusionZone[]): CarLabel[] {
+  return labels.flatMap(label =>
+    spansOutsideZones(zones, label.p0, label.p1).map(span => ({ ...label, ...span }))
+  );
+}
+
 /** The detector's findings on this archive's entries, matched against the labels as they are now. */
 function detectorFindings(
   predictions: Predictions,
   entries: Predictions['images'],
   imageOf: ReadonlyMap<string, Image>,
-  dpt: number
+  dpt: number,
+  zones: readonly ExclusionZone[]
 ): DetectorFinding[] {
   const findings: DetectorFinding[] = [];
   for (const entry of entries) {
     const image = imageOf.get(entry.filename);
     if (!image) continue;
+    const labels = labelsOutsideZones(image.labels, zones);
     const diagnosed = diagnoseImage({
       filename: image.filename,
       labeledComplete: image.labeled_complete,
-      labels: image.labels,
+      labels,
       detections: entry.boxes.filter(box => box.confidence >= predictions.confidenceThreshold),
       dpt,
     });
@@ -342,7 +354,8 @@ function detectorFindings(
         match.kind === 'missed'
           ? 1 - highestOn(match.label!, entry.boxes, dpt, predictions.confidenceFloor)
           : match.detection!.confidence;
-      findings.push({ model: 'detector', kind: match.kind, filename: image.filename, score, match });
+      const part = match.label ? labels.filter(({ id }) => id === match.label!.id).indexOf(match.label) : 0;
+      findings.push({ model: 'detector', kind: match.kind, filename: image.filename, score, match, part });
     }
   }
   return findings;
@@ -543,14 +556,14 @@ function queuePosition(
 
 /**
  * Whether two findings name the same place: the same kind on the same image,
- * and for the detector the same box from the file and the same label by id,
+ * and for the detector the same box from the file and the same part of the same label by id,
  * for the classifier the same track and the same first position from the file.
  */
 export function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.filename !== b.filename || a.kind !== b.kind) return false;
   if (a.model === 'detector' && b.model === 'detector') {
-    return a.match.detection === b.match.detection && a.match.label?.id === b.match.label?.id;
+    return a.match.detection === b.match.detection && a.match.label?.id === b.match.label?.id && a.part === b.part;
   }
   return (
     a.model === 'classifier' &&

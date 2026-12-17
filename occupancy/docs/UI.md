@@ -1154,7 +1154,10 @@ files:
   (`predictionsElsewhere`, `scoredPositionsElsewhere`). An entry for an image the archive does not
   hold gives nothing. An archive whose DPT does not resolve has no findings.
 * It matches each image's boxes at or above the predictions file's `confidence_threshold` against the
-  labels as they are now, with `diagnostics.ts`'s `diagnoseImage`. A miss, a phantom and a pose-off
+  labels as they are now, with `diagnostics.ts`'s `diagnoseImage`. A label goes in cut to its parts
+  outside the layout's exclusion zones, by `spansOutsideZones` from `@rails49/r49`, as the detector's
+  export cuts it. A label wholly in a zone has no part, and one a zone cuts in two has two, each
+  matched and missed on its own. The stored labels do not change. A miss, a phantom and a pose-off
   are findings; an agreed box and a duplicate are not.
 * A phantom's and a pose-off's score is the box's confidence. A miss's is 1 minus the highest
   confidence of any box in the file, below the threshold too, that the matcher would pair with the
@@ -1172,17 +1175,16 @@ files:
   labels with the manifest as it is now, for the findings in the queue and those a checked point
   hides (`hiddenStretches`). A finding with a label under it added, moved, deleted or given another
   class is struck: `findingsQueue` leaves it out for the session, even once the label is back.
-* No finding is raised in an exclusion zone of the layout (#1892). A detector finding whose
-  centre is in one is left out: the middle of the label for a miss or a pose-off, the
-  box's centre for a phantom. A scored position in one is left out before stretches are formed, so
+* No finding is raised in an exclusion zone of the layout (#1892). A miss and a pose-off are of a
+  label's part outside the zones. A phantom whose box's centre is in a zone is left out. A scored position in one is left out before stretches are formed, so
   it ends a stretch as a gap in `along_g` does. A zone's points are image pixels, as a track's are.
   Nothing counts what a zone leaves out.
 * A finding covered by a checked point of its image is left out and counted (`hiddenByChecked`,
-  #441). A point covers a miss or a pose-off when it lies in the label's box at the archive's DPT
-  (`carCovering`), a phantom when it lies in the box the model gave, at the model's width, and a
-  classifier finding when it lies within one patch width of one of the stretch's positions. The
-  patch width is the patch's extent across the track, the scored-positions file's `patch.across_g`,
-  times the archive's DPT. One point can cover findings of both models.
+  #441). A point covers a miss or a pose-off when it lies in the box of the label's part at the
+  archive's DPT (`carCovering`), a phantom when it lies in the box the model gave, at the model's
+  width, and a classifier finding when it lies within one patch width of one of the stretch's
+  positions. The patch width is the patch's extent across the track, the scored-positions file's
+  `patch.across_g`, times the archive's DPT. One point can cover findings of both models.
 * Images go in order of their highest-scoring finding of either model, and findings within an image
   in order of score. The two models' findings are never merged with each other.
 
@@ -1221,7 +1223,7 @@ description, and steps with its buttons, `↓`/`j` and `↑`/`k`.
 The label is right (#441): `c` with no modifier, or the bar's **Label is right** button, sets a
 checked point at the centre of the current finding, through `EditSession.addCheckedPoint`, and
 goes to the first finding after it that is still in the queue. The centre is the
-label's middle for a miss or a pose-off, the box's centre for a phantom, and the stretch's middle
+middle of the label's part for a miss or a pose-off, the box's centre for a phantom, and the stretch's middle
 position for a classifier finding, so the point covers the finding it was set on. It is one history
 entry; an undo takes the point away and the finding is back in the queue. After the check the bar
 offers r49's reasons for the point just set, each a button with its digit key, `1` for the first.
