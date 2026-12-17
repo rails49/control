@@ -290,6 +290,35 @@ def test_a_drag_is_recorded_at_the_clocks_minute_and_written() -> None:
     ]
 
 
+def test_a_drag_with_vias_is_recorded_as_one_entry_with_its_via() -> None:
+    """The vias as the gesture gave them, a bare block recorded bare."""
+    store = Store()
+    bus = recording(store)
+    seen = collect(bus, SUBMITTED)
+    clock(bus, "06:02", 10)
+
+    say(
+        bus,
+        WANTED,
+        {"train": "freight_1", "dest": ["yard_e"], "via": ["up_w", ["dn_e.A", "up_e"]]},
+    )
+
+    [(_, submitted)] = seen
+    assert submitted["via"] == [["up_w.A", "up_w.B"], ["dn_e.A", "up_e.A", "up_e.B"]]
+    recorded = {
+        "at": "06:02",
+        "train": "freight_1",
+        "to": ["yard_e"],
+        "via": [["up_w"], ["dn_e.A", "up_e"]],
+    }
+    assert entries(bus) == [
+        recorded | {"state": "out", "round": 0, "request": submitted["id"]}
+    ]
+    held = store.document("untitled")
+    assert held is not None
+    assert held["entries"] == [recorded]
+
+
 def test_a_drag_after_midnight_is_recorded_on_day_1() -> None:
     """Started at 23:58, the clock running at 100 reads 1d00:01 two beats
     later, and the entry is at its start plus the time since its start
