@@ -201,7 +201,7 @@ class Request:
     # (#836).
     revoking: frozenset[str] = frozenset()
     # The train's `priority_key` from the roster, taken at admission: where
-    # the request goes in the list (ADR-0080), and the order its started train
+    # the request goes in the list (ADR-0080), and the order its active train
     # is offered its next move and its second block in (`_by_priority`). The
     # default is the key of a train with no priority.
     priority: tuple[int, int] = (1, 0)
@@ -2140,12 +2140,9 @@ class Dispatcher:
         self._publish_moving()
 
     def _grant(self) -> None:
-        """Three passes (DISPATCH.md, *Time model*): each started train with no
-        move outstanding offered its next move, then the waiting requests in
-        list order, then each started train with a move outstanding asking for
-        its second block. Locks are taken pass by pass, and `move_granted` and
-        `move` for every move granted wait for the last pass, so a grant's
-        aspect is the one its signal then shows (ADR-0025)."""
+        """Offer each active train with no move outstanding its next move, then
+        launch the waiting requests in list order, then give second blocks
+        (`_second_blocks`); announce the moves granted after the last pass."""
         state = self._state
         granted: list[tuple[Active, Move]] = []
         # None is offered a move while the railroad runs without sensors: a
@@ -2237,12 +2234,12 @@ class Dispatcher:
                 if taken is not None:
                     granted.append(taken)
         if not state.without_sensors:
-            self._reach_ahead()
+            self._second_blocks()
         for active, move in granted:
             self._announce(active, move)
 
     def _by_priority(self) -> list[str]:
-        """The started trains, the highest priority first, then by the order
+        """The active trains, the highest priority first, then by the order
         their requests were admitted, then by train id. The priority is the
         one the request took at admission."""
 
@@ -2252,8 +2249,8 @@ class Dispatcher:
 
         return sorted(self._state.active, key=key)
 
-    def _reach_ahead(self) -> None:
-        """Each started train with a move outstanding asks for its second
+    def _second_blocks(self) -> None:
+        """Each active train with a move outstanding asks for its second
         block, by priority (`_by_priority`). A train whose request is
         cancelled, one on `state/overdue`, and one whose move enters a block
         disputed or out of use do not ask. A second block not obtained

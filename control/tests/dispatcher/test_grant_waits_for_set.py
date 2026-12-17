@@ -12,8 +12,9 @@ from tests.harness import settled
 
 
 def test_a_launch_over_a_transit_not_set_waits_for_the_row() -> None:
-    """The launch chooses its route and locks its first transit, and the
-    move, with the increment ahead, follows the row that lists the transit."""
+    """The launch chooses its route and locks its first transit. The move
+    follows the row that lists the transit, and the increment ahead is locked
+    in that row's sweep."""
     bare = Bare()
     bare.wants_yard_e()
 

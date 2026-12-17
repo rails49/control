@@ -2,7 +2,7 @@
 
 The dispatcher of `reversing-loops` on a bus of its own, with the power on and
 no `layout` or simulator: the test says which transits are set and what each
-sensor reads. Three trains, each 250 long, meet at the yellow line `CW`:
+sensor reads. Three trains, each 250 long, meet at the block `CW`:
 
 - `r` stands in `CW` and leaves it for `A1`, so `CW` is held until its tail
   leaves.
@@ -170,15 +170,19 @@ class Railroad:
 
 def test_a_second_block_held_at_the_grant_is_given_when_it_is_released() -> None:
     """`p` is granted its move into `C3a` at `caution`, `CW` being held by `r`.
-    The reading that frees `CW` gives it to `p` while the move runs: the
-    transit into it is locked and aligned, and once that transit is set the
-    signal out of `C3a` leaves `stop`."""
+    `r` runs into `A1`, and `p` is given nothing until the reading that shows
+    `r`'s tail out of `CW`. In that reading's sweep `p` is given `CW` while
+    its move runs: the transit into it is locked and aligned. Once that
+    transit is set the signal out of `C3a` leaves `stop`."""
     railroad = Railroad(unset=(P_INTO_CW,))
     railroad.wants("r")
     railroad.wants("p")
     assert railroad.granted("p") == [("C3a", "caution")]
+    railroad.head_in("r")
+    assert [P_INTO_CW, "CW"] not in railroad.locked("p")
+    assert P_INTO_CW not in railroad.aligned()
 
-    railroad.frees_cw()
+    railroad.reads("CW.A", occupied=False)
 
     assert railroad.locked("p")[-1] == [P_INTO_CW, "CW"]
     assert railroad.aligned()[-1] == P_INTO_CW

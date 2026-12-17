@@ -320,7 +320,7 @@ def test_a_block_held_from_the_first_time_is_the_second_block_once_released() ->
     """`t`'s move into CW is granted at `caution` with its tail still in A1,
     which the route comes to again after CW: A1 is refused as its second
     block, with no `grant_refused`. The reading that shows the tail out of A1
-    gives it `BACK` and A1 while the move into CW still runs (#2093)."""
+    gives it `BACK` and A1 while the move into CW still runs."""
     bus, said = started()
     reads(bus, "A1.A", "CE1.B", "CE1.A", "C2.A")
 

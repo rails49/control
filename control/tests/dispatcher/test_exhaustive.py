@@ -38,7 +38,7 @@ completing; a train stopping and turning; or any move the obstacle answer
 allows: a route committed for a train with no run, from either end of its
 block, with its first move granted as a launch does; an active train's next
 move; or, for an active train with a move outstanding, the increment beyond
-it, where the obstacle answer allows it (#2093). The safety check may refuse
+it, where the obstacle answer allows it. The safety check may refuse
 that increment, so a train may also run on without it.
 
 **The false reading.** The search can add one more step (#1501): a sensor
@@ -681,9 +681,9 @@ def _free(table: Table, train: str, *wanted: str) -> bool:
 
 def _reaches(state: State, train: str) -> Iterator[Step]:
     """The increment beyond an active train's outstanding move, locked as
-    `Dispatcher._reach_ahead` does: where the route goes on past the block
+    `Dispatcher._second_blocks` does: where the route goes on past the block
     the move enters, the train does not hold it yet, and the obstacle answer
-    allows it. None into a disputed block (#2093)."""
+    allows it. None into a disputed block."""
     table, steel, false = state
     active = table.active[train]
     route, at, move = active.route, active.cur_index, active.outstanding
