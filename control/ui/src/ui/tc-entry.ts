@@ -1,15 +1,16 @@
 /**
  * An entry's open row in the list under the roster: its time, its arrival
- * ends, its dwell, its description and a Delete
+ * ends, its vias, its dwell, its description and a Delete
  * ([#1345](https://github.com/rails49/control/issues/1345),
  * [#1358](https://github.com/rails49/control/issues/1358),
  * [#1386](https://github.com/rails49/control/issues/1386)).
  *
  * `tc-requests` draws it under the row a person tapped. The time is in the
  * time form `[<day>d]HH:MM` (`model/clock.ts`), the arrival ends, To, the
- * document's ends joined by `, ` (`dn_e, up_e.B`), the dwell whole
- * fast-clock minutes and the description text. A turn-round has no To field
- * and no dwell field.
+ * document's ends joined by `, ` (`dn_e, up_e.B`), the vias, Via, in route
+ * order with the ends of each joined by `, ` and vias by ` > `
+ * (`b_1, b_2 > c_1`), the dwell whole fast-clock minutes and the description
+ * text. A turn-round has no To field, no Via field and no dwell field.
  *
  * A field changed and then left, or Enter pressed in it, raises
  * `entry-changed` with the entry as it reads and as it should read
@@ -21,7 +22,9 @@
  * field is changed. Arrival ends that are none, that have an end other than
  * A or B, that name a block the railroad does not have or name a block
  * twice raise nothing, and the row says why under To in the same way
- * (`misnamed`). Delete raises it with no entry to read, and does not ask
+ * (`misnamed`). So do vias with a via that names no end, an end other than A
+ * or B, a block the railroad does not have or a block named twice within one
+ * via, under Via (`misrouted`). Delete raises it with no entry to read, and does not ask
  * first.
  *
  * It changes nothing by itself. A field shows what the entry has, and shows
@@ -44,6 +47,7 @@ import { live } from "lit/directives/live.js";
 import {
   edited,
   misnamed,
+  misrouted,
   outside,
   type Entry,
   type Field,
@@ -90,6 +94,8 @@ export class TcEntry extends LitElement {
         : html`
             ${this.field(entry, "to", entry.to.join(", "), "To")}
             ${this.why("to")}
+            ${this.field(entry, "via", viaWords(entry.via ?? []), "Via")}
+            ${this.why("via")}
             ${this.field(entry, "dwell", String(entry.dwell ?? 0), "Dwell", "numeric", "min")}
           `}
       ${this.field(entry, "description", entry.description ?? "", "Description")}
@@ -144,7 +150,9 @@ export class TcEntry extends LitElement {
           ? outside(this.timetable, words)
           : field === "to"
             ? misnamed(this.blocks, words)
-            : null;
+            : field === "via"
+              ? misrouted(this.blocks, words)
+              : null;
     this.refused = why === null ? null : { field, why };
     this.left();
     if (now !== null && why === null) this.ask(entry, now);
@@ -165,6 +173,11 @@ export class TcEntry extends LitElement {
       }),
     );
   }
+}
+
+/** Vias as the Via field writes them: `b_1, b_2 > c_1`. */
+function viaWords(via: readonly (readonly string[])[]): string {
+  return via.map((ends) => ends.join(", ")).join(" > ");
 }
 
 declare global {
