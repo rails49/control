@@ -1189,7 +1189,8 @@ describe("the maximum speed mark", () => {
 
 /**
  * The button under the slider (#968), which is the reverser where the train
- * stands and the slider is at 0, and the stop everywhere else (#1915). The train stands where its row's `speed` is 0 or it has no row.
+ * stands and the slider is at 0, and the stop everywhere else (#1915). The
+ * train stands where its row's `speed` is 0 or it has no row.
  */
 describe("the button under the slider", () => {
   it("publishes 0 at once above 0 and leaves the reverser", async () => {

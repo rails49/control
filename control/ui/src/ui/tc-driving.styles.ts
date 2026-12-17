@@ -13,9 +13,8 @@ const PAD = unsafeCSS(`${TRACK_PAD_PX}px`);
  * picture across the top, the panel's full width at 16:9 with no margin, and
  * below it two columns — the clock, the blocks, the signal, the functions and
  * the brake on the left, and the speed, the slider and the stop or reverser
- * under it on the right, where a right thumb holding a phone is. Only the
- * functions scroll. Where the panel sits and how big it is are the throttle
- * view's (`tc-throttle.styles.ts`).
+ * under it on the right. Only the functions scroll. Where the panel sits and
+ * how big it is are the throttle view's (`tc-throttle.styles.ts`).
  *
  * Colours are the page's, which follow the system's light or dark setting.
  * What lies over the picture is on the picture and not the page, so it is
@@ -442,7 +441,6 @@ export const drivingStyles = css`
     opacity: 0.7;
   }
 
-  /* The last of each column, level with each other. */
   button.brake,
   button.go {
     flex: none;

@@ -115,7 +115,7 @@ layout at every panel width, 360–440 px
   ([#1033](https://github.com/rails49/control/issues/1033)).
 - **Below it, two columns**: the left `minmax(0, 1fr)`, the right
   `clamp(104px, 30%, 136px)`, with a 12 px gap and padding.
-- **Left, at the top**: the clock in the first row, the blocks in the second,
+- **Left**: the clock in the first row, the blocks in the second,
   and the signal beside both. Under them **the shunting switch and the
   functions**, which scroll where they do not fit, and at the bottom the
   brake, the column's full width and 64 px high.

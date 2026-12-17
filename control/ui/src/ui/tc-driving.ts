@@ -5,8 +5,8 @@
  * picture across the top, and below it two columns — the clock, the blocks
  * the train is at and heading for, the signal it reads, its functions and the
  * brake on the left, and the train's speed, the slider and the stop or
- * reverser under it on the right, where a right thumb is. The same layout at
- * every width a panel is drawn at, 360–440 px (ADR-0089).
+ * reverser under it on the right. The same layout at every width a panel is
+ * drawn at, 360–440 px (ADR-0089).
  *
  * `tc-throttle` draws one in each panel whose throttle holds a train
  * (ADR-0089), and each owns its own train's slider and reverser: they are the
@@ -633,15 +633,7 @@ export class TcDriving extends LitElement {
     `;
   }
 
-  /**
-   * The brake is held and not latched (#1916), as a momentary function is:
-   * one frame with `braking` true as the pointer or the key goes down, the
-   * same on every slider input while it is held, and one with `braking`
-   * false as the hold ends. It ends as a momentary function's does, and as
-   * the rails go dead or the train starts to shunt, the brake being dead
-   * while it shunts (#1917). A forced stop ends it with no frame. Where the
-   * braked train comes to a stand the slider goes to 0 and sends nothing.
-   */
+  /** The brake, held and not latched (ui/THROTTLE.md). */
   private brake(cab: Cab) {
     return this.heldButton({
       name: "brake",
@@ -679,14 +671,8 @@ export class TcDriving extends LitElement {
    * keeps the km/h last sent and the thumb is drawn at the top of its
    * travel.
    *
-   * The button is the reverser where the train stands and the slider is at
-   * 0, and the stop everywhere else (#1915). The stop puts the slider to 0
-   * in one press, what a person reaches for when something is wrong, the
-   * reverser left as it is. Its `0` goes with `at_once`, so the train stops
-   * at once rather than under momentum (#1851), and a train `layout` stopped
-   * with the slider left up gets the `0` it waits for. The reverser is
-   * ▶ Forward or ◀ Reverse, and a press flips it and sends nothing; the next
-   * slider move carries the new sign.
+   * The button is the reverser where the train stands and the slider is at 0,
+   * and the stop everywhere else (ui/THROTTLE.md).
    */
   private driving(cab: Cab) {
     const way = this.reverse ? "Reverse" : "Forward";
