@@ -274,6 +274,33 @@ def test_a_was_equal_to_no_entry_changes_nothing() -> None:
     assert written(store) == [held, EXPRESS]
 
 
+def test_a_change_of_only_via_changes_the_entry() -> None:
+    store, bus = evening(FREIGHT, EXPRESS)
+    now = FREIGHT | {"via": [["up_w", "dn_w.A"]]}
+
+    change(bus, FREIGHT, now)
+
+    assert entries(bus) == [now | LATER, EXPRESS | LATER]
+    assert written(store) == [now, EXPRESS]
+
+    change(bus, now, FREIGHT)
+
+    assert written(store) == [FREIGHT, EXPRESS]
+
+
+def test_a_was_that_differs_from_the_entry_only_in_via_changes_nothing() -> None:
+    held = FREIGHT | {"via": [["up_w"]]}
+    store, bus = evening(held, EXPRESS)
+    before = row(bus)
+
+    for other in (FREIGHT, FREIGHT | {"via": [["dn_w"]]}):
+        change(bus, other, held | {"dwell": 9})
+        change(bus, other, None)
+
+    assert row(bus) == before
+    assert written(store) == [held, EXPRESS]
+
+
 def test_a_gesture_that_cannot_be_read_changes_nothing() -> None:
     """A `now` or a `was` that is no entry of a timetable document, a `was`
     with the row's `state`, and a gesture with no `now`."""
@@ -287,6 +314,8 @@ def test_a_gesture_that_cannot_be_read_changes_nothing() -> None:
         FREIGHT | {"turn": True},
         FREIGHT | {"to": []},
         FREIGHT | {"description": 7},
+        FREIGHT | {"via": "up_w"},
+        FREIGHT | {"via": [list[str]()]},
         FREIGHT | LATER,
         {"at": "06:02", "train": "freight_1"},
         "06:02",

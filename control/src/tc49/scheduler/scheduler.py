@@ -435,7 +435,7 @@ class Scheduler:
         request = self._drag(wanted.train, wanted.arrivals, wanted.vias)
         if request is not None:
             self._state = release.dragged(
-                self._state, wanted.train, wanted.arrivals, request
+                self._state, wanted.train, wanted.arrivals, request, wanted.vias
             )
 
     def _drag(
@@ -1223,7 +1223,7 @@ class Scheduler:
                         self._state = release.turned(self._state, due.index)
                         again = True
                     continue
-                request = self._drag(train, due.entry.to)
+                request = self._drag(train, due.entry.to, due.entry.via)
                 if request is not None:
                     self._state = release.released(self._state, due.index, request)
 

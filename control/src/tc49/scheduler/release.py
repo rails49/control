@@ -23,7 +23,7 @@ the timetable loaded next.
 | it submitted the request for an entry `due` listed | `released(state, index, request)` |
 | it applied the turn-round of an entry `due` listed | `turned(state, index)` |
 | it published `clock_wanted` because `starts` said so | `started(state)` |
-| it composed and submitted a `request_wanted` gesture | `dragged(state, train, to, request)` |
+| it composed and submitted a `request_wanted` gesture | `dragged(state, train, to, request, via)` |
 | it applied a `reversal_wanted` gesture | `turned_round(state, train)` |
 | `timetable_record_wanted` | `recording(state, record)` |
 | `entry_wanted` | `changed(state, was, now)` |
@@ -54,8 +54,8 @@ After each of them it asks, in this order:
   `starts(state, asked=True)`. Where the answer is yes it calls `started`
   and publishes `tc49/layout/clock_wanted` with `state.clock`.
 - `due(state)`: the entries to release now, in order, at most one for a train.
-  It composes each one with `to` as a drag of `entry.train` to `entry.to` and
-  calls `released` with the id, or applies the turn-round and calls `turned`.
+  It composes each one with `to` as a drag of `entry.train` to `entry.to`
+  through `entry.via`, as one request, and calls `released` with the id, or applies the turn-round and calls `turned`.
   One it could not do it leaves untold, and `due` lists it again. After a
   `turned` the train's next entry can be due at once, so it asks again.
 - `row(state)`: the payload of `tc49/schedule/state/timetable`, less its
@@ -279,8 +279,8 @@ class Stop:
 
 @dataclass(frozen=True)
 class Release:
-    """An entry to release now: `entry.to` to compose as a drag of
-    `entry.train`, or a turn-round where `entry.turn`."""
+    """An entry to release now: `entry.to` and `entry.via` to compose as a
+    drag of `entry.train`, or a turn-round where `entry.turn`."""
 
     index: int
     """Its position in the timetable's entries, which `released` and `turned`
@@ -534,11 +534,17 @@ def recording(state: State, record: bool) -> State:
     return replace(state, record=record)
 
 
-def dragged(state: State, train: str, to: tuple[str, ...], request: str) -> State:
+def dragged(
+    state: State,
+    train: str,
+    to: tuple[str, ...],
+    request: str,
+    via: tuple[tuple[str, ...], ...] = (),
+) -> State:
     """The state after the scheduler composed a `request_wanted` gesture for
-    `train` to the arrival ends `to`, as the gesture gave them, and submitted
-    it as the request with the id `request`. The request is in flight for
-    the train.
+    `train` to the arrival ends `to` through the vias `via`, as the gesture
+    gave them, and submitted it as the request with the id `request`. The
+    request is in flight for the train.
 
     While the timetable is `running` and Record is on, the drag is added as
     an entry: `at` the time `_recorded_at` gives, after the last entry at or
@@ -550,7 +556,7 @@ def dragged(state: State, train: str, to: tuple[str, ...], request: str) -> Stat
     flying = {**state.in_flight, request: train}
     if not to or not _records(state):
         return replace(state, in_flight=flying)
-    entry = Entry(_recorded_at(state), train, to)
+    entry = Entry(_recorded_at(state), train, to, via=via)
     out = Progress(OUT, request, round=_round(state))
     return _added(replace(state, in_flight=flying), entry, out)
 
