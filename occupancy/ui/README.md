@@ -730,6 +730,7 @@ covered today.
 | `CLICK_SLOP_SCREEN_PX` | How far a pointer may travel between press and release and still be a click. Smaller than the grab radius: this is tremor, not aim |
 | `isClick(from, to, tolerance)` | Whether a finished gesture was a click rather than a drag |
 | `placeLabel(at, text, fontSizePx, offsetPx, frame)` | Where a symbol's label goes so it does not run off the frame — up and to the right, flipped inwards at the top or right edge |
+| `visibleFrameRect(zoom, media, frame, viewport)` | The part of the overlay on screen, in the authored frame's pixels, letterbox bars included. The whole frame while the viewport is unmeasured |
 | `clampToViewport(at, size, viewport, margin)` | Moves a box so it stays inside the viewport, keeping `margin` from every edge. The one function here in **screen** coordinates — it places the context menu on the glass. A box bigger than the viewport pins to the near edge |
 | `Size` | `{ width, height }` — a box on the screen, as opposed to `FrameSize`, which is the image |
 | `LabelPlacement` | `{ x, y, textAnchor, dominantBaseline }` — the SVG attributes that place the label |
@@ -955,7 +956,7 @@ A block's SVG ([#1897]). The exports must be used together.
 
 | Export | Type | Description |
 |---|---|---|
-| `placeLineLabel(points, box, view)` | `(readonly Point[], Size, Rect) => LineLabelPlacement \| null` | Where a label of `box` goes on a line: halfway along its longest part inside `view`, turned to the line and never upside down. It moves straight inward from an edge of `view` until it fits; one that cannot fit stays on the line. Null where no part is inside |
+| `placeLineLabel(points, box, view)` | `(readonly Point[], Size, Rect) => LineLabelPlacement \| null` | Where a label of `box` goes on a line: halfway along its longest stretch inside `view`, turned to the line and never upside down. It moves straight inward from an edge of `view` until it fits; one that cannot fit stays on the line. Null where none of it is inside |
 | `LineLabelPlacement` | `{ at, degrees }` | The label's centre and its turn |
 
 ### `rulerMarker.ts`

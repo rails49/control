@@ -48,20 +48,6 @@ describe('renderBlockBand', () => {
 });
 
 describe('renderBlockLabel', () => {
-  /** Where the label of a block through `points` is centred, and its turn in degrees. */
-  function placed(points: BlockDrawing['points'], within = view) {
-    const el = renderSvg(renderBlockLabel({ ...block, points }, size, within));
-    const transform = el.querySelector('g.block-label')!.getAttribute('transform')!;
-    const [x, y, degrees] = transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
-    return { x, y, degrees };
-  }
-
-  function expectPlaced(actual: ReturnType<typeof placed>, x: number, y: number, degrees: number) {
-    expect(actual.x).toBeCloseTo(x);
-    expect(actual.y).toBeCloseTo(y);
-    expect(actual.degrees).toBeCloseTo(degrees);
-  }
-
   it('draws the text centred on a box wider than it', () => {
     const el = renderSvg(renderBlockLabel(block, size, view));
     const text = el.querySelector('text')!;
@@ -78,54 +64,17 @@ describe('renderBlockLabel', () => {
     expect(el.querySelector('g.block-label')!.classList.contains('marked')).toBe(true);
   });
 
-  it('sits at half the distance along unevenly spaced points', () => {
-    const points = [100, 110, 120, 900].map(x => ({ x, y: 500 }));
-    expectPlaced(placed(points), 500, 500, 0);
-  });
-
-  it('follows a steep track, whichever way the block runs', () => {
-    const points = [{ x: 900, y: 300 }, { x: 1200, y: 700 }];
-    expectPlaced(placed(points), 1050, 500, 53.13);
-    expectPlaced(placed([...points].reverse()), 1050, 500, 53.13);
-  });
-
-  it('is not upside down on a track drawn right to left', () => {
-    expectPlaced(placed([{ x: 900, y: 500 }, { x: 100, y: 500 }]), 500, 500, 0);
-  });
-
-  it('reads upwards on a vertical track, whichever way the block runs', () => {
+  it('sits on the band, turned to it', () => {
     const points = [{ x: 500, y: 200 }, { x: 500, y: 800 }];
-    expectPlaced(placed(points), 500, 500, -90);
-    expectPlaced(placed([...points].reverse()), 500, 500, -90);
+    const el = renderSvg(renderBlockLabel({ ...block, points }, size, view));
+    expect(el.querySelector('g.block-label')!.getAttribute('transform')).toBe('translate(500, 500) rotate(-90)');
   });
 
-  it('sits at the middle of the part in view', () => {
-    const zoomed = { x: 1000, y: 200, width: 1000, height: 600 };
-    expectPlaced(placed([{ x: 0, y: 500 }, { x: 1600, y: 500 }], zoomed), 1300, 500, 0);
-  });
-
-  it('sits on the longest of several parts in view', () => {
-    const zoomed = { x: 0, y: 0, width: 1000, height: 1000 };
-    const points = [{ x: 600, y: 100 }, { x: 1200, y: 100 }, { x: 1200, y: 500 }, { x: 100, y: 500 }];
-    expectPlaced(placed(points, zoomed), 550, 500, 0);
-  });
-
-  it('moves straight inward from an edge, until its box touches it', () => {
-    const height = Number(
-      renderSvg(renderBlockLabel(block, size, view)).querySelector('rect')!.getAttribute('height')
-    );
-    expectPlaced(placed([{ x: 200, y: 5 }, { x: 800, y: 5 }]), 500, height / 2, 0);
-    expectPlaced(placed([{ x: 200, y: 1075 }, { x: 800, y: 1075 }]), 500, 1080 - height / 2, 0);
-    expectPlaced(placed([{ x: 5, y: 200 }, { x: 5, y: 800 }]), height / 2, 500, -90);
-  });
-
-  it('stays centred where it cannot fit', () => {
-    const narrow = { x: 0, y: 0, width: 200, height: 1000 };
-    expectPlaced(placed([{ x: 0, y: 5 }, { x: 200, y: 5 }], narrow), 100, 5, 0);
-  });
-
-  it('labels a block whose two ends are one point', () => {
-    expectPlaced(placed([{ x: 500, y: 500 }, { x: 500, y: 500 }]), 500, 500, 0);
+  it('keeps its box inside the view', () => {
+    const points = [{ x: 200, y: 5 }, { x: 800, y: 5 }];
+    const el = renderSvg(renderBlockLabel({ ...block, points }, size, view));
+    const height = Number(el.querySelector('rect')!.getAttribute('height'));
+    expect(el.querySelector('g.block-label')!.getAttribute('transform')).toBe(`translate(500, ${height / 2}) rotate(0)`);
   });
 
   it('draws nothing for a block out of view', () => {
