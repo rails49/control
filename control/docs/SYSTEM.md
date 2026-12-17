@@ -1649,13 +1649,15 @@ trips its entry sensor with its head and its far sensor when its head reaches it
 each reading goes out on `state/settled/sensor/<block>.<end>`. A train with no
 further grant runs on and stops at the far sensor. A train `layout` drives
 runs at its speed limit where its front is: short of the far sensor, the
-block's passing speed, and past it the next block's passing speed, each
-while that block's far signal shows `caution` or `clear`. It is asked at the
-entry sensor's first report and at each change of the far signal's
+block's passing speed while the block's far signal shows `caution` or
+`clear`, and past it, until the next block's entry sensor reports, the higher
+of the two blocks' passing speeds, whatever either far signal shows
+([#2113](https://github.com/rails49/rails49/issues/2113)). A block that gives
+no passing speed counts as the train's maximum speed. The limit is asked at
+the entry sensor's first report and at each change of the far signal's
 aspect ([#1659](https://github.com/rails49/control/issues/1659),
 [docs/layout](layout/README.md#the-traction-write)). Where a block's far
-signal shows `stop`, the limit in the block and in the transit before it is
-the train's maximum speed
+signal shows `stop`, the limit in the block is the train's maximum speed
 ([#2087](https://github.com/rails49/rails49/issues/2087)), and the train
 slows from the entry report to creep speed short of the far
 sensor. A train that starts from standstill there, runs at or below the

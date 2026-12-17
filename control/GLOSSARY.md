@@ -22,10 +22,11 @@ _Avoid_: section, segment, track
 
 **Passing speed**:
 The fastest a train runs in a block while the block's far signal shows
-`caution` or `clear`, given per block. It holds from the far sensor of the
-block before until the train's front reaches the block's far sensor. It does
-not limit a train while that signal shows `stop`. A block that gives none
-sets no limit.
+`caution` or `clear`, given per block. It holds from the block's entry sensor
+until the train's front reaches the block's far sensor. It does not limit a
+train in the block while that signal shows `stop`. In the transit before the
+block and in the one after it, the higher of the two blocks' passing speeds
+is the limit. A block that gives none sets no limit.
 _Avoid_: through speed, line speed
 
 **Stopping speed**:
@@ -81,11 +82,12 @@ _Avoid_: emergency braking, stopping rate
 The fastest a train may run where its front is. In a block whose far signal
 shows `caution` or `clear`: the block's passing speed. In one whose far
 signal shows `stop`: the block's stopping speed where that applies, and the
-train's maximum speed where it does not. Past the block's far sensor: the
-next block's passing speed while the next block's far signal shows `caution`
-or `clear`, and the train's maximum speed while it shows `stop`. A block that
-gives no passing speed leaves the train's maximum speed. The app keeps a
-train it drives to it. A throttle shows it and does not enforce it.
+train's maximum speed where it does not. In a transit, past one block's far
+sensor and short of the next block's entry sensor: the higher of the two
+blocks' passing speeds, whatever either far signal shows. A block that gives
+no passing speed counts as the train's maximum speed, and the limit is never
+above it. The app keeps a train it drives to it. A throttle shows it and does
+not enforce it.
 _Avoid_: allowed speed, max speed
 
 **Role**:

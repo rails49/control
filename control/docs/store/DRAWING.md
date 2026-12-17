@@ -452,8 +452,10 @@ up_w: { kind: block, length: 3200, passing_speed: 80, stopping_speed: 25, stop_p
 ```
 
 - `passing_speed`: scale km/h, a number above 0 and at most 500. It limits a
-  train while the block's far signal shows `caution` or `clear`. A block that
-  gives none sets no limit.
+  train in the block while the block's far signal shows `caution` or `clear`.
+  In a transit the limit is the higher of the two blocks' passing speeds, so
+  only a passing speed on both blocks slows a train over the turnouts between
+  them. A block that gives none sets no limit.
 - `stopping_speed`: scale km/h, the same range. A block that gives none has
   30.
 - `stop_position`: `far` or `centered`. A block that gives none has `far`.

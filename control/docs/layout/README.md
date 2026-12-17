@@ -333,9 +333,9 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   move out leaves by. With no move out of Y the far sensor's report changes
   no limit, the arrival stops the train (*Arrival*), and a speed given back
   to a train standing for that sensor is Y's limit.
-- **The limit**, in scale km/h, goes by the signal at Y's far end
-  ([#2087](https://github.com/rails49/rails49/issues/2087)). Short of Y's
-  far sensor, while that signal shows `caution` or `clear`: Y's passing
+- **The limit**, in scale km/h, short of Y's far sensor goes by the signal
+  at Y's far end ([#2087](https://github.com/rails49/rails49/issues/2087)).
+  While that signal shows `caution` or `clear`: Y's passing
   speed. While it shows `stop`, Y's passing speed is no limit. Y's stopping
   speed, 30 where Y gives none, is then the limit for a train this app
   started from standstill in Y and for one that ran at or below the stopping
@@ -353,12 +353,14 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   `tc49/dispatch/state/aspects` does not name reads `stop`, which covers an end
   with no signal and the time before the first value. A block that gives no
   passing speed sets no limit, and the limit is the train's maximum speed.
-  Past the far sensor, short of the next block's entry sensor, the limit
-  goes by the next block's far signal: the next block's passing speed while
-  that signal shows `caution` or `clear`, and the train's maximum speed while
-  it shows `stop`
-  ([#1884](https://github.com/rails49/rails49/issues/1884)). Every limit is
-  held to the train's maximum speed, and a speed asked to its top speed
+  Past Y's far sensor, short of the next block's entry sensor, in the transit
+  between the two, the limit is the higher of Y's passing speed and the next
+  block's, a block that gives none counting as the train's maximum speed
+  ([#2113](https://github.com/rails49/rails49/issues/2113)). No far signal
+  changes it there, and neither block's stopping speed enters it. A train
+  that enters the next block above that block's limit slows at its
+  deceleration from the entry sensor's first report. Every limit is held to
+  the train's maximum speed, and a speed asked to its top speed
   (*How fast*).
 - **When it is asked.** A train this app drives is asked its limit when a
   move acted on gives it a speed: a start from standing, a move onward, `on`
@@ -367,11 +369,12 @@ app works out every speed itself: it reads no `speed` on `tc49/layout/move`.
   order, up or down, so a train slower than the block's limit speeds up to
   it. At the far sensor's first `occupied` report in order where a further
   move carries the train on. At each
-  `state/aspects` that changes the limit of a running train, short of its
-  far sensor or past it, or takes its far signal to or from `stop`: where
-  the far signal has left `stop` the train goes to its limit from the speed
-  it has, and where it has gone to `stop` it starts a far stop from where the
-  count puts it (below).
+  `state/aspects` that changes the limit of a running train short of its far
+  sensor, or takes its far signal to or from `stop`: where the far signal has
+  left `stop` the train goes to its limit from the speed it has, and where it
+  has gone to `stop` it starts a far stop from where the count puts it
+  (below). Past the far sensor no aspect changes the limit, and a train there
+  is written nothing at a change of aspect.
 - A speed is reached under momentum (*How soon*). A train that stands is
   started by a move and never by an aspect, and a train braking for the
   target of a centered stop is written nothing until a move onward is acted
