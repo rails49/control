@@ -16,7 +16,7 @@
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
  *   earlier one is no longer listed. Ends are joined with `, `. A request
  *   with vias adds ` via ` and its vias in the entry editor's words: the
- *   ends of one via joined with `, `, and vias with ` > ` (#2108).
+ *   ends of one via joined with `, `, and vias with ` > `.
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
  *   and `cancelling — stops in <block>, or place the train` while the
  *   dispatcher holds its cancel (#1115, #1596).
