@@ -102,6 +102,15 @@ describe("a row's cells", () => {
     expect(cell(element, "way")).toBe("d.A → b.B, c.B");
   });
 
+  /** In the entry editor's words: ends within one via joined with commas,
+   *  vias with `>` (#2108). */
+  it("name a request's vias after its ends, in order", () => {
+    const element = drawn({
+      request: { ...GOODS, to: ["d.A"], via: [["b_1.A", "b_2.A"], ["c.A"]] },
+    });
+    expect(cell(element, "way")).toBe("a.B → d.A via b_1.A, b_2.A > c.A");
+  });
+
   /** A chained request whose earlier one is no longer listed has no start. */
   it("read → to for a chained request with no from", () => {
     const element = drawn({ request: { ...GOODS, id: "g2", from: [], to: ["c.B"], after: "g1" } });

@@ -14,7 +14,9 @@
  *   #1410).
  * - **To**: `→ <ends>` for an entry, `turn` for a turn-round,
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
- *   earlier one is no longer listed. Ends are joined with `, `.
+ *   earlier one is no longer listed. Ends are joined with `, `. A request
+ *   with vias adds ` via ` and its vias in the entry editor's words: the
+ *   ends of one via joined with `, `, and vias with ` > ` (#2108).
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
  *   and `cancelling — stops in <block>, or place the train` while the
  *   dispatcher holds its cancel (#1115, #1596).
@@ -61,7 +63,10 @@ export function cells(
       : request.cancelling === undefined
         ? request.state
         : `cancelling — stops in ${request.cancelling}, or place the train`;
-  const to = request === undefined ? way(entry!) : `${start(request.from)}→ ${ends(request.to)}`;
+  const to =
+    request === undefined
+      ? way(entry!)
+      : `${start(request.from)}→ ${ends(request.to)}${through(request.via)}`;
   return html`
     <span class="time">${entry?.at}</span>
     <span class="train">${dot(colour)}${request?.train ?? entry?.train}</span>
@@ -90,6 +95,11 @@ function way(entry: Entry): string {
  *  has no start. */
 function start(from: readonly string[]): string {
   return from.length === 0 ? "" : `${ends(from)} `;
+}
+
+/** A request's vias after the word "via", and nothing on one with none. */
+function through(via: readonly (readonly string[])[] | undefined): string {
+  return via === undefined ? "" : ` via ${via.map(ends).join(" > ")}`;
 }
 
 function ends(at: readonly string[]): string {
