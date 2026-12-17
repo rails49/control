@@ -93,15 +93,17 @@ class Railroad:
     """Every app on one bus, `freight` standing in `a` nose to `a.B`, with its
     whole length at that end and the railroad live and in `automatic`. Its
     one locomotive is coupled `orientation`, `forward` unless given, and has
-    maximum speed `maximum`. The blocks have the speeds `fields` gives."""
+    maximum speed `maximum`. The blocks have the speeds `fields` gives. The
+    railroad is the line unless `layout` gives another with the same blocks."""
 
     def __init__(
         self,
         orientation: str = FORWARD,
         fields: Fields | None = None,
         maximum: float = MAXIMUM_KMH,
+        layout: Layout | None = None,
     ) -> None:
-        layout = line(fields)
+        layout = layout or line(fields)
         engine = Coupled(replace(loco("3"), max_speed=maximum), orientation)
         roster = Roster("line", {TRAIN: Train((engine,), colour=Colour.ORANGE)})
         self.clock = Clock()
