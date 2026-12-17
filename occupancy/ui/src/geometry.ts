@@ -1073,13 +1073,7 @@ export function zoomTransform(
   if (viewport.width <= 0 || viewport.height <= 0) return IDENTITY_ZOOM;
   if (frame.width <= 0 || frame.height <= 0) return IDENTITY_ZOOM;
 
-  // Where the photograph sits inside the viewport, letterbox bars excluded.
-  const content = media && media.width > 0 && media.height > 0 ? media : frame;
-  const fit = Math.min(viewport.width / content.width, viewport.height / content.height);
-  const boxWidth = content.width * fit;
-  const boxHeight = content.height * fit;
-  const boxX = (viewport.width - boxWidth) / 2;
-  const boxY = (viewport.height - boxHeight) / 2;
+  const { x: boxX, y: boxY, width: boxWidth, height: boxHeight } = photographBox(media, frame, viewport);
 
   // The rect, in the viewport's own pixels. The authored frame covers the
   // photograph's box whatever its own shape — that is `overlayFit`'s stretch,
@@ -1099,6 +1093,45 @@ export function zoomTransform(
     scale,
     x: viewport.width / 2 - scale * (x + width / 2),
     y: viewport.height / 2 - scale * (y + height / 2),
+  };
+}
+
+/** Where the photograph sits inside the unzoomed viewport, letterbox bars excluded. */
+function photographBox(media: FrameSize | null, frame: FrameSize, viewport: Size): Rect {
+  const content = media && media.width > 0 && media.height > 0 ? media : frame;
+  const fit = Math.min(viewport.width / content.width, viewport.height / content.height);
+  const width = content.width * fit;
+  const height = content.height * fit;
+  return { x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height };
+}
+
+/**
+ * The part of the overlay on screen under `zoom`, in the authored frame's
+ * pixels. It takes in the letterbox bars, where the overlay draws too, and is
+ * the whole frame while the viewport is unmeasured.
+ */
+export function visibleFrameRect(
+  zoom: Rect | null,
+  media: FrameSize | null,
+  frame: FrameSize,
+  viewport: Size
+): Rect {
+  if (viewport.width <= 0 || viewport.height <= 0 || frame.width <= 0 || frame.height <= 0) {
+    return { x: 0, y: 0, width: frame.width, height: frame.height };
+  }
+  const t = zoomTransform(zoom, media, frame, viewport);
+  const box = photographBox(media, frame, viewport);
+  // The overlay is clipped at the unzoomed viewport's box, which a zoom near an
+  // edge of the photograph can show past.
+  const left = Math.max(0, -t.x / t.scale);
+  const top = Math.max(0, -t.y / t.scale);
+  const right = Math.min(viewport.width, (viewport.width - t.x) / t.scale);
+  const bottom = Math.min(viewport.height, (viewport.height - t.y) / t.scale);
+  return {
+    x: ((left - box.x) / box.width) * frame.width,
+    y: ((top - box.y) / box.height) * frame.height,
+    width: ((right - left) / box.width) * frame.width,
+    height: ((bottom - top) / box.height) * frame.height,
   };
 }
 

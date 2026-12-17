@@ -106,7 +106,7 @@ export function wayAlong(nodes: readonly TrackNode[], a: number, b: number, clos
 }
 
 /** The length of the polyline through `points`, in image pixels. */
-function drawnLength(points: readonly Point[]): number {
+export function drawnLength(points: readonly Point[]): number {
   return points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
 }
 

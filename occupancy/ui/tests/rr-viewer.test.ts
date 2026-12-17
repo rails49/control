@@ -818,9 +818,30 @@ describe('rr-viewer', () => {
         `);
         const drawn = el.shadowRoot!.querySelector('.block')!;
         expect(drawn.querySelector('polyline')!.getAttribute('points')).to.equal('100,100 500,100');
-        expect(drawn.querySelector('text')!.textContent).to.equal('c3: 40 mm');
+        expect(el.shadowRoot!.querySelector('.block-label text')!.textContent).to.equal('c3: 40 mm');
         const line = el.shadowRoot!.querySelector('.track')!;
         expect(line.compareDocumentPosition(drawn) & Node.DOCUMENT_POSITION_FOLLOWING).to.not.equal(0);
+      });
+
+      it('draws every label over every band, and under the sensors and calibration points', async () => {
+        const other = { ...block, name: 'c4', label: 'c4: 40 mm' };
+        const el = await fixture<RrViewer>(html`
+          <rr-viewer
+            .blocks=${[block, other]}
+            .sensors=${[{ id: 'c3.A', x: 100, y: 100 }]}
+            .calibrationPoints=${[{ px: { x: 500, y: 100 }, world: { x: 0, y: 0, z: 0 } }]}
+            .resolution=${resolution}
+          ></rr-viewer>
+        `);
+        const drawn = [...el.shadowRoot!.querySelectorAll('.block, .block-label, .sensor, .calibration-point')];
+        expect(drawn.map(g => g.classList[0])).to.deep.equal([
+          'block',
+          'block',
+          'block-label',
+          'block-label',
+          'calibration-point',
+          'sensor',
+        ]);
       });
 
       it('lights the block the highlight names, and no other (#1948)', async () => {
@@ -1223,6 +1244,22 @@ describe('rr-viewer zoom (#44)', () => {
     expect(zoomVar(el, '--zoom-scale')).to.equal('2');
     expect(zoomVar(el, '--zoom-x')).to.equal('0px');
     expect(zoomVar(el, '--zoom-y')).to.equal('0px');
+  });
+
+  it("puts a block's label at the middle of the part the zoom shows", async () => {
+    const block = { name: 'c3', points: [{ x: 100, y: 250 }, { x: 900, y: 250 }], label: 'c3', marked: false };
+    const el = await fixture<RrViewer>(html`
+      <rr-viewer src="test.jpg" .blocks=${[block]} .resolution=${resolution}></rr-viewer>
+    `);
+    stubViewport(el, { width: 800, height: 800 });
+    measure(el);
+    const label = () => el.shadowRoot!.querySelector('.block-label')!.getAttribute('transform');
+    await el.updateComplete;
+    expect(label()).to.equal('translate(500, 250) rotate(0)');
+
+    el.zoom = { x: 0, y: 0, width: 500, height: 500 };
+    await el.updateComplete;
+    expect(label()).to.equal('translate(300, 250) rotate(0)');
   });
 
   it('reports the viewport size, and only when it changes', async () => {
