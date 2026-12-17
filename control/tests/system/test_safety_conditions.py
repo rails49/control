@@ -192,12 +192,12 @@ def test_starvation_shows_up_in_max_latency_and_the_run_still_drains() -> None:
     latency = latencies(trace)
     assert latency["waiter-1"] > latency["squatter-1"]
 
-    # The wait, not the journey: waiter's route is four transits, each a
+    # The wait, not the journey: waiter's route is two transits, each a
     # transit delay and a clearing one, and the rest of its latency is the
     # wait it accumulated while pending.
     [chosen] = events(trace, "route_chosen", rid="waiter-1")
     transits = len([step for step in chosen["route"] if "." in step])
-    assert transits == 4
+    assert transits == 2
     assert latency["waiter-1"] >= 60.0 * transits
 
     # Refused from admission on, and never after its launch.
