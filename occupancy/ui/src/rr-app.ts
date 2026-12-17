@@ -752,9 +752,8 @@ export class RRApp extends LitElement {
 
   /**
    * Sends the camera's next picture to the service as the new reference image,
-   * with the layout under a new id. Once the service has taken it, closes the
-   * old archive and loads the new one, which opens unless a later request is
-   * shown by then.
+   * with the layout under a new id, then opens the archive again. No archive is
+   * open during that load, nor after it where it fails.
    */
   private async _takeReference() {
     const session = this._session;
