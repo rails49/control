@@ -12,7 +12,7 @@ const PAD = unsafeCSS(`${TRACK_PAD_PX}px`);
  * `docs/ui/images/throttle-mockup.html` draws a held panel (#968): the
  * picture across the top, the panel's full width at 16:9 with no margin, and
  * below it two columns — the clock, the blocks, the signal, the functions and
- * the brake on the left, and the speed, the slider and the stop or reverser
+ * the stop on the left, and the speed, the slider and the brake or reverser
  * under it on the right. Only the functions scroll. Where the panel sits and
  * how big it is are the throttle view's (`tc-throttle.styles.ts`).
  *
@@ -283,7 +283,7 @@ export const drivingStyles = css`
   }
 
   /* No min-height: 0. In a short panel this column sets the row's height, and
-     the brake stays level with the stop. */
+     the stop stays level with the brake or reverser. */
   .right {
     display: flex;
     flex-direction: column;
@@ -435,8 +435,9 @@ export const drivingStyles = css`
     opacity: 0.7;
   }
 
+  button.stop,
   button.brake,
-  button.go {
+  button.reverser {
     flex: none;
     height: 64px;
     display: grid;
@@ -452,8 +453,6 @@ export const drivingStyles = css`
     border-color: var(--rule);
     background: var(--body);
     color: var(--ink);
-    font-size: 14px;
-    font-weight: 650;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -464,17 +463,19 @@ export const drivingStyles = css`
     background: color-mix(in srgb, var(--chosen) 18%, var(--body));
   }
 
-  button.go svg {
+  button.stop svg,
+  button.brake svg,
+  button.reverser svg {
     width: 30px;
     height: 30px;
   }
 
-  button.go.stop {
+  button.stop {
     background: var(--red);
     color: white;
   }
 
-  button.go.reverser {
+  button.reverser {
     border-color: var(--rule);
     background: var(--body);
     color: var(--chosen);
@@ -492,7 +493,7 @@ export const drivingStyles = css`
   /* The rails not live: what drives is dimmed, the readout stays readable,
      and why sits over the bottom of the lower area. */
   .dead .functions,
-  .dead .brake,
+  .dead .stop,
   .dead .right {
     opacity: 0.4;
     pointer-events: none;

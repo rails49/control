@@ -295,7 +295,7 @@ function reverser(shell: TcApp): "forward" | "reverse" {
 /** Set the reverser to Reverse, the slider at 0: the button under it. */
 async function reversed(shell: TcApp): Promise<void> {
   expect(reverser(shell)).toBe("forward");
-  await pressed(shell, "button.go.reverser");
+  await pressed(shell, "button.reverser");
   expect(reverser(shell)).toBe("reverse");
 }
 
@@ -905,8 +905,8 @@ describe("the slider", () => {
 
   /** The move ends at its sensor and `layout` stops the train there. The
    *  slider keeps the speed the person left, and the button under it is the
-   *  stop: the train stands until the throttle sends `0` (#1421). */
-  it("stays where it was when the granted move ends, the button the stop", async () => {
+   *  brake: the train stands until the stop sends `0` (#1421). */
+  it("stays where it was when the granted move ends, the button under it the brake", async () => {
     const shell = await driving();
     await taken(shell);
     await moved(shell, 125);
@@ -915,7 +915,7 @@ describe("the slider", () => {
     await said(shell, ALLOCATION, PICTURE);
 
     expect(standing(lever(shell)!)).toBe(125);
-    expect(part(shell, "button.go.stop")).not.toBeNull();
+    expect(part(shell, ".right button.brake")).not.toBeNull();
   });
 
   /** The head entering the next block drops the train from `crossing`, its
@@ -1277,24 +1277,44 @@ describe("the maximum speed mark", () => {
   });
 });
 
+/** The class of each button under the slider. */
+function underSlider(shell: TcApp): string[] {
+  return parts(shell, ".right button").map((one) => one.className);
+}
+
 /**
- * The button under the slider (#968), which is the reverser where the train
- * stands and the slider is at 0, and the stop everywhere else (#1915). The
- * train stands where its row's `speed` is 0 or it has no row.
+ * The stop, at the bottom of the left column, and the button under the
+ * slider (#968), which is the reverser where the train stands, the slider is
+ * at 0 and the brake is not held, and the brake everywhere else (#2114). The
+ * train stands where its row's `speed` is 0 or it has no row (#1915).
  */
-describe("the button under the slider", () => {
-  it("publishes 0 at once above 0 and leaves the reverser", async () => {
+describe("the stop and the button under the slider", () => {
+  it("are the stop after the function area and outside it, and one button under the slider", async () => {
+    const shell = await driving();
+    await held(shell);
+    const left = [...part(shell, ".left")!.children].map((one) => one.className);
+    expect(left).toEqual(["readout", "functions", "stop"]);
+    expect(part(shell, ".functions button.stop")).toBeNull();
+    expect(part(shell, "button.stop")!.getAttribute("aria-label")).toBe("Stop");
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(part(shell, ".right")!.lastElementChild!.className).toBe("reverser");
+
+    await moved(shell, 50);
+    expect(underSlider(shell)).toEqual(["brake"]);
+    expect(part(shell, ".right")!.lastElementChild!.className).toBe("brake");
+  });
+
+  it("publishes 0 at once from the stop above 0 and leaves the reverser", async () => {
     const shell = await driving();
     await held(shell);
     await reversed(shell);
     await moved(shell, 200);
-    expect(part(shell, "button.go")!.getAttribute("aria-label")).toBe("Stop");
     expect(written().at(-1)).toEqual({
       topic: THROTTLE_WANTED,
       payload: { train: "goods", speed: -200, throttle: mine() },
     });
 
-    await pressed(shell, "button.go");
+    await pressed(shell, "button.stop");
 
     expect(written().at(-1)).toEqual({
       topic: THROTTLE_WANTED,
@@ -1304,6 +1324,43 @@ describe("the button under the slider", () => {
     expect(reverser(shell)).toBe("reverse");
   });
 
+  it("has the stop live with the train standing at 0, and while the train shunts", async () => {
+    const shell = await driving();
+    await held(shell);
+    await running(shell, 0);
+    const before = written().length;
+    expect(part<HTMLButtonElement>(shell, "button.stop")!.disabled).toBe(false);
+    await pressed(shell, "button.stop");
+
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, speed: -10, shunting: true } },
+    });
+    expect(part<HTMLButtonElement>(shell, "button.stop")!.disabled).toBe(false);
+    await pressed(shell, "button.stop");
+
+    const stop = (rest: object) => ({
+      topic: THROTTLE_WANTED,
+      payload: { train: "goods", speed: 0, throttle: mine(), at_once: true, ...rest },
+    });
+    expect(written().slice(before)).toEqual([stop({}), stop({ shunting: true })]);
+  });
+
+  it("has a disabled brake under the slider while the train shunts and runs", async () => {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, speed: -10, shunting: true } },
+    });
+    expect(underSlider(shell)).toEqual(["brake"]);
+    expect(part<HTMLButtonElement>(shell, "button.brake")!.disabled).toBe(true);
+
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, speed: 0, shunting: true } },
+    });
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(part<HTMLButtonElement>(shell, "button.reverser")!.disabled).toBe(false);
+  });
+
   /** The next slider input carries the new sign, and nothing before it. */
   it("flips the reverser of a standing train at 0 and publishes nothing, the next move signed the other way", async () => {
     const shell = await driving();
@@ -1311,11 +1368,11 @@ describe("the button under the slider", () => {
     await running(shell, 0);
     const before = written().length;
 
-    await pressed(shell, "button.go");
+    await pressed(shell, "button.reverser");
     expect(reverser(shell)).toBe("reverse");
-    await pressed(shell, "button.go");
+    await pressed(shell, "button.reverser");
     expect(reverser(shell)).toBe("forward");
-    await pressed(shell, "button.go");
+    await pressed(shell, "button.reverser");
 
     expect(written().length).toBe(before);
     expect(reverser(shell)).toBe("reverse");
@@ -1328,24 +1385,42 @@ describe("the button under the slider", () => {
     ]);
   });
 
-  it("is the reverser for a train with no row and the slider at 0, and the stop above 0", async () => {
+  it("is the reverser for a train with no row and the slider at 0, and the brake above 0", async () => {
     const shell = await driving();
     await held(shell);
-    expect(part(shell, "button.go.reverser")).not.toBeNull();
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(part(shell, "button.reverser")!.getAttribute("aria-label")).toBe(
+      "Forward: press for Reverse",
+    );
     await moved(shell, 50);
-    expect(part(shell, "button.go.stop")).not.toBeNull();
-    expect(part(shell, "button.go.reverser")).toBeNull();
+    expect(underSlider(shell)).toEqual(["brake"]);
+  });
+
+  /** A wheel with a brake shoe each side: a filled disc between two arcs. */
+  it("draws the brake as its symbol, labelled Brake", async () => {
+    const shell = await driving();
+    await held(shell);
+    await moved(shell, 50);
+    const brake = part(shell, "button.brake")!;
+    expect(brake.getAttribute("aria-label")).toBe("Brake");
+    expect(brake.textContent!.trim()).toBe("");
+    const symbol = brake.querySelector("svg")!;
+    expect(symbol.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(symbol.querySelectorAll("circle[fill='currentColor']")).toHaveLength(1);
+    expect(
+      [...symbol.querySelectorAll("path")].flatMap((one) => one.getAttribute("d")!.match(/[aA]/g) ?? []),
+    ).toHaveLength(2);
   });
 
   /** A train still slowing after the slider went to 0. At 0.3 km/h it reads
    *  0 and still runs. */
-  it.each([12, -12, 0.3])("is the stop with the slider at 0 and the train at %d km/h", async (speed) => {
+  it.each([12, -12, 0.3])("is the brake with the slider at 0 and the train at %d km/h", async (speed) => {
     const shell = await driving();
     await held(shell);
     await running(shell, speed);
-    expect(part(shell, "button.go.reverser")).toBeNull();
+    expect(underSlider(shell)).toEqual(["brake"]);
 
-    await pressed(shell, "button.go.stop");
+    await pressed(shell, "button.stop");
 
     expect(written().at(-1)).toEqual({
       topic: THROTTLE_WANTED,
@@ -1354,25 +1429,26 @@ describe("the button under the slider", () => {
     expect(reverser(shell)).toBe("forward");
 
     await running(shell, 0);
-    expect(part(shell, "button.go.reverser")).not.toBeNull();
+    expect(underSlider(shell)).toEqual(["reverser"]);
   });
 
-  /** `layout` stopped the train with the slider left up: the press sends the
+  /** `layout` stopped the train with the slider left up: the stop sends the
    *  `0` the train waits for (#1421). */
-  it("is the stop with the slider above 0 and the train standing", async () => {
+  it("is the brake with the slider above 0 and the train standing", async () => {
     const shell = await driving();
     await held(shell);
     await moved(shell, 50);
     await running(shell, 0);
+    expect(underSlider(shell)).toEqual(["brake"]);
 
-    await pressed(shell, "button.go.stop");
+    await pressed(shell, "button.stop");
 
     expect(written().at(-1)).toEqual({
       topic: THROTTLE_WANTED,
       payload: { train: "goods", speed: 0, throttle: mine(), at_once: true },
     });
     expect(standing(lever(shell)!)).toBe(0);
-    expect(part(shell, "button.go.reverser")).not.toBeNull();
+    expect(underSlider(shell)).toEqual(["reverser"]);
   });
 
   it("is Forward on every take", async () => {
@@ -2425,15 +2501,15 @@ describe("what a person can switch", () => {
  * is. Each end of a hold sends the one frame that says the brake is released.
  */
 describe("the brake", () => {
-  /** `goods` held at Reverse with the slider at 50 and running: the brake's
-   *  button, and how many frames had gone out by then. */
+  /** `goods` held at Reverse with the slider at 50 and running at 50: the
+   *  brake's button, and how many frames had gone out by then. */
   async function ready(): Promise<{ shell: TcApp; brake: Element; before: number }> {
     const shell = await driving();
     await stops(shell);
     await held(shell);
     await reversed(shell);
     await moved(shell, 50);
-    await running(shell, -41.6);
+    await running(shell, -50);
     return { shell, brake: part(shell, "button.brake")!, before: written().length };
   }
 
@@ -2455,21 +2531,13 @@ describe("the brake", () => {
     await settled(shell);
   }
 
-  it("is under the functions and outside what scrolls, the stop alone under the slider", async () => {
-    const { shell, brake } = await ready();
-    const left = [...part(shell, ".left")!.children];
-    expect(left.map((one) => one.className)).toEqual(["readout", "functions", "brake"]);
-    expect(brake.textContent!.trim()).toBe("Brake");
-    expect(parts(shell, ".right button").map((one) => one.className)).toEqual(["go stop"]);
-    expect(part(shell, ".right")!.lastElementChild!.className).toBe("go stop");
-  });
-
-  it("is as high as the stop and dimmed over dead rails as the functions are", () => {
-    const button = rule("button.brake,\\s*button.go");
+  it("is as high as the stop, and each is dimmed once over dead rails", () => {
+    const button = rule("button.stop,\\s*button.brake,\\s*button.reverser");
     expect(button).toMatch(/flex:\s*none/);
     expect(button).toMatch(/height:\s*64px/);
     expect(rule(".right")).not.toMatch(/min-height/);
-    expect(rule(".dead .functions,\\s*.dead .brake,\\s*.dead .right")).toMatch(/opacity:\s*0\.4/);
+    expect(rule(".dead .functions,\\s*.dead .stop,\\s*.dead .right")).toMatch(/opacity:\s*0\.4/);
+    expect(drivingStyles.cssText).not.toMatch(/\.dead \.(brake|reverser)/);
   });
 
   it("sends the slider's signed value with braking true, and once false at its end", async () => {
@@ -2497,21 +2565,33 @@ describe("the brake", () => {
     expect(brake.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("goes with every slider input while it is held, and with none after", async () => {
+  /** A finger on the slider as the brake is pressed has let go of the
+   *  handle, and moves nothing until it takes it again. */
+  it("takes no pointer or key on the slider while it is held, and ends a drag under way", async () => {
     const { shell, brake, before } = await ready();
+    const track = lever(shell)!;
+    track.getBoundingClientRect = () => ({ height: TRACK_HEIGHT, top: 0, bottom: TRACK_HEIGHT }) as DOMRect;
+    const finger = (type: string, clientY: number, on: Element = track) =>
+      on.dispatchEvent(new PointerEvent(type, { clientY, pointerId: 2, bubbles: true }));
 
+    finger("pointerdown", 100, track.querySelector(".thumb")!);
     pointer(brake, "pointerdown");
+    finger("pointermove", 60);
     await key(shell, "ArrowUp");
     await key(shell, "PageDown");
+    await pressedAt(shell, track, 30);
+    await dragged(shell, track, 40, 3);
+    expect(standing(track)).toBe(50);
     pointer(brake, "pointerup");
+    finger("pointermove", 40);
+    await settled(shell);
+    expect(standing(track)).toBe(50);
     await key(shell, "ArrowUp");
 
     expect(written().slice(before)).toEqual([
       frame(-50, { braking: true }),
-      frame(-51, { braking: true }),
-      frame(-41, { braking: true }),
-      frame(-41, { braking: false }),
-      frame(-42),
+      frame(-50, { braking: false }),
+      frame(-51),
     ]);
   });
 
@@ -2619,12 +2699,12 @@ describe("the brake", () => {
     ]);
   });
 
-  it("puts the slider to 0 when the braked train stands, and ends with 0", async () => {
+  it("takes the slider down with the braked train to 0, and ends with 0", async () => {
     const { shell, brake, before } = await ready();
 
     pointer(brake, "pointerdown");
     await running(shell, -12);
-    expect(standing(lever(shell)!)).toBe(50);
+    expect(standing(lever(shell)!)).toBe(12);
     await running(shell, 0);
     expect(standing(lever(shell)!)).toBe(0);
     expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
@@ -2636,27 +2716,96 @@ describe("the brake", () => {
     ]);
   });
 
-  /** A finger still on the slider as the train comes to a stand: it has let
-   *  go of the handle, and moves nothing until it takes it again. */
-  it("ends a drag of the slider when the braked train stands", async () => {
+  it("takes the slider down with falling speeds and never up, publishing nothing until let go of", async () => {
     const { shell, brake, before } = await ready();
-    const track = lever(shell)!;
-    track.getBoundingClientRect = () => ({ height: TRACK_HEIGHT, top: 0, bottom: TRACK_HEIGHT }) as DOMRect;
 
-    track.querySelector(".thumb")!.dispatchEvent(
-      new PointerEvent("pointerdown", { clientY: 100, pointerId: 2, bubbles: true }),
-    );
     pointer(brake, "pointerdown");
-    await running(shell, 0);
-    track.dispatchEvent(
-      new PointerEvent("pointermove", { clientY: 60, pointerId: 2, bubbles: true }),
-    );
+    await running(shell, -41.6);
+    expect(standing(lever(shell)!)).toBe(42);
+    await running(shell, -30.2);
+    expect(standing(lever(shell)!)).toBe(30);
+    await running(shell, -36);
+    expect(standing(lever(shell)!)).toBe(30);
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
     pointer(brake, "pointerup");
 
     expect(written().slice(before)).toEqual([
       frame(-50, { braking: true }),
+      frame(-30, { braking: false }),
+    ]);
+  });
+
+  it("puts the slider at the speed of a train slower than it as it is pressed", async () => {
+    const { shell, brake, before } = await ready();
+    await running(shell, -20.4);
+
+    pointer(brake, "pointerdown");
+    await settled(shell);
+
+    expect(standing(lever(shell)!)).toBe(20);
+    expect(written().slice(before)).toEqual([frame(-20, { braking: true })]);
+  });
+
+  /** A train speeding up past the slider, or coasting down to it. */
+  it("leaves the slider of a train faster than it until the train is below it", async () => {
+    const { shell, brake, before } = await ready();
+    await running(shell, -60);
+
+    pointer(brake, "pointerdown");
+    expect(standing(lever(shell)!)).toBe(50);
+    await running(shell, -55);
+    expect(standing(lever(shell)!)).toBe(50);
+    await running(shell, -44.6);
+    expect(standing(lever(shell)!)).toBe(45);
+
+    expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
+  });
+
+  /** In a browser the pointer coming up is followed by a click, after the
+   *  panel has drawn again: that click is the brake's and flips nothing. */
+  it("stays the brake braked to a stand until the pointer lets go, and the next press flips the reverser", async () => {
+    const { shell, brake, before } = await ready();
+
+    pointer(brake, "pointerdown");
+    await running(shell, 0);
+    expect(underSlider(shell)).toEqual(["brake"]);
+    expect(brake.getAttribute("aria-pressed")).toBe("true");
+    pointer(brake, "pointerup");
+    await settled(shell);
+    brake.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    pointer(brake, "lostpointercapture");
+    await settled(shell);
+
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(reverser(shell)).toBe("reverse");
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
       frame(0, { braking: false }),
     ]);
+
+    await pressed(shell, "button.reverser");
+    expect(reverser(shell)).toBe("forward");
+    expect(written().length).toBe(before + 2);
+  });
+
+  it.each([" ", "Enter"])("stays the brake braked to a stand until the key %j lets go, and the next press flips the reverser", async (name) => {
+    const { shell, brake, before } = await ready();
+
+    struck(brake, "keydown", name);
+    await running(shell, 0);
+    expect(underSlider(shell)).toEqual(["brake"]);
+    struck(brake, "keyup", name);
+    await settled(shell);
+
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(reverser(shell)).toBe("reverse");
+    expect(written().slice(before)).toEqual([
+      frame(-50, { braking: true }),
+      frame(0, { braking: false }),
+    ]);
+
+    await pressed(shell, "button.reverser");
+    expect(reverser(shell)).toBe("forward");
   });
 
   it("leaves the slider of a train that stands with no brake held", async () => {
@@ -2671,7 +2820,7 @@ describe("the brake", () => {
     const { shell, brake, before } = await ready();
 
     pointer(brake, "pointerdown");
-    await pressed(shell, "button.go.stop");
+    await pressed(shell, "button.stop");
     pointer(brake, "pointerup");
 
     expect(written().slice(before)).toEqual([
@@ -2790,7 +2939,7 @@ describe("the shunting switch", () => {
   it("goes with the slider's frames and the stop's while the row says shunting", async () => {
     const { shell, before } = await ready(20, { speed: -10, shunting: true });
     await key(shell, "ArrowUp");
-    await pressed(shell, "button.go.stop");
+    await pressed(shell, "button.stop");
     expect(written().slice(before)).toEqual([
       frame(-21, { shunting: true }),
       frame(0, { at_once: true, shunting: true }),
@@ -2799,12 +2948,12 @@ describe("the shunting switch", () => {
 
   /** The brake is dead in shunting, so a hold ends as the row says so. */
   it("disables the brake, and ends a hold of it with a frame that carries shunting", async () => {
-    const { shell, before } = await ready(20, { speed: -10 });
+    const { shell, before } = await ready(20, { speed: -20 });
     const brake = part<HTMLButtonElement>(shell, "button.brake")!;
 
     pointer(brake, "pointerdown");
     await pressed(shell, "button.shunting");
-    await row(shell, { speed: -10, shunting: true });
+    await row(shell, { speed: -20, shunting: true });
     pointer(brake, "pointerup");
     expect(brake.disabled).toBe(true);
     pointer(brake, "pointerdown");
@@ -2817,7 +2966,7 @@ describe("the shunting switch", () => {
       frame(-20, { braking: false, shunting: true }),
     ]);
 
-    await row(shell, { speed: -10 });
+    await row(shell, { speed: -20 });
     expect(brake.disabled).toBe(false);
   });
 
@@ -2867,13 +3016,14 @@ describe("the shunting switch", () => {
 describe("a forced stop", () => {
   const FUNCTION_WANTED = "tc49/layout/function_wanted";
 
+  /** `goods` held at Reverse with the slider at 50 and running at 50. */
   async function ready(): Promise<{ shell: TcApp; before: number }> {
     const shell = await driving();
     await stops(shell);
     await held(shell);
     await reversed(shell);
     await moved(shell, 50);
-    await running(shell, -41.6);
+    await running(shell, -50);
     return { shell, before: written().length };
   }
 
@@ -2979,14 +3129,15 @@ describe("a forced stop", () => {
 
   /** `layout` publishes the row before the train's `0.0`, and MQTT keeps no
    *  order across topics: the page may hear either first, or both before it
-   *  draws again. */
-  it.each<[string, (shell: TcApp) => Promise<void>]>([
+   *  draws again. The slider stays where the brake had taken it. */
+  it.each<[string, (shell: TcApp) => Promise<void>, number]>([
     [
       "the row first",
       async (shell) => {
         await stops(shell, STOPPED);
         await running(shell, 0);
       },
+      50,
     ],
     [
       "the speed first",
@@ -2994,6 +3145,7 @@ describe("a forced stop", () => {
         await running(shell, 0);
         await stops(shell, STOPPED);
       },
+      0,
     ],
     [
       "both at once",
@@ -3002,18 +3154,28 @@ describe("a forced stop", () => {
         Broker.last!.says(FORCED_STOPS, { trains: [STOPPED] });
         await settled(shell);
       },
+      50,
     ],
-  ])("ends a held brake with no frame and keeps the slider, %s", async (_, comes) => {
+    [
+      "slowed to 30 first",
+      async (shell) => {
+        await running(shell, -30.4);
+        await stops(shell, STOPPED);
+        await running(shell, 0);
+      },
+      30,
+    ],
+  ])("ends a held brake with no frame and leaves the slider where it had got to, %s", async (_, comes, slider) => {
     const { shell, before } = await ready();
     const brake = part(shell, "button.brake")!;
     pointer(brake, "pointerdown");
     await comes(shell);
-    expect(brake.getAttribute("aria-pressed")).toBe("false");
+    expect(brake.getAttribute("aria-pressed")).not.toBe("true");
     pointer(brake, "pointerup");
     await settled(shell);
 
     expect(written().slice(before)).toEqual([frame(-50, { braking: true })]);
-    expect(standing(lever(shell)!)).toBe(50);
+    expect(standing(lever(shell)!)).toBe(slider);
   });
 
   it("leaves the slider at 0 where the brake was let go of before the row came", async () => {
@@ -3106,7 +3268,7 @@ describe("a forced stop", () => {
     await stops(shell);
     expect(overlay(shell)).toBeNull();
     expect(columns(shell)[0]!.inert).toBe(false);
-    await pressed(shell, "button.go.reverser");
+    await pressed(shell, "button.reverser");
     expect(reverser(shell)).toBe("forward");
     const before = written().length;
     await key(shell, "ArrowUp");
@@ -3175,7 +3337,8 @@ describe("with the rails dead", () => {
     await settled(shell);
     onPicker<HTMLButtonElement>(shell, "sl-icon-button.close")!.click();
     await settled(shell);
-    part<HTMLButtonElement>(shell, "button.go")!.click();
+    part<HTMLButtonElement>(shell, "button.reverser")!.click();
+    part<HTMLButtonElement>(shell, "button.stop")!.click();
     await moved(shell, 175);
     const track = lever(shell)!;
     track.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
@@ -3393,10 +3556,17 @@ describe("a row of throttles", () => {
     expect(second!.querySelector<HTMLElement>("tc-driving")!.inert).toBe(true);
   });
 
+  /** The first panel's brake, its slider raised so that the brake is under
+   *  it. */
+  async function firstBrake(shell: TcApp): Promise<HTMLElement> {
+    await key(shell, "ArrowUp");
+    return columns(shell)[0]!.renderRoot.querySelector<HTMLElement>("button.brake")!;
+  }
+
   /** A hold ends as its button loses the focus, so *Reset* waits for it. */
   it("ends no hold on another panel as a forced stop comes", async () => {
     const shell = await two();
-    const brake = columns(shell)[0]!.renderRoot.querySelector<HTMLElement>("button.brake")!;
+    const brake = await firstBrake(shell);
     brake.focus();
     pointer(brake, "pointerdown");
     await settled(shell);
@@ -3415,7 +3585,7 @@ describe("a row of throttles", () => {
 
   it("gives Reset the focus as the panel with the hold loses its train", async () => {
     const shell = await two();
-    const brake = columns(shell)[0]!.renderRoot.querySelector<HTMLElement>("button.brake")!;
+    const brake = await firstBrake(shell);
     brake.focus();
     pointer(brake, "pointerdown");
     await stops(shell, { ...STOPPED, train: "shunter" });
@@ -3574,7 +3744,7 @@ describe("a row of throttles", () => {
     const id = await takeIn(shell, 0, "goods");
     await said(shell, TAKEN, { taken: { goods: id } });
     const same = columns(shell)[0]!;
-    same.renderRoot.querySelector<HTMLButtonElement>("button.go")!.click();
+    same.renderRoot.querySelector<HTMLButtonElement>("button.reverser")!.click();
     await settled(shell);
     const speed = same.renderRoot.querySelector<HTMLElement>(".track")!;
     await dragged(shell, speed, 0.5 * TRACK);
