@@ -21,6 +21,7 @@ const PHANTOM: DetectorFinding = {
   filename: 'a.jpg',
   score: 0.83,
   match: { kind: 'phantom', label: null, detection: BOX, iou: null, deviation: null },
+  part: 0,
 };
 
 const FALSE_CLEAR: ClassifierFinding = {

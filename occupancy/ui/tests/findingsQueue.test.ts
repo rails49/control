@@ -12,7 +12,7 @@ import type {
   ScoredPosition,
   ScoredPositions,
 } from '../src/findingsFiles.js';
-import { FindingsStepper, findingsQueue } from '../src/findingsQueue.js';
+import { FindingsStepper, findingsQueue, sameFinding } from '../src/findingsQueue.js';
 import type { FindingsFiles, FindingsQueue } from '../src/findingsQueue.js';
 
 const ARCHIVE = 'archive-a';
@@ -442,9 +442,8 @@ describe('an exclusion zone', () => {
     return { manifest: { ...plain, layout: { ...plain.layout, exclusion_zones: [{ points }] } }, images };
   }
 
-  it('raises no detector finding whose car has its centre in the zone, and one outside', () => {
-    // Misses centred at 1500 and 3500, phantoms at 1950 and 2150: the second phantom only
-    // reaches into the zone.
+  it('raises no miss of a car wholly in the zone and no phantom centred in it, and those outside', () => {
+    // Phantoms centred at 1950 and 2150: the second only reaches into the zone.
     const archive = zoned([image('images/a.jpg', [car('in', 1400, 1600), car('out', 3400, 3600)])]);
     const queue = queueOf(archive, {
       scoredPositions: null,
@@ -455,6 +454,45 @@ describe('an exclusion zone', () => {
       { filename: 'images/a.jpg', findings: [['missed', 0.95], ['phantom', 0.8]] },
     ]);
     expect(detectorFinding(queue).match.label?.id).toBe('out');
+  });
+
+  it('raises no finding for a box on the part of a car outside the zone', () => {
+    // One car has its centre in the zone, the other has it outside.
+    const archive = zoned([image('images/a.jpg', [car('in', 600, 1500), car('out', 1400, 2800)])]);
+    const queue = queueOf(archive, {
+      scoredPositions: null,
+      predictions: predictions([predicted('images/a.jpg', [box(600, 1000, 0.9), box(2000, 2800, 0.8)])]),
+    });
+
+    expect(queue.images).toEqual([]);
+  });
+
+  it('raises a miss of the part of a car outside the zone, over that part only', () => {
+    const archive = zoned([image('images/a.jpg', [car('in', 600, 1500)])]);
+    const queue = queueOf(archive, {
+      scoredPositions: null,
+      predictions: predictions([predicted('images/a.jpg', [])]),
+    });
+
+    expect(summary(queue)).toEqual([{ filename: 'images/a.jpg', findings: [['missed', 0.95]] }]);
+    expect(detectorFinding(queue).match.label).toEqual(car('in', 600, 1000));
+  });
+
+  it('raises a miss for each part of a car the zone cuts in two, as two findings', () => {
+    const archive = zoned([image('images/a.jpg', [car('across', 600, 2400)])]);
+    const queue = queueOf(archive, {
+      scoredPositions: null,
+      predictions: predictions([predicted('images/a.jpg', [])]),
+    });
+
+    const [first, second, ...rest] = queue.images[0].findings;
+    expect(rest).toEqual([]);
+    expect([first, second].map(f => f.model === 'detector' && f.match.label)).toEqual([
+      car('across', 600, 1000),
+      car('across', 2000, 2400),
+    ]);
+    expect(sameFinding(first, first)).toBe(true);
+    expect(sameFinding(first, second)).toBe(false);
   });
 
   it('raises no classifier finding on a position in the zone, and one outside', () => {
