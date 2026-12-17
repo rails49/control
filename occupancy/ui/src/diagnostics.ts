@@ -1,20 +1,7 @@
 /**
- * Reading the detector's output against the labels a human authored (#87).
- *
- * Pure functions, here rather than in the view for the reason `geometry.ts`
- * gives: jsdom lays nothing out, so anything left inside a Lit element is
- * untestable. Everything in this file is arithmetic over two rectangles, and
- * all of it is tested.
- *
- * The car-box geometry it builds on, `carWidthPx`, `boxCorners` and
- * `polygonIoU`, is `detection.ts`'s. Scoring belongs to whoever is
- * *evaluating*, and here that is the editor's findings queue.
- *
- * **What this is not.** It measures agreement between one model and one
- * archive's labels. It is not an accuracy figure and no number out of it
- * estimates how a model generalizes: `SPEC.md` § Accuracy makes that a property
- * of a held-out protocol over a corpus that does not exist yet. The vocabulary
- * here says "agreed", never "correct".
+ * Matches a model's boxes to one image's labels. It measures agreement between
+ * the two, not accuracy: `docs/UI.md` § `diagnostics.ts` matches the model's
+ * boxes to the labels.
  */
 
 import type { CarLabel, Point } from '@rails49/r49';
@@ -24,24 +11,11 @@ import { carCorners } from './geometry.js';
 import type { Rect } from './geometry.js';
 
 /**
- * What one label-or-box turned out to be.
- *
- * `pose-off` is the found-but-badly case, split from `agreed` because it is the
- * one a labeler can act on — a missed car is the model's problem, a pose that
- * disagrees may be either side's.
- *
- * **`duplicate` is split from `phantom` because the shipped model produces
- * them in quantity.** Both are false positives and a scorer counts them the
- * same, but they are different faults with different fixes: a phantom is the
- * model seeing a car in the ballast, while a duplicate is the model seeing one
- * car twice — a deduplication failure downstream of detection, not a detection
- * failure. Collapsing them reports "77 boxes over nothing" for an archive whose
- * real story is that almost every car was found two or three times, which sends
- * the reader looking in entirely the wrong place.
+ * `pose-off` is a matched pair that overlaps too little. `duplicate` is a
+ * second box on a car another box matched, and `phantom` a box over no label.
  */
 export type FindingKind = 'agreed' | 'pose-off' | 'missed' | 'phantom' | 'duplicate';
 
-/** Why a matched pair was called `pose-off`. Empty on an `agreed` pair. */
 export interface PoseDeviation {
   /** Angle between the two long axes, in degrees, undirected. */
   readonly angleDeg: number;
@@ -49,35 +23,20 @@ export interface PoseDeviation {
   readonly lengthRatio: number;
   /** Centre-to-centre distance, in car widths. */
   readonly offsetWidths: number;
-  /**
-   * Predicted width ÷ the DPT-derived width — reported, never matched on.
-   *
-   * Width is a fit to a constant and its deviation is pure error (see
-   * `Detection.width`), so matching normalizes it away. It still belongs in the
-   * readout: a model whose widths drift is worth knowing about even though no
-   * verdict here depends on it.
-   */
+  /** Predicted width ÷ the DPT-derived width. Reported, never matched on. */
   readonly widthRatio: number;
 }
 
 export interface Finding {
   readonly kind: FindingKind;
   /**
-   * The authored span, or `null` for a phantom.
-   *
-   * A **duplicate carries the label it duplicates**, even though that label was
-   * awarded to a better box. It is not a claim that this box matched — the kind
-   * says otherwise — it is what lets the crop frame both and the reader see
-   * *which* car was double-counted.
+   * The label, or `null` for a phantom. A duplicate carries the label it
+   * duplicates, which a better box matched.
    */
   readonly label: CarLabel | null;
   /** The predicted box, or `null` for a miss. */
   readonly detection: Detection | null;
-  /**
-   * Width-normalized IoU of the pair, or `null` when there is only one side.
-   *
-   * `0` never appears on a pair: a pair below {@link MATCH_IOU} is not a pair.
-   */
+  /** Width-normalized IoU with `label`, or `null` when there is only one side. */
   readonly iou: number | null;
   /** How the pair disagrees. `null` unless the kind is `pose-off`. */
   readonly deviation: PoseDeviation | null;
@@ -86,63 +45,36 @@ export interface Finding {
 export interface ImageDiagnostics {
   readonly filename: string;
   /**
-   * Whether a human asserted every car in this image is labelled.
-   *
-   * Load-bearing for reading the result rather than for computing it: on an
-   * image without it, a phantom may simply be a car nobody has labelled yet, so
-   * the number is not evidence against the model. Nothing here filters on it —
-   * hiding those images would hide real detections — but every surface that
-   * shows a phantom count must say which images carry the claim.
+   * Whether a person marked every car in the image labelled. Without it a
+   * phantom may be a car nobody has labelled yet.
    */
   readonly labeledComplete: boolean;
   readonly labels: readonly CarLabel[];
   readonly detections: readonly Detection[];
   readonly findings: readonly Finding[];
   readonly counts: Readonly<Record<FindingKind, number>>;
-  /** Everything that is not `agreed` — what the surfaces rank on. */
+  /** How many findings are not `agreed`. */
   readonly disagreements: number;
   /** Lowest confidence among this image's detections; `null` with none. */
   readonly worstConfidence: number | null;
 }
 
 /**
- * Minimum width-normalized IoU for a box and a label to be **the same car**.
- *
- * Deliberately loose. This threshold does not decide whether the model did
- * well — {@link AGREE_IOU} does — it decides whether two rectangles are talking
- * about the same vehicle at all. Set it high and a badly-posed box stops being
- * a `pose-off` and becomes a `missed` **and** a `phantom` at once, which
- * double-counts one error and hides that the model did find something there.
+ * The least width-normalized IoU for a box and a label to be the same car.
+ * Loose on purpose: a higher one turns a badly posed box into a miss and a
+ * phantom.
  */
 export const MATCH_IOU = 0.15;
 
 /**
- * Width-normalized IoU at or above which a matched pair is `agreed`.
- *
- * **Not 0.5.** That is mAP50's convention, and it answers a different question:
- * whether a detector should be *credited* with a hit when a benchmark is
- * summarizing thousands of boxes. Here a human is looking at one picture, and
- * at 0.5 a box **half the car's length** scores as agreement — two equal-width
- * rectangles sharing half their length have exactly IoU 0.5. Nobody looking at
- * that would say the model agreed.
- *
- * 0.7 puts the boundary at roughly a 30% length error or a 10° rotation, which
- * is about where a box stops looking right over a car. It is a legibility
- * threshold, not a scoring one, and no published figure depends on it.
+ * The least width-normalized IoU for a matched pair to be `agreed`. Not the
+ * usual 0.5, which a box half the car's length reaches.
  */
 export const AGREE_IOU = 0.7;
 
 /**
- * The rectangle a detection is **matched** by: its own centre, angle and
- * length, but the DPT-derived width.
- *
- * The same substitution L1 makes, for the same reason. Width is a
- * fit to a constant, so scoring the raw one would charge the model for a
- * quantity it was never asked to vary — and worse, it would make IoU depend on
- * a number that has no ground truth to compare against, since a label's width
- * is derived rather than authored. What matching should measure is whether the
- * model found the car and lay along it. The raw width is still reported, in
- * {@link PoseDeviation}.
+ * The rectangle a detection is matched by: its own centre, angle and length, at
+ * the DPT-derived width a label has.
  */
 export function normalizedBoxCorners(detection: Detection, dpt: number): readonly Point[] {
   return boxCorners({ ...detection, width: carWidthPx(dpt) });
@@ -173,30 +105,15 @@ export interface DiagnoseInput {
   readonly labels: readonly CarLabel[];
   readonly detections: readonly Detection[];
   /**
-   * The layout's DPT. Required — with no calibration there is no car width, so
-   * neither rectangle exists and there is nothing to compare. The caller
-   * reports that state rather than passing `null` into arithmetic.
+   * The layout's DPT. With none there is no car width and nothing to compare;
+   * the caller handles that.
    */
   readonly dpt: number;
 }
 
 /**
- * Match one image's detections to its labels, and name every disagreement.
- *
- * **Confidence-ordered greedy assignment**, the convention detection
- * evaluation uses: take the most confident box first and give it the free label
- * it overlaps most. That ordering is what makes the result defensible on a
- * tight consist, where the prototype's nearest-centre rule failed — coupled
- * cars sit a car-length apart with no gap, so the nearest *centre* to a box
- * that drifted half a car is the neighbour, and one drifted box would cascade
- * into a chain of wrong pairings down the whole train. Overlap cannot cascade
- * that way: a box that drifted half a car still overlaps its own label far more
- * than the neighbour's.
- *
- * Not optimal assignment. Hungarian would maximize total IoU, and on the case
- * that matters — a consist of near-identical rectangles — it buys nothing that
- * confidence ordering does not already get, at the cost of an implementation
- * nobody can check by eye against a picture.
+ * Matches one image's detections to its labels: the most confident box first,
+ * each to the free label it overlaps most.
  */
 export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
   const { filename, labeledComplete, labels, detections, dpt } = input;
@@ -208,9 +125,6 @@ export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
   const takenLabels = new Set<number>();
   const findings: Finding[] = [];
 
-  // Most confident first. `detections` arrives in the model's own order, which
-  // carries no meaning, so the sort is over indices to keep both polygon
-  // arrays addressable.
   const byConfidence = detections
     .map((detection, index) => ({ detection, index }))
     .sort((a, b) => b.detection.confidence - a.detection.confidence);
@@ -218,9 +132,8 @@ export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
   for (const { detection, index } of byConfidence) {
     let best = -1;
     let bestIoU = MATCH_IOU;
-    // Tracked separately so an unmatched box can say *why*: overlapping a label
-    // some better box already took is a duplicate, overlapping nothing at all
-    // is a phantom.
+    // The label another box took that this one overlaps most: with one, this box is
+    // a duplicate and not a phantom.
     let takenBest = -1;
     let takenBestIoU = MATCH_IOU;
 
@@ -303,15 +216,8 @@ export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
 }
 
 /**
- * A rect containing **both sides** of a finding, padded and clamped to frame.
- *
- * Framing on one side is the mistake this exists to prevent: a box that slid
- * two car lengths off its label falls outside a crop centred on the label, so
- * the one view meant to show a disagreement shows half of it and reads as
- * though nothing is wrong.
- *
- * @param aspect Width-to-height ratio to grow the rect to, so a crop is never
- *               taller than it is wide for a car lying across the frame.
+ * A rect around both sides of a finding, so a box far from its label is still
+ * in view. Padded, shaped and clamped as {@link boundsAround} does.
  */
 export function findingBounds(
   finding: Finding,
@@ -326,8 +232,8 @@ export function findingBounds(
 }
 
 /**
- * A rect containing `points`, padded by {@link findingBounds}'s rule, grown to
- * `aspect` and clamped to frame.
+ * A rect around `points`, padded by car widths, grown to `aspect`, its width
+ * over its height, and clamped to `frame`.
  */
 export function boundsAround(
   points: readonly Point[],
@@ -347,8 +253,7 @@ export function boundsAround(
   if (halfWidth / halfHeight < aspect) halfWidth = halfHeight * aspect;
   else halfHeight = halfWidth / aspect;
 
-  // Clamp the origin so the rect stays inside the frame where it can, then clip
-  // the extent for the case where the padded box is larger than the frame.
+  // Moved inside the frame, then clipped where it is larger than the frame.
   const x = Math.max(0, Math.min(centreX - halfWidth, frame.width - halfWidth * 2));
   const y = Math.max(0, Math.min(centreY - halfHeight, frame.height - halfHeight * 2));
   return {
@@ -359,7 +264,6 @@ export function boundsAround(
   };
 }
 
-/** One line of prose per finding — what every surface has to say about it. */
 export function describeFinding(finding: Finding): string {
   switch (finding.kind) {
     case 'missed':
@@ -392,7 +296,6 @@ function percent(fraction: number): string {
   return `${Math.round(fraction * 100)}%`;
 }
 
-/** What each kind is called, wherever it is named. */
 export const KIND_LABEL: Readonly<Record<FindingKind, string>> = {
   agreed: 'Agreed',
   'pose-off': 'Pose off',
@@ -401,21 +304,11 @@ export const KIND_LABEL: Readonly<Record<FindingKind, string>> = {
   duplicate: 'Duplicate box',
 };
 
-/**
- * The one place a verdict's colour is named.
- *
- * Here rather than in a component's `static styles` because the same hues
- * appear on the findings queue's card **and** as ink on the photograph — and
- * the ink is passed to `rr-viewer` as a value, so it cannot come from a
- * stylesheet. Split across the elements that draw them, the
- * chip and the box it filters would drift apart, which is precisely the
- * legibility failure this scheme exists to fix (#86).
- */
+/** `rr-viewer` takes these as values for its ink, so they cannot come from a stylesheet. */
 export const KIND_COLOR: Readonly<Record<FindingKind, string>> = {
   agreed: '#4caf50',
   'pose-off': '#ffb300',
   missed: '#ef5350',
   phantom: '#ab47bc',
-  // Blue, well away from the other four.
   duplicate: '#42a5f5',
 };

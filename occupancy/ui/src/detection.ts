@@ -2,12 +2,9 @@ import r49Data from '@rails49/r49/data.json';
 import type { Point } from '@rails49/r49';
 
 /**
- * A detected car box, and the plane geometry the page needs to draw one or
- * match it to a label.
- *
- * The page runs no model. The boxes come from an occupancy service's answers
- * and from a detector predictions file (`docs/SYSTEM.md` § Findings files),
- * both in the shape below.
+ * A detected car box and its plane geometry. The boxes come from an occupancy
+ * service's answers and from a predictions file (`docs/SYSTEM.md` § Findings
+ * files).
  */
 
 /** The frame a set of pixel coordinates is expressed in. */
@@ -16,18 +13,13 @@ export interface Frame {
   readonly height: number;
 }
 
-/**
- * One detected car: its pose as the detector gave it.
- *
- * `width` is the detector's own, not the DPT-derived {@link carWidthPx}.
- * `length` is the long axis and `width` the short one.
- */
+/** One detected car: its pose as the detector gave it. */
 export interface Detection {
   /** Box centre, in frame pixels. */
   readonly centre: Point;
   /** Long axis, in frame pixels. */
   readonly length: number;
-  /** Short axis, in frame pixels, as predicted. */
+  /** Short axis, in frame pixels: the detector's own, not {@link carWidthPx}. */
   readonly width: number;
   /** Orientation of the long axis, in radians from the +x axis. */
   readonly angle: number;
@@ -37,23 +29,18 @@ export interface Detection {
   readonly confidence: number;
 }
 
-/** The widest real prototype car, in mm. */
+/** The widest prototype car. */
 const STANDARD_WIDTH_MM = 3000;
 
 /**
- * Pixel width of a car: `dpt × 3000 / 1435`, the widest prototype over the
- * prototype gauge. The scale cancels, so a car is 2.09 track widths wide in
- * every scale. A wide box errs toward occupied.
+ * Pixel width of a car: the widest prototype over the prototype gauge, 2.09
+ * track widths in every scale.
  */
 export function carWidthPx(dpt: number): number {
   return (dpt * STANDARD_WIDTH_MM) / r49Data.standard_gauge;
 }
 
-/**
- * A detection's four corners, wound around the perimeter: the long axis's
- * start and end offset by half the detection's own width to one side, then
- * the other.
- */
+/** A detection's four corners, in order around the box, at its own width. */
 export function boxCorners(detection: Detection): Point[] {
   const ux = Math.cos(detection.angle);
   const uy = Math.sin(detection.angle);
@@ -71,7 +58,6 @@ export function boxCorners(detection: Detection): Point[] {
   ];
 }
 
-/** Area of a simple polygon, by the shoelace formula. Sign-free. */
 function polygonArea(polygon: readonly Point[]): number {
   return Math.abs(twiceSignedArea(polygon)) / 2;
 }
@@ -88,7 +74,7 @@ function twiceSignedArea(polygon: readonly Point[]): number {
 
 /**
  * Area shared by two convex polygons, by Sutherland–Hodgman clipping. Both are
- * made counter-clockwise first, since a mismatched pair would clip to nothing.
+ * made counter-clockwise first: a mismatched pair would clip to nothing.
  */
 function convexIntersectionArea(a: readonly Point[], b: readonly Point[]): number {
   let output = counterClockwise(a);

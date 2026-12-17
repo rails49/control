@@ -1,13 +1,7 @@
 /**
  * The queue of findings for the open archive: the places where a run's models
- * and the labels disagree, worst first. No DOM.
- *
- * The detector's boxes come from a predictions file (`findingsFiles.ts`) and
- * are matched with the matcher in `diagnostics.ts` at the file's confidence
- * threshold, against the labels as they are now. The classifier's scores come
- * from a scored-positions file and are compared with the labels the run
- * derived. `docs/UI.md` § The editor steps through a
- * findings file says how the editor uses it.
+ * and the labels disagree, worst first. Its rules are in `docs/UI.md` § The
+ * editor steps through a findings file.
  */
 
 import { getDPT, inExclusionZone, spansOutsideZones } from '@rails49/r49';
@@ -33,58 +27,54 @@ import type { Rect } from './geometry.js';
 /** The detector's kinds of finding. A duplicate is not one. */
 export type DetectorFindingKind = Extract<FindingKind, 'missed' | 'phantom' | 'pose-off'>;
 
-/** A place where the detector's boxes and the labels disagree. */
 export interface DetectorFinding {
   readonly model: 'detector';
   readonly kind: DetectorFindingKind;
   readonly filename: string;
   /**
-   * In 0 to 1, higher first. A phantom's and a pose-off's is the box's
-   * confidence; a miss's is 1 minus the highest confidence of any box on the
-   * label, taken as the file's floor where none is.
+   * In 0 to 1, higher first. The box's confidence, or for a miss 1 minus the
+   * highest confidence of any box on the label, taken as the file's floor where
+   * none is.
    */
   readonly score: number;
-  /** The matcher's result: the label, the box, or both. The label is cut as {@link labelsOutsideZones} cuts it. */
+  /** The matcher's result. Its label is cut as {@link labelsOutsideZones} cuts it. */
   readonly match: Finding;
   /** Which of its car's parts outside the exclusion zones the label is, from 0. 0 for a phantom. */
   readonly part: number;
 }
 
-/** The classifier's kinds of finding. */
 export type ClassifierFindingKind = 'false-clear' | 'false-occupied';
 
 /**
- * A stretch of track where the classifier's scores and the labels the run
- * derived disagree: consecutive positions on one track, of one kind.
+ * Consecutive positions on one track where the classifier's score and the label
+ * the run derived disagree the same way.
  */
 export interface ClassifierFinding {
   readonly model: 'classifier';
   /**
-   * A false clear scores below the file's threshold where the label is
-   * occupied; a false occupied at or above it where the label is clear.
+   * A false clear is an occupied position scored below the file's threshold, a
+   * false occupied a clear one scored at or above it.
    */
   readonly kind: ClassifierFindingKind;
   readonly filename: string;
   /**
-   * In 0 to 1, higher first: the distance of the stretch's worst position's
-   * score from its label, 1 for occupied and 0 for clear.
+   * In 0 to 1, higher first: the distance of the worst position's score from
+   * its label, 1 for occupied and 0 for clear.
    */
   readonly score: number;
   /** The track's index in the layout's `tracks`. */
   readonly track: number;
-  /** The stretch's positions from the file, in order along the track. */
+  /** From the file, in order along the track. */
   readonly positions: readonly ScoredPosition[];
   /**
-   * The image's car labels whose box holds one of the positions, in the
-   * manifest the queue was made from. {@link strike} compares them.
+   * The image's car labels whose box held one of the positions when the queue
+   * was made. {@link strike} compares them.
    */
   readonly labels: readonly CarLabel[];
 }
 
-/** One finding in the queue. */
 export type QueuedFinding = DetectorFinding | ClassifierFinding;
 
-/** Each kind's name. */
 export const FINDING_LABEL: Readonly<Record<QueuedFinding['kind'], string>> = {
   missed: KIND_LABEL.missed,
   phantom: KIND_LABEL.phantom,
@@ -93,10 +83,6 @@ export const FINDING_LABEL: Readonly<Record<QueuedFinding['kind'], string>> = {
   'false-occupied': 'False occupied',
 };
 
-/**
- * Each kind's colour, `KIND_COLOR`'s for the detector's. A false clear takes
- * a miss's and a false occupied a phantom's.
- */
 export const FINDING_COLOR: Readonly<Record<QueuedFinding['kind'], string>> = {
   missed: KIND_COLOR.missed,
   phantom: KIND_COLOR.phantom,
@@ -105,7 +91,6 @@ export const FINDING_COLOR: Readonly<Record<QueuedFinding['kind'], string>> = {
   'false-occupied': KIND_COLOR.phantom,
 };
 
-/** One line of prose for a finding. */
 export function describeQueuedFinding(finding: QueuedFinding): string {
   if (finding.model === 'detector') return describeFinding(finding.match);
   const count = finding.positions.length;
@@ -115,10 +100,7 @@ export function describeQueuedFinding(finding: QueuedFinding): string {
     : `Scored occupied where the labels say clear — ${positions}`;
 }
 
-/**
- * The zoom for a finding: `findingBounds` of a detector finding, and the same
- * padding around a classifier finding's positions.
- */
+/** The part of the image to zoom to for a finding. */
 export function queuedFindingBounds(finding: QueuedFinding, dpt: number, frame: Frame): Rect {
   if (finding.model === 'detector') return findingBounds(finding.match, dpt, frame);
   return boundsAround(finding.positions.map(position => position.point), dpt, frame);
@@ -133,26 +115,24 @@ export interface QueuedImage {
 export interface FindingsQueue {
   /** Images with findings, in order of their highest-scoring finding. */
   readonly images: readonly QueuedImage[];
-  /** How many entries of the predictions file are for other archives. */
+  /** Entries of the predictions file for other archives. */
   readonly predictionsElsewhere: number;
-  /** How many entries of the scored-positions file are for other archives. */
+  /** Entries of the scored-positions file for other archives. */
   readonly scoredPositionsElsewhere: number;
-  /** How many findings of this archive a checked point covers, and so left out. */
+  /** Findings a checked point covers, left out of `images`. */
   readonly hiddenByChecked: number;
   /** The classifier findings among them. {@link strike} compares them too. */
   readonly hiddenStretches: readonly ClassifierFinding[];
 }
 
-/** The findings files open beside the archive: at most one of each model. */
 export interface FindingsFiles {
   readonly predictions: Predictions | null;
   readonly scoredPositions: ScoredPositions | null;
 }
 
 /**
- * A row of the statistics table, picked (#465): the classifier findings it
- * counts. A finding is in it where its archive and track are the row's and one
- * of its positions is. A field left out does not narrow.
+ * A row of the statistics table, picked: the classifier findings it counts. A
+ * field left out does not narrow.
  */
 export interface RowFilter {
   /** The ids of the row's archives. */
@@ -161,16 +141,15 @@ export interface RowFilter {
   readonly track?: number;
   /** The class of the nearest car. */
   readonly carClass?: string;
-  /** The distance to the nearest car end in half-gauge steps, as {@link endStep} gives it. */
+  /** As {@link endStep} gives it. */
   readonly endStep?: number;
 }
 
-/** `endG`, a distance to the nearest car end in gauges, in half-gauge steps. */
+/** `endG`, a distance in gauges to the nearest car end, in half-gauge steps. */
 export function endStep(endG: number): number {
   return Math.floor(endG * 2);
 }
 
-/** Whether a classifier finding of the archive `id` is one `row` counts. */
 function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'track' | 'positions'>): boolean {
   if (row.archives && !row.archives.includes(id)) return false;
   if (row.track !== undefined && row.track !== finding.track) return false;
@@ -182,20 +161,12 @@ function inRow(row: RowFilter, id: string, finding: Pick<ClassifierFinding, 'tra
 }
 
 /**
- * The queue for the archive of `manifest` and `images` from the open files. The two models' findings are
- * listed side by side, never merged with each other.
+ * The queue for the archive of `manifest` and `images`. It has no findings
+ * where DPT does not resolve.
  *
- * An entry of this archive for an image it no longer holds gives nothing.
- * An archive whose DPT does not resolve gives no findings. The detector's boxes
- * are matched against the labels' parts outside the layout's exclusion zones. A
- * phantom whose box's centre is in a zone is left out, and so is a scored
- * position in one. A finding that a checked point of
- * its image covers ({@link covers}) is left out and counted.
- *
- * @param struck Keys of classifier findings struck for the session, from
- *               {@link strike}. They are left out.
- * @param row    The row of the statistics table picked, or `null`. With one,
- *               the queue holds only the classifier findings it counts.
+ * @param struck Keys of classifier findings to leave out, from {@link strike}.
+ * @param row The row of the statistics table picked, or `null`. With one, the
+ *   queue holds only the classifier findings it counts.
  */
 export function findingsQueue(
   manifest: ManifestData,
@@ -276,10 +247,8 @@ export function findingsQueue(
 }
 
 /**
- * Whether a checked point at `point` covers `finding`: a point in the label's
- * box covers a miss or a pose-off, a point in the box the model gave covers a
- * phantom, and a point within `patchPx` of one of its positions covers a
- * classifier finding.
+ * Whether a checked point at `point` covers `finding`. `patchPx` is the width
+ * of the classifier's patch across the track.
  */
 function covers(point: Point, finding: QueuedFinding, dpt: number, patchPx: number): boolean {
   if (finding.model === 'classifier') {
@@ -292,7 +261,6 @@ function covers(point: Point, finding: QueuedFinding, dpt: number, patchPx: numb
   return inLabel(point, label!, dpt);
 }
 
-/** Whether `point` lies in `label`'s box at `dpt` (`carCovering`). */
 function inLabel(point: Point, label: CarLabel, dpt: number): boolean {
   return carCovering({ cars: [label], sensors: [], calibrationPoints: [], dpt }, point) !== null;
 }
@@ -307,10 +275,8 @@ function inBox(point: Point, box: Detection): boolean {
 }
 
 /**
- * Where the key that says the label is right sets its checked point: the
- * label's centre for a miss or a pose-off, the box's centre for a phantom, and
- * the middle position of a classifier finding's stretch. The point covers the
- * finding.
+ * The centre of the finding's label or box, or the middle position of its
+ * stretch. A checked point there covers the finding.
  */
 function findingCentre(finding: QueuedFinding): Point {
   if (finding.model === 'classifier') {
@@ -328,7 +294,6 @@ function labelsOutsideZones(labels: readonly CarLabel[], zones: readonly Exclusi
   );
 }
 
-/** The detector's findings on this archive's entries, matched against the labels as they are now. */
 function detectorFindings(
   predictions: Predictions,
   entries: Predictions['images'],
@@ -362,8 +327,7 @@ function detectorFindings(
 }
 
 /**
- * The stretches of one image's tracks where a position's score is on the other
- * side of `threshold` from its label. A stretch ends at a gap in `alongG`, at
+ * The stretches on one image's tracks. A stretch ends at a gap in `alongG`, at
  * a position that agrees, and at a change of kind.
  */
 function classifierFindings(
@@ -412,7 +376,6 @@ function stretchKey(finding: Pick<ClassifierFinding, 'filename' | 'track' | 'pos
   return JSON.stringify([finding.filename, finding.track, finding.positions[0].alongG]);
 }
 
-/** The labels whose box holds one of the stretch's positions. */
 function labelsUnder(
   finding: Pick<ClassifierFinding, 'positions'>,
   labels: readonly CarLabel[],
@@ -423,17 +386,15 @@ function labelsUnder(
   );
 }
 
-/** A label's id, class and ends, for comparing two labels by value. */
+/** The fields of a label whose change strikes a finding, to compare by value. */
 function labelValue(label: CarLabel): string {
   return JSON.stringify([label.id, label.class, label.p0.x, label.p0.y, label.p1.x, label.p1.y]);
 }
 
 /**
- * `struck` with the keys added of the classifier findings of `queue`, in it
- * or hidden by a checked point, that have a label under them changed in
- * `images`: added, moved, deleted or given another class. The file's scores
- * are not computed again, so a finding stays struck for the session, even
- * once the label is back.
+ * `struck` with the keys of `queue`'s classifier findings added, hidden ones
+ * too, whose labels changed in `images`. A struck finding stays struck even
+ * once the label is back, since the file's scores are not computed again.
  */
 function strike(
   queue: FindingsQueue,
@@ -474,9 +435,9 @@ function highestOn(
 }
 
 /**
- * Where the editor is in a queue: the image on screen, the finding of it that
- * is current, and the rank in the queue's images that the image holds or last
- * held.
+ * Where the editor is in a queue. `finding` is the index of the image's current
+ * one, and `rank` the index the image holds, or last held, in the queue's
+ * images.
  */
 export interface QueuePlace {
   readonly filename: string;
@@ -485,10 +446,9 @@ export interface QueuePlace {
 }
 
 /**
- * The place for the image on screen, after the queue or the image changed.
- *
- * The same image keeps its finding, down to its last one. Another image starts
- * at its first. An image outside the queue keeps the rank the place had.
+ * The place for the image on screen, after the queue or the image changed. The
+ * same image keeps its finding, down to its last one, and another starts at its
+ * first. An image outside the queue keeps the rank the place had.
  */
 function settle(
   queue: FindingsQueue,
@@ -504,10 +464,9 @@ function settle(
 }
 
 /**
- * One finding on or back. Past an image's last finding is the next image's
- * first, and before its first is the image before's last. From an image
- * outside the queue, on is the image now at its rank and back the one before.
- * `null` where there is nothing further.
+ * One finding on or back, across images, or `null` where there is nothing
+ * further. From an image outside the queue, on is the image now at its rank and
+ * back the one before.
  */
 function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): QueuePlace | null {
   const current = queue.images.findIndex(image => image.filename === place.filename);
@@ -530,16 +489,12 @@ function step(queue: FindingsQueue, place: QueuePlace, delta: 1 | -1): QueuePlac
   };
 }
 
-/** The finding at `place`, or `null` on an image outside the queue. */
 function findingAt(queue: FindingsQueue, place: QueuePlace): QueuedFinding | null {
   const image = queue.images.find(queued => queued.filename === place.filename);
   return image?.findings[place.finding] ?? null;
 }
 
-/**
- * The finding at `place` counted from 1 among all of the queue's, 0 with no
- * place or on an image outside the queue, and how many there are.
- */
+/** `position` counts from 1 among all of the queue's findings, 0 with none current. */
 function queuePosition(
   queue: FindingsQueue,
   place: QueuePlace | null
@@ -555,9 +510,8 @@ function queuePosition(
 }
 
 /**
- * Whether two findings name the same place: the same kind on the same image,
- * and for the detector the same box from the file and the same part of the same label by id,
- * for the classifier the same track and the same first position from the file.
+ * Whether two findings name the same place. Boxes and positions are compared by
+ * identity, so both queues must be made from the same files.
  */
 export function sameFinding(a: QueuedFinding | null, b: QueuedFinding | null): boolean {
   if (a === null || b === null) return a === b;
@@ -594,22 +548,15 @@ function nextStillQueued(
   return null;
 }
 
-/** No findings file open. */
 const NO_FILES: FindingsFiles = { predictions: null, scoredPositions: null };
 
-/** Called after every change of a {@link FindingsStepper}, with whether it selected another image. */
+/** Called after every change. `selected` is whether it selected another image. */
 export type StepperListener = (selected: boolean) => void;
 
 /**
- * Steps through the queue of one session's archive. It holds the queue, the
- * place, the classifier findings struck for the session and the checked
- * point the last check set.
- *
- * While something listens to it, it listens to the session and settles after
- * each change: it strikes against the last queue, makes the queue again
- * against the labels as they are now, and puts the place on the image on
- * screen. While a drag is in progress it leaves all three alone, and the
- * change at the drag's end settles what it left.
+ * Steps through the queue of one session's archive. While something listens to
+ * it, it listens to the session and settles after each change, outside a drag
+ * (`docs/UI.md` § The editor steps through a findings file).
  */
 export class FindingsStepper {
   private readonly _session: EditSession;
@@ -618,7 +565,7 @@ export class FindingsStepper {
   private _struck: ReadonlySet<string> = new Set();
   private _queue: FindingsQueue | null = null;
   private _place: QueuePlace | null = null;
-  /** The checked point the last check set and its image, for its reason. */
+  /** For {@link reason}. */
   private _justChecked: Promise<{ filename: string; point: Point } | null> = Promise.resolve(null);
   private readonly _listeners = new Set<StepperListener>();
   private _unsubscribe: (() => void) | null = null;
@@ -628,9 +575,8 @@ export class FindingsStepper {
   }
 
   /**
-   * Calls `listener` after every change. The stepper listens to the session
-   * while it has a listener, and settles when the first one arrives. Returns
-   * a function that stops it.
+   * Calls `listener` after every change, and the first listener also at once.
+   * Returns a function that stops it.
    */
   subscribe(listener: StepperListener): () => void {
     this._listeners.add(listener);
@@ -650,31 +596,30 @@ export class FindingsStepper {
     };
   }
 
-  /** The queue, or `null` while no file is open. */
+  /** `null` while no file is open. */
   get queue(): FindingsQueue | null {
     return this._queue;
   }
 
-  /** The current finding, or `null` with none, as on an image outside the queue. */
+  /** `null` with none, as on an image outside the queue. */
   get finding(): QueuedFinding | null {
     return (this._queue && this._place && findingAt(this._queue, this._place)) ?? null;
   }
 
-  /** The current finding counted from 1 among the queue's, 0 with none, and how many there are. */
+  /** `position` counts from 1, 0 with no current finding. */
   get position(): { position: number; total: number } {
     return this._queue ? queuePosition(this._queue, this._place) : { position: 0, total: 0 };
   }
 
-  /** Whether a step by `delta` goes anywhere. */
   canStep(delta: 1 | -1): boolean {
     return this._queue !== null && this._place !== null && step(this._queue, this._place, delta) !== null;
   }
 
   /**
-   * Takes the open files and the row of the statistics table picked. Another
-   * scored-positions file than the last starts with no finding struck. Unless
-   * `refused`, as when a refusal is shown with them, open files start with no
-   * place, at the queue's first finding, selecting its image.
+   * Takes the open files and the picked row of the statistics table, and goes
+   * to the queue's first finding, selecting its image. With `refused`, as when
+   * a refusal is shown with the files, the place stays. A new scored-positions
+   * file starts with no finding struck.
    */
   setFiles(files: FindingsFiles, row: RowFilter | null, refused = false) {
     const before = this._files;
@@ -697,10 +642,7 @@ export class FindingsStepper {
     this._tell(false);
   }
 
-  /**
-   * One finding on or back. Past an image's last finding is the next image's
-   * first, and before its first is the image before's last.
-   */
+  /** Goes one finding on or back, across images. */
   step(delta: 1 | -1) {
     if (!this._queue || !this._place) return;
     const next = step(this._queue, this._place, delta);
@@ -708,9 +650,9 @@ export class FindingsStepper {
   }
 
   /**
-   * The label is right: adds a checked point at the current finding's centre,
-   * which takes it out of the queue, and goes to the first finding after it
-   * still in the queue.
+   * The label is right: adds a checked point that covers the current finding,
+   * as one history entry, and goes to the first finding after it still in the
+   * queue.
    */
   async check() {
     const queue = this._queue;
@@ -726,14 +668,16 @@ export class FindingsStepper {
     if (next) this._goTo(next);
   }
 
-  /** Sets `reason` on the point the last check set, on its image, once that check has written it. */
+  /**
+   * Sets `reason` on the point the last check set, on its image, once that
+   * check has written it.
+   */
   async reason(reason: string) {
     const checked = await this._justChecked;
     if (!checked) return;
     await this._session.setCheckedReason(checked.filename, checked.point, reason);
   }
 
-  /** Strikes, makes the queue again and settles the place, outside a drag. */
   private _settle() {
     if (this._session.dragging) return;
     if (!this._files.predictions && !this._files.scoredPositions) {
@@ -748,7 +692,6 @@ export class FindingsStepper {
     this._place = settle(this._queue, this._session.image?.filename ?? null, this._place);
   }
 
-  /** Puts the place at `place`, selecting its image. */
   private _goTo(place: QueuePlace) {
     const selected = this._session.image?.filename !== place.filename;
     if (selected) this._session.selectImage(place.filename);

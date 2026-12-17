@@ -1,27 +1,23 @@
 /**
  * Reads the two files a training run writes for label review: the detector's
- * predictions file and the classifier's scored-positions file. Their fields
- * are `docs/SYSTEM.md` § Findings files'. No DOM.
+ * predictions and the classifier's scored positions. Their fields are
+ * `docs/SYSTEM.md` § Findings files'.
  */
 
 import type { Detection } from './detection.js';
 import type { Point } from '@rails49/r49';
 
-/** The `format` of a predictions file that {@link readPredictions} reads. */
 export const PREDICTIONS_FORMAT = 'predictions-1';
 
-/** The detector's predictions for the images of one run. */
 export interface Predictions {
   /** The r49 commit the run trained on; `null` for a run from a local path. */
   readonly r49Commit: string | null;
-  /** The confidence threshold the run's settings name. */
   readonly confidenceThreshold: number;
   /** The file holds no box below this confidence. */
   readonly confidenceFloor: number;
   readonly images: readonly PredictedImage[];
 }
 
-/** One image the run predicted, and the boxes the model gave it. */
 export interface PredictedImage {
   /** The archive's `id`. */
   readonly archive: string;
@@ -34,12 +30,8 @@ export interface PredictedImage {
 }
 
 /**
- * Read a predictions file.
- *
- * @param text The file's contents.
  * @throws Unless the file states format {@link PREDICTIONS_FORMAT} and holds
- *         every field it defines. A format error names the format found, or
- *         says there is none, and the one this reader reads.
+ *   every field it defines.
  */
 export function readPredictions(text: string): Predictions {
   const file = Fields.of(text, 'predictions', PREDICTIONS_FORMAT);
@@ -63,10 +55,8 @@ export function readPredictions(text: string): Predictions {
   };
 }
 
-/** The `format` of a scored-positions file that {@link readScoredPositions} reads. */
 export const SCORED_POSITIONS_FORMAT = 'scored-positions-2';
 
-/** The classifier's scores for every position of one run's images. */
 export interface ScoredPositions {
   /** The r49 commit the run trained on; `null` for a run from a local path. */
   readonly r49Commit: string | null;
@@ -77,7 +67,6 @@ export interface ScoredPositions {
   readonly images: readonly ScoredImage[];
 }
 
-/** One image's scored positions, by track. */
 export interface ScoredImage {
   /** The archive's `id`. */
   readonly archive: string;
@@ -93,11 +82,10 @@ export interface ScoredTrack {
   readonly positions: readonly ScoredPosition[];
 }
 
-/** One position of a track in one image. */
 export interface ScoredPosition {
   /**
-   * Gauges along the track from its first node, a whole number. Neighbouring
-   * positions differ by 1; a larger step is a position the run left out.
+   * Gauges along the track from its first node, a whole number. Neighbours
+   * differ by 1; a larger step is a position the run left out.
    */
   readonly alongG: number;
   /** In the archive's image pixels. */
@@ -107,8 +95,8 @@ export interface ScoredPosition {
   /** The classifier's score that the position is occupied, in 0 to 1. */
   readonly score: number;
   /**
-   * Gauges along the track from the position to the nearest end of a car on
-   * the track, never negative; `null` where the track holds no car.
+   * Gauges along the track to the nearest end of a car on it, never negative;
+   * `null` where the track holds no car.
    */
   readonly endG: number | null;
   /** That car's class, as its label gives it; `null` where {@link endG} is. */
@@ -116,12 +104,8 @@ export interface ScoredPosition {
 }
 
 /**
- * Read a scored-positions file.
- *
- * @param text The file's contents.
  * @throws Unless the file states format {@link SCORED_POSITIONS_FORMAT} and
- *         holds every field it defines. A format error names the format found,
- *         or says there is none, and the one this reader reads.
+ *   holds every field it defines.
  */
 export function readScoredPositions(text: string): ScoredPositions {
   const file = Fields.of(text, 'scored-positions', SCORED_POSITIONS_FORMAT);
@@ -169,7 +153,7 @@ class Fields {
     this.json = json;
   }
 
-  /** The file's top object, once its `format` is the one expected. */
+  /** The file's top object. Throws unless its `format` is `format`. */
   static of(text: string, file: string, format: string): Fields {
     const top = Fields.wrap(file, '', JSON.parse(text));
     const found = top.json.format;
@@ -213,7 +197,6 @@ class Fields {
     return value;
   }
 
-  /** `r49_commit`: a string, or `null` for a run from a local path. */
   commit(): string | null {
     const value = this.json.r49_commit;
     if (value !== null && typeof value !== 'string') this.refuse('r49_commit', 'no string or null');
@@ -228,7 +211,6 @@ class Fields {
     return this.list(key).map((value, i) => Fields.wrap(this.file, `${this.at(key)}[${i}]`, value));
   }
 
-  /** A list of numbers, of `length` entries when given. */
   numbers(key: string, length?: number): number[] {
     const list = this.list(key, length);
     if (!list.every(value => typeof value === 'number')) {
@@ -237,7 +219,6 @@ class Fields {
     return list as number[];
   }
 
-  /** A list of numbers and `null`s, of `length` entries. */
   nullableNumbers(key: string, length: number): (number | null)[] {
     const list = this.list(key, length);
     if (!list.every(value => value === null || typeof value === 'number')) {
@@ -246,7 +227,6 @@ class Fields {
     return list as (number | null)[];
   }
 
-  /** A list of strings and `null`s, of `length` entries. */
   nullableStrings(key: string, length: number): (string | null)[] {
     const list = this.list(key, length);
     if (!list.every(value => value === null || typeof value === 'string')) {
@@ -255,7 +235,6 @@ class Fields {
     return list as (string | null)[];
   }
 
-  /** A list of integers. */
   integers(key: string): number[] {
     const list = this.list(key);
     if (!list.every(value => Number.isInteger(value))) {
@@ -264,7 +243,7 @@ class Fields {
     return list as number[];
   }
 
-  /** A list of 0 and 1, of `length` entries. */
+  /** A list of 0 and 1. */
   flags(key: string, length: number): boolean[] {
     const list = this.list(key, length);
     if (!list.every(value => value === 0 || value === 1)) {

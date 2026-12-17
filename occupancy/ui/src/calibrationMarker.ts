@@ -6,19 +6,8 @@ import type { FrameSize } from './geometry.js';
 import { HIGHLIGHT_CLASS } from './highlight.js';
 
 /**
- * Calibration-point rendering for SVG: a crosshair labelled with its world
- * coordinate.
- *
- * A module rather than a custom element for the same reason `marker.ts` is —
- * custom elements break the SVG namespace when nested inside `<svg>`. Its two
- * exports **must be used together**: `calibrationMarkerStyles` in the host's
- * `static styles`, the renderer once per point.
- *
- * Why a crosshair and not another symbol from `marker.ts`: a calibration point
- * must be visually unmistakable from everything else the editor draws
- * (`SPEC.md` § Reference points), and the sensor tool that arrives next needs a
- * symbol that cannot be confused with this one. A crosshair also shows the
- * *exact* pixel it names, which a boxed icon does not.
+ * Reference-point rendering for SVG. The two exports must be used together
+ * (`docs/UI.md` § Markers are modules, not elements).
  */
 
 export const calibrationMarkerStyles: CSSResult = css`
@@ -57,38 +46,22 @@ export const calibrationMarkerStyles: CSSResult = css`
   }
 `;
 
-/**
- * One millimetre value, at one decimal and without trailing-zero noise.
- *
- * Coordinates are typed by hand, so they are whole millimetres in practice; a
- * dragged point (issue #30) will not be, and `0.30000000000000004` in a label
- * reads as a bug in the editor rather than as arithmetic.
- */
+/** At most one decimal. */
 function formatMm(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
-/** `x, y, z mm` — the frame's origin is arbitrary, so only the numbers matter. */
 function formatWorld(world: WorldPoint): string {
   return `${formatMm(world.x)}, ${formatMm(world.y)}, ${formatMm(world.z)} mm`;
 }
 
 /**
- * A calibration point as a crosshair labelled with its world coordinate.
+ * A reference point as a crosshair labelled with its world coordinate.
  *
- * @param point The point, in image pixels and millimetres.
- * @param index Its position in `layout.calibration.points`. Points carry no
- *   `id` — nothing references one individually — so the index is the only
- *   handle a gesture has on one, and it is rendered as `data-calibration-index`
- *   for tests and for debugging.
- * @param size Symbol size in **image pixels**, which the viewer recomputes from
- *   the viewport so the crosshair stays a constant size on screen.
- * @param frame The image's bounds, `rr-viewer`'s `resolution`. Only the label
- *   reads it, to flip inwards at an edge instead of being clipped; the
- *   crosshair is drawn on its pixel wherever that pixel is.
- * @param highlighted Whether a reveal is pointing at this point (#37) — the
- *   shared glow from `highlight.ts`. The caller resolves *which* point that is
- *   by pixel rather than by this index, since an undo renumbers the list.
+ * @param index Its position in `layout.calibration.points`: points have no id.
+ * @param size In image pixels, constant on screen.
+ * @param frame The image's bounds. The label flips inwards at an edge.
+ * @param highlighted Whether a reveal points at this point (`highlight.ts`).
  */
 export function renderCalibrationPoint(
   point: ReferencePoint,
@@ -103,9 +76,6 @@ export function renderCalibrationPoint(
 
   const label = formatWorld(point.world);
   const fontSize = size * 0.42;
-  // Up and to the right when there is room, flipped inwards at the top or
-  // right edge. The rule is shared with the sensor symbol (#31) and decided
-  // from an *estimated* label width — see `placeLabel`.
   const placement = placeLabel({ x, y }, label, fontSize, gap * 1.6, frame);
 
   return svg`

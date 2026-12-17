@@ -811,9 +811,7 @@ There are no `<defs>` and so no third export: a crosshair is two lines, and noth
 A calibration point is drawn **unlike anything else in the editor** by requirement (`../SPEC.md`
 § Reference points) — it must not be confusable with the sensor symbol, which is why that one is a
 closed amber diamond and this one is two cyan crossing arms. The
-crosshair also names the exact pixel, which a boxed icon does not. The label rounds to one decimal:
-coordinates are typed by hand today, but a dragged point will not be, and float noise in a label
-reads as a bug in the editor.
+crosshair also names the exact pixel, which a boxed icon does not. The label rounds to one decimal.
 
 Points carry **no `id`** — nothing references one individually — so `index` (position in
 `layout.calibration.points`) is the only handle a gesture has, and it is rendered as
@@ -912,7 +910,7 @@ differs.
 | `Chain` | A live chain: `view()`, `atStart()`, `extend(px, scale)`, `settle()`. It keeps where it started and what it wrote, and reads the dot it goes on from out of the manifest |
 | `ChainTool` | A tool's half of a click with no chain live: a `ChainHit` (a chain to start or continue, or an edit to run) or null, when the session asks the other objects |
 | `ChainView`, `ChainContext`, `ClickResult` | What the editor draws of a chain; what a tool reads and writes through the session, including `snap`, `refuse`, `notify` and `changed`; what a click asks the editor for |
-| `NO_TRACK`, `NO_TRACK_NOTICE` | Why a sensor or car end was refused: no track within `SNAP_TRACK_WIDTHS` |
+| `NO_TRACK`, `NO_TRACK_NOTICE` | Why a sensor, a car end or a block's end was refused: no track within `SNAP_TRACK_WIDTHS` |
 | `carTool`, `ALREADY_LABELED` | A free car end continues a chain, a coupling is refused with `ALREADY_LABELED`, a click on a car's body splits it, and empty image starts a chain |
 | `edited` | A car after a person's edit: a `proposed` label becomes `corrected` and keeps `proposed_by` ([#419]) |
 | `trackTool`, `TrackChain` | A click on a line's first or last click continues it as a chain; on a click between them it notifies `MIDDLE_CLICK` ([#324]); within `TRACK_FIT.startDistance` of a line it inserts a click there ([#321]), or notifies `NO_CLICKS` on a line with no clicks; anywhere else it starts a chain ([#298]). Each click goes on the end the chain goes on from and writes the line's clicks with the nodes of their line (`lineOf`), as one entry; a click within the grab radius of that end adds nothing, and one the rule refuses writes nothing. A chain from a first click puts new clicks at the front of the stored clicks, and its `view()` draws the line reversed. `straighten(at, scale)` on the end asks for the next gap to be straight, which the next click writes with itself ([#320]). `hold`, `move` and `remove` take a click of the traced line, by stored index, while the chain is live: `hold` draws the line of the moved clicks, or the last line the rule took, and a move or delete builds the line again and writes one entry ([#303]). `atStart()` is true once every entry the chain wrote is undone |
@@ -1082,9 +1080,10 @@ must be used together** — styles in the host's `static styles`, the renderers 
 
 | Export | Type | Description |
 |---|---|---|
-| `renderCar(car, size, coupled?, warning?, highlighted?)` | `(CarLabel, CarSymbolSize, CoupledEnds?, CarWarning \| null, boolean?) => SVGTemplateResult` (`CoupledEnds` is `geometry.ts`'s) | The translucent width rectangle, the chord between the two ends, and a handle at each **free** end. The group carries `data-label-id`, `unknown-class` when a warning is given, and `highlight.ts`'s class when a reveal points at it |
+| `renderCar(car, size, coupled?, warning?, highlighted?, ink?)` | `(CarLabel, CarSymbolSize, CoupledEnds?, CarWarning \| null, boolean?, string \| null) => SVGTemplateResult` (`CoupledEnds` is `geometry.ts`'s) | The translucent width rectangle, the chord between the two ends, and a handle at each **free** end. The group carries `data-label-id`, `unknown-class` when a warning is given, and `highlight.ts`'s class when a reveal points at it. `ink` recolours it, except with a warning |
 | `renderCoupler(at, size)` | `(Point, CarSymbolSize) => SVGTemplateResult` | The **one shared handle** a coupling renders as — half again the size of a free end's, ringed so it reads as a joint |
 | `renderPendingCar(pending, size)` | `(PendingCar, CarSymbolSize) => SVGTemplateResult` | The **rubber band**: the car the next click would write, dashed, rectangle and all |
+| `renderDetection(detection, ink?)` | `(Detection, string \| null) => SVGTemplateResult` | A detection's box as an outline, at the width the model gave. `ink` recolours it and adds a translucent fill |
 | `CarSymbolSize` | `{ dpt, handlePx, labelPx }` | The **DPT the rectangle is derived from** — not a width — plus screen-constant handle and warning-label sizes |
 | `CarWarning` | `{ text, frame }` | A class the vocabulary does not name: the offending class, and the image bounds the label flips inside |
 | `PendingCar` | `{ anchor, to, refused? }` | The chain in flight: the end already clicked, where the next click would land, and whether it would be refused (drawn red) |
@@ -1092,11 +1091,11 @@ must be used together** — styles in the host's `static styles`, the renderers 
 
 **The rectangle is why the car tool is gated on calibration.** Two clicks say where the ends are and
 nothing about whether the label covers the car; the width does, and the width is *derived* from DPT
-rather than stored — 2.09 track widths, in every scale (`geometry.ts` § `carWidthPx`). So it is
+rather than stored — 2.09 track widths, in every scale (`detection.ts` § `carWidthPx`). So it is
 feedback, not decoration, and the fill is translucent because it is read **against the car
 underneath it**.
 
-**The DPT is passed, not a width.** The derivation lives in `geometry.ts` and a caller handing over
+**The DPT is passed, not a width.** The derivation lives in `detection.ts` and a caller handing over
 a number would be a second place to get the 2.09 wrong. `null` is a real state — a calibration point
 can be deleted at any time — and it means no rectangle: the chord and the two handles still draw, so
 the labels already authored stay visible and grabbable.
@@ -1452,7 +1451,7 @@ it gets the objects the entry changed.
 | `refusal` | Why the last click or edit under the track tool was refused, a `Refusal`, or null; the hint says so until the next click or edit ([#313]) |
 | `previewCar(point)` | Where a click would put the next car of a live car chain: the nearest track, or null when none is near |
 | `previewTrack(point, scale)`, `hoverTrack(point, scale)` | What follows the pointer under the track tool ([#324]): the next gap a click would add to the traced line (`TrackChain.preview`), and with no chain live the end dot or insert a click would act on (`trackHover`). Each null otherwise |
-| `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing, or null ([#324]) |
+| `heldLine` | The line a drag of one of its clicks, or an insert into it, is changing with no chain live, or null ([#324]) |
 | `click(point, scale, alt?)` | Under the ruler, places a mark where `SPEC.md` § The ruler says, and writes nothing ([#416]). Under the block tool, the first click holds end `A` on the sensor under the pointer or the nearest track, and the second returns `name-block` with the two ends and the name offered, or a notice: no track near, or `BLOCK_REFUSALS`' reason. With no calibration the first click is refused. A second click within the grab radius of the first does nothing ([#1897]). Otherwise writes, or returns what the editor must ask for: a reference point's world position, a sensor's fields, or a notice. Under the track tool with no chain live, a click within the grab radius of the click before it, which inserted a click or said what to do, with the tracks unchanged since, is the second click of a double-click: it writes and says nothing ([#324]) |
 | `doubleClick(point, scale)` | After the two clicks of a double-click: on the click a live track chain goes on from, the next gap is to be straight (`TrackChain.straighten`, [#320]). Otherwise nothing |
 | `beginDrag(point, scale)` | A `Drag` (`move`, `end`, `cancel`) on what is under the point, or null. Under the track tool a click comes first, then a press within the start distance of a line, which inserts a click and drags it ([#321]); the line is built again on every move, keeps its last valid shape where the rule refuses, and on `end` is written as one entry, or the click springs back and `refusal` says why. While a track chain is live only a click of its line is grabbed, and the chain takes the move on `end` ([#303]). Under the zone tool a zone's point is grabbed and moved as one entry; while a zone chain is live nothing is ([#1889]) |
@@ -1481,7 +1480,7 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   at all** for a car end, whose position is the drag's business and whose class is the menu's.
   * The gate reads `needsDpt` in `tools.ts` and is checked after every change, not at the one place a
     point is deleted: **the DPT can also vanish through an undo or a drag**. A gated tool drops back
-    to calibration and ends a live chain; placing a second point re-enables it. An
+    to the view's first tool and ends a live chain; placing a second point re-enables it. An
     archive **opens in calibration mode**, and a new archive's session starts on calibration rather
     than inheriting the last tool.
 * **Reference points.** A click is hit-tested against the layout's points with
@@ -1568,16 +1567,11 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
     rectangle around the chord. That rectangle is the whole reason calibration gates this tool.
   * The anchor is **view state**: abandoning a chain — right-click, a tool change, an image change,
     a lost DPT, a new archive — writes nothing and records nothing.
-  * A click **inside a car already labelled on this image** starts nothing while idle, and returns a
-    notice for the editor to show ([#43]) — a refusal that did nothing visibly would read as a broken editor.
-    It generalises the older rule that a click on an existing car **end** starts nothing, from the
-    handle out to the whole width rectangle (`carCovering`): both exist so a second box cannot be
-    stacked on the vehicle being aimed at, and the end handle now gives the **same reason** — the
-    hit-test routes that click elsewhere, but to the user it is one rule. Under another tool a car
-    end stays silent: nothing to explain, since no car was being authored. Abutting cars are what chaining is for, and a chain's
-    *second* click lands wherever it is aimed, existing end included. Only the click that **starts**
-    a chain is checked; a drag may still take an endpoint into another car, and an archive that
-    already contains overlapping cars opens and edits unchanged.
+  * With no chain live, a click on a car already labelled on this image starts no second car
+    over it: on the car's body (`carCovering`) it splits the car there, on a free end it continues a
+    chain from that end, and on a coupling it returns the notice `ALREADY_LABELED` ([#43]). Only
+    this click is checked: a chain's later click or a drag may still take an end into another car,
+    and an archive that already contains overlapping cars opens and edits unchanged.
   * Endpoints **drag** and the menu **deletes** the car whose body it was opened on, through the same
     paths as everything else, keyed by label `id`. Deleting one car of a train leaves no residue — a
     train is derived from coincident endpoints, so nothing else names the car that went.
@@ -1592,8 +1586,8 @@ screen-pixel grab radius. The hit-test scene is the layout's reference points an
   * The editor draws a **rubber band** from `anchor` to the pointer, through `rr-viewer`'s
     `pendingCar`. It is what makes a live chain visible, and that visibility is what pays for
     right-click *and* undo meaning something else while one is in progress.
-  * A second click on the **anchor's own pixel** writes no car: a span with no length has no axis and
-    no two ends to couple. The chain stays where it was.
+  * A second click **within the grab radius of the anchor** writes no car. The chain stays where it
+    was.
   * **A live chain takes every undo.** It consumes each one
     — the wall — so the reflexive "wrong place, undo" at the start of a train can never reach back
     into the previous one. Further along it undoes the last car's entry and walks the anchor back to
