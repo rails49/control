@@ -98,7 +98,7 @@ TOPICS: dict[str, Topic] = {
     ),
     "tc49/layout/cv_asked": Topic(("id", "track", "addr", "cv", "value")),
     "tc49/layout/cv_answered": Topic(("id", "cv", "value", "failed")),
-    "tc49/schedule/request_wanted": Topic(("train", "dest"), browser=True),
+    "tc49/schedule/request_wanted": Topic(("train", "dest", "via"), browser=True),
     "tc49/schedule/reversal_wanted": Topic(("train",), browser=True),
     "tc49/schedule/leading_end_wanted": Topic(("train",), browser=True),
     "tc49/schedule/state/exhausted": Topic((AT, "exhausted")),

@@ -371,7 +371,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/cv_wanted` | event | any (browser) | read or write one CV of a decoder, on the main or on the programming track ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/layout/cv_asked` | event | layout | a CV request `layout` passed on to the hardware ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
 | `tc49/layout/cv_answered` | event | any | the answer to a CV request: the value, or why it failed ([rails49/.github#116](https://github.com/rails49/.github/issues/116)) |
-| `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns |
+| `tc49/schedule/request_wanted` | event | any (browser) | a gesture: the request minus the id and depart the scheduler owns, with its vias |
 | `tc49/schedule/reversal_wanted` | event | any (browser) | turn a train around where it stands: its facing becomes the other run and its leading end the other value ([#1515](https://github.com/rails49/control/issues/1515)) |
 | `tc49/schedule/leading_end_wanted` | event | any (browser) | change a train's leading end where it stands |
 | `tc49/schedule/state/exhausted` | state | scheduler | the scenario's requests have all gone out |
@@ -1422,8 +1422,12 @@ below — are where rule 4 bites hardest: each
 payload is read defensively, and one that fails the read is dropped.
 
 - `tc49/schedule/request_wanted` — browser-writable — `train`; `dest`: list,
-  each entry a block or a block end, a bare block meaning either end. The
-  request the scheduler submits names both ends of a bare block.
+  each entry a block or a block end, a bare block meaning either end; `via`
+  *optional*: the vias, a list in route order, each item a block or a block
+  end, or a list of them with at least one, absent or empty for none. The
+  request the scheduler submits names both ends of a bare block, in `dest` and
+  in `via`, and carries `via` as a list of lists of block ends. A gesture whose
+  `via` is not such a list is dropped.
 - `tc49/schedule/reversal_wanted` — browser-writable — `train`. The
   scheduler turns that train's facing to the other run across its block and
   changes its leading end to the other value, in one message on the facing
