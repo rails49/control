@@ -1,5 +1,7 @@
 """The figure of the speed profiles (`speed_profiles.py`): one row a
-scenario, speed against where the train's front is and against time.
+scenario, speed against where the train's front is and against time. Each
+panel names the numbers that act in it, and a key in the header lists them
+with where each is set.
 
 It needs matplotlib, which is a development dependency: only
 `tc49 speed-profiles` imports this module.
@@ -15,9 +17,12 @@ from pathlib import Path
 import matplotlib
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.patheffects import withStroke
 
 from tc49.bench.speed_profiles import (
+    ACCELERATION_KMH_S,
     BLOCK_MM,
+    DECELERATION_KMH_S,
     MAX_SPEED_KMH,
     SCALE,
     STEP_S,
@@ -26,7 +31,13 @@ from tc49.bench.speed_profiles import (
     Run,
     Sample,
 )
-from tc49.lib.roster import ACCELERATION_KMH_S, DECELERATION_KMH_S, FULL_POWER_PERCENT
+
+# Read a number of `momentum` as `momentum.<NAME>` at each draw and never
+# import the name: a run is driven with the value held there, so a changed one
+# moves the curve and its mark together.
+from tc49.layout import momentum
+from tc49.lib.layout import FAR, STOPPING_SPEED_KMH
+from tc49.lib.roster import FULL_POWER_PERCENT
 
 SURFACE = "#ffffff"
 INK = "#191919"
@@ -36,6 +47,11 @@ BAND = "#f3f3f3"
 SPEED = "#257de0"
 AHEAD = "#f47230"
 ASPECT = {"stop": "#dc3c3d", "caution": "#fbb315", "clear": "#0aac23"}
+
+HEADROOM = 1.65
+"""A panel `layout` drives is this many times as high as its highest speed,
+which leaves room for the strip, the names of the blocks and a name on the
+limit."""
 
 RATE_KMH = 12.0
 """A stretch at one rate is named where the speed changes by this or more."""
@@ -74,6 +90,123 @@ def _dashed(axes: Axes, along: list[float], values: list[float]) -> None:
 
 def _limit(sample: Sample) -> float:
     return sample.limit if sample.limit is not None else float("nan")
+
+
+def _label(
+    axes: Axes,
+    name: str,
+    at: tuple[float, float],
+    offset: tuple[float, float],
+    ha: str = "left",
+    va: str = "baseline",
+    color: str = INK_2,
+    covers: bool = False,
+) -> None:
+    """`name` beside the point `at`, `offset` points from it. With `covers`
+    it hides what it stands on."""
+    axes.annotate(
+        name,
+        at,
+        textcoords="offset points",
+        xytext=offset,
+        ha=ha,
+        va=va,
+        color=color,
+        fontsize=8,
+        path_effects=[withStroke(linewidth=3, foreground=SURFACE)] if covers else None,
+    )
+
+
+CHARACTER_PT = 5.0
+"""The width `_free` takes a character of a label to have, in points."""
+
+Place = tuple[float, float, str]
+"""Where a label stands beside its point: the offset of its baseline's near
+end, in points, and `left` where it reads away from the point to the right,
+`right` where it ends at the point."""
+
+
+def _free(
+    axes: Axes,
+    name: str,
+    at: tuple[float, float],
+    place: Place,
+    curve: list[tuple[float, float]],
+    after: float | None = None,
+) -> bool:
+    """Whether `name` at `place` beside `at` covers no point of `curve` and
+    stays inside the panel, and right of `after` on the x axis where that is
+    given."""
+    points = 72 / axes.figure.dpi
+
+    def along(x: float) -> float:
+        return float(axes.transData.transform((x, 0))[0]) * points
+
+    left, right = axes.get_xlim()
+    across, up, ha = place
+    wide = CHARACTER_PT * len(name)
+    begins = along(at[0]) + across - (wide if ha == "right" else 0)
+    low = float(axes.transData.transform(at)[1]) * points + up - 3
+    return (
+        along(left if after is None else after) <= begins
+        and begins + wide <= along(right)
+        and not any(
+            begins < x * points < begins + wide and low < y * points < low + 12
+            for x, y in axes.transData.transform(curve).tolist()
+        )
+    )
+
+
+def _placed(
+    axes: Axes,
+    name: str,
+    at: tuple[float, float],
+    places: list[Place],
+    curve: list[tuple[float, float]],
+) -> None:
+    """`name` beside `at`, at the first of `places` that is free of `curve`
+    (`_free`). Where none is, at the first, hiding what it stands on."""
+    free = [place for place in places if _free(axes, name, at, place, curve)]
+    across, up, ha = (free or places)[0]
+    _label(axes, name, at, (across, up), ha=ha, color=INK, covers=not free)
+
+
+def _limit_name(limit: float, run: Run) -> str | None:
+    """The limit's name and value, None where it equals none or more than one
+    of the train's maximum speed, a passing speed and a stopping speed of the
+    run's blocks."""
+    names = [
+        name
+        for name, values in (
+            ("maximum speed", [run.maximum]),
+            ("passing speed", run.passing.values()),
+            ("stopping speed", run.stopping.values()),
+        )
+        if limit in values
+    ]
+    return f"{names[0]} {limit:g}" if len(names) == 1 else None
+
+
+def _limits(
+    axes: Axes,
+    run: Run,
+    where: Callable[[Sample], float],
+    curve: list[tuple[float, float]],
+) -> None:
+    """Name each stretch of the limit above its end, where the name fits in
+    the stretch clear of `curve`. `where` is a sample's place on the x
+    axis."""
+    for limit, shown in itertools.groupby(run.samples, lambda sample: sample.limit):
+        stretch = list(shown)
+        begins, ends = where(stretch[0]), where(stretch[-1])
+        name = None if limit is None else _limit_name(limit, run)
+        place = (-3, 3, "right")
+        if (
+            limit is not None
+            and name is not None
+            and _free(axes, name, (ends, limit), place, curve, after=begins)
+        ):
+            _label(axes, name, (ends, limit), place[:2], ha="right")
 
 
 def _named(axes: Axes, begins: float, ends: float, top: float, name: str) -> None:
@@ -139,9 +272,37 @@ def _headed(
             )
 
 
+def _line(axes: Axes, begins: float, ends: float, value: float) -> None:
+    """A thin line at `value` over a stretch of the x axis."""
+    axes.plot([begins, ends], [value, value], color=INK_2, linewidth=0.6)
+
+
+def _full_power(
+    axes: Axes,
+    run: Run,
+    where: Callable[[Sample], float],
+    curve: list[tuple[float, float]],
+) -> None:
+    """A tick where the train first gains speed through its full-power
+    speed."""
+    speed = FULL_POWER_PERCENT / 100 * run.maximum
+    for earlier, later in itertools.pairwise(run.samples):
+        if earlier.speed < speed <= later.speed:
+            at = (where(later), speed)
+            axes.plot(*at, marker="+", markersize=7, color=INK)
+            _placed(
+                axes,
+                f"full-power speed {speed:g}",
+                at,
+                [(6, -3, "left"), (-6, 3, "right")],
+                curve,
+            )
+            return
+
+
 def _against_distance(axes: Axes, run: Run) -> None:
     highest = _highest(run)
-    top = highest * 1.5
+    top = highest * HEADROOM
     _styled(axes, top, highest)
     fronts = [sample.front for sample in run.samples]
     ends_in = max(far for entry, far in run.blocks.values() if entry <= fronts[-1])
@@ -150,17 +311,45 @@ def _against_distance(axes: Axes, run: Run) -> None:
         (far, entry) for (_, far), (entry, _) in itertools.pairwise(run.blocks.values())
     ]
     _headed(axes, run, top, lambda sample: sample.front, run.blocks, transits)
+    curve = [(sample.front, sample.speed) for sample in run.samples]
     _dashed(axes, fronts, [_limit(sample) for sample in run.samples])
-    axes.plot(
-        fronts, [sample.speed for sample in run.samples], color=SPEED, linewidth=2
-    )
+    _limits(axes, run, lambda sample: sample.front, curve)
+    if run.far_stop is not None:
+        creep = momentum.CREEP_SPEED_KMH
+        entry, far = run.blocks[run.far_stop]
+        point = entry + momentum.creep_point(far - entry)
+        _line(axes, entry, far, creep)
+        _label(
+            axes, f"creep speed {creep:g}", (entry, creep), (-3, 0), "right", "center"
+        )
+        axes.plot([point, point], [0, creep], color=INK_2, linewidth=0.6)
+        _label(axes, "creep point", (point, creep), (-3, -2), "right", "top")
+    axes.plot(*zip(*curve, strict=True), color=SPEED, linewidth=2)
+    _full_power(axes, run, lambda sample: sample.front, curve)
     axes.set_xlabel("front of the train, mm along the line", color=INK_2, fontsize=8)
 
 
-def _rates(axes: Axes, samples: list[Sample]) -> None:
+def rate_name(rate: float, run: Run) -> str:
+    """A steady rate as the figure names it: the number, and the name of the
+    one number that gives it. The train's acceleration and deceleration can
+    give it, and under a throttle also the coasting rate and shunting's two
+    rates. The bare number where none or more than one does."""
+    given = [("acceleration", run.acceleration), ("deceleration", -run.deceleration)]
+    if run.throttle:
+        given += [
+            ("coasting", -momentum.COASTING_RATE_KMH_S),
+            ("shunting", momentum.SHUNTING_ACCELERATION_KMH_S),
+            ("shunting", -momentum.SHUNTING_DECELERATION_KMH_S),
+        ]
+    names = [name for name, value in given if abs(rate - value) < 0.05]
+    number = f"{rate:+.1f}".removesuffix(".0").replace("-", "\u2212")
+    return f"{number} {names[0]}" if len(names) == 1 else number
+
+
+def _rates(axes: Axes, run: Run, curve: list[tuple[float, float]]) -> None:
     """Name the rate of each stretch where the speed changes at one rate by
-    `RATE_KMH` or more."""
-    points = samples[:: round(0.2 / STEP_S)]
+    `RATE_KMH` or more. `curve` is the speed against time."""
+    points = run.samples[:: round(0.2 / STEP_S)]
     slopes = [
         (later.speed - earlier.speed) / (later.at - earlier.at)
         for earlier, later in itertools.pairwise(points)
@@ -172,13 +361,16 @@ def _rates(axes: Axes, samples: list[Sample]) -> None:
             continue
         begins, ends = points[start], points[at]
         if abs(first) > 0.5 and abs(ends.speed - begins.speed) >= RATE_KMH:
-            axes.annotate(
-                f"{first:+.1f}".removesuffix(".0").replace("-", "\u2212"),
+            _placed(
+                axes,
+                rate_name(first, run),
                 ((begins.at + ends.at) / 2, (begins.speed + ends.speed) / 2),
-                textcoords="offset points",
-                xytext=(6, 4) if first < 0 else (6, -11),
-                color=INK,
-                fontsize=8,
+                (
+                    [(6, 4, "left"), (-6, -11, "right")]
+                    if first < 0
+                    else [(6, -11, "left"), (-6, 4, "right")]
+                ),
+                curve,
             )
         start = at
 
@@ -187,11 +379,17 @@ def _against_time(axes: Axes, run: Run) -> None:
     samples = run.samples
     times = [sample.at for sample in samples]
     speeds = [sample.speed for sample in samples]
+    curve = list(zip(times, speeds, strict=True))
     axes.set_xlim(0, times[-1])
     if run.throttle:
         top = max(speeds) * 1.35
         _styled(axes, top, top)
         _dashed(axes, times, [sample.lever for sample in samples])
+        shunted = [sample.at for sample in samples if sample.shunting]
+        if shunted:
+            most = momentum.SHUNTING_SPEED_KMH
+            _line(axes, shunted[0], shunted[-1], most)
+            _label(axes, f"shunting speed {most:g}", (shunted[0], most), (3, 3))
         held = [sample.at for sample in samples if sample.braking]
         if held:
             axes.axvspan(held[0], held[-1], color=BAND, linewidth=0)
@@ -206,7 +404,7 @@ def _against_time(axes: Axes, run: Run) -> None:
             )
     else:
         highest = _highest(run)
-        top = highest * 1.5
+        top = highest * HEADROOM
         _styled(axes, top, highest)
         spans = {
             name: (run.passed[f"{name}.A"], run.passed.get(f"{name}.B", times[-1]))
@@ -220,6 +418,19 @@ def _against_time(axes: Axes, run: Run) -> None:
         ]
         _headed(axes, run, top, lambda sample: sample.at, spans, transits)
         _dashed(axes, times, [_limit(sample) for sample in samples])
+        _limits(axes, run, lambda sample: sample.at, curve)
+        if run.far_stop is not None:
+            creep = momentum.CREEP_SPEED_KMH
+            entered, stopped = spans[run.far_stop]
+            _line(axes, entered, stopped, creep)
+            _label(
+                axes,
+                f"creep speed {creep:g}",
+                (stopped, creep),
+                (-3, -2),
+                "right",
+                "top",
+            )
     if any(run.ahead):
         axes.plot(times, run.ahead, color=AHEAD, linewidth=2)
         axes.text(
@@ -230,7 +441,8 @@ def _against_time(axes: Axes, run: Run) -> None:
             fontsize=8,
         )
     axes.plot(times, speeds, color=SPEED, linewidth=2)
-    _rates(axes, samples)
+    _rates(axes, run, curve)
+    _full_power(axes, run, lambda sample: sample.at, curve)
     axes.set_xlabel("seconds", color=INK_2, fontsize=8)
 
 
@@ -241,17 +453,58 @@ def _titled(axes: Axes, run: Run) -> None:
     axes.text(0, 1.07, run.note, transform=axes.transAxes, color=INK_2, fontsize=9)
 
 
-def draw(runs: list[Run], svg: Path, pdf: Path) -> None:
-    """Write the figure of `runs` to `svg` and to `pdf`. The same runs give
-    the same bytes of both."""
-    driven = [run for run in runs if not run.throttle]
-    by_throttle = [run for run in runs if run.throttle]
-    rows = len(driven) + 1
-    high = 3.1 * rows + 2.4
-    figure = Figure(figsize=(15, high), facecolor=SURFACE)
-    grid = figure.add_gridspec(
-        rows, 2, hspace=0.72, wspace=0.12, top=1 - 2.9 / high, bottom=0.6 / high
-    )
+def key() -> list[tuple[str, str]]:
+    """Each place a number of the figure is set, to the numbers set there
+    with their values: speeds in scale km/h, rates in scale km/h per
+    second."""
+    return [
+        (
+            "a block's properties",
+            (
+                "passing speed (none unless the scenario says), stopping speed"
+                f" {STOPPING_SPEED_KMH:g}, stop position {FAR}"
+            ),
+        ),
+        (
+            "the Stock view",
+            (
+                f"acceleration {ACCELERATION_KMH_S:g}, deceleration"
+                f" {DECELERATION_KMH_S:g}, maximum speed {MAX_SPEED_KMH:g}, full"
+                f" power {FULL_POWER_PERCENT:g} %"
+            ),
+        ),
+        ("settings", f"scale {SCALE}"),
+        (
+            "fixed",
+            (
+                f"creep speed {momentum.CREEP_SPEED_KMH:g}, creep point"
+                f" {momentum.CREEP_DISTANCE_MM:g} mm and"
+                f" {momentum.CREEP_PART * 100:g} % of the block before the far"
+                f" sensor, coasting rate {momentum.COASTING_RATE_KMH_S:g},"
+                f" shunting speed {momentum.SHUNTING_SPEED_KMH:g}, shunting's"
+                f" acceleration {momentum.SHUNTING_ACCELERATION_KMH_S:g} and"
+                f" deceleration {momentum.SHUNTING_DECELERATION_KMH_S:g}"
+            ),
+        ),
+        (
+            "the example",
+            f"blocks {BLOCK_MM} mm, transits {TRANSIT_MM} mm, train {TRAIN_MM} mm",
+        ),
+    ]
+
+
+LINE_IN = 0.1875
+"""The height of a line of the header, in inches."""
+
+
+def _header(figure: Figure, high: float, driven: int) -> None:
+    """The title, what the figure's parts mean, and the key. `high` is the
+    figure's height in inches and `driven` the number of runs `layout`
+    drives."""
+
+    def line(across: float, down: float, words: str, color: str = INK_2) -> None:
+        figure.text(across, 1 - down / high, words, color=color, fontsize=9)
+
     figure.text(
         0.065,
         1 - 0.35 / high,
@@ -262,33 +515,65 @@ def draw(runs: list[Run], svg: Path, pdf: Path) -> None:
         fontsize=15,
         fontweight="bold",
     )
-    figure.text(
-        0.065,
-        1 - 0.75 / high,
-        "Blue: the speed written to the train.  Dashed grey: its speed limit"
-        f" (1 to {len(driven)}) or the lever (the last row).\n"
-        "Left: against where the train's front is.  Right: the same run"
-        " against time, with each steady rate named in km/h per second.\n"
-        "Strip at the top: the aspect of the far signal ahead of the front,"
-        " red stop, amber caution, green clear.\n"
-        "Grey band: the front is in that block, between its two sensors. "
-        " White, named transit: the front is past one block's far sensor and"
-        " short of the next block's entry sensor.\n"
-        "Under amber or green the limit is the passing speed of the block"
-        " whose far signal that is, in the block and in the transit before"
-        " it.\n"
-        "Under red it is the train's maximum speed, or the block's stopping"
-        " speed where that applies.\n"
-        f"Scale {SCALE}. Blocks {BLOCK_MM} mm, transits {TRANSIT_MM} mm. Train"
-        f" {TRAIN_MM} mm, maximum speed {MAX_SPEED_KMH:g} km/h, acceleration"
-        f" {ACCELERATION_KMH_S:g} and deceleration {DECELERATION_KMH_S:g} km/h"
-        f" per second, full power {FULL_POWER_PERCENT:g} %.",
-        ha="left",
-        va="top",
-        color=INK_2,
-        fontsize=9,
-        linespacing=1.5,
+    legend = [
+        (
+            "Blue: the speed written to the train.  Dashed grey: its speed limit"
+            f" (1 to {driven}) or the lever (the last row).  Thin grey: a number"
+            " that acts in the panel, with its name and value."
+        ),
+        (
+            "Left: against where the train's front is.  Right: the same run"
+            " against time, with each steady rate named in km/h per second.  A"
+            " rate with no name is worked out from the distance to the stop."
+        ),
+        (
+            "Strip at the top: the aspect of the far signal ahead of the front,"
+            " red stop, amber caution, green clear."
+        ),
+        (
+            "Grey band: the front is in that block, between its two sensors. "
+            " White, named transit: the front is past one block's far sensor and"
+            " short of the next block's entry sensor."
+        ),
+        (
+            "Under amber or green the limit is the passing speed of the block"
+            " whose far signal that is, in the block and in the transit before"
+            " it."
+        ),
+        (
+            "Under red it is the train's maximum speed, or the block's stopping"
+            " speed where that applies."
+        ),
+    ]
+    down = 0.87
+    for words in legend:
+        line(0.065, down, words)
+        down += LINE_IN
+    down += LINE_IN / 2
+    line(0.065, down, "Set in", INK)
+    line(0.165, down, "The numbers, speeds in km/h and rates in km/h per second", INK)
+    for set_in, numbers in key():
+        down += LINE_IN
+        line(0.065, down, set_in)
+        line(0.165, down, numbers)
+
+
+HEADER_IN = 3.95
+"""The height of the header above the first row of panels, in inches."""
+
+
+def figure_of(runs: list[Run]) -> Figure:
+    """The figure of `runs`: a row of two panels for each run `layout`
+    drives, then one panel for each a throttle drives."""
+    driven = [run for run in runs if not run.throttle]
+    by_throttle = [run for run in runs if run.throttle]
+    rows = len(driven) + 1
+    high = 3.1 * rows + HEADER_IN - 0.5
+    figure = Figure(figsize=(15, high), facecolor=SURFACE)
+    grid = figure.add_gridspec(
+        rows, 2, hspace=0.72, wspace=0.12, top=1 - HEADER_IN / high, bottom=0.6 / high
     )
+    _header(figure, high, len(driven))
     for row, run in enumerate(driven):
         by_distance = figure.add_subplot(grid[row, 0])
         _against_distance(by_distance, run)
@@ -298,6 +583,13 @@ def draw(runs: list[Run], svg: Path, pdf: Path) -> None:
         axes = figure.add_subplot(grid[rows - 1, column])
         _against_time(axes, run)
         _titled(axes, run)
+    return figure
+
+
+def draw(runs: list[Run], svg: Path, pdf: Path) -> None:
+    """Write the figure of `runs` to `svg` and to `pdf`. The same runs give
+    the same bytes of both."""
+    figure = figure_of(runs)
     # A date or a random id would change the bytes of an unchanged figure.
     with matplotlib.rc_context({"svg.hashsalt": "speed-profiles"}):
         figure.savefig(svg, metadata={"Date": None})

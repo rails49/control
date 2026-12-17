@@ -280,7 +280,8 @@ src/tc49/
                 speed_profiles.py  profiles() — `layout`, the scheduler and
                             the dispatcher on a line of blocks with a model of
                             the train, run through ten scenarios
-                speed_figure.py  draw — the figure of those runs, with
+                speed_figure.py  draw — the figure of those runs, each
+                            number that acts in a panel named, with
                             matplotlib, a development dependency
   stop_test/    plan.py     Plan — what one stop test does
                 program.py  StopTest — drive a train between two blocks on a
@@ -402,6 +403,7 @@ tests/
                test_request_list  test_main
   bench/       test_metrics  test_sweep  test_cli  test_benchmarks
                test_detector  test_readings  test_speed_profiles
+               test_speed_figure
   simulator/   test_move  test_power  test_placement  test_pacing  test_live
                test_reading  test_cv_request  test_main
   layout/      test_align  test_move  test_aspects  test_power  test_reading
