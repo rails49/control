@@ -467,7 +467,8 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
     """The run's picture: where every train stands and which of them are
     crossing a transit, the lock table with its holders, what each train
     occupies tail to head (a lock on no list being held ahead), and every request
-    still alive — carrying the route a committed one is running, why one
+    still alive — carrying the route a committed one is running and the
+    index in it of the block its train is recorded in (`standing`), why one
     waits where it was last refused, and the block a held cancel waits for
     its move to enter (#1117).
 
@@ -486,6 +487,12 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
     insertion history.
     """
     routes = {active.request_id: active.route for active in state.active.values()}
+    # The index in the interleaved route of the block `trains` names: one
+    # back from `cur_index` while a move is outstanding.
+    standing = {
+        active.request_id: 2 * (active.cur_index - (active.outstanding is not None))
+        for active in state.active.values()
+    }
     return {
         "trains": dict(sorted(state.block_of.items())),
         "crossing": dict(sorted(state.crossing.items())),
@@ -501,7 +508,10 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
                 "dest": list(request.arrivals),
                 **({} if request.after is None else {"after": request.after}),
                 **(
-                    {"route": routes[request.id].interleaved()}
+                    {
+                        "route": routes[request.id].interleaved(),
+                        "standing": standing[request.id],
+                    }
                     if request.id in routes
                     else {}
                 ),
