@@ -133,7 +133,7 @@ def granted() -> Table:
     `dn_w` by `dn_w.A`, with `dn_e` and T2 held ahead. Its tail is over
     `yard_w.B`, which reads occupied."""
     table, route = a_route()
-    move = Move("yard_w", T1, "dn_w", [T1, "dn_w"], [T2, "dn_e"])
+    move = Move("yard_w", T1, "dn_w", [T1, "dn_w"])
     return replace(
         table,
         locks=dict.fromkeys(["yard_w", T1, "dn_w", T2, "dn_e"], "t"),
@@ -219,7 +219,7 @@ def test_the_whole_train_in_keeps_a_block_ahead_whose_transit_is_locked() -> Non
     tail in releases `yard_w` and T1 and not `dn_e` (#1230). The newest move
     has not ended."""
     table = headed()
-    second = Move("dn_w", T2, "dn_e", [T2, "dn_e"], [])
+    second = Move("dn_w", T2, "dn_e", [T2, "dn_e"])
     table = replace(
         table,
         active={"t": replace(table.active["t"], cur_index=2, outstanding=second)},
@@ -317,7 +317,7 @@ def running_on(far_read: bool = False) -> Table:
     since the head came into `dn_w` or, by default, has not: the head is then
     known to be short of it. The four sensors last read `clear`."""
     table, route = a_route()
-    move = Move("dn_w", T2, "dn_e", [T2, "dn_e"], [])
+    move = Move("dn_w", T2, "dn_e", [T2, "dn_e"])
     return replace(
         table,
         locks=dict.fromkeys(["dn_w", T2, "dn_e"], "t"),
@@ -524,7 +524,7 @@ def came_in_under_a_reading() -> Table:
         ("dn_w.A", False),
     )
     assert table.unexplained == frozenset()
-    table, _ = granting(table, "t", Move("dn_w", T2, "dn_e", [T2, "dn_e"], []))
+    table, _ = granting(table, "t", Move("dn_w", T2, "dn_e", [T2, "dn_e"]))
     return table
 
 
@@ -1187,15 +1187,15 @@ def committed(occupied: bool) -> Table:
 
 
 def test_granting_a_move_follows_it() -> None:
-    """The move after a launch locks only what it holds ahead. The train is
-    crossing T1, its transit at the head of what it occupies, and the move's
-    readings are expected: the tail already over `yard_w.B` reads occupied."""
-    move = Move("yard_w", T1, "dn_w", [], [T2, "dn_e"])
+    """The move after a launch locks nothing more. The train is crossing T1,
+    its transit at the head of what it occupies, and the move's readings are
+    expected: the tail already over `yard_w.B` reads occupied."""
+    move = Move("yard_w", T1, "dn_w", [])
 
     new, effects = granting(committed(True), "t", move)
 
-    assert effects == [Granted("t", (T2, "dn_e"))]
-    assert new.locks == dict.fromkeys(["yard_w", T1, "dn_w", T2, "dn_e"], "t")
+    assert effects == []
+    assert new.locks == dict.fromkeys(["yard_w", T1, "dn_w"], "t")
     assert (new.active["t"].cur_index, new.active["t"].outstanding) == (1, move)
     assert new.crossing == {"t": T1}
     assert new.occupied["t"] == ["yard_w", T1]
@@ -1205,15 +1205,15 @@ def test_granting_a_move_follows_it() -> None:
     assert broken(new) == []
 
 
-def test_granting_a_move_locks_its_increment_and_what_it_holds_ahead_apart() -> None:
-    """Two `Granted`, not one of four (ADR-0029). The exit reads clear."""
+def test_granting_a_move_locks_its_increment() -> None:
+    """One `Granted`, the transit with its far block. The exit reads clear."""
     _, route = a_route()
     table = replace(standing(False), active={"t": Active("t-1", route, 0, None)})
-    move = Move("yard_w", T1, "dn_w", [T1, "dn_w"], [T2, "dn_e"])
+    move = Move("yard_w", T1, "dn_w", [T1, "dn_w"])
 
     new, effects = granting(table, "t", move)
 
-    assert effects == [Granted("t", (T1, "dn_w")), Granted("t", (T2, "dn_e"))]
+    assert effects == [Granted("t", (T1, "dn_w"))]
     assert not new.following["t"][0].exit_read
 
 
@@ -1223,7 +1223,7 @@ def test_granting_a_move_drops_an_older_one_at_its_far_sensor() -> None:
     table = replace(
         table, following={"t": [replace(table.following["t"][0], at_far=True)]}
     )
-    second = Move("dn_w", T2, "dn_e", [], [T3, "yard_e"])
+    second = Move("dn_w", T2, "dn_e", [])
 
     new, _ = granting(table, "t", second)
 
@@ -1379,7 +1379,7 @@ def test_commit_grant_cancel_and_the_without_sensors_events_leave_the_table_unch
 
     committing(tables[0], "t", "t-1", route, [T1, "dn_w"])
     committing_whole(tables[0], "t", "t-1", route, route.crossing_order())
-    granting(tables[1], "t", Move("yard_w", T1, "dn_w", [], [T2, "dn_e"]))
+    granting(tables[1], "t", Move("yard_w", T1, "dn_w", []))
     withdrawing(tables[2], "t")
     completing(tables[3], "t")
     arriving(tables[4], "t")
@@ -1418,7 +1418,7 @@ def tail_on_the_turnout() -> Table:
     table = reading(table, "up.A", True)[0]
     route = Route(("up", "stub"), ("points.to_up",))
     table = committing(table, "l", "l-1", route, ["points.to_up", "stub"])[0]
-    table = granting(table, "l", Move("up", "points.to_up", "stub", [], []))[0]
+    table = granting(table, "l", Move("up", "points.to_up", "stub", []))[0]
     for sensor, occupied in (("stub.B", True), ("stub.A", True), ("stub.A", False)):
         table = reading(table, sensor, occupied)[0]
     table = completing(table, "l")[0]

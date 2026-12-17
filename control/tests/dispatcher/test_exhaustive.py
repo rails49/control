@@ -36,10 +36,10 @@ with the reading it causes taken by the table at once (`reading`, then
 `opening`), and a run whose newest move ended at its route's last block
 completing; a train stopping and turning; or any move the obstacle answer
 allows: a route committed for a train with no run, from either end of its
-block, with its first move granted as a launch does; or an active train's
-next move. A move is granted without the increment beyond it and, where the
-obstacle answer allows that too, with it, since the safety check may refuse
-it.
+block, with its first move granted as a launch does; an active train's next
+move; or, for an active train with a move outstanding, the increment beyond
+it, where the obstacle answer allows it (#2093). The safety check may refuse
+that increment, so a train may also run on without it.
 
 **The false reading.** The search can add one more step (#1501): a sensor
 reads `occupied` with nothing on the track there, and later `clear`. One is
@@ -150,6 +150,7 @@ from tc49.dispatcher.table import (
     committing,
     completing,
     granting,
+    locking,
     opening,
     placing,
     reading,
@@ -546,6 +547,8 @@ def steps(case: Case, state: State, false_readings: bool = False) -> Iterator[St
             and active.cur_index < len(active.route.blocks) - 1
         ):
             yield from _grants(state, i, train)
+        else:
+            yield from _reaches(state, train)
     if not false_readings:
         return
     if false:
@@ -676,17 +679,25 @@ def _free(table: Table, train: str, *wanted: str) -> bool:
     return all(table.obstacle(resource, train) is None for resource in wanted)
 
 
-def _aheads(table: Table, train: str, route: Route, i: int) -> list[list[str]]:
-    """The increments beyond a move out of `route.blocks[i]` it may be
-    granted with: none, and the next where the obstacle answer allows it. A
-    move granted again after it was taken back locks none the train still
-    holds (#1499)."""
-    if i + 1 >= len(route.transits):
-        return [[]]
-    beyond = [route.transits[i + 1], route.blocks[i + 2]]
+def _reaches(state: State, train: str) -> Iterator[Step]:
+    """The increment beyond an active train's outstanding move, locked as
+    `Dispatcher._reach_ahead` does: where the route goes on past the block
+    the move enters, the train does not hold it yet, and the obstacle answer
+    allows it. None into a disputed block (#2093)."""
+    table, steel, false = state
+    active = table.active[train]
+    route, at, move = active.route, active.cur_index, active.outstanding
+    if move is None or move.into in table.disputed_blocks:
+        return
+    if at + 1 >= len(route.blocks):
+        return
+    beyond = [route.transits[at], route.blocks[at + 1]]
     if all(table.locks.get(resource) == train for resource in beyond):
-        return [[]]
-    return [[], beyond] if _free(table, train, *beyond) else [[]]
+        return
+    if not _free(table, train, *beyond):
+        return
+    locked = locking(table, train, beyond)[0]
+    yield f"{train} locks the increment beyond", (locked, steel, false), []
 
 
 def _launches(state: State, i: int, train: str) -> Iterator[Step]:
@@ -715,13 +726,10 @@ def _launches(state: State, i: int, train: str) -> Iterator[Step]:
         else:
             moved = replace(each, turning=path)
         committed = committing(table, train, train, route, first)[0]
-        for ahead in _aheads(committed, train, route, 0):
-            move = Move(origin, route.transits[0], route.blocks[1], [], ahead)
-            granted = granting(committed, train, move)[0]
-            label = f"{train} launched {'-'.join(route.blocks)}" + (
-                " with the increment beyond" if ahead else ""
-            )
-            yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
+        move = Move(origin, route.transits[0], route.blocks[1], [])
+        granted = granting(committed, train, move)[0]
+        label = f"{train} launched {'-'.join(route.blocks)}"
+        yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
 
 
 def _onto(each: Steel, stretch: tuple[str, ...], path: tuple[str, ...]) -> Steel:
@@ -760,15 +768,10 @@ def _grants(state: State, i: int, train: str) -> Iterator[Step]:
     each = steel[i]
     beyond = pieces(route.blocks[at], entry(route.blocks[at], transit))[-1]
     onward = (beyond, transit, *pieces(into, opposite_end(entry(into, transit)))[:-1])
-    for ahead in _aheads(table, train, route, at):
-        granted = granting(
-            table, train, Move(route.blocks[at], transit, into, newly, ahead)
-        )[0]
-        moved = replace(each, ahead=(*each.ahead, *onward))
-        label = f"{train} granted into {into}" + (
-            " with the increment beyond" if ahead else ""
-        )
-        yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
+    granted = granting(table, train, Move(route.blocks[at], transit, into, newly))[0]
+    moved = replace(each, ahead=(*each.ahead, *onward))
+    label = f"{train} granted into {into}"
+    yield label, (granted, (*steel[:i], moved, *steel[i + 1 :]), false), []
 
 
 def checked(case: Case, state: State, false_readings: bool = False) -> list[Fault]:
@@ -1003,7 +1006,7 @@ def test_no_reading_order_releases_track_under_a_train(name: str, visited: int) 
 
 @pytest.mark.parametrize(
     ("name", "visited"),
-    [("one short train", 110513), ("one long train", 164676)],
+    [("one short train", 107849), ("one long train", 158619)],
 )
 def test_no_false_reading_releases_track_under_a_train(name: str, visited: int) -> None:
     """The false reading among the steps, on every sensor at every state bar

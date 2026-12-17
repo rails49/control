@@ -263,7 +263,6 @@ def test_a_train_with_a_move_outstanding_reaches_one_increment_further() -> None
     move = strategy.grant("t", state)
     assert isinstance(move, Move)
     assert move.locked == [route.transits[0], route.blocks[1]]
-    assert move.ahead == []
     assert strategy.reach_ahead("t", granted(state, move)) == [
         route.transits[1],
         route.blocks[2],
