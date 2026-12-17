@@ -646,32 +646,11 @@ export class TcDriving extends LitElement {
   }
 
   /**
-   * The speed, the slider and the button under it.
+   * The speed, the slider and the button under it (ui/THROTTLE.md).
    *
-   * The large reading is the train's speed (`Cab.speed`) in whole scale
-   * km/h, with no sign, in amber while the train runs above its speed limit.
-   * Under it is `limit <n>`, the speed limit to a whole km/h where the
-   * train's row on `state/speeds` gives one (#1915), then *assumed* while no curve row of the train's
-   * addresses says its top speed was measured (#1569), and under that which
-   * way the reverser is set. The limit is a line across the
-   * slider, at the top where it is at or above the top speed; nothing holds
-   * the slider or the train to it (#1661). A short mark at each edge of the
-   * track marks the train's maximum speed, at the top where it is at or
-   * above the top speed, and none where the train has no row (#1852). The
-   * slider runs from 0 at the bottom
-   * to the train's top speed at the top in steps of 1 km/h (#1480) and is
-   * live whenever this throttle holds the train over live rails, granted
-   * move or not (ADR-0101). A drag on the thumb moves it by the distance the
-   * pointer travels over the track's usable height, so a touch on the thumb
-   * does not move it; a press anywhere else on the track puts it under the
-   * pointer, and a drag from there follows the pointer (#996). The arrow
-   * keys move it 1 km/h and PageUp and PageDown 10 km/h. A top that falls
-   * below where it stands moves nothing and sends nothing:
-   * `aria-valuenow` keeps the km/h last sent and the thumb is drawn at the
-   * top of its travel.
-   *
-   * The button is the reverser where the train stands and the slider is at 0,
-   * and the stop everywhere else (ui/THROTTLE.md).
+   * Nothing holds the slider or the train to the speed limit (#1661). A top
+   * that falls below where the slider stands moves nothing and sends nothing:
+   * `aria-valuenow` keeps the km/h last sent.
    */
   private driving(cab: Cab) {
     const way = this.reverse ? "Reverse" : "Forward";

@@ -994,7 +994,7 @@ async function running(shell: TcApp, speed: number): Promise<void> {
 /**
  * The train's speed is the large reading and its limit is in small type under
  * it (#1915), with *assumed* by them while no curve row has measured the top
- * speed the slider runs to (#1635). The speed asked is in no text.
+ * speed the slider runs to (#1635).
  */
 describe("the speeds", () => {
   it("shows the train's speed and its limit, and no speed asked, maximum, top or tuning fields", async () => {

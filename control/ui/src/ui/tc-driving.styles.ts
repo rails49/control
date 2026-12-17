@@ -322,7 +322,7 @@ export const drivingStyles = css`
     color: var(--hint);
   }
 
-  /* *assumed*, under the speeds, while no curve row measured the top
+  /* *assumed*, under the limit, while no curve row measured the top
      speed. */
   .assumed {
     margin-top: -6px;

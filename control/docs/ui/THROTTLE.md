@@ -775,7 +775,7 @@ light up to the value whatever the train's speed, that the large reading is
 the magnitude of the train's speed, 0 with no row, and the small type its
 limit, with no speed asked, maximum speed, top speed or tuning field, that the
 reading is amber only where the train's speed is above its limit, wherever the
-slider is, that *assumed* shows under them until a curve row of one of the train's addresses gives `measured`,
+slider is, that *assumed* shows under the limit until a curve row of one of the train's addresses gives `measured`,
 the slider running to the train's throttle maximum from `state/speeds` before
 then, that the maximum speed mark sits at the train's `maximum`, at the top
 where a curve row's top is below it, and is not drawn with no row, that the slider's value is in whole km/h and which way the
