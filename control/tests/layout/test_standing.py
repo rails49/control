@@ -310,7 +310,7 @@ def test_a_standing_train_released_standing_is_given_no_speed() -> None:
 def test_a_standing_train_a_person_drove_on_and_released_keeps_their_speed() -> None:
     """Released running, it stands for its far sensor no longer: the `clear`
     that then stands gives it nothing, and the person's 3 km/h, below its
-    limit, is kept (ADR-0081)."""
+    limit, is kept (ADR-0101)."""
     rig = standing()
     reads(rig.bus, FAR, "clear")
     takes(rig.bus, "single")

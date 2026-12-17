@@ -650,7 +650,7 @@ export class TcDriving extends LitElement {
    * slider runs from 0 at the bottom
    * to the train's top speed at the top in steps of 1 km/h (#1480) and is
    * live whenever this throttle holds the train over live rails, granted
-   * move or not (ADR-0081). A drag on the thumb moves it by the distance the
+   * move or not (ADR-0101). A drag on the thumb moves it by the distance the
    * pointer travels over the track's usable height, so a touch on the thumb
    * does not move it; a press anywhere else on the track puts it under the
    * pointer, and a drag from there follows the pointer (#996). The arrow

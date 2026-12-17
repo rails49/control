@@ -254,7 +254,7 @@ throttle holds stands at its signal in `manual` and is driven at its speed
 limit in `automatic`. So a release writes `0.0` in `manual`; in `automatic`
 mid-move the train keeps its speed at the release where that is at or below
 its speed limit and is brought down to the limit where it is above, or is
-given the limit where it stands (ADR-0081, ADR-0083), and is then asked its
+given the limit where it stands (ADR-0101), and is then asked its
 limit as any train `layout` drives is
 ([layout/README.md](../layout/README.md#the-traction-write)); in `automatic`
 with no move outstanding, `0.0`.
@@ -293,7 +293,7 @@ railroad drives it.
 
 **The slider is live whenever the panel's throttle holds the train** and the rails
 are live, granted move or not
-([ADR-0081](../adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
+([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)):
 a person at a platform can back a train up a few centimetres without asking
 for a move. It runs from 0 at the bottom to the slider's top (below) at the top
 in steps of 1 km/h, with

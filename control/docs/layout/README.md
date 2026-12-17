@@ -981,7 +981,7 @@ throttle holds a train
 Neither changes the route: every train is dispatched the same, holds its block,
 is granted moves and gets its points thrown and its near end checked. What they
 decide is who writes the wheels
-([ADR-0081](../adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
+([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)):
 
 | | no throttle holds the train | a throttle holds it |
 | --- | --- | --- |
@@ -1036,7 +1036,7 @@ braking for the target of a centered stop is written nothing, and brakes on.
 A train whose last speed written is `0.0` on every car, or that has none
 written, or that is slowing to the lever's `0`, is given its limit
 instead
-([ADR-0083](../adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md)):
+([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)):
 it would otherwise stand with its route held and never reach its far sensor. The
 zeros written at startup and at a cut count. Either way the arrival allowance
 starts from the release or from the speed given. In `automatic` with no move
@@ -1387,7 +1387,7 @@ its train, this app stops the train as the second is listed, where the crossing 
 are listed, `_resume`, `_take_up` and a change to `automatic`. One alone stops
 nothing, an arrival still being there to read. A train a throttle holds keeps its
 speed
-([ADR-0081](../adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)).
+([ADR-0101](../adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)).
 Coming off the list, in `automatic` with `state/power` `on` or `draining`:
 
 | Was stopped for both, and then | Result |
@@ -1401,7 +1401,7 @@ Coming off the list, in `automatic` with `state/power` `on` or `draining`:
 Under `off` the next `on` gives the speed. `_carry_on` runs only where the crossing
 was stopped for both until that reading: a sensor returning when the train was never
 stopped writes nothing, so a train a person left running slowly does not lurch
-(ADR-0081, decision 6).
+(ADR-0101, decision 6).
 
 ## Power
 

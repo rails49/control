@@ -670,7 +670,7 @@ describe("the train selector", () => {
 
 describe("the slider", () => {
   /** A throttle drives the train it holds at any time, granted move or not
-   *  (ADR-0081). */
+   *  (ADR-0101). */
   it("drives a held train with no move outstanding", async () => {
     const shell = await driving();
     await held(shell);

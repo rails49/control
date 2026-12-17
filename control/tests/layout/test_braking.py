@@ -128,7 +128,7 @@ def test_a_cut_ends_a_braking_at_once() -> None:
 def test_a_release_in_automatic_ends_a_braking_at_once() -> None:
     """Taken by a throttle as it brakes, and released: its move ended with
     the whole train in, so it has none outstanding, and a release writes it
-    `0.0` (ADR-0081)."""
+    `0.0` (ADR-0101)."""
     rig = braking(taken=True)
 
     gives(rig.bus, TRAIN)

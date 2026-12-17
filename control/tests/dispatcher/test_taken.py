@@ -2,7 +2,7 @@
 (#1187, GLOSSARY.md, **Moving**).
 
 `layout` stops a train both of whose block's sensors stopped reporting only
-where no throttle holds it (ADR-0081). One a person is driving runs on, so a
+where no throttle holds it (ADR-0101). One a person is driving runs on, so a
 drain waits for it, as it waits for any person-driven train between its grant
 and its arrival: until the person lets go of it or presses the stop sign.
 

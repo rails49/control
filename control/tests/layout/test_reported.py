@@ -157,7 +157,7 @@ def test_a_wrong_report_after_the_arrival_still_stops_the_train() -> None:
 
 
 def test_a_repeated_wrong_report_does_not_stop_the_train_again() -> None:
-    """A throttle may drive the train on after its `0` (ADR-0081): the same
+    """A throttle may drive the train on after its `0` (ADR-0101): the same
     report heard again writes nothing."""
     bus, app, clock = ready()
     lies(bus, "12", "thrown")

@@ -1838,7 +1838,7 @@ Within a granted move, a train no throttle holds is driven at its speed limit
 in `automatic`, and it stands at its signal in `manual`. A train a
 throttle holds is that throttle's to drive in either mode and at any time,
 granted move or not
-([ADR-0081](adr/0081-a-throttle-drives-outside-a-grant-and-a-release-keeps-its-speed.md)):
+([ADR-0101](adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md)):
 a lever is applied from the throttle holding the train while `state/power`
 reads `on` or `draining`, and the first `occupied` report from the move's far
 sensor writes `0.0`. For a train whose throttle asks it a speed that is a
@@ -1854,7 +1854,7 @@ keeps its speed at the release where that is at or below its speed limit and
 is brought down to the limit where it is above, or is given its limit if it
 stands. From then on it is asked its limit, up or down, as any train `layout`
 drives is ([layout/README.md](layout/README.md#the-traction-write),
-[ADR-0083](adr/0083-a-train-released-standing-mid-move-is-given-its-grants-speed.md),
+[ADR-0101](adr/0101-a-throttle-drives-at-any-time-and-a-released-train-is-layouts-to-drive.md),
 [#1659](https://github.com/rails49/control/issues/1659));
 with no move outstanding, or over dead rails, it is written `0.0`. Switching to `manual`, a train `layout` is
 driving finishes its move and then stands; switching to `automatic`, each

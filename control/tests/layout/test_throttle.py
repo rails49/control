@@ -15,7 +15,7 @@ of the system is not holding the geometry of, and which block that facing
 names is not asked, a facing lagging the train it is about.
 
 A throttle drives only the train it holds, and drives it at any time, granted
-move or not (ADR-0079, ADR-0081): the first `occupied` report from its move's
+move or not (ADR-0079, ADR-0101): the first `occupied` report from its move's
 far sensor writes `0.0`, and a train running there stands until its throttle
 sends `0` (#1421, rails49/.github#88). A lever
 reversing a running train stops it instead, until the throttle has sent `0` or
@@ -269,7 +269,7 @@ def stood(driving: str | None = None) -> Rig:
 
 def test_a_lever_with_no_move_outstanding_writes_its_speed_in_automatic() -> None:
     """A throttle drives the train it holds at any time, granted move or not:
-    a person at a platform backs a train up a few centimetres (ADR-0081,
+    a person at a platform backs a train up a few centimetres (ADR-0101,
     decision 1)."""
     bus, app, clock, written = stood()
     turns(bus, "single", -75)
@@ -754,7 +754,7 @@ def test_a_throttle_for_a_train_no_throttle_holds_writes_nothing() -> None:
 def test_a_throttle_for_a_train_given_back_writes_nothing() -> None:
     """The gesture is refused from the moment the throttle lets go: released
     running in `automatic` below its limit of 30 km/h, the train keeps the
-    speed the person left, and that is all that is on the row (ADR-0081,
+    speed the person left, and that is all that is on the row (ADR-0101,
     decision 6)."""
     bus, app, clock, written = underway("single", "up_w.A-to-B")
     turns(bus, "single", 20)

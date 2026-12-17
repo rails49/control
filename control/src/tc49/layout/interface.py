@@ -157,7 +157,7 @@ there would end its move, and carries on by itself when one of them reports
 (`_settled`). One listed is enough to go on: the far sensor stops the train, or
 with that one listed the entry sensor reading occupied then clear does (#1169).
 A train a throttle holds is the person's and is never stopped for this
-(ADR-0081).
+(ADR-0101).
 
 **The arrival is at the far sensor** (#1169), bar a centered stop (below). A
 train with no further grant runs
@@ -410,7 +410,7 @@ and from each `off` (#1848);
 `state/taken` says it. Neither changes the route: a train is granted moves,
 gets its points thrown and its near end checked whoever drives. What they
 decide is who writes the wheels: the throttle holding a train, in either mode
-and at any time, granted move or not (ADR-0081); within a granted move, this
+and at any time, granted move or not (ADR-0101); within a granted move, this
 app in `automatic` for a train no throttle holds; and nobody for a train no
 throttle holds in `manual`, which stands at its signal. A lever's speed
 reaches the wheels under momentum, its `0` included, bar a frame with
@@ -432,7 +432,7 @@ of its trains. A train let go of stops in
 `manual`; in `automatic` mid-move it keeps the speed the person left where
 that is at or below its limit, and is brought down to the limit where it is
 above, until the next limit asked of it; it is given its limit if it stands
-or is slowing to the lever's `0` (ADR-0083), or brakes on where it brakes for
+or is slowing to the lever's `0` (ADR-0101), or brakes on where it brakes for
 its target, and with no move outstanding it is written `0.0`.
 
 **A train's functions.** A throttle switches one by the name the catalogue
@@ -689,7 +689,7 @@ class _Crossing(Seen):
 
     `outstanding` is whether the move is still going anywhere. It goes false
     on the arrival, and with a further `move` that carries the train through
-    (`_passed`). A throttle's lever is applied either way (ADR-0081).
+    (`_passed`). A throttle's lever is applied either way (ADR-0101).
 
     `head_in` is the head being in (`Seen`), and `tail_in` the whole train
     being in (`Facts.whole_in`). Both are kept whether or not the crossing is
@@ -1818,7 +1818,7 @@ class LayoutInterface:
         asked of the point stops that train, as an arrival does: `0.0` where
         this app or a throttle drives it, and the grant implying nothing more,
         so no `on` or switch to `automatic` drives it on over the point. A
-        throttle may (ADR-0081), after the `0` a forced stop waits for: the same
+        throttle may (ADR-0101), after the `0` a forced stop waits for: the same
         report heard again stops nothing. The points are checked until
         the entry sensor has read occupied then clear, the train then being
         past them, whatever the block it left says. After that a report stops
@@ -2064,7 +2064,7 @@ class LayoutInterface:
         """Whether this app may not drive the train of this crossing, both
         sensors of the block reading unknown, so nothing there would end its
         move (#1151, #1169). One alone leaves an arrival to read. A train a
-        throttle holds is the person's (ADR-0081)."""
+        throttle holds is the person's (ADR-0101)."""
         return (
             crossing.entry in self._unknown
             and crossing.far in self._unknown
@@ -2479,13 +2479,13 @@ class LayoutInterface:
         before a wheel is written. A train no throttle held changes nothing
         and writes nothing.
 
-        **In `manual`** it stops: `0.0` to each addressed car (ADR-0081,
+        **In `manual`** it stops: `0.0` to each addressed car (ADR-0101,
         decision 5).
 
         **In `automatic`, mid-move over live rails**, `on` or `draining`, it
         keeps the speed the person left where that is at or below its speed
         limit, and nothing is written: a train a person was running slowly
-        does not lurch to the limit (ADR-0081, decision 6). Above the limit
+        does not lurch to the limit (ADR-0101, decision 6). Above the limit
         it is brought down to it (`_limit`, #1659). In a far stop it slows
         from the speed it has to creep speed at the creep point, at or below
         that speed and the limit (`Momentum.to_limit`, #1885). The crossing becomes
@@ -2495,7 +2495,7 @@ class LayoutInterface:
         **standing**, whose last speed written is `0.0` on every car or none
         at all, the zeros at startup and at a cut counting: it would hold its
         route and never reach its far sensor, so it is given its limit
-        (ADR-0083, `_take_up`). A train is running here only where its
+        (ADR-0101, `_take_up`). A train is running here only where its
         momentum asks a speed other than 0: one whose lever was at `0` and
         which is still slowing is taken up as a standing train is, and
         reaches its limit from the speed it has, through `0.0` where the move
@@ -2641,7 +2641,7 @@ class LayoutInterface:
         on it.
 
         **A throttle drives the train it holds at any time,** granted move or
-        not, in either driving mode (ADR-0081, decision 1). A person backs a
+        not, in either driving mode (ADR-0101, decision 1). A person backs a
         train up a few centimetres at a platform with no request made. Leaving
         the block is the person's to avoid: nothing here stops a held train at
         its block's ends, and one that leaves is a reading no move explains,
@@ -3011,7 +3011,7 @@ class LayoutInterface:
         `automatic` or a throttle lets the train go, from a block it no longer
         stands in and over a route nobody holds. A running train no throttle
         holds is told `0.0`: with no move outstanding it stands, in `manual`
-        (ADR-0079) as in `automatic` (ADR-0081, decision 6), and a decoder
+        (ADR-0079) as in `automatic` (ADR-0101, decision 7), and a decoder
         lifted running keeps its last speed. A train a throttle holds keeps
         the person's.
 
@@ -4007,7 +4007,7 @@ class LayoutInterface:
         the entry sensor clear with no `head_in`; the far sensor clear
         (`_carry_on`). A sensor returning when the train was never stopped
         writes nothing, so a train a person left running slowly does not lurch
-        (ADR-0081, decision 6). One accepted case: the entry sensor goes unknown
+        (ADR-0101, decision 6). One accepted case: the entry sensor goes unknown
         as the train passes it, the far sensor then goes too, and the entry
         sensor returns clear having never read the train. It is given its speed
         back, and the far sensor returning does not stop it, the head not being
