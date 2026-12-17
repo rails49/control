@@ -221,13 +221,13 @@ def test_a_via_at_the_trains_own_block_leaves_it_and_comes_back() -> None:
     ]
 
 
-def test_a_stretch_holds_no_block_twice() -> None:
-    # Only one way from `b1` on to `b2`; the first stretch may not go round
-    # through `b1` once more, nor the second through `b2` first.
+def test_no_block_comes_twice_between_two_points() -> None:
+    # Only one way from `b1` on to `b2`: the route may not go round through
+    # `b1` once more before the via, nor through `b2` before the arrival.
     assert blocks_via((frozenset({"b1.A"}),), ("b2.A",)) == [
         ("a", "b1", "c", "a", "b2"),
     ]
-    # Each stretch from `c` back to `c` goes round once.
+    # From `c` back to `c` the route goes round once.
     assert blocks_via((frozenset({"c.A"}),), ("c.A",)) == [
         ("a", "b1", "c", "a", "b1", "c"),
         ("a", "b1", "c", "a", "b2", "c"),
