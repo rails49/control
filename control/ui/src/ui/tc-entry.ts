@@ -52,6 +52,7 @@ import {
   type Entry,
   type Field,
   type Timetable,
+  viaWords,
 } from "../model/timetable.js";
 import { entryStyles } from "./tc-entry.styles.js";
 
@@ -173,11 +174,6 @@ export class TcEntry extends LitElement {
       }),
     );
   }
-}
-
-/** Vias as the Via field writes them: `b_1, b_2 > c_1`. */
-function viaWords(via: readonly (readonly string[])[]): string {
-  return via.map((ends) => ends.join(", ")).join(" > ");
 }
 
 declare global {

@@ -36,6 +36,7 @@ import {
   type Opened,
   type Scheduled,
   type Timetable,
+  viaWords,
 } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { EntryChange, TcEntry } from "../src/ui/tc-entry.js";
@@ -265,6 +266,21 @@ describe("vias typed", () => {
     ["up_e.A, up_e.B", "up_e"],
   ])("are refused for a block named twice within one via in %j, named", (words, block) => {
     expect(misrouted(BLOCKS, words)).toBe(`${block} is named twice`);
+  });
+});
+
+describe("vias written", () => {
+  it("joins the ends of one via with commas and vias with >", () => {
+    expect(viaWords([["b_1", "b_2"], ["c_1.A"]])).toBe("b_1, b_2 > c_1.A");
+  });
+
+  it("writes nothing for no via", () => {
+    expect(viaWords([])).toBe("");
+  });
+
+  it("writes what the Via field reads back as the same vias", () => {
+    const via = [["b.A", "dn_e"], ["up_e.B"]];
+    expect(edited(GOODS, "via", viaWords(via))).toEqual({ ...GOODS, via });
   });
 });
 

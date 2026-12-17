@@ -36,7 +36,7 @@ import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden
 import { html, nothing, type TemplateResult } from "lit";
 
 import type { TrainColour } from "../colour.generated.js";
-import type { Entry, ListRow } from "../model/timetable.js";
+import { viaWords, type Entry, type ListRow } from "../model/timetable.js";
 import { dot } from "./train-dot.js";
 
 /** What a row's buttons need from the list. */
@@ -99,7 +99,7 @@ function start(from: readonly string[]): string {
 
 /** A request's vias after the word "via", and nothing on one with none. */
 function through(via: readonly (readonly string[])[] | undefined): string {
-  return via === undefined ? "" : ` via ${via.map(ends).join(" > ")}`;
+  return via === undefined ? "" : ` via ${viaWords(via)}`;
 }
 
 function ends(at: readonly string[]): string {
