@@ -213,7 +213,7 @@ requires-dist = [
     { name = "pillow", specifier = ">=12.0" },
     { name = "rails49-classifier", editable = "../../classifier" },
     { name = "rails49-classifier", extras = ["openvino"], marker = "extra == 'openvino'", editable = "../../classifier" },
-    { name = "rails49-r49", specifier = "==0.8.0" },
+    { name = "rails49-r49", specifier = "==0.9.0" },
 ]
 provides-extras = ["openvino"]
 
@@ -659,7 +659,7 @@ requires-dist = [
     { name = "onnxscript", marker = "extra == 'train'", specifier = ">=0.7.2" },
     { name = "openvino", marker = "extra == 'openvino'", specifier = ">=2026.4" },
     { name = "pillow", marker = "extra == 'train'", specifier = ">=12.0" },
-    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.8.0" },
+    { name = "rails49-r49", marker = "extra == 'train'", specifier = "==0.9.0" },
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.15.0" },
     { name = "torchvision", marker = "extra == 'train'", specifier = ">=0.29.2" },
 ]
@@ -676,15 +676,15 @@ dev = [
 
 [[package]]
 name = "rails49-r49"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/97/a2/a823e21304ddf1c810759a337bf61a929fb37469188ce561933d0f2a6312/rails49_r49-0.8.0.tar.gz", hash = "sha256:0a6835b9f687217b0bb89f878e5ca709394231d69beb46b860c2b8f37d356c01", size = 81599, upload-time = "2026-12-16T11:18:13.98Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/c4/01f9483892c4924ec52e0d72af8ffcf65bcd39431c16c3145b0c592e5fef/rails49_r49-0.9.0.tar.gz", hash = "sha256:ad8206ec8a2f45ce74d1164f3a5682ce379406266b8a1aea9a3b2266e943ae5c", size = 81602, upload-time = "2026-12-17T11:01:26.808Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/28/db3632631cbd8d525b44ce9b957a9295ea027059777f2eb1349ce2ed10ea/rails49_r49-0.8.0-py3-none-any.whl", hash = "sha256:7f8b95efa028b9c48ea471166e0a3409b1ccddd776e582598c178e636eacd1bf", size = 23515, upload-time = "2026-12-16T11:18:12.942Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/1f/431615722aff21a1a244021dfa795e63b6fbc5d69ec7d3021fa3cfbb79cd/rails49_r49-0.9.0-py3-none-any.whl", hash = "sha256:3e075a4bd48629550ae96c7f43941855a98f1461c7337513b38b942375763a35", size = 23513, upload-time = "2026-12-17T11:01:25.726Z" },
 ]
 
 [[package]]
