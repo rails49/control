@@ -136,6 +136,8 @@ that changes it sweeps.
 - **Residue goes.** The value turning `true` releases every train's residue, one
   `lock_released` per train, and a removal keeps none: no reading will open it.
 - **Nothing is moving.** `state/moving` reads `false`, so a drain ends at once.
+- **No via.** A request that names a via is rejected `via_without_sensors`:
+  a person makes two requests instead.
 - **A launch takes the whole route.** Admission, the request list, route choice,
   the fit check and `short_blocks` are as above. A waiting request is launched by
   the full-route rule, whatever strategy the dispatcher was built with, and
@@ -201,12 +203,15 @@ under the new value alone
 
 ### Requests
 
-A request is `(train, departure end, arrival ends)`. The
+A request is `(train, departure end, vias, arrival ends)`. The
 train is
 named explicitly — its origin block follows from where it stands — and the
 departure end fixes the first transit. The **arrival ends** are a set, and any
 one of them satisfies the request; the dispatcher commits to one when it
 chooses the route ([ADR-0007](../adr/0007-requests-name-a-set-of-arrival-ends.md)).
+The **vias** are a list in route order, empty where the request names none,
+and each is a set of block ends in the same way: the route passes one end of
+each, in order, and the request does not end there (Semantics).
 
 Both ends name the end the train **crosses**: `station_c_1.B` as a departure
 means it leaves through `B`, and `station_a_2.A` as an arrival means it enters
@@ -243,19 +248,26 @@ need different information:
   is deleted nothing stands in front of the dispatcher, so a train the
   session does not have is answered `unknown_train`, a departure or arrival
   block the layout does not have `unknown_block`, and a payload carrying a
-  readable id that is otherwise not a request `malformed`. One with no
-  readable id is dropped — every rejection is addressed by id, and the frame
+  readable id that is otherwise not a request `malformed`. A via counts as an
+  arrival end does: a `via` that is not a list of non-empty lists of block
+  ends is `malformed`, and one naming a block the layout does not have
+  `unknown_block`. Right after that, while the railroad runs without sensors,
+  a request with a via is rejected `via_without_sensors` (*Without sensors*).
+  One with no readable id is dropped — every rejection is addressed by id, and the frame
   is a line in the trace by virtue of having been published
   ([ADR-0034](../adr/0034-the-bridge-enforces-the-topic-the-dispatcher-the-payload.md)).
 - Arrival ends not reachable from the origin are pruned wherever the origin
-  is known, which is everywhere except behind a request of the same train
-  that is **still pending**. Behind an **active** route the origin is known:
+  is known: an end is reachable where a whole route through the vias reaches
+  it. The ends of a via are not pruned, so a via end no route can pass leaves
+  fewer routes, and a request left with none is rejected `unreachable`. The
+  origin is known everywhere except behind a request of the same train that
+  is **still pending**. Behind an **active** route the origin is known:
   a route is fixed once chosen
   ([ADR-0002](../adr/0002-fixed-route-per-request.md)), so the block it
   arrives at and the end it leaves the train facing are both settled and a
   drag on a moving train is answered as it is asked. Reachability is a pure
-  function of layout, origin, departure end, arrival ends, train length and
-  the railroad's `short_blocks`: route selection prunes only on fit, which
+  function of layout, origin, departure end, vias, arrival ends, train length
+  and the railroad's `short_blocks`: route selection prunes only on fit, which
   that setting lifts, and on the rule against a repeat, congestion enters
   solely as a sort key and `k` only caps the list. The setting is the one input
   that changes at run time: a person who turns it off between admission and
@@ -312,8 +324,10 @@ block's one connected end
 when the move out is granted, and the train leaves nose-first
 ([#1518](https://github.com/rails49/control/issues/1518)).
 
-A request naming the train's current block is accepted with an empty route,
-whichever end that arrival names. Whether a request is degenerate is decided
+A request with no via naming the train's current block is accepted with an
+empty route, whichever end that arrival names. With a via, an arrival end in
+the train's own block is pruned and looked for like any other, and the train
+runs its route back into that block: a loop is one request. Whether a request is degenerate is decided
 at the **first launch attempt** — it depends on the origin block, which for a
 request queued behind a pending one is unknown until the predecessor
 completes, and an end in the origin block is therefore never pruned for
@@ -349,7 +363,9 @@ train never left its origin, by the end the cancelled request departed by
 ([#836](https://github.com/rails49/control/issues/836)). Where it ends any
 other way (rejected, cancelled while it waited or before the request was
 chained, or ended by a placement or a removal), the request is cancelled
-`revoked`, and so is whatever follows it in turn.
+`revoked`, and so is whatever follows it in turn. A request with vias chains
+the same way on either side of `after`: its route departs by the end a
+chained request would.
 
 ### Route selection
 
@@ -487,10 +503,13 @@ what keeps the avoidance layer the single place deadlock is reasoned about.
 With a set of arrival ends the refusal is rarer but unchanged in kind: the
 launch waits only when *every* candidate is refused, not merely the first.
 
-A request completes when its train is wholly in its last block, or its far sensor
+A request completes when its train is wholly in the last block of its route, or its far sensor
 reads occupied once its nose is in, or while the entry sensor is `unknown`
 ([GOALS.md](../GOALS.md#dispatching)). The train parks holding its
-standing lock and whatever it was still seen to be on. Latency is completion time −
+standing lock and whatever it was still seen to be on. A via is no stop: the
+train passes its block as any block of the route, and nothing is published for
+the request there, so a request with vias has one `route_chosen` and one
+`request_completed`. Latency is completion time −
 arrival time.
 
 While the railroad runs without sensors no sensor says so, and a request
