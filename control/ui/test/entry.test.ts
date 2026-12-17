@@ -220,6 +220,12 @@ describe("two entries", () => {
     expect(same(GOODS, { ...GOODS, ...other })).toBe(false);
   });
 
+  it("are not the same where one has a via, or another via", () => {
+    expect(same(BARE, { ...BARE, via: [["a"]] })).toBe(false);
+    expect(same({ ...BARE, via: [["a"], ["b"]] }, { ...BARE, via: [["a", "b"]] })).toBe(false);
+    expect(same({ ...BARE, via: [["a"], ["b"]] }, { ...BARE, via: [["a"], ["b"]] })).toBe(true);
+  });
+
   it("are not the same where one is a turn-round", () => {
     expect(same(TURN, { at: "06:10", train: "goods", to: ["b.A"] })).toBe(false);
   });
@@ -1118,6 +1124,36 @@ describe("the run view's open row", () => {
       expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was, now } }]);
     },
   );
+
+  /** The scheduler drops a `was` that leaves out a via the entry has. */
+  it.each([
+    ["dwell", "4", { dwell: 4 }],
+    ["description", "the loop", { description: "the loop" }],
+  ] as const)("writes `was` and `now` with the entry's via for `%s` changed", async (name, words, change) => {
+    const { shell, element } = await serving();
+    const via = [["a"], ["b.A"]];
+    const [ended, express, goods, turn, later] = RUNNING.entries;
+    await said(shell, "tc49/schedule/state/timetable", {
+      ...RUNNING,
+      entries: [ended, express, goods, turn, { ...later, via }],
+    });
+    await typed(await part(element, 4), name, words);
+    const was = { ...LATER, via };
+    expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was, now: { ...was, ...change } } }]);
+  });
+
+  it("writes `was` with the entry's via for Delete", async () => {
+    const { shell, element } = await serving();
+    const via = [["a", "b"]];
+    const [ended, express, goods, turn, later] = RUNNING.entries;
+    await said(shell, "tc49/schedule/state/timetable", {
+      ...RUNNING,
+      entries: [ended, express, goods, turn, { ...later, via }],
+    });
+    const opened = await part(element, 4);
+    opened.renderRoot.querySelector<HTMLButtonElement>("sl-button.delete")!.click();
+    expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was: { ...LATER, via }, now: null } }]);
+  });
 
   it.each([
     ["at", "soon"],
