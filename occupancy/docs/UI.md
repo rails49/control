@@ -341,8 +341,8 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   the answer is dropped. The archive opens with a new session: Setup shows the new image with the
   layout as it was, Label shows no other image, and Setup says that images from now on go to a new
   archive. The history starts empty. Where the load fails, no archive is open, and the editor says
-  `REFERENCE_FAILED_MESSAGE`, which asks for a reload of the page (#2076). The page does not try the
-  load again. The new archive has a `ServiceFiles` of its own, so a write that a running save of the
+  `REFERENCE_FAILED_MESSAGE`, which asks for a reload of the page (#2076), beside the toast of any
+  failed load. The new archive has a `ServiceFiles` of its own, so a write that a running save of the
   old one still sends carries the old `ETag`, and the service refuses it. The page says nothing of
   that save. A refusal of the `POST` changes nothing and says why; a 412 reloads, as a save's does.
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
@@ -1067,7 +1067,7 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   `corpus`. The rail's Corpus group has `#corpus-back`, which saves and opens the box's own archive
   again, and the rail has Live again.
 * `rr-app` changes the path of the corpus archive, the files and the session together, once the
-  archive to show has loaded (#1946). Going back, the corpus archive stays open and named until the
+  archive to show has loaded (#1946), or once the service has taken a new reference image. Going back, the corpus archive stays open and named until the
   box's has loaded, and stays where that load fails or the service does not answer. Where the box
   has no railroad loaded, or no archive and a camera that sends no picture, no archive is open and
   the editor shows the sentence for it.
@@ -1077,8 +1077,9 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   row whose archive is open already is such a request too, and stops an earlier one. The corpus
   archive read again after `main` takes no number, and opens only where it is still the one open. A
   new reference image is numbered when it is confirmed. Once the service has taken it, the page closes
-  the archive it was taken for, or does nothing where another is open by then. The new archive opens
-  only where no later request has opened one during its load.
+  the archive it was taken for, and an earlier request opens nothing, even where the new archive will
+  not load. Where another archive is open by then, the page leaves it open and loads nothing. The new
+  archive opens only where no later request has opened one during its load.
 * The archive open can be edited while another loads, so it is saved again after the load. Where
   that save fails it stays open, and the page says so. A corpus archive edited while it is read
   again is read once more.

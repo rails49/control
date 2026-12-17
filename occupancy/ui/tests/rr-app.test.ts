@@ -627,6 +627,9 @@ describe('rr-app', () => {
     const groups = (el: RRApp) =>
       [...el.shadowRoot!.querySelectorAll('look-rail look-group')].map(g => g.getAttribute('label'));
     const editor = (el: RRApp) => el.shadowRoot!.querySelector('rr-editor-view')!;
+    /** What the editor says with no archive open. */
+    const placeholder = (el: RRApp) =>
+      editor(el).shadowRoot!.querySelector('.placeholder')?.textContent!.trim();
     const viewLabels = (el: RRApp) =>
       [...el.renderRoot.querySelectorAll<LookView>('look-rail look-view')].map(view => view.label);
     const currentView = (el: RRApp) => el.renderRoot.querySelector<LookView>('look-view[current]')?.label;
@@ -1478,8 +1481,6 @@ describe('rr-app', () => {
       describe('paths between the archives (#1946)', () => {
         const id = (el: RRApp) => session(el)!.archive.getManifest().id;
         const back = (el: RRApp) => pressCommand(command(el, 'corpus-back')!);
-        const placeholder = (el: RRApp) =>
-          editor(el).shadowRoot!.querySelector('.placeholder')?.textContent!.trim();
         /** Clicks the corpus archive at `path` in the list. */
         const click = (el: RRApp, path: string) =>
           [...list(el)!.shadowRoot!.querySelectorAll<HTMLElement>('.archive')].find(r => r.title === path)!.click();
@@ -1941,15 +1942,50 @@ describe('rr-app', () => {
           expect(views(el)).toContain('Live');
         }
 
+        /** Takes the camera's next picture as the box's new reference image, as the dialog's confirm does. */
+        function takeReference(el: RRApp): Promise<void> {
+          vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
+          const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
+          app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
+          return app._takeReference();
+        }
+
+        it('keeps a corpus archive opened before the service has taken the box\'s new reference image (#2076)', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          const release = hold('POST /live/reference');
+          const taken = takeReference(el);
+          await settle(el);
+          await pick(el, 'bob/shed.r49');
+
+          release();
+          await taken;
+          await settle(el);
+
+          expectCorpus(el, 'bob/shed.r49');
+        });
+
+        it('opens no corpus archive picked before a new reference image was confirmed (#2076)', async () => {
+          const { start, hold } = steered();
+          const { el } = await inReview(start);
+          const release = hold(CORPUS_MANIFEST('bob/shed.r49'));
+          click(el, 'bob/shed.r49');
+          await settle(el);
+          await takeReference(el);
+
+          release();
+          await settle(el);
+
+          expect(files(el)!.folder).toBe('archive');
+          expect(readings(el)).toContain('occupancy service');
+        });
+
         for (const load of ['succeeds', 'fails']) {
           it(`keeps a corpus archive picked while the box's new reference image's archive loads, where that load ${load}`, async () => {
             const { start, hold, answers } = steered();
             const { el, notify } = await inReview(start);
-            vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
-            const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
-            app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
             const release = hold('GET /live/archive/');
-            const taken = app._takeReference();
+            const taken = takeReference(el);
             await vi.waitFor(() => expect(placeholder(el)).toBe(REFERENCE_LOADING_MESSAGE));
             await pick(el, 'bob/shed.r49');
 
@@ -1968,14 +2004,11 @@ describe('rr-app', () => {
         it('saves nothing of a new reference image\'s archive that opens while the page counts down to its reload', async () => {
           const { start, hold, answers } = steered();
           const { el, notify } = await inReview(start);
-          vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
           vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
           onTestFinished(() => void vi.useRealTimers());
-          const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
-          app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
           const release = hold('POST /live/reference');
           const before = session(el);
-          const taken = app._takeReference();
+          const taken = takeReference(el);
           await settle(el);
           let puts = 0;
           answers.set('PUT /live/archive/manifest.json', () => {
@@ -2071,11 +2104,11 @@ describe('rr-app', () => {
 
       /**
        * Mounted on a writable archive with three images under `images/`, and a
-       * camera with a picture. `answer` is first in line, as {@link standInFor} takes it.
+       * camera with a picture. `canned` is first in line, as {@link standInFor} takes it.
        */
-      async function opened(answer?: Answer) {
+      async function opened(canned?: Answer) {
         servedImages = ['images/a.jpg', 'images/b.jpg', 'images/c.jpg'];
-        standInFor(servedFiles(), answer);
+        standInFor(servedFiles(), canned);
         const mount = await mounted();
         (mount.el as unknown as { _camera: unknown })._camera = {
           ready: true,
@@ -2182,17 +2215,15 @@ describe('rr-app', () => {
         expect(newArchiveLine(el)).toBeNull();
       });
 
-      const placeholder = (el: RRApp) =>
-        el.renderRoot.querySelector('rr-editor-view')!.shadowRoot!.querySelector('.placeholder')?.textContent!.trim();
       const writesAfterPost = () => {
         const writes = standIn.writes();
         return writes.slice(writes.indexOf('POST /live/reference') + 1);
       };
-      const taken = () => seen.includes('POST /live/reference');
+      const posted = () => seen.includes('POST /live/reference');
 
       it('has no archive open, says to reload and writes nothing more where the new archive will not load (#2076)', async () => {
         const { el } = await opened(key =>
-          taken() && key.startsWith('GET /live/archive') ? new Response(null, { status: 500 }) : undefined
+          posted() && key.startsWith('GET /live/archive') ? new Response(null, { status: 500 }) : undefined
         );
         const old = session(el)!;
         await ask(el);
@@ -2202,7 +2233,11 @@ describe('rr-app', () => {
 
         expect(session(el)).toBeNull();
         expect(el.renderRoot.querySelector('#reference-take')).toBeNull();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        onTestFinished(() => void vi.useRealTimers());
         await old.editLayout({ name: 'Old pose', scale: 'N' });
+        await vi.advanceTimersByTimeAsync(AUTOSAVE_MS);
+        vi.useRealTimers();
         saveKey();
         for (const view of ['label', 'setup']) {
           pressCommand(el.renderRoot.querySelector<LookView>(`look-view[name="${view}"]`)!);
@@ -2216,7 +2251,7 @@ describe('rr-app', () => {
       it('has no archive open and says so while the new archive loads, then opens it (#2076)', async () => {
         let release!: () => void;
         const held = new Promise<undefined>(resolve => (release = () => resolve(undefined)));
-        const { el } = await opened(key => (taken() && key.startsWith('GET /live/archive') ? held : undefined));
+        const { el } = await opened(key => (posted() && key.startsWith('GET /live/archive') ? held : undefined));
         await ask(el);
 
         await answer(el, 'confirm');
@@ -2243,7 +2278,7 @@ describe('rr-app', () => {
         const old = session(el)!;
         await ask(el);
         await answer(el, 'confirm');
-        await vi.waitFor(() => expect(taken()).toBe(true));
+        await vi.waitFor(() => expect(posted()).toBe(true));
         await old.history.record('mark complete', { kind: 'image', filename: 'images/a.jpg' }, () => {
           for (const image of old.archive.getImages()) image.labeled_complete = true;
         });

@@ -343,7 +343,7 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   archive it opens and stops the one before. It asks it to save, and to save before it leaves the
   archive, and toasts each outcome: a refusal says what the service said, up until it is closed, a
   network failure is the `Save failed` toast, and a 412 reloads. A save says nothing unless it fails.
-  One still running when its archive closes says nothing at all ([#2076]).
+  One still running when its archive closes says nothing, whatever its outcome ([#2076]).
 * The band says where a save lands in a `look-reading`: "occupancy service", or "corpus `<path>`"
   with a corpus archive open ([#463]). Where the archive takes no writes it says nothing.
 * In Live, while the live view's last answer brought `delays`, the band's last `look-reading` is the
@@ -408,7 +408,7 @@ command groups (`docs/UI.md` § The four views):
 |---|---|---|
 | History | `#edit-undo` (`Mod+Z`), `#edit-redo` (`Shift+Mod+Z`) | Disabled when the stack is empty. Absent on a read-only service |
 | Tools | `#tool-calibration`, `#tool-track`, `#tool-sensor`, `#tool-block`, `#tool-ruler`, `#tool-zone` in Setup; `#tool-car` in Label and Review | Only while a manifest is loaded, in the order they are used; the active tool is `pressed`. Absent on a read-only service |
-| Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image. Once the service has taken it, no archive is open until the new one has loaded, and the editor says so, or says to reload the page where that load fails ([#461], [#2076], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
+| Reference | `#reference-take` | In Setup only, on the box's own archive, once it is on the service. Saves what is not yet saved, opens `rr-reference-dialog` on the count of images under `images/`, and on confirm sends the service's next frame as the new reference image. Once the service has taken it, no archive is open until the new one has loaded ([#461], [#2076], `docs/UI.md` § Saving goes to the occupancy service). Absent on a read-only service |
 | Corpus | `#corpus-main`, `#corpus-back` | `#corpus-main` in Review: saves the archive open and asks the service to bring its copy of the corpus to `main`, off while that runs. `#corpus-back` while a corpus archive is open: saves it and opens the box's own archive again ([#463]) |
 
 Undo and Redo are not a duplicate of the keys. Their **disabled state** is the only signal
