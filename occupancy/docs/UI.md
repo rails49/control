@@ -336,9 +336,15 @@ image's label file, a moved sensor one `PUT` of `sensors.json`, and neither touc
   `image`, and `If-Match`. The manifest is the one on screen with a new id, `camera.resolution` the
   frame's size, and `reference` a new `capture_<id>.jpg`. The service keeps `sensors.json` and deletes
   the old reference image, its label file and everything under `images/`. Once it answers 204, the
-  page opens the archive again with a new session: Setup shows the new image with the layout as it
-  was, Label shows no other image, and Setup says that images from now on go to a new archive. The
-  history starts empty. A refusal changes nothing and says why; a 412 reloads, as a save's does.
+  page closes the old archive, starts no more saves of it, and loads the new one. No archive is open
+  meanwhile, and the editor says `REFERENCE_LOADING_MESSAGE`. An edit made between the confirm and
+  the answer is dropped. The archive opens with a new session: Setup shows the new image with the
+  layout as it was, Label shows no other image, and Setup says that images from now on go to a new
+  archive. The history starts empty. Where the load fails, no archive is open, and the editor says
+  `REFERENCE_FAILED_MESSAGE`, which asks for a reload of the page (#2076). The page does not try the
+  load again. The new archive has a `ServiceFiles` of its own, so a write that a running save of the
+  old one still sends carries the old `ETag`, and the service refuses it. The page says nothing of
+  that save. A refusal of the `POST` changes nothing and says why; a 412 reloads, as a save's does.
 * **The `ETag` is the version, and `If-Match` is the whole concurrency story.** It is read from the
   check's answer *before* the manifest is loaded, so a save landing between the two leaves this page
   holding the older version and **this page's** save refused — which is the right way round. A 412
@@ -1070,7 +1076,9 @@ pick no file. `serviceCorpus.ts` reads the copy through the service's `<base>/co
   stops no earlier one. A corpus archive whose load ends in Live opens nothing. A statistics
   row whose archive is open already is such a request too, and stops an earlier one. The corpus
   archive read again after `main` takes no number, and opens only where it is still the one open. A
-  new reference image's archive opens only over the archive it was taken for.
+  new reference image is numbered when it is confirmed. Once the service has taken it, the page closes
+  the archive it was taken for, or does nothing where another is open by then. The new archive opens
+  only where no later request has opened one during its load.
 * The archive open can be edited while another loads, so it is saved again after the load. Where
   that save fails it stays open, and the page says so. A corpus archive edited while it is read
   again is read once more.

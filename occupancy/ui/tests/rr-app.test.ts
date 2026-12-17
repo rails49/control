@@ -22,6 +22,8 @@ import {
   NO_FRAME_MESSAGE,
   NO_RAILROAD_MESSAGE,
   NO_SERVICE_MESSAGE,
+  REFERENCE_FAILED_MESSAGE,
+  REFERENCE_LOADING_MESSAGE,
 } from '../src/rr-app.js';
 import type { RRSettingsDialog } from '../src/rr-settings-dialog.js';
 import { AUTOSAVE_MS, ServiceSave } from '../src/serviceSave.js';
@@ -975,6 +977,31 @@ describe('rr-app', () => {
         expect(viewLabels(el)).toEqual(['Live', 'Setup', 'Label']);
         expect(currentView(el)).toBe('Setup');
       });
+
+      it('still offers Live where a new reference image of the archive it created will not load (#2076)', async () => {
+        named('Riverton');
+        const { el } = await mounted(null);
+        await enterHeight(el);
+        await closeDialog(el);
+        await vi.waitFor(() => expect(files(el)!.creating).toBe(false));
+        standIn.override(request =>
+          request.method === 'GET' && request.path === '' ? new Response(null, { status: 500 }) : undefined
+        );
+
+        // jsdom's `FormData` takes only jsdom's `Blob`.
+        fileGlobals.restore();
+        (el as unknown as { _camera: { next(): Promise<unknown> } })._camera.next = async () => ({
+          id: 'f-1',
+          bytes: new NodeBlob([new Uint8Array([9])]),
+        });
+
+        el.shadowRoot!.querySelector('rr-reference-dialog')!.dispatchEvent(new CustomEvent('rr-reference-confirm'));
+        await vi.waitFor(() => expect(editor(el).emptyMessage).toBe(REFERENCE_FAILED_MESSAGE));
+        await el.updateComplete;
+
+        expect(session(el)).toBeNull();
+        expect(viewLabels(el)).toContain('Live');
+      });
     });
 
     describe('Save on a service binding (#333)', () => {
@@ -1914,24 +1941,29 @@ describe('rr-app', () => {
           expect(views(el)).toContain('Live');
         }
 
-        it('keeps a corpus archive opened while the box\'s new reference image is read', async () => {
-          const { start, hold } = steered();
-          const { el } = await inReview(start);
-          vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
-          const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
-          app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
-          const release = hold('GET /live/archive/');
-          const taken = app._takeReference();
-          await vi.waitFor(() => expect(seen).toContain('POST /live/reference'));
-          await settle(el);
-          await pick(el, 'bob/shed.r49');
+        for (const load of ['succeeds', 'fails']) {
+          it(`keeps a corpus archive picked while the box's new reference image's archive loads, where that load ${load}`, async () => {
+            const { start, hold, answers } = steered();
+            const { el, notify } = await inReview(start);
+            vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
+            const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
+            app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
+            const release = hold('GET /live/archive/');
+            const taken = app._takeReference();
+            await vi.waitFor(() => expect(placeholder(el)).toBe(REFERENCE_LOADING_MESSAGE));
+            await pick(el, 'bob/shed.r49');
 
-          release();
-          await taken;
-          await settle(el);
+            if (load === 'fails') answers.set('GET /live/archive/', () => new Error('offline'));
+            release();
+            await taken;
+            await settle(el);
 
-          expectCorpus(el, 'bob/shed.r49');
-        });
+            expectCorpus(el, 'bob/shed.r49');
+            const failed = [expect.stringContaining('Load failed'), 'danger', 'exclamation-octagon'];
+            if (load === 'fails') expect(notify).toHaveBeenCalledWith(...failed);
+            else expect(notify).not.toHaveBeenCalledWith(...failed);
+          });
+        }
 
         it('saves nothing of a new reference image\'s archive that opens while the page counts down to its reload', async () => {
           const { start, hold, answers } = steered();
@@ -1941,7 +1973,7 @@ describe('rr-app', () => {
           onTestFinished(() => void vi.useRealTimers());
           const app = el as unknown as { _camera: { next(): Promise<unknown> }; _takeReference(): Promise<void> };
           app._camera.next = async () => ({ id: 'f-1', bytes: new NodeBlob([new Uint8Array([9])]) });
-          const release = hold('GET /live/archive/');
+          const release = hold('POST /live/reference');
           const before = session(el);
           const taken = app._takeReference();
           await settle(el);
@@ -2037,10 +2069,13 @@ describe('rr-app', () => {
         vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ width: 640, height: 480, close() {} })));
       });
 
-      /** Mounted on a writable archive with three images under `images/`, and a camera with a picture. */
-      async function opened() {
+      /**
+       * Mounted on a writable archive with three images under `images/`, and a
+       * camera with a picture. `answer` is first in line, as {@link standInFor} takes it.
+       */
+      async function opened(answer?: Answer) {
         servedImages = ['images/a.jpg', 'images/b.jpg', 'images/c.jpg'];
-        writable();
+        standInFor(servedFiles(), answer);
         const mount = await mounted();
         (mount.el as unknown as { _camera: unknown })._camera = {
           ready: true,
@@ -2145,6 +2180,88 @@ describe('rr-app', () => {
         expect(current(el)!.image?.filename).toBe('ref.jpg');
         expect(standIn.files.has('ref.jpg')).toBe(true);
         expect(newArchiveLine(el)).toBeNull();
+      });
+
+      const placeholder = (el: RRApp) =>
+        el.renderRoot.querySelector('rr-editor-view')!.shadowRoot!.querySelector('.placeholder')?.textContent!.trim();
+      const writesAfterPost = () => {
+        const writes = standIn.writes();
+        return writes.slice(writes.indexOf('POST /live/reference') + 1);
+      };
+      const taken = () => seen.includes('POST /live/reference');
+
+      it('has no archive open, says to reload and writes nothing more where the new archive will not load (#2076)', async () => {
+        const { el } = await opened(key =>
+          taken() && key.startsWith('GET /live/archive') ? new Response(null, { status: 500 }) : undefined
+        );
+        const old = session(el)!;
+        await ask(el);
+
+        await answer(el, 'confirm');
+        await vi.waitFor(() => expect(placeholder(el)).toBe(REFERENCE_FAILED_MESSAGE));
+
+        expect(session(el)).toBeNull();
+        expect(el.renderRoot.querySelector('#reference-take')).toBeNull();
+        await old.editLayout({ name: 'Old pose', scale: 'N' });
+        saveKey();
+        for (const view of ['label', 'setup']) {
+          pressCommand(el.renderRoot.querySelector<LookView>(`look-view[name="${view}"]`)!);
+          await el.updateComplete;
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(writesAfterPost()).toEqual([]);
+        expect(placeholder(el)).toBe(REFERENCE_FAILED_MESSAGE);
+      });
+
+      it('has no archive open and says so while the new archive loads, then opens it (#2076)', async () => {
+        let release!: () => void;
+        const held = new Promise<undefined>(resolve => (release = () => resolve(undefined)));
+        const { el } = await opened(key => (taken() && key.startsWith('GET /live/archive') ? held : undefined));
+        await ask(el);
+
+        await answer(el, 'confirm');
+        await vi.waitFor(() => expect(placeholder(el)).toBe(REFERENCE_LOADING_MESSAGE));
+        expect(session(el)).toBeNull();
+
+        release();
+        await vi.waitFor(() => expect(session(el)).not.toBeNull());
+        await el.updateComplete;
+        expect(placeholder(el)).toBeUndefined();
+        expect(newArchiveLine(el)?.textContent).toBe(NEW_ARCHIVE_MESSAGE);
+        expect(writesAfterPost()).toEqual([]);
+      });
+
+      it('writes nothing of a save still running into the new archive, and does not reload (#2076)', async () => {
+        let releasePost!: () => void;
+        const post = new Promise<undefined>(resolve => (releasePost = () => resolve(undefined)));
+        let releasePut!: () => void;
+        const put = new Promise<Response>(resolve => (releasePut = () => resolve(new Response(null, { status: 204 }))));
+        const { el, notify } = await opened(key => {
+          if (key === 'POST /live/reference') return post;
+          return key === 'PUT /live/archive/images/a.jpg.json' ? put : undefined;
+        });
+        const old = session(el)!;
+        await ask(el);
+        await answer(el, 'confirm');
+        await vi.waitFor(() => expect(taken()).toBe(true));
+        await old.history.record('mark complete', { kind: 'image', filename: 'images/a.jpg' }, () => {
+          for (const image of old.archive.getImages()) image.labeled_complete = true;
+        });
+        saveKey();
+        await vi.waitFor(() => expect(seen).toContain('PUT /live/archive/images/a.jpg.json'));
+
+        releasePost();
+        await vi.waitFor(() => expect(newArchiveLine(el)).not.toBeNull());
+        releasePut();
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect([...standIn.files.keys()].filter(name => name.startsWith('images/'))).toEqual([]);
+        expect(notify).not.toHaveBeenCalledWith(
+          expect.stringContaining('changed on another page'),
+          expect.anything(),
+          expect.anything(),
+          expect.anything()
+        );
       });
     });
 
