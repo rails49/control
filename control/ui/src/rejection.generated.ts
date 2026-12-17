@@ -11,6 +11,7 @@ export type Reason =
   | "malformed"
   | "unknown_train"
   | "unknown_block"
+  | "via_without_sensors"
   | "no_origin"
   | "crossing"
   | "wrong_origin"
