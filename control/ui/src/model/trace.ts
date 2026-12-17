@@ -170,6 +170,9 @@ export function trackLive(power: Power | null): boolean {
 export interface Gesture {
   train: string;
   dest: string[];
+  /** The vias in route order, each a block end or a bare block; absent for
+   *  none. */
+  via?: string[];
 }
 
 export function gesture(wanted: Gesture): Frame {

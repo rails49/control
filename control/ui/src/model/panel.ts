@@ -769,8 +769,8 @@ export class Panel {
    * drop this can refuse — the panel judging a request is the one thing it
    * must never do (#67).
    */
-  compose(train: string, dest: EndRef[]): Gesture {
-    return { train, dest };
+  compose(train: string, dest: EndRef[], via?: string[]): Gesture {
+    return via === undefined ? { train, dest } : { train, dest, via };
   }
 
   apply(event: TraceEvent): void {

@@ -738,6 +738,7 @@ describe("what each mode draws", () => {
       pressWidget: () => undefined,
       onRoster: () => false,
       showName: () => undefined,
+      now: () => Date.now(),
     });
     document.body.append(canvas);
     await canvas.updateComplete;
@@ -1178,6 +1179,7 @@ describe("a train's photo in its block", () => {
       pressWidget: () => undefined,
       onRoster: () => false,
       showName: (block) => canvas.showName(block),
+      now: () => Date.now(),
     });
     document.body.append(canvas);
     await canvas.updateComplete;
@@ -1406,7 +1408,7 @@ describe("a long press", () => {
   let sent: string[];
 
   async function running(): Promise<void> {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     menus = [];
     sent = [];
     canvas = document.createElement("tc-canvas");
@@ -1421,12 +1423,14 @@ describe("a long press", () => {
         blocks: LIVE.blocks,
         offered: OFFERED,
       }),
-      submit: (drop) => sent.push(`drop ${drop.block}`),
+      submit: (drop) =>
+        sent.push(`drop ${drop.block}${drop.via === undefined ? "" : ` via ${drop.via.join()}`}`),
       remove: (train) => sent.push(`remove ${train}`),
       throwPoint: (wanted) => sent.push(`throw ${wanted.addr}`),
       pressWidget: (name) => sent.push(`widget ${name}`),
       onRoster: () => false,
       showName: (block) => sent.push(`name ${block}`),
+      now: () => Date.now(),
     });
     canvas.addEventListener("canvas-menu", (event) =>
       menus.push((event as CustomEvent<object>).detail),
@@ -1536,7 +1540,28 @@ describe("a long press", () => {
     vi.advanceTimersByTime(500);
     expect(menus).toEqual([]);
     pointer("pointerup", 23, 0.5);
-    expect(sent).toEqual(["drop east"]);
+    // Half a second still over `east` is a hold there, which marks it (#2109).
+    expect(sent).toEqual(["drop east via east"]);
+  });
+
+  /** The hold that marks a via is the long press's, once the finger has
+   *  left the train: it marks and opens no menu (#2109). */
+  it("marks a via with a finger held still mid-drag, and opens no menu", async () => {
+    await running();
+    pointer("pointerdown", 3, 0.5);
+    pointer("pointermove", 23, 0.5);
+    vi.advanceTimersByTime(499);
+    await canvas.updateComplete;
+    expect(canvas.renderRoot.querySelectorAll("polygon.via")).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    await canvas.updateComplete;
+    expect(menus).toEqual([]);
+    expect(canvas.renderRoot.querySelectorAll("polygon.via")).toHaveLength(2);
+    pointer("pointermove", 3, 0.5);
+    pointer("pointerup", 3, 0.5);
+    await canvas.updateComplete;
+    expect(sent).toEqual(["drop west via east"]);
+    expect(canvas.renderRoot.querySelectorAll("polygon.via")).toHaveLength(0);
   });
 
   it("opens no menu once a second finger lands", async () => {
@@ -1666,6 +1691,7 @@ describe("a point on a run", () => {
       pressWidget: () => undefined,
       onRoster: () => false,
       showName: () => undefined,
+      now: () => Date.now(),
     });
     document.body.append(canvas);
     await canvas.updateComplete;
@@ -1924,6 +1950,7 @@ describe("a widget on a half square", () => {
       pressWidget: (name) => pressed.push(name),
       onRoster: () => false,
       showName: () => undefined,
+      now: () => Date.now(),
     });
     document.body.append(canvas);
     await canvas.updateComplete;

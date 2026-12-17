@@ -47,6 +47,9 @@ export interface Marks {
   /** The block a drop where the pointer is would ask for, and which of its
    *  ends the drop would name — the half of the block the canvas shades. */
   target?: { block: string; ends: ("A" | "B")[] };
+  /** The block ends of the vias marked so far, each drawn as a via end in
+   *  the dragged train's colour. */
+  via?: { train: string; at: string[] };
 }
 
 /**
@@ -79,4 +82,9 @@ export interface Machine {
   shift(name: string): Point;
   /** What the gesture in flight draws, `null` for none. */
   readonly marks: Marks | null;
+  /** How many milliseconds from now the machine wants `tick` called, `null`
+   *  for never. Read after each event; a machine without it wants none. */
+  readonly wake?: number | null;
+  /** The time `wake` named has come. */
+  tick?(): Outcome;
 }

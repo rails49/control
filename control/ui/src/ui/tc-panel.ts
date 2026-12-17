@@ -157,6 +157,7 @@ export class TcPanel extends LitElement {
     pressWidget: (name) => this.pressWidget(name),
     onRoster: (screen) => this.overRoster(screen),
     showName: (block) => this.canvas?.showName(block),
+    now: () => performance.now(),
   });
 
   /**
@@ -238,7 +239,7 @@ export class TcPanel extends LitElement {
    */
   private submit(drop: Drop): void {
     if (this.panel === null) return;
-    this.session?.send(gesture(this.panel.compose(drop.train, drop.dest)));
+    this.session?.send(gesture(this.panel.compose(drop.train, drop.dest, drop.via)));
   }
 
   /**
