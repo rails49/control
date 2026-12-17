@@ -851,7 +851,8 @@ speeds under the hold take the slider down, never up, and publish nothing,
 and the end carries the value the slider then shows; under the hold a pointer
 and a key on the slider move nothing and publish nothing, and a drag under way
 has ended; braked to a stand it stays the brake until let go of, by pointer
-and by key, letting go leaves the reverser and the next press flips it; and
+and by key, letting go leaves the reverser and the next press flips it, a
+later click with no pointer down too where no click followed the pointer; and
 over dead rails a press publishes nothing and a hold ends. The shunting
 switch is pressed as the row says and not as it was last pressed; a press
 sends one `throttle_wanted` asking for the opposite, at the row's

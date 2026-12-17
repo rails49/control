@@ -2788,6 +2788,27 @@ describe("the brake", () => {
     expect(written().length).toBe(before + 2);
   });
 
+  /** A browser sends no click after a pointer that went down on the symbol,
+   *  or one cancelled or whose capture was lost. A click that comes later
+   *  with no pointer down, as a screen reader's or `element.click()`, flips
+   *  the reverser. */
+  it("flips the reverser on a later click with no pointer down, after a brake let go of with no click", async () => {
+    const { shell, brake } = await ready();
+
+    pointer(brake, "pointerdown");
+    await running(shell, 0);
+    pointer(brake, "pointerup");
+    pointer(brake, "lostpointercapture");
+    await settled(shell);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(underSlider(shell)).toEqual(["reverser"]);
+    expect(reverser(shell)).toBe("reverse");
+
+    part<HTMLButtonElement>(shell, "button.reverser")!.click();
+    await settled(shell);
+    expect(reverser(shell)).toBe("forward");
+  });
+
   it.each([" ", "Enter"])("stays the brake braked to a stand until the key %j lets go, and the next press flips the reverser", async (name) => {
     const { shell, brake, before } = await ready();
 
@@ -3129,8 +3150,10 @@ describe("a forced stop", () => {
 
   /** `layout` publishes the row before the train's `0.0`, and MQTT keeps no
    *  order across topics: the page may hear either first, or both before it
-   *  draws again. The slider stays where the brake had taken it. */
-  it.each<[string, (shell: TcApp) => Promise<void>, number]>([
+   *  draws again. The slider stays where the brake had taken it, and the
+   *  button under it is the brake let go of, or the reverser where the train
+   *  stands with the slider at 0. */
+  it.each<[string, (shell: TcApp) => Promise<void>, number, [string, string | null]]>([
     [
       "the row first",
       async (shell) => {
@@ -3138,6 +3161,7 @@ describe("a forced stop", () => {
         await running(shell, 0);
       },
       50,
+      ["brake", "false"],
     ],
     [
       "the speed first",
@@ -3146,6 +3170,7 @@ describe("a forced stop", () => {
         await stops(shell, STOPPED);
       },
       0,
+      ["reverser", null],
     ],
     [
       "both at once",
@@ -3155,6 +3180,7 @@ describe("a forced stop", () => {
         await settled(shell);
       },
       50,
+      ["brake", "false"],
     ],
     [
       "slowed to 30 first",
@@ -3164,13 +3190,14 @@ describe("a forced stop", () => {
         await running(shell, 0);
       },
       30,
+      ["brake", "false"],
     ],
-  ])("ends a held brake with no frame and leaves the slider where it had got to, %s", async (_, comes, slider) => {
+  ])("ends a held brake with no frame and leaves the slider where it had got to, %s", async (_, comes, slider, under) => {
     const { shell, before } = await ready();
     const brake = part(shell, "button.brake")!;
     pointer(brake, "pointerdown");
     await comes(shell);
-    expect(brake.getAttribute("aria-pressed")).not.toBe("true");
+    expect([brake.className, brake.getAttribute("aria-pressed")]).toEqual(under);
     pointer(brake, "pointerup");
     await settled(shell);
 
