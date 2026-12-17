@@ -115,6 +115,15 @@ describe("the timetable row", () => {
     });
   });
 
+  it("reads an entry's vias in route order, and none where it has none", () => {
+    const via = [["b_1", "b_2.A"], ["c"]];
+    const looped = { ...SAID.entries[2], via };
+    expect(timetableOf({ ...SAID, entries: [looped, SAID.entries[2]] })).toMatchObject({
+      entries: [{ entry: { at: "06:12", train: "goods", to: ["c.B"], via } }, {}],
+    });
+    expect(timetableOf(SAID)!.entries[2]!.entry).not.toHaveProperty("via");
+  });
+
   /** Stopped at 1d07:30, with `goods` standing in `b`. */
   it("reads a stopped timetable with where it was stopped", () => {
     const stopped = {
@@ -151,6 +160,8 @@ describe("the timetable row", () => {
     ["an entry with no train", { ...SAID, entries: [{ at: "06:02", to: ["b.A"], state: "later", round: 0 }] }],
     ["an entry at a time with a one-digit hour", { ...SAID, entries: [{ ...SAID.entries[2], at: "6:12" }] }],
     ["an entry at no time", { ...SAID, entries: [{ ...SAID.entries[2], at: "soon" }] }],
+    ["an entry with a via that is no list", { ...SAID, entries: [{ ...SAID.entries[2], via: ["b"] }] }],
+    ["an entry with vias that are no list", { ...SAID, entries: [{ ...SAID.entries[2], via: "b" }] }],
     ["an entry at a time as a number", { ...SAID, entries: [{ ...SAID.entries[2], at: 22_320 }] }],
     ["no start", { ...SAID, start: undefined }],
     ["a start after day 0", { ...SAID, start: "1d06:00" }],

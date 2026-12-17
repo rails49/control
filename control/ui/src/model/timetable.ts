@@ -92,6 +92,9 @@ export interface Entry {
   train: string;
   to?: string[];
   turn?: true;
+  /** The vias in route order, each a list of ends written as in `to`; left
+   *  out where the entry has none. */
+  via?: string[][];
   dwell?: number;
   description?: string;
 }
@@ -389,14 +392,16 @@ function endsIn(words: string): string[] {
     .filter((part) => part !== "");
 }
 
-/** Whether two entries are equal in every field of the document, a dwell
- *  left out being 0 and a description left out being empty: the scheduler's
+/** Whether two entries are equal in every field of the document, vias left
+ *  out being none, a dwell left out being 0 and a description left out being
+ *  empty: the scheduler's
  *  rule for the entry `entry_wanted` names (BUS.md). */
 export function same(a: Entry, b: Entry): boolean {
   return (
     a.at === b.at &&
     a.train === b.train &&
     JSON.stringify(a.to) === JSON.stringify(b.to) &&
+    JSON.stringify(a.via ?? []) === JSON.stringify(b.via ?? []) &&
     (a.dwell ?? 0) === (b.dwell ?? 0) &&
     (a.description ?? "") === (b.description ?? "")
   );
@@ -574,13 +579,14 @@ function stopOf(stop: unknown): Timetable["stop"] | null {
 
 function scheduledOf(listed: unknown): Scheduled | null {
   if (!mapping(listed)) return null;
-  const { at, train, to, turn, dwell, description, state, round, request } = listed;
+  const { at, train, to, turn, via, dwell, description, state, round, request } = listed;
   if (typeof at !== "string" || timeOf(at) === null || typeof train !== "string") return null;
   if (typeof state !== "string" || !STATES.has(state)) return null;
   if (typeof round !== "number" || !Number.isInteger(round) || round < 0) return null;
   // A turn-round has no arrival ends.
   const ends = to === undefined ? null : strings(to) && to.length > 0 ? to : undefined;
   if (ends === undefined || (ends === null && turn !== true)) return null;
+  if (via !== undefined && !(Array.isArray(via) && via.every(strings))) return null;
   if (dwell !== undefined && typeof dwell !== "number") return null;
   if (description !== undefined && typeof description !== "string") return null;
   if (request !== undefined && typeof request !== "string") return null;
@@ -589,6 +595,7 @@ function scheduledOf(listed: unknown): Scheduled | null {
       at,
       train,
       ...(ends === null ? { turn: true as const } : { to: ends }),
+      ...(via === undefined ? {} : { via: via as string[][] }),
       ...(dwell === undefined ? {} : { dwell }),
       ...(description === undefined ? {} : { description }),
     },
