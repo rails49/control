@@ -1810,9 +1810,11 @@ payload is read defensively, and one that fails the read is dropped.
   power on or off
   ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)).
 - `tc49/dispatch/request_admitted` — `id`; `dest`: the arrival ends that
-  survived pruning; `via`: the ends of each via, in the same order, `[]`
-  where the request names none; `pruned`: list of `{end, reason}`, `reason` enum
-  `no_fit`, `no_entry` or `unreachable`, from `tc49.lib.rejection`.
+  survived pruning; `via`: the ends of each via that survived pruning, in the
+  same order, `[]` where the request names none; `pruned`: list of
+  `{end, reason}`, `reason` enum `no_fit`, `no_entry` or `unreachable`, from
+  `tc49.lib.rejection`. An entry that came from a via also carries `via`: the
+  via's index in the request's `via`, from 0.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
   `unknown_train`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
   `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
