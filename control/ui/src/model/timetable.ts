@@ -30,17 +30,17 @@
  * is no request and is not dragged. `newest` is the entry the list is
  * scrolled to when the scheduler says a new row, and `rowOf` is its row.
  *
- * An entry's row opens to its time, arrival ends, dwell and description
+ * An entry's row opens to its time, arrival ends, vias, dwell and description
  * ([#1358](https://github.com/rails49/control/issues/1358),
  * [#1386](https://github.com/rails49/control/issues/1386)). `edited` is the
  * entry with what a person typed in one of them, `outside` why a typed time
  * is not within the timetable's repeat, `misnamed` why typed arrival ends
- * are refused, and `same` is whether two entries are equal as the scheduler
- * compares them. Which row is open is `Opened`: `tapped` is what a tap makes
- * of it, `asking` what a change the row asked for makes of it, and
- * `followed` where it is when the scheduler says new rows. Entries carry no
- * id, so the open row is the first in the timetable whose entry reads the
- * same (`placeOf`).
+ * are refused, `misrouted` why typed vias are, and `same` is whether two
+ * entries are equal as the scheduler compares them. Which row is open is
+ * `Opened`: `tapped` is what a tap makes of it, `asking` what a change the
+ * row asked for makes of it, and `followed` where it is when the scheduler
+ * says new rows. Entries carry no id, so the open row is the first in the
+ * timetable whose entry reads the same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
  * timetable starts it in, and whether it is there. That block is where the
@@ -297,7 +297,7 @@ export function moving(
 }
 
 /** The fields of an entry a person types in its open row. */
-export type Field = "at" | "to" | "dwell" | "description";
+export type Field = "at" | "to" | "via" | "dwell" | "description";
 
 /**
  * `entry` with `words` typed in one field of its open row, `entry_wanted`'s
@@ -310,6 +310,10 @@ export type Field = "at" | "to" | "dwell" | "description";
  *   space round each dropped and an empty part left out. Only an entry with
  *   `to` has them. Any words are read as ends here. `misnamed` says why ends
  *   are refused.
+ * - Vias are the words split at `>`, in route order, and each part split
+ *   into ends as arrival ends are. Only an entry with `to` has them. Emptied,
+ *   the key is left out. Any words are read as vias here, a part with no end
+ *   being a via with none. `misrouted` says why vias are refused.
  * - A dwell is whole minutes in digits, 0 or more, and only an entry with
  *   `to` has one. Emptied it is 0, and 0 is the key left out.
  * - A description is the words with the space round them dropped. Emptied,
@@ -317,7 +321,7 @@ export type Field = "at" | "to" | "dwell" | "description";
  */
 export function edited(entry: Entry, field: Field, words: string): Entry | null {
   const typed = words.trim();
-  const { dwell, description, ...rest } = entry;
+  const { via, dwell, description, ...rest } = entry;
   let now: Entry;
   if (field === "at") {
     const time = timeOf(typed);
@@ -326,17 +330,27 @@ export function edited(entry: Entry, field: Field, words: string): Entry | null 
   } else if (field === "to") {
     if (entry.to === undefined) return null;
     now = { ...entry, to: endsIn(typed) };
+  } else if (field === "via") {
+    if (entry.to === undefined) return null;
+    now = {
+      ...rest,
+      ...(typed === "" ? {} : { via: viasIn(typed) }),
+      ...(dwell === undefined ? {} : { dwell }),
+      ...(description === undefined ? {} : { description }),
+    };
   } else if (field === "dwell") {
     if (entry.to === undefined || !/^\d*$/.test(typed)) return null;
     const minutes = Number(typed);
     now = {
       ...rest,
+      ...(via === undefined ? {} : { via }),
       ...(minutes === 0 ? {} : { dwell: minutes }),
       ...(description === undefined ? {} : { description }),
     };
   } else {
     now = {
       ...rest,
+      ...(via === undefined ? {} : { via }),
       ...(dwell === undefined ? {} : { dwell }),
       ...(typed === "" ? {} : { description: typed }),
     };
@@ -370,6 +384,24 @@ export function outside(
 export function misnamed(blocks: readonly string[], words: string): string | null {
   const ends = endsIn(words);
   if (ends.length === 0) return "no arrival end";
+  return wrongEnd(blocks, ends);
+}
+
+/** Why `words` typed as an entry's vias are refused, `null` where they are
+ *  none or good vias of `blocks`. The words name what is wrong with the first
+ *  via that is: "a via names no end" for a via with none, and otherwise as
+ *  `misnamed` names its ends. A block may be named in two vias. */
+export function misrouted(blocks: readonly string[], words: string): string | null {
+  if (words.trim() === "") return null;
+  for (const ends of viasIn(words)) {
+    const why = ends.length === 0 ? "a via names no end" : wrongEnd(blocks, ends);
+    if (why !== null) return why;
+  }
+  return null;
+}
+
+/** What is wrong with the first of `ends` that is wrong, `null` for none. */
+function wrongEnd(blocks: readonly string[], ends: readonly string[]): string | null {
   const named = new Set<string>();
   for (const end of ends) {
     const [block = "", letter] = end.split(/\.(.*)/);
@@ -390,6 +422,12 @@ function endsIn(words: string): string[] {
     .split(",")
     .map((part) => part.trim())
     .filter((part) => part !== "");
+}
+
+/** The vias in `words`: split at `>`, each part split into ends as `endsIn`
+ *  does. */
+function viasIn(words: string): string[][] {
+  return words.split(">").map(endsIn);
 }
 
 /** Whether two entries are equal in every field of the document, vias left
