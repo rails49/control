@@ -60,6 +60,7 @@ rr-app                          ← shell: owns the editing session and the view
 │   │   ├── rulerMarker.ts      ← module: the ruler's marks, legs and total
 │   │   ├── zoneMarker.ts       ← module: an exclusion zone's polygon and points
 │   │   ├── blockMarker.ts      ← module: a block's band and label
+│   │   ├── lineLabel.ts        ← module: where a label goes on a line
 │   │   └── checkedMarker.ts    ← module: a checked point's tick (#441)
 │   ├── rr-thumbnail-bar        ← horizontal image selector strip
 │   ├── rr-calibration-dialog   ← asks for a point's x/y/z in mm (look-dialog)
@@ -943,11 +944,19 @@ A block's SVG ([#1897]). The exports must be used together.
 
 | Export | Type | Description |
 |---|---|---|
-| `renderBlock(block, size, frame, highlighted?)` | `(BlockDrawing, BlockSymbolSize, FrameSize, boolean?) => SVGTemplateResult` | A band three strokes wide through the block's points, dashed where marked, and its label beside the middle point (`placeLabel`). The group takes `highlight.ts`'s class when a reveal points at the block |
+| `renderBlockBand(block, size, highlighted?)` | `(BlockDrawing, BlockSymbolSize, boolean?) => SVGTemplateResult` | A band three strokes wide through the block's points, dashed where marked. The group takes `highlight.ts`'s class when a reveal points at the block |
+| `renderBlockLabel(block, size, view, highlighted?)` | `(BlockDrawing, BlockSymbolSize, Rect, boolean?) => SVGTemplateResult \| typeof nothing` | The block's label on a dark rounded box, on its band where `placeLineLabel` puts it in `view`, the part of the image on screen. Nothing for a block out of view. Drawn after every block's band. Takes the highlight class as the band does |
 | `renderPendingBlock(at, size)` | `(Point, BlockSymbolSize) => SVGTemplateResult` | A dot at the block tool's first end |
 | `BlockDrawing` | `{ name, points, label, marked }` | The block's name, the points the block runs through, its label, and whether it has no length |
 | `BlockSymbolSize` | `{ strokePx, dotPx, labelPx }` | Screen-constant sizes, in image pixels |
-| `blockMarkerStyles` | `CSSResult` | The orange ink, red where marked |
+| `blockMarkerStyles` | `CSSResult` | The orange ink, red where marked, and the label's box |
+
+### `lineLabel.ts`
+
+| Export | Type | Description |
+|---|---|---|
+| `placeLineLabel(points, box, view)` | `(readonly Point[], Size, Rect) => LineLabelPlacement \| null` | Where a label of `box` goes on a line: halfway along its longest part inside `view`, turned to the line and never upside down. It moves straight inward from an edge of `view` until it fits; one that cannot fit stays on the line. Null where no part is inside |
+| `LineLabelPlacement` | `{ at, degrees }` | The label's centre and its turn |
 
 ### `rulerMarker.ts`
 

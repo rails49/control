@@ -32,6 +32,7 @@ import {
   rectBetween,
   revealZoom,
   zoomRectFromDrag,
+  visibleFrameRect,
   zoomTransform,
   MAX_ZOOM_SCREEN_PX_PER_FRAME_PX,
 } from '../src/geometry.js';
@@ -1191,6 +1192,44 @@ describe('zoom (#44)', () => {
       // from feeding the transform its own output.
       const once = panZoomRect(rect, { x: 100, y: 0 }, frame);
       expect(panZoomRect(rect, { x: 100, y: 0 }, frame)).to.deep.equal(once);
+    });
+  });
+
+  describe('visibleFrameRect', () => {
+    it('is the whole frame against an unmeasured viewport', () => {
+      const rect = { x: 0, y: 0, width: 100, height: 100 };
+      expect(visibleFrameRect(rect, frame, frame, { width: 0, height: 0 })).to.deep.equal({
+        x: 0,
+        y: 0,
+        width: 1000,
+        height: 1000,
+      });
+    });
+
+    it('takes in the bars beside an unzoomed photograph', () => {
+      const shown = visibleFrameRect(null, frame, frame, { width: 800, height: 400 });
+      expect(shown).to.deep.equal({ x: -500, y: 0, width: 2000, height: 1000 });
+    });
+
+    it('is the zoom rect, and what the pane shows beside it', () => {
+      const rect = { x: 400, y: 200, width: 200, height: 200 };
+      const shown = visibleFrameRect(rect, frame, frame, { width: 800, height: 400 });
+      expect(shown.x).to.be.closeTo(300, 1e-9);
+      expect(shown.y).to.be.closeTo(200, 1e-9);
+      expect(shown.width).to.be.closeTo(400, 1e-9);
+      expect(shown.height).to.be.closeTo(200, 1e-9);
+    });
+
+    it('reads in the frame, whatever the pixel size of the media', () => {
+      const rect = { x: 0, y: 0, width: 500, height: 500 };
+      const shown = visibleFrameRect(rect, { width: 2000, height: 2000 }, frame, viewport);
+      expect(shown).to.deep.equal({ x: 0, y: 0, width: 500, height: 500 });
+    });
+
+    it('ends where the overlay does, at the edge of the unzoomed pane', () => {
+      const rect = { x: 0, y: 0, width: 100, height: 500 };
+      const shown = visibleFrameRect(rect, frame, frame, viewport);
+      expect(shown).to.deep.equal({ x: 0, y: 0, width: 300, height: 500 });
     });
   });
 

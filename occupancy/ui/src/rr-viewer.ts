@@ -19,7 +19,7 @@ import { renderRuler, rulerMarkerStyles } from './rulerMarker.js';
 import { renderCheckedPoint, checkedMarkerStyles } from './checkedMarker.js';
 import type { RulerDrawing } from './rulerMarker.js';
 import { renderPendingZone, renderZone, zoneMarkerStyles } from './zoneMarker.js';
-import { blockMarkerStyles, renderBlock, renderPendingBlock } from './blockMarker.js';
+import { blockMarkerStyles, renderBlockBand, renderBlockLabel, renderPendingBlock } from './blockMarker.js';
 import type { BlockDrawing, BlockSymbolSize } from './blockMarker.js';
 import type { ZoneSymbolSize } from './zoneMarker.js';
 import type { Track } from './track.js';
@@ -28,6 +28,7 @@ import {
   couplerPoints,
   overlayFit,
   sensorDiameterPx,
+  visibleFrameRect,
   zoomTransform,
   SYMBOL_SIZE_SCREEN_PX,
 } from './geometry.js';
@@ -998,6 +999,7 @@ export class RrViewer extends LitElement {
     const couplers = couplerPoints(this.cars);
     const carSize = this.carSize();
     const trackSize = this.trackSize();
+    const blockSize = this.blockSize();
     // The viewBox is the **media's** pixel grid, so the overlay letterboxes
     // into the box `object-fit: contain` puts the photograph in; the group
     // inside it carries the authored frame onto that grid. Before anything
@@ -1007,6 +1009,7 @@ export class RrViewer extends LitElement {
     // One transform for the media and the overlay together, so the two stay one
     // box (#41) whatever the zoom is (#44). The identity when there is no zoom.
     const zoom = zoomTransform(this.zoom, this.mediaSize, this.resolution, this.viewportSize);
+    const visible = visibleFrameRect(this.zoom, this.mediaSize, this.resolution, this.viewportSize);
 
     return html`
       <div class="viewport">
@@ -1040,10 +1043,9 @@ export class RrViewer extends LitElement {
             ${this.stretch ? renderStretch(this.stretch, trackSize) : ''}
 
             <!-- Blocks over the tracks they run along. -->
-            ${this.blocks.map(b =>
-              renderBlock(b, this.blockSize(), this.resolution, this.highlight?.blocks.includes(b.name) ?? false)
-            )}
-            ${this.pendingBlock ? renderPendingBlock(this.pendingBlock, this.blockSize()) : ''}
+            ${this.blocks.map(b => renderBlockBand(b, blockSize, this.highlight?.blocks.includes(b.name)))}
+            ${this.blocks.map(b => renderBlockLabel(b, blockSize, visible, this.highlight?.blocks.includes(b.name)))}
+            ${this.pendingBlock ? renderPendingBlock(this.pendingBlock, blockSize) : ''}
 
             <!-- Cars first: their width rectangles are the only area fills here,
                  so drawing them underneath keeps a crosshair or a sensor placed

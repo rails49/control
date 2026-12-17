@@ -1,31 +1,32 @@
-import { svg, css } from 'lit';
+import { svg, css, nothing } from 'lit';
 import type { SVGTemplateResult, CSSResult } from 'lit';
 import type { Point } from '@rails49/r49';
-import { placeLabel } from './geometry.js';
-import type { FrameSize } from './geometry.js';
+import { estimateLabelWidthPx } from './geometry.js';
+import type { Rect } from './geometry.js';
 import { HIGHLIGHT_CLASS } from './highlight.js';
+import { placeLineLabel } from './lineLabel.js';
 
 /**
- * Block rendering for SVG (#1897): a wide band along the track from end `A`
- * to end `B`, and its label at the middle of the band. A block with no
- * length is marked: red and dashed. The block tool's first end is a dot.
+ * Block rendering for SVG: a wide band along the track from end `A` to end
+ * `B`, and a label on it. A block with no length is marked: red and dashed.
+ * The block tool's first end is a dot.
  *
- * A module rather than a custom element, like the other markers. Its exports
- * must be used together: `blockMarkerStyles` in the host's `static styles`,
- * `renderBlock` once per block and `renderPendingBlock` for the first end.
- *
- * Orange, against the crosshair's cyan, the sensor's amber, the car's
- * magenta, the track's green, the ruler's violet and the zone's grey.
+ * The exports must be used together: `blockMarkerStyles` in the host's
+ * `static styles`, `renderBlockBand` for every block before `renderBlockLabel`
+ * for any, so no band covers a label, and `renderPendingBlock` for the first
+ * end.
  */
 
 export const blockMarkerStyles: CSSResult = css`
   .block,
+  .block-label,
   .block-pending {
     --block-ink: #fb923c;
     pointer-events: none;
   }
 
-  .block.marked {
+  .block.marked,
+  .block-label.marked {
     --block-ink: #ef4444;
   }
 
@@ -42,11 +43,12 @@ export const blockMarkerStyles: CSSResult = css`
     stroke: rgba(0, 0, 0, 0.75);
   }
 
-  .block text {
+  .block-label rect {
+    fill: rgba(0, 0, 0, 0.8);
+  }
+
+  .block-label text {
     fill: var(--block-ink);
-    stroke: rgba(0, 0, 0, 0.75);
-    stroke-width: 3;
-    paint-order: stroke;
     font-family: var(--sl-font-mono, monospace);
   }
 `;
@@ -68,19 +70,11 @@ export interface BlockSymbolSize {
 }
 
 /**
- * A block's band, three strokes wide and, where marked, dashed, and its label
- * at its middle point. `highlighted` is whether a reveal points at the block
- * (#1948).
+ * A block's band, three strokes wide and, where marked, dashed. `highlighted`
+ * is whether a reveal points at the block.
  */
-export function renderBlock(
-  block: BlockDrawing,
-  size: BlockSymbolSize,
-  frame: FrameSize,
-  highlighted = false
-): SVGTemplateResult {
+export function renderBlockBand(block: BlockDrawing, size: BlockSymbolSize, highlighted = false): SVGTemplateResult {
   const width = size.strokePx * 3;
-  const middle = block.points[Math.floor(block.points.length / 2)];
-  const placement = placeLabel(middle, block.label, size.labelPx, size.dotPx, frame);
   return svg`
     <g class="block ${block.marked ? 'marked' : ''} ${highlighted ? HIGHLIGHT_CLASS : ''}">
       <polyline
@@ -88,13 +82,40 @@ export function renderBlock(
         stroke-width=${width}
         stroke-dasharray=${block.marked ? `${width * 2} ${width}` : 'none'}
       />
-      <text
-        x=${placement.x}
-        y=${placement.y}
-        text-anchor=${placement.textAnchor}
-        dominant-baseline=${placement.dominantBaseline}
-        font-size=${size.labelPx}
-      >${block.label}</text>
+    </g>
+  `;
+}
+
+/**
+ * A block's label on a dark box, on its band as `placeLineLabel` puts it.
+ * `view` is the part of the image on screen; a block outside it gets no label.
+ */
+export function renderBlockLabel(
+  block: BlockDrawing,
+  size: BlockSymbolSize,
+  view: Rect,
+  highlighted = false
+): SVGTemplateResult | typeof nothing {
+  const box = {
+    width: estimateLabelWidthPx(block.label, size.labelPx) + size.labelPx * 0.6,
+    height: size.labelPx * 1.4,
+  };
+  const placement = placeLineLabel(block.points, box, view);
+  if (!placement) return nothing;
+  const { at, degrees } = placement;
+  return svg`
+    <g
+      class="block-label ${block.marked ? 'marked' : ''} ${highlighted ? HIGHLIGHT_CLASS : ''}"
+      transform="translate(${at.x}, ${at.y}) rotate(${degrees})"
+    >
+      <rect
+        x=${-box.width / 2}
+        y=${-box.height / 2}
+        width=${box.width}
+        height=${box.height}
+        rx=${size.labelPx * 0.3}
+      />
+      <text text-anchor="middle" dominant-baseline="central" font-size=${size.labelPx}>${block.label}</text>
     </g>
   `;
 }
