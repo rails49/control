@@ -91,7 +91,7 @@ describe('export:yolo', () => {
 
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--in', corpus, '--out', out);
-    expect(stdout).toContain('Exported 1 images (1 cars) from 1 archives.');
+    expect(stdout).toContain('Exported 1 images (1 car labels) from 1 archives.');
 
     expect(await fs.readdir(path.join(out, 'images'))).toEqual(['west__images-a__0_0.jpg']);
     expect(await fs.readdir(path.join(out, 'labels'))).toEqual(['west__images-a__0_0.txt']);
@@ -118,19 +118,19 @@ describe('export:yolo', () => {
 
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--in', corpus, '--out', out);
-    expect(stdout).toContain('Exported 1 images (1 cars) from 2 archives.');
+    expect(stdout).toContain('Exported 1 images (1 car labels) from 2 archives.');
     const written = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
     expect(written.frames.map((f: { archive: string; filename: string }) => `${f.archive}/${f.filename}`)).toEqual([
       'east-id/ref.jpg',
     ]);
   }, 30_000);
 
-  it('blacks out an exclusion zone in the tiles, and counts the cars left out for it', async () => {
+  it('blacks out an exclusion zone in the tiles, and counts the cars left out and shortened for it', async () => {
     tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'yolo-export-'));
     const corpus = path.join(tmp, 'corpus');
-    // The left half of the frame. One car's centre, (16, 24), is in it; CAR's, (30, 24), is not.
+    // The left part of the frame, to x = 24. One car is wholly in it; CAR, from x = 10 to 50, is not.
     const left = { points: [{ x: -1, y: -1 }, { x: 24, y: -1 }, { x: 24, y: 49 }, { x: -1, y: 49 }] };
-    const inZone: CarLabel = { ...CAR, id: 'car-2', p0: { x: 6, y: 24 }, p1: { x: 26, y: 24 } };
+    const inZone: CarLabel = { ...CAR, id: 'car-2', p0: { x: 6, y: 24 }, p1: { x: 20, y: 24 } };
     await writeArchive(
       path.join(corpus, 'example', 'west.r49'),
       'west-id',
@@ -141,14 +141,18 @@ describe('export:yolo', () => {
 
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--in', corpus, '--out', out);
-    expect(stdout).toContain('Exported 1 images (1 cars) from 1 archives.');
-    expect(stdout).toContain('  1 cars left out: their centre is in an exclusion zone');
+    expect(stdout).toContain('Exported 1 images (1 car labels) from 1 archives.');
+    expect(stdout).toContain('  1 cars left out: wholly in an exclusion zone');
+    expect(stdout).toContain('  1 cars shortened: partly in an exclusion zone');
 
     const lines = (await fs.readFile(path.join(out, 'labels', 'west__images-a__0_0.txt'), 'utf8')).trim().split('\n');
     expect(lines).toHaveLength(1);
 
     const { frames } = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
-    const { width, height } = frames[0];
+    const { width, height, cars } = frames[0];
+    expect(cars).toHaveLength(1);
+    expect(cars[0].p0.x).toBeCloseTo((24 * width) / FRAME.width, 0);
+    expect(cars[0].p1.x).toBeCloseTo((50 * width) / FRAME.width, 0);
     const { data, info } = await sharp(path.join(out, 'images', 'west__images-a__0_0.jpg'))
       .raw()
       .toBuffer({ resolveWithObject: true });
@@ -172,7 +176,7 @@ describe('export:yolo', () => {
 
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--in', corpus, '--out', out);
-    expect(stdout).toContain('Exported 1 images (0 cars) from 1 archives.');
+    expect(stdout).toContain('Exported 1 images (0 car labels) from 1 archives.');
     expect(stdout).toContain('  1 cars left out: their box is outside the image');
 
     const { frames } = JSON.parse(await fs.readFile(path.join(out, 'tiles.json'), 'utf8'));
@@ -194,7 +198,7 @@ describe('export:yolo', () => {
 
     const out = path.join(tmp, 'yolo');
     const { stdout } = await exportYolo('--r49', 'fffffff', '--out', out);
-    expect(stdout).toContain('Exported 2 images (0 cars) from 1 archives.');
+    expect(stdout).toContain('Exported 2 images (0 car labels) from 1 archives.');
     expect(await fs.readFile(path.join(out, 'r49-commit'), 'utf8')).toBe(`${commit}\n`);
   }, 30_000);
 

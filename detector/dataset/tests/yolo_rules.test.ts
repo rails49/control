@@ -240,33 +240,71 @@ describe('an exclusion zone', () => {
     ],
   };
 
-  it('leaves out a car whose centre is in it, and keeps one whose centre is outside it', async () => {
-    // The first car's centre is (200, 540); the second's box reaches into the
-    // zone, but its centre (400, 540) is outside it.
-    const built = await build(
-      [{ labels: [car(), car({ id: 'car-2', p0: { x: 240, y: 540 }, p1: { x: 560, y: 540 } })] }],
-      { zones: [SQUARE] }
-    );
-    const image = exported((await plan('a', built))[0]);
-    expect(image.cars.map(c => c.id)).toEqual(['car-2']);
-    expect(image.tiles[0]!.lines).toHaveLength(1);
-    expect(image.carsInZone).toBe(1);
+  /** Each car's id and the x of its two ends. */
+  const ends = (image: ReturnType<typeof exported>) => image.cars.map(({ id, p0, p1 }) => [id, p0.x, p1.x]);
+
+  it('leaves out a car wholly in it', async () => {
+    const inside = car({ p0: { x: 160, y: 540 }, p1: { x: 240, y: 540 } });
+    const image = exported((await plan('a', await build([{ labels: [inside] }], { zones: [SQUARE] })))[0]);
+    expect(image.cars).toEqual([]);
+    expect(image.tiles[0]!.lines).toEqual([]);
+    expect(image).toMatchObject({ carsInZone: 1, carsShortened: 0 });
   });
 
-  it('leaves out a car in it whatever its class, so a class no entry prefixes is not fatal there', async () => {
-    const built = await build([{ labels: [car({ class: 'tree' })] }], { zones: [SQUARE] });
+  it('cuts a car at its edge, whether the centre of the car is in it or not', async () => {
+    const centreIn = car({ id: 'in', p0: { x: 170, y: 540 }, p1: { x: 270, y: 540 } });
+    const centreOut = car({ id: 'out', p0: { x: 230, y: 520 }, p1: { x: 560, y: 520 } });
+    const built = await build([{ labels: [centreIn, centreOut] }], { zones: [SQUARE] });
+    const image = exported((await plan('a', built))[0]);
+    expect(ends(image)).toEqual([['in', 250, 270], ['out', 250, 560]]);
+    expect(image).toMatchObject({ carsInZone: 0, carsShortened: 2 });
+
+    // The label lines are the cut spans' boxes: no corner is left of the zone's edge.
+    const { lines } = image.tiles[0]!;
+    expect(lines).toHaveLength(2);
+    const xs = lines.flatMap(line => line.split(' ').slice(1).filter((_, i) => i % 2 === 0).map(Number));
+    expect(Math.min(...xs) * DETECTOR_CANVAS).toBeCloseTo(250, 2);
+  });
+
+  it('gives a car it cuts in two one label for each part, and counts one car shortened', async () => {
+    const across = car({ p0: { x: 100, y: 540 }, p1: { x: 300, y: 540 } });
+    const image = exported((await plan('a', await build([{ labels: [across] }], { zones: [SQUARE] })))[0]);
+    expect(ends(image)).toEqual([['car-1', 100, 150], ['car-1', 250, 300]]);
+    expect(image.tiles[0]!.lines).toHaveLength(2);
+    expect(image).toMatchObject({ carsInZone: 0, carsShortened: 1 });
+  });
+
+  it('keeps the part in the image of a car whose other part is outside it', async () => {
+    // The zone covers the right edge of the frame, at x=1920.
+    const right = { points: [{ x: 1850, y: 500 }, { x: 1950, y: 500 }, { x: 1950, y: 580 }, { x: 1850, y: 580 }] };
+    const across = car({ p0: { x: 1800, y: 540 }, p1: { x: 2000, y: 540 } });
+    const image = exported((await plan('a', await build([{ labels: [across] }], { zones: [right] })))[0]);
+    expect(ends(image)).toEqual([['car-1', 1800, 1850]]);
+    expect(image).toMatchObject({ carsInZone: 0, carsShortened: 1, carsOutside: 0 });
+  });
+
+  it('checks the class of a car it shortens', async () => {
+    const tree = car({ class: 'tree', p0: { x: 170, y: 540 }, p1: { x: 270, y: 540 } });
+    const [image] = await plan('a', await build([{ labels: [tree] }], { zones: [SQUARE] }));
+    expect(image!.kind).toBe('fatal');
+  });
+
+  it('leaves out a car wholly in it whatever its class, so a class no entry prefixes is not fatal there', async () => {
+    const inside = car({ class: 'tree', p0: { x: 160, y: 540 }, p1: { x: 240, y: 540 } });
+    const built = await build([{ labels: [inside] }], { zones: [SQUARE] });
     const image = exported((await plan('a', built))[0]);
     expect(image.cars).toEqual([]);
     expect(image.carsInZone).toBe(1);
   });
 
   it('is carried to an image other than the reference image, and to the target DPT', async () => {
-    const built = await build([{}, { labels: [car()] }], { zones: [SQUARE] });
+    const built = await build([{}, { labels: [car({ p0: { x: 200, y: 540 } })] }], { zones: [SQUARE] });
     const scale = 10 / getDPT(built.manifest)!;
     const image = exported((await plan('a', built, { dpt: 10 }))[1]);
     expect(image.filename).toBe('images/image-1.jpeg');
-    expect(image.cars).toEqual([]);
-    expect(image.carsInZone).toBe(1);
+    expect(image.cars).toHaveLength(1);
+    expect(image.cars[0]!.p0.x).toBeCloseTo(250 * scale, 10);
+    expect(image.cars[0]!.p1.x).toBeCloseTo(300 * scale, 10);
     expect(image.zones).toHaveLength(1);
     expect(image.zones[0]!.points[2]!.x).toBeCloseTo(250 * scale, 10);
     expect(image.zones[0]!.points[2]!.y).toBeCloseTo(580 * scale, 10);
@@ -275,7 +313,7 @@ describe('an exclusion zone', () => {
   it('counts no car when the archive has no zone', async () => {
     const image = exported((await plan('a', await build([{ labels: [car()] }])))[0]);
     expect(image.cars).toHaveLength(1);
-    expect(image.carsInZone).toBe(0);
+    expect(image).toMatchObject({ carsInZone: 0, carsShortened: 0 });
     expect(image.zones).toEqual([]);
   });
 });

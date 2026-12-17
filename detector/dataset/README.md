@@ -77,18 +77,21 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 * An exclusion zone is blacked out in every image of its archive, before
   the image is cut into tiles: each pixel whose centre is in a zone is set to
   0. A zone's points are reference-image pixels, which every image shares,
-  scaled to the target DPT as the labels are. A car whose centre, the middle of
-  its span, is in a zone is left out of the image's labels and of `tiles.json`,
-  whatever its class. The run reports how many cars it left out.
-  `inExclusionZone` from `@rails49/r49` decides both.
+  scaled to the target DPT as the labels are. `inExclusionZone` from
+  `@rails49/r49` decides.
+* A car's span is cut to its parts outside the exclusion zones, by
+  `spansOutsideZones` from `@rails49/r49`. Each part is a label of its own, so
+  a car a zone cuts in two has two, with the same `id` in `tiles.json`. A part
+  has no minimum length. A car wholly in a zone has no label, and its class is
+  not checked. The run reports how many cars it left out and how many it
+  shortened, a car cut in two as one. The archive's labels do not change.
 * A car whose box does not overlap the image is in no tile and not in
   `tiles.json`. A box that only touches the image's edge does not overlap it.
   Its class is checked before the overlap. The run reports how many cars it
   left out.
   A box that reaches past the image's edge is kept, clipped at the edge.
-* An image's cars in `tiles.json` are its labels less those left out for a
-  zone or for being outside the image, as spans in the resampled frame,
-  unclamped. Each is in at least one tile.
+* An image's cars in `tiles.json` are its labels' parts outside the zones, less
+  those outside the image, as spans in the resampled frame, unclamped. Each is in at least one tile.
 * A tile carries every car whose box reaches into it. Corners are **clamped**
   into the tile; Ultralytics rejects a label file carrying one outside, and a
   clamped box beats no box. The run reports how many moved.
@@ -98,9 +101,8 @@ The rules it applies are `SPEC.md` § YOLO annotations:
 `src/yolo_rules.ts` holds all of these as one function, `planArchive`: a
 manifest, the archive's images with their labels and an image decoder in, and
 per image the resampled size, the exclusion zones at that size, the cars left
-out for a zone and for being outside the image, the tiles with their label
-lines, and warnings, or the reasons
-it is fatal. Nothing in it touches the filesystem or `sharp`,
+out for a zone and for being outside the image, the cars shortened, the tiles
+with their label lines, and warnings, or the reasons it is fatal. Nothing in it touches the filesystem or `sharp`,
 and it is where the tests point; `src/yolo_export.ts` only walks directories,
 decodes, writes what it is handed and reports, and names every fatal image of
 an archive before writing any of it. `blackOut` in `src/yolo_pixels.ts` blacks

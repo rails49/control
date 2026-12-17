@@ -158,8 +158,9 @@ interface Tally {
   imagesExported: number;
   tiles: number;
   imagesSkipped: number;
-  cars: number;
+  carLabels: number;
   carsInZone: number;
+  carsShortened: number;
   carsOutside: number;
   emptyFrames: number;
   cornersClamped: number;
@@ -234,8 +235,9 @@ async function exportArchive(
     });
 
     tally.warnings.push(...image.warnings);
-    tally.cars += image.cars.length;
+    tally.carLabels += image.cars.length;
     tally.carsInZone += image.carsInZone;
+    tally.carsShortened += image.carsShortened;
     tally.carsOutside += image.carsOutside;
     if (image.cars.length === 0) tally.emptyFrames++;
     tally.imagesExported++;
@@ -266,8 +268,9 @@ async function main(): Promise<void> {
     imagesExported: 0,
     tiles: 0,
     imagesSkipped: 0,
-    cars: 0,
+    carLabels: 0,
     carsInZone: 0,
+    carsShortened: 0,
     carsOutside: 0,
     emptyFrames: 0,
     cornersClamped: 0,
@@ -292,10 +295,11 @@ async function main(): Promise<void> {
 
   console.log(
     [
-      `Exported ${tally.imagesExported} images (${tally.cars} cars) from ${tally.archives} archives.`,
+      `Exported ${tally.imagesExported} images (${tally.carLabels} car labels) from ${tally.archives} archives.`,
       `  ${tally.tiles} tiles`,
       `  ${tally.imagesSkipped} images skipped: not labeled complete, or no label file`,
-      `  ${tally.carsInZone} cars left out: their centre is in an exclusion zone`,
+      `  ${tally.carsInZone} cars left out: wholly in an exclusion zone`,
+      `  ${tally.carsShortened} cars shortened: partly in an exclusion zone`,
       `  ${tally.carsOutside} cars left out: their box is outside the image`,
       `  ${tally.emptyFrames} exported frames carry no cars (all-background samples)`,
       `  ${tally.cornersClamped} corners clamped to a tile edge`,
