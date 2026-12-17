@@ -73,6 +73,9 @@ counts only up to the first such block ([#1152](https://github.com/rails49/contr
 A disputed block counts the same way, since no train is sent into it, nor out
 of it by a train that occupies it ([#1164](https://github.com/rails49/control/issues/1164),
 [#1496](https://github.com/rails49/control/issues/1496)).
+A block the train still occupies from an earlier position of its route is not
+locked ahead: depth counts only up to it, and the signal before it shows
+`stop` until the train has released it and is granted it again (*Locking*).
 Depth counts only through transits on `tc49/layout/state/set`, the transits
 whose points are set, so the exit of a block whose transit ahead is locked
 and not yet set shows `stop`. A transit taken off that row drops its end back
@@ -717,12 +720,28 @@ locks. A resource that is both shows as locked
    grant succeeds when the transit is unlocked and no currently-locked transit
    at that connection conflicts with it — an instantaneous admissibility test
    at the grant, not part of the deadlock check. A transit locked to the train
-   that asks does not refuse it, with one exception: a transit it occupies,
+   that asks does not refuse it, with two exceptions: a transit it occupies,
    while its tail is on the sensor at that transit's end in a block behind it
    ([GOALS.md](../GOALS.md#dispatching),
-   [#1504](https://github.com/rails49/control/issues/1504)).
+   [#1504](https://github.com/rails49/control/issues/1504)), and a transit its
+   route crossed at an earlier position, below.
 
    ![Crossing connector](../image.png)
+
+**A route that comes to a block or transit a second time.** The lock table
+keeps one holder and one entry for each block and transit, so a train never
+holds a block behind it and the same block ahead as two claims. A train's place
+on its route is a position, and what is ahead of it is read by position, not by
+the name of a block or transit. Where the route comes to a block or transit it
+came to at an earlier position, and the train still occupies it from that
+time, the train is granted it only once it has released it: until then the
+grant is refused `held`, naming it, with holder `""`. The increment ahead is
+asked the same way, so the move before it is granted at `caution`. A block or
+transit the train occupies that its route has not come to before is granted
+as ever: a request that leaves by the transit its train came in by, from an
+earlier request, is one. A transit locked a second time is aligned again, and
+its `align` waits for the conflicting transits at earlier positions that the
+train still holds.
 
 ## Research
 
