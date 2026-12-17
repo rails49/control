@@ -2305,21 +2305,25 @@ class Dispatcher:
         aligns nothing. A move granted again after `layout` took it back
         crosses on a second `align`, which `_apply_move` sends (#1499).
 
-        A transit that conflicts with an earlier transit of the same route
-        that the train still holds waits instead. `_unheld` sends it once the
-        train has released the last of those."""
+        A transit that conflicts with another transit at an earlier position
+        of the same route that the train still holds waits instead. `_unheld`
+        sends it once the train has released the last of those. The position
+        of a transit just locked is the first from the block the train's
+        newest move left, or the block it stands in, so a transit the route
+        crosses twice is taken where it was locked."""
         active = self._state.active.get(train)
         if active is None:
             return
         transits = active.route.transits
         layout = self._state.layout
+        place = active.cur_index - 1 if active.outstanding else active.cur_index
         for transit in resources:
             if transit not in transits:
                 continue  # a block
             earlier = frozenset(
                 other
-                for other in transits[: transits.index(transit)]
-                if layout.conflicts(transit, other)
+                for other in transits[: transits.index(transit, place)]
+                if other != transit and layout.conflicts(transit, other)
             )
             if self._holds(train, earlier):
                 self._waiting.setdefault(train, []).append(
