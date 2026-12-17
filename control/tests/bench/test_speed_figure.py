@@ -235,7 +235,7 @@ def test_the_key_is_in_the_header(drawn: Figure) -> None:
 def test_the_header_says_which_speed_does_not_limit_the_train(drawn: Figure) -> None:
     header = [text.get_text() for text in drawn.texts]
     assert (
-        "A block's passing speed does not limit a train that stops in it. Its"
-        " stopping speed does not limit a train that passes it, or one that comes"
-        " in above it for a far stop."
+        "Inside a block, its passing speed does not limit a train that stops in"
+        " it. Its stopping speed does not limit a train that passes it, or one"
+        " that comes in above it for a far stop."
     ) in header

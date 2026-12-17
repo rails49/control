@@ -405,8 +405,9 @@ def clear_road() -> Run:
 def first_block_passing() -> Run:
     return four_blocks(
         "2. The first block gives a passing speed",
-        "Asked from a to d. b gives a passing speed of 20: the train starts up"
-        " to 20 and speeds up to 80 from b's far sensor.",
+        "Asked from a to d. b gives a passing speed of 20: the train speeds up"
+        " toward 80 in the transit to b, slows to 20 in b and speeds up to 80"
+        " from b's far sensor.",
         95,
         b={"passing_speed": 20},
     )
@@ -415,8 +416,8 @@ def first_block_passing() -> Run:
 def second_block_passing() -> Run:
     return four_blocks(
         "3. The second block gives a passing speed",
-        "Asked from a to d. c gives a passing speed of 20: the train slows to 20"
-        " in the transit before c and speeds up to 80 in the transit to d.",
+        "Asked from a to d. c gives a passing speed of 20: the train runs at 80"
+        " up to c, slows to 20 in c and speeds up to 80 in the transit to d.",
         94,
         c={"passing_speed": 20},
     )
@@ -426,7 +427,8 @@ def lower_passing() -> Run:
     return four_blocks(
         "4. A passing speed, then a lower one",
         "Asked from a to d. b gives a passing speed of 40 and c one of 20: the"
-        " train slows from 40 to 20 in the transit before c.",
+        " train slows to 40 in b, runs at 40 in the transit before c and slows"
+        " to 20 in c.",
         108,
         b={"passing_speed": 40},
         c={"passing_speed": 20},
@@ -437,7 +439,8 @@ def higher_passing() -> Run:
     return four_blocks(
         "5. A passing speed, then a higher one",
         "Asked from a to d. b gives a passing speed of 20 and c one of 40: the"
-        " train speeds up from 20 to 40 in the transit before c.",
+        " train slows to 20 in b and speeds up from 20 to 40 in the transit"
+        " before c.",
         107,
         b={"passing_speed": 20},
         c={"passing_speed": 40},
@@ -459,8 +462,8 @@ def comes_in_slowly() -> Run:
     return four_blocks(
         "7. A far stop, coming in below the block's stopping speed",
         "Asked from a to d, with transits of 50 mm, a passing speed of 20 in c and"
-        " a stopping speed of 40 in d. The train comes into d at about 37, speeds"
-        " up to 40 and makes a far stop from there.",
+        " a stopping speed of 40 in d. The train slows to 20 in c, comes into d"
+        " at about 37, speeds up to 40 and makes a far stop from there.",
         81,
         transit_mm=50,
         c={"passing_speed": 20},
