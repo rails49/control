@@ -43,7 +43,7 @@ from tc49.dispatcher import Dispatcher, Incremental
 from tc49.lib.clock_row import FastClockRow
 from tc49.lib.fast_clock import FastClock, KeptClock
 from tc49.lib.scenario import TrainSpec
-from tc49.lib.timetable import Timetable, read_timetable
+from tc49.lib.timetable import Timetable, read_timetable, time_text
 from tc49.scheduler import Scheduler
 from tc49.simulator import Simulator
 from tests.harness import load
@@ -528,3 +528,72 @@ def test_a_timetable_with_a_short_repeat_runs_across_midnight_and_again() -> Non
     ] == [("ended", 1), ("ended", 1), ("ended", 1), ("later", 1)]
     assert railroad.row()["phase"] == "running"
     assert railroad.store.document("night") == NIGHT.document()
+
+
+THROUGH = read_timetable(
+    {
+        "timetable": "through",
+        "layout": "crossover-yard",
+        "start": "06:00",
+        "repeat": "1d00:00",
+        "trains": RECORDED["trains"],
+        "entries": [
+            {"at": "06:01", "train": EXPRESS, "to": ["yard_w"]},
+            {
+                "at": "06:02",
+                "train": FREIGHT,
+                "to": ["yard_e"],
+                "via": [["up_e"]],
+                "dwell": 2,
+            },
+            {"at": "06:03", "train": FREIGHT, "to": ["dn_w"]},
+        ],
+    }
+)
+"""The express out of `up_e` to `yard_w`, then the freight from `dn_w` over
+the crossover through `up_e` to `yard_e`, where it stands two minutes, and
+back to `dn_w`. Without the via the freight would run by `dn_e`."""
+
+
+def test_an_entry_with_a_via_is_one_request_through_it_and_dwells_where_it_ends() -> (
+    None
+):
+    railroad = Railroad(SIX, THROUGH)
+    railroad.press(TIMETABLE_WANTED, {"timetable": "through"})
+    assert railroad.row()["entries"][1]["via"] == [["up_e"]]
+    railroad.press(POWER_WANTED, {"power": "on"})
+    started = len(railroad.heard)
+
+    railroad.runs(lambda: len(railroad.completed(started)) == 3)
+
+    west, through, back = railroad.said("request_submitted", started)
+    assert (through["train"], through["dest"], through["via"]) == (
+        FREIGHT,
+        ["yard_e.A", "yard_e.B"],
+        [["up_e.A", "up_e.B"]],
+    )
+    assert "via" not in west and "via" not in back
+    (chosen,) = [
+        payload
+        for payload in railroad.said("route_chosen", started)
+        if payload["id"] == through["id"]
+    ]
+    assert "up_e" in chosen["route"] and "dn_e" not in chosen["route"]
+    assert railroad.completed(started) == [west["id"], through["id"], back["id"]]
+    assert [
+        payload["id"]
+        for payload in railroad.said("request_completed", started)
+        if payload["id"] == through["id"]
+    ] == [through["id"]]
+
+    # The dwell is stood in `yard_e`: the freight's next entry goes out two
+    # minutes after the request through `up_e` ended, and not before.
+    ended = railroad.row()["entries"][1]["ended"]
+    (out,) = [
+        minute
+        for minute, _train, _depart, dest in railroad.submitted(started)
+        if dest == ["dn_w.A", "dn_w.B"]
+    ]
+    assert out == time_text(ended + 2 * 60)
+    assert railroad.stand()[FREIGHT] == "dn_w"
+    assert railroad.store.document("through") == THROUGH.document()
