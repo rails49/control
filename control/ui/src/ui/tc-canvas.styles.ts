@@ -426,7 +426,7 @@ const running = css`
     stroke-width: ${0.6 * W};
   }
 
-  /* A via end before the route is chosen (#2108). */
+  /* A via end before the route is chosen. */
   .via {
     fill: none;
     stroke: var(--train);

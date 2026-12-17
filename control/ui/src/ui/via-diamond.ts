@@ -1,6 +1,6 @@
 /**
  * The open diamond that marks a via end in a train's colour: on a request's
- * via ends before its route is chosen (#2108). The colour is set by
+ * via ends before its route is chosen. The colour is set by
  * `trainStyle`, and `tc-canvas.styles.ts`'s `.via` rule paints it.
  */
 
