@@ -93,6 +93,23 @@ def test_submits_the_scenarios_requests_in_order_with_deterministic_ids() -> Non
     ]
 
 
+def test_a_scenario_request_is_submitted_with_its_vias() -> None:
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    via = (("dn_w",), ("dn_e.A", "up_e"))
+    Scheduler(
+        bus,
+        yard(),
+        seeded(),
+        requests=(RequestSpec("freight_1", "yard_w.B", ("yard_e",), via),),
+    )
+
+    bus.drain()
+    assert [p["via"] for _, p in seen] == [
+        [["dn_w.A", "dn_w.B"], ["dn_e.A", "up_e.A", "up_e.B"]]
+    ]
+
+
 def test_exhausted_set_when_the_last_request_is_out() -> None:
     bus = InProcessBus(Clock())
     seen = collect(bus, "tc49/schedule/state/exhausted")

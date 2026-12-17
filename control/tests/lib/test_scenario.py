@@ -114,3 +114,46 @@ def test_a_train_facing_an_end_no_connection_holds_loads() -> None:
 
     scenario = validate_scenario(doc, LAYOUT, roster("pickup"))
     assert scenario.trains["pickup"].facing == "B-to-A"
+
+
+def test_a_request_names_its_vias_each_one_end_or_a_list_of_ends() -> None:
+    doc = document(
+        requests=[
+            {
+                "train": "pickup",
+                "from": "a.B",
+                "to": ["b.A"],
+                "via": ["b.A", ["a", "b"]],
+            }
+        ]
+    )
+
+    scenario = validate_scenario(doc, LAYOUT, roster("pickup"))
+    assert [request.vias for request in scenario.requests] == [(("b.A",), ("a", "b"))]
+
+
+def test_a_request_with_no_via_names_none() -> None:
+    scenario = validate_scenario(document(), LAYOUT, roster("pickup"))
+    assert [request.vias for request in scenario.requests] == [()]
+
+
+@pytest.mark.parametrize("via", ["b.A", [[]], [7], [["b.A", 7]], [[["b.A"]]]])
+def test_a_via_of_another_shape_is_refused(via: object) -> None:
+    doc = document(
+        requests=[{"train": "pickup", "from": "a.B", "to": ["b.A"], "via": via}]
+    )
+
+    with pytest.raises((TypeError, ValueError), match="via"):
+        validate_scenario(doc, LAYOUT, roster("pickup"))
+
+
+@pytest.mark.parametrize("via", [["z"], [["b.A", "z.B"]]])
+def test_a_via_naming_a_block_the_railroad_does_not_have_is_refused(
+    via: object,
+) -> None:
+    doc = document(
+        requests=[{"train": "pickup", "from": "a.B", "to": ["b.A"], "via": via}]
+    )
+
+    with pytest.raises(ValueError, match="via .* unknown block 'z'"):
+        validate_scenario(doc, LAYOUT, roster("pickup"))
