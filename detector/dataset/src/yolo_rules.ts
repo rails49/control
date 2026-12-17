@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { DETECTOR_CANVAS, DETECTOR_CLASSES } from '@detector/config';
 import {
   carWidthPx,
@@ -7,7 +8,7 @@ import {
   spanToPolygon,
   inputLayout,
 } from '@rails49/detector';
-import { getDPT, inExclusionZone, type ExclusionZone, type Image, type ManifestData, type Point } from '@rails49/r49';
+import { getDPT, spansOutsideZones, type ExclusionZone, type Image, type ManifestData, type Point } from '@rails49/r49';
 
 /**
  * The rules of the YOLO OBB export, with no filesystem in it.
@@ -21,10 +22,11 @@ import { getDPT, inExclusionZone, type ExclusionZone, type Image, type ManifestD
  *
  * Each image is resampled to the target DPT and cut into canvas-sized tiles
  * (ADR 0014); every tile carries the cars whose box reaches into it, clamped
- * to the tile. A car whose centre is in an exclusion zone is left out, and the
- * plan carries the zones for the export to black out. A car whose box does not
- * overlap the image is left out of the image's cars and of every tile. The plan
- * counts the cars left out for each reason.
+ * to the tile. A car's span is cut to its parts outside the exclusion zones,
+ * each a car of its own in the plan, and the plan carries the zones for the
+ * export to black out. A part whose box does not overlap the image is left out
+ * of the image's cars and of every tile. The plan counts the cars left out for
+ * each reason, and the cars shortened.
  *
  * The one hard gate is `labeled_complete`: an image whose labeling a human has
  * not vouched for is skipped whole, because a single unlabeled car in an
@@ -49,6 +51,7 @@ export type ImageDecoder = (filename: string) => Promise<ImageSize>;
 
 /** A car span in the resampled frame's pixels. */
 export interface Span {
+  /** The label's id, which both parts of a car cut in two carry. */
   readonly id: string;
   readonly p0: Point;
   readonly p1: Point;
@@ -86,11 +89,13 @@ export type ImagePlan =
       readonly dpt: number;
       /** The resampled frame, `camera.resolution` scaled from native to `dpt`. */
       readonly size: ImageSize;
-      /** Every car whose centre is in no exclusion zone and whose box overlaps the image, in the resampled frame. */
+      /** Every car's parts outside the exclusion zones whose box overlaps the image, in the resampled frame. */
       readonly cars: readonly Span[];
-      /** The cars left out because the centre of their span is in an exclusion zone. */
+      /** The cars left out because their whole span is in an exclusion zone. */
       readonly carsInZone: number;
-      /** The cars left out because their box does not overlap the image. A box that only touches its edge does not. */
+      /** How many labels with a part in `cars` an exclusion zone shortened or cut in two. */
+      readonly carsShortened: number;
+      /** The cars left out because no part of them outside the zones has a box that overlaps the image. A box that only touches its edge does not. */
       readonly carsOutside: number;
       /** The archive's exclusion zones in the resampled frame, blacked out before the image is cut into tiles. */
       readonly zones: readonly ExclusionZone[];
@@ -192,11 +197,12 @@ export async function planArchive(
     const cars: { span: Span; classIndex: number; corners: readonly Point[] }[] = [];
     const frameRect = rectangle(0, 0, size.width, size.height);
     let carsInZone = 0;
+    let carsShortened = 0;
     let carsOutside = 0;
     for (const label of image.labels) {
       // Zones are positions in the reference image, which every image shares.
-      const centre = { x: (label.p0.x + label.p1.x) / 2, y: (label.p0.y + label.p1.y) / 2 };
-      if (inExclusionZone(zones, centre)) {
+      const parts = spansOutsideZones(zones, label.p0, label.p1);
+      if (parts.length === 0) {
         carsInZone++;
         continue;
       }
@@ -212,23 +218,27 @@ export async function planArchive(
         continue;
       }
 
-      const span = {
-        id: label.id,
-        p0: { x: label.p0.x * scale, y: label.p0.y * scale },
-        p1: { x: label.p1.x * scale, y: label.p1.y * scale },
-      };
-      let corners: readonly Point[];
+      const inImage: typeof cars = [];
       try {
-        corners = spanCorners(span, widthPx);
+        for (const { p0, p1 } of parts) {
+          const span = {
+            id: label.id,
+            p0: { x: p0.x * scale, y: p0.y * scale },
+            p1: { x: p1.x * scale, y: p1.y * scale },
+          };
+          const corners = spanCorners(span, widthPx);
+          if (convexIntersectionArea(corners, frameRect) > 0) inImage.push({ span, classIndex, corners });
+        }
       } catch (err) {
         reasons.push(`${where}: ${err instanceof Error ? err.message : String(err)}`);
         continue;
       }
-      if (convexIntersectionArea(corners, frameRect) === 0) {
+      if (inImage.length === 0) {
         carsOutside++;
         continue;
       }
-      cars.push({ span, classIndex, corners });
+      if (!isDeepStrictEqual(parts, [{ p0: label.p0, p1: label.p1 }])) carsShortened++;
+      cars.push(...inImage);
     }
 
     if (reasons.length > 0) {
@@ -267,6 +277,7 @@ export async function planArchive(
       size,
       cars: cars.map(car => car.span),
       carsInZone,
+      carsShortened,
       carsOutside,
       zones: resampledZones,
       tiles,
