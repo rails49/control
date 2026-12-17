@@ -450,9 +450,10 @@ before it, which is worse than having no undo. Rules, from entries being scoped 
 
 ## Chaining (#33)
 
-The car tool and the track tool share the chain (`chain.ts`, #284): `EditSession` runs click, undo,
-redo, right-click and drags the same way for both. The rules below are the car's; the track
-tool's are under [What the editor builds](#what-the-editor-builds).
+The car tool, the track tool and the zone tool share the chain (`chain.ts`, #284, #1889):
+`EditSession` runs click, undo, redo, right-click and drags the same way for all three. The rules
+below are the car's; the track tool's and the zone tool's are under
+[What the editor builds](#what-the-editor-builds).
 
 * Every click after the first is simultaneously the end of the current car and the start of the
   next: the same pixel is written as one car's `p1` and handed on as the next one's `p0`, so the
@@ -705,9 +706,9 @@ that happens to need it first. Rules it encodes, each wrong somewhere if reimple
 ## Markers are modules, not elements
 
 Custom elements break the SVG namespace when nested in `<svg>`, so `calibrationMarker.ts`,
-`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts`, `rulerMarker.ts`, `zoneMarker.ts` and
-`checkedMarker.ts` are plain-export modules whose exports (renderer, defs where needed, styles)
-**must be used together** —
+`sensorMarker.ts`, `carMarker.ts`, `trackMarker.ts`, `blockMarker.ts`, `rulerMarker.ts`,
+`zoneMarker.ts` and `checkedMarker.ts` are plain-export modules whose exports (renderer, defs where
+needed, styles) **must be used together** —
 the module boundary is the encapsulation. Each object type is unmistakable in both shape and colour,
 a requirement rather than taste (`SPEC.md` § Reference points: authored by different tools, meaning
 different things); README carries the exact exports and glyphs. Two rules that don't show in the

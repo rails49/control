@@ -103,7 +103,7 @@ export function readExifOrientation(bytes: Uint8Array): number | undefined {
 /**
  * `bytes` with the EXIF orientation set to {@link ORIENTATION_NONE}: a copy, or
  * `bytes` itself when there is nothing to change. A PNG is returned as it is,
- * and its `eXIf` chunk is not read.
+ * and its `eXIf` chunk is out of scope (rails49/occupancy#255).
  */
 export function clearExifOrientation(bytes: Uint8Array): Uint8Array {
   const site = orientationSite(bytes);

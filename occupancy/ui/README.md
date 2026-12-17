@@ -1461,23 +1461,23 @@ it gets the objects the entry changed.
 | `addCheckedPoint(point)`, `removeCheckedPoint(point)` | Add a checked point to the image on screen, moved inside the image, or remove the one at that pixel, one `image` entry each ([#438]). A removal with no point there writes nothing. Where an edit removes checked points: [`../docs/UI.md`](../docs/UI.md) § Checked points |
 | `editLayout`, `setCameraHeight` | The settings dialog's edits, one `layout` entry each |
 | `addImage`, `deleteImage` | The image list. `addImage` stores a file under `images/`. Deleting the image on screen shows its neighbour, and deleting the reference image is refused with a notice. `addImage` may set `camera.resolution` (`SPEC.md` § Images, [#254]) |
-| `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", in the order given, showing the first ([#262]). A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |
+| `addImages(images)` | A whole pick (`AddedImage[]`: `filename`, `bytes`, `size?`) as **one** entry, "add images", showing the first given ([#262]). The archive lists images by name. A `filename` the archive already holds, or an earlier image of the same pick took, is stored under a generated `img_<id>` keeping its extension ([#256]) |
 | `requiredImageSize` | The size an added image must be, or null while nothing is positioned and the next image sets `camera.resolution` instead ([#254], [#260]). The editor asks before it adds, and words the refusal |
 | `undo`, `redo` | Select the view (`revealView`) and the image the entry is on, apply it, and report what changed. An entry applied clears the ruler's marks |
 | `subscribe(listener)` | Returns a function that stops it |
 | `subscribeNotices(listener)` | Calls the listener with each toast the session asks for: a refusal's reason (`refusalText`), what to do instead of a click that did nothing, or a block an edit took off the list (`blockLeftNotice`, [#1930]). Returns a function that stops it ([#324]) |
 
 Points arrive in image pixels with the pointer event's `imagePxPerScreenPx`, which converts the
-screen-pixel grab radius. The hit-test scene is the layout's reference points and sensors and the
-**current image's** cars, so switching images swaps the cars and leaves the sensors.
+screen-pixel grab radius. The hit-test scene is the layout's reference points and sensors in Setup,
+and the **current image's** cars in Label and Review.
 
 * **The active tool, and the gate** ([#31]). The rail calls `selectTool`; the session holds the
   tool and dispatches a click on it. A **placement in progress wins outright** —
   the second click of a car is what completes it. Otherwise a click on **empty image** runs the tool
   (calibration opens the dialog, sensor places a point, car takes an anchor) and a click **on an
   object** edits that object *whatever the tool is*, because the thing under the cursor is less
-  ambiguous than the mode: a coordinate for a calibration point, the two fields for a sensor, and **nothing
-  at all** for a car end, whose position is the drag's business and whose class is the menu's.
+  ambiguous than the mode: a coordinate for a calibration point, and the two fields for a
+  sensor. What the car tool's click on a car does is under *Car authoring*.
   * The gate reads `needsDpt` in `tools.ts` and is checked after every change, not at the one place a
     point is deleted: **the DPT can also vanish through an undo or a drag**. A gated tool drops back
     to the view's first tool and ends a live chain; placing a second point re-enables it. An

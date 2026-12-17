@@ -140,10 +140,6 @@ export const carMarkerStyles: CSSResult = css`
   }
 `;
 
-/**
- * The rectangle is a world size, derived from the DPT. The handles and the
- * label are screen sizes.
- */
 export interface CarSymbolSize {
   /** `null` when calibration resolves none: then no rectangle is drawn. */
   readonly dpt: number | null;
@@ -160,7 +156,6 @@ const NO_COUPLED_ENDS: CoupledEnds = { p0: false, p1: false };
  * the car is drawn red with the class beside it.
  */
 export interface CarWarning {
-  /** The offending class, drawn beside the car. */
   readonly text: string;
   /** The image bounds, so the label flips inwards at an edge. */
   readonly frame: FrameSize;
@@ -235,7 +230,7 @@ function renderWarningLabel(
   `;
 }
 
-/** Of a free end's handle. */
+/** A coupling's handle diameter over a free end's. */
 const COUPLER_HANDLE_RATIO = 1.5;
 
 /**

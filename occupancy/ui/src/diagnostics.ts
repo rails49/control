@@ -12,7 +12,7 @@ import type { Rect } from './geometry.js';
 
 /**
  * `pose-off` is a matched pair that overlaps too little. `duplicate` is a
- * second box on a car another box matched, and `phantom` a box over no label.
+ * second box on a car another box matched, and `phantom` a box that matches no label.
  */
 export type FindingKind = 'agreed' | 'pose-off' | 'missed' | 'phantom' | 'duplicate';
 
@@ -31,7 +31,7 @@ export interface Finding {
   readonly kind: FindingKind;
   /**
    * The label, or `null` for a phantom. A duplicate carries the label it
-   * duplicates, which a better box matched.
+   * duplicates, which a more confident box matched.
    */
   readonly label: CarLabel | null;
   /** The predicted box, or `null` for a miss. */
@@ -132,8 +132,8 @@ export function diagnoseImage(input: DiagnoseInput): ImageDiagnostics {
   for (const { detection, index } of byConfidence) {
     let best = -1;
     let bestIoU = MATCH_IOU;
-    // The label another box took that this one overlaps most: with one, this box is
-    // a duplicate and not a phantom.
+    // The label another box took that this one overlaps most. With no free label
+    // and one of these, this box is a duplicate and not a phantom.
     let takenBest = -1;
     let takenBestIoU = MATCH_IOU;
 

@@ -92,9 +92,8 @@ export const NEW_ARCHIVE_MESSAGE =
   'The layout changed, so images from now on go to a new archive. The images already on the box stay with this one.';
 
 /**
- * What a save sends, to compare: the manifest's id, and the layout that id
- * names (the calibration, the tracks, the scale, the resolution and the
- * reference image) as one string.
+ * A manifest's id and, as one string to compare, the layout it names: the
+ * calibration, the tracks, the scale, the resolution and the reference image.
  */
 export interface SavedLayout {
   readonly id: string;
@@ -263,8 +262,8 @@ export class EditSession {
   /**
    * Readies the manifest for a save, and returns what goes. An archive id names
    * one layout, so where the layout changed since the last save and the id did
-   * not, the manifest gets a new id. That is not an edit, and undo does not
-   * take it back.
+   * not, the manifest gets a new id, except on a corpus archive. That is not an
+   * edit, and undo does not take it back.
    */
   prepareSave(): SavedLayout {
     const manifest = this.archive.getManifest();
@@ -954,9 +953,7 @@ export class EditSession {
 
   /**
    * Writes a sensor's id and name as one entry. `name` of `null` removes the
-   * key. A refused id writes nothing: the dialog refuses it too, but the rule
-   * must hold however the session is driven. The sensor's own id is never
-   * refused.
+   * key. A refused id writes nothing. The sensor's own id is never refused.
    */
   async editSensor(id: string, fields: SensorFields) {
     const sensor = this.sensor(id);
@@ -1037,8 +1034,7 @@ export class EditSession {
         return;
       }
       case 'car': {
-        // Nothing tells a label on background from one on a car still in the image, so
-        // the image is no longer labeled complete (ADR 0011).
+        // Deleting a car clears `labeled_complete` (ADR 0011).
         const { id } = subject;
         const image = this.image;
         if (!image || !this.car(id)) return;
@@ -1174,16 +1170,16 @@ export class EditSession {
   }
 
   /**
-   * Adds an image at the end of the list and shows it. It may set
-   * `camera.resolution` (`SPEC.md` § Images).
+   * Adds an image and shows it. It may set `camera.resolution` (`SPEC.md` §
+   * Images).
    */
   async addImage(filename: string, bytes: Uint8Array, size?: Size) {
     await this._addImages('add image', [{ filename, bytes, size }]);
   }
 
   /**
-   * Adds a whole pick at the end of the list, in the order given, as one entry,
-   * and shows the first.
+   * Adds a whole pick as one entry, and shows the first given. The archive
+   * lists its images by name, not in the order given.
    */
   async addImages(images: readonly AddedImage[]) {
     await this._addImages('add images', images);
