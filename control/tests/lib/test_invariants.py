@@ -880,6 +880,22 @@ def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
     assert breaches_over(free, LOOPS, in_cw, [placed("t2", "C3a")])
 
 
+def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:
+    """t1 leaves C1 into CW, round the loop through A1 and back over the same
+    transit into C1. Crossing it the first time with both of CW's sensors
+    listed, it is not moving; with both of C1's listed, it is."""
+    out = "j4.C1_B__CW_B"
+    there_and_back = [*LOOP[:7], out, "C1"]
+    rows = looped(0, {"C1": "t1", out: "t1", "CW": "t1"}, route=there_and_back)
+    rows[MOVING] = {"moving": False}
+    rows[ALLOCATION] = {**rows[ALLOCATION], "crossing": {"t1": out}}
+    into_cw = dict([listing("CW.A", "CW.B")])
+    into_c1 = dict([listing("C1.A", "C1.B")])
+
+    assert adr_0062_moving_while_crossing(view(LOOPS, rows | into_cw)) == []
+    assert adr_0062_moving_while_crossing(view(LOOPS, rows | into_c1))
+
+
 @pytest.mark.parametrize(
     "standing",
     [None, "6", True, 5, 14, -2],
