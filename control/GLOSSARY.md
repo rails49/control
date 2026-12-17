@@ -410,7 +410,7 @@ _Avoid_: direction, facing (the train's, about its block)
 
 **Priority**:
 Where a train's new request goes in the list of waiting requests: after every
-request of the same or a higher priority, lowest number highest. Among started
+request of the same or a higher priority, lowest number highest. Among active
 trains, the order in which each is offered its next move and asks for its
 second block ([GOALS.md](docs/GOALS.md#dispatching)).
 _Avoid_: rank, class, weight
@@ -679,8 +679,9 @@ completed, and idle otherwise, whether or not a request for it is pending
 _Avoid_: running/stopped, busy/free
 
 **Sweep**:
-The dispatcher's grant pass over the active trains and the whole request
-list, in its order, run where the lock table or the waiting set changes
+The dispatcher's grants, run where the lock table or the waiting set changes:
+the next moves of the active trains, then the whole request list in its order,
+then the second blocks of the active trains whose move runs
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#time-model)).
 _Avoid_: grant phase (said of a beat), boundary, tick (formerly)
 
