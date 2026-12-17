@@ -396,6 +396,14 @@ def _aligned(point: Point) -> Payload:
     return {"addr": point.addr, "position": point.position, "reported": point.reported}
 
 
+def standing_index(active: Active) -> int:
+    """The index into `active.route.blocks` of the block its train is
+    recorded in: one back from `cur_index` while a move is outstanding, since
+    `cur_index` advances at the grant and the train is recorded in the next
+    block only once its head is in."""
+    return active.cur_index - (active.outstanding is not None)
+
+
 def aspect_of(depth: int) -> str:
     """The aspect a signal shows for a locked-ahead depth (ADR-0025)."""
     if depth >= 2:
@@ -455,11 +463,7 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
         if train in refused:
             continue
         route = active.route
-        # `cur_index` advances at the grant, so with a move outstanding the
-        # train is recorded one back until its head is in.
-        standing = active.cur_index
-        if active.outstanding and state.block_of.get(train) != route.blocks[standing]:
-            standing -= 1
+        standing = standing_index(active)
         # The blocks it holds, whether or not their transits are set: a
         # transit not yet set stops the depth of the ends before it, and not
         # the aspect of an end past it.
@@ -498,10 +502,9 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
     insertion history.
     """
     routes = {active.request_id: active.route for active in state.active.values()}
-    # The index in the interleaved route of the block `trains` names: one
-    # back from `cur_index` while a move is outstanding.
+    # The index in the interleaved route of the block `trains` names.
     standing = {
-        active.request_id: 2 * (active.cur_index - (active.outstanding is not None))
+        active.request_id: 2 * standing_index(active)
         for active in state.active.values()
     }
     return {
@@ -2384,7 +2387,7 @@ class Dispatcher:
             return
         transits = active.route.transits
         layout = self._state.layout
-        place = active.cur_index - 1 if active.outstanding else active.cur_index
+        place = standing_index(active)
         for transit in resources:
             if transit not in transits:
                 continue  # a block
