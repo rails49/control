@@ -73,7 +73,15 @@ def test_two_blocks_ahead_is_not_asked_of_full_route() -> None:
         "crossing": {},
         "occupied": {"t1": ["west_1"]},
         "locks": {resource: "t1" for resource in route},
-        "requests": [{"id": "r1", "train": "t1", "dest": ["e_main.A"], "route": route}],
+        "requests": [
+            {
+                "id": "r1",
+                "train": "t1",
+                "dest": ["e_main.A"],
+                "route": route,
+                "standing": 0,
+            }
+        ],
     }
     watched = bus(FullRoute)
     watched.publish(ALLOCATION, picture)
