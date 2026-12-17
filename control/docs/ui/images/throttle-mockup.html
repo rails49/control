@@ -175,15 +175,16 @@ button:focus-visible, a:focus-visible, .track:focus-visible { outline: 2px solid
 .track .maximum-mark { position: absolute; left: 0; right: 0; height: 2px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--maximum) - 1px); border-left: 10px solid var(--ink); border-right: 10px solid var(--ink); }
 .thumb { position: absolute; left: 8px; right: 8px; height: 24px; bottom: calc(var(--pad) + (100% - 2 * var(--pad)) * var(--v) - 12px); display: flex; flex-direction: column; justify-content: center; gap: 3px; border-radius: 9px; background: var(--accent); box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 80%, transparent); }
 .thumb i { display: block; width: 36%; height: 2px; margin: 0 auto; border-radius: 1px; background: var(--on-accent); opacity: 0.7; }
-.brake { flex: none; height: 64px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--ink); font: 650 14px/1 var(--font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
-.brake[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); color: var(--accent-ink); }
-.brake:disabled, .fn:disabled { opacity: 0.4; cursor: default; }
+.act.brake { border-color: var(--line); background: var(--surface-2); color: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; }
+.act.brake[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--accent-soft); color: var(--accent-ink); }
+.act:disabled, .fn:disabled { opacity: 0.4; cursor: default; }
 .act { flex: none; height: 64px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: 16px; cursor: pointer; transition: transform 80ms; }
 .act svg { width: 30px; height: 30px; pointer-events: none; }
 .act:active { transform: scale(0.97); }
 .act.stopping { background: var(--stop); color: #fff; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--stop) 70%, transparent); }
 .act.rest { background: var(--surface-2); border-color: var(--line); color: var(--accent); }
-.panel.dead .fns, .panel.dead .brake, .panel.dead .throttle { opacity: 0.4; pointer-events: none; }
+.panel.dead .fns, .panel.dead .stop, .panel.dead .throttle { opacity: 0.4; pointer-events: none; }
+.panel.dead .act:disabled { opacity: 1; }
 .still { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: 14px; font-weight: 650; text-align: center; }
 
 /* ---------- train selector ---------- */
@@ -287,6 +288,7 @@ const I = {
   fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 20 12 7 19.5Z" fill="currentColor"/></svg>',
   rev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4.5 4 12l13 7.5Z" fill="currentColor"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>',
+  brake: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor"/><path d="M5.6 5.6A9 9 0 0 0 5.6 18.4M18.4 5.6A9 9 0 0 1 18.4 18.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   swap: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h12l-3-3M17 13H5l3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   bolt: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.5 1.5 4 11h5l-1 7.5L16 9h-5z" fill="currentColor"/></svg>',
@@ -434,7 +436,7 @@ class Panel {
         <div class="left">
           <div class="readout">${clockSVG()}<div class="blocks"></div><div class="signal"></div></div>
           <div class="fns"></div>
-          <button class="brake" type="button" aria-pressed="false">Brake</button>
+          <button class="act stopping stop" type="button" aria-label="Stop">${I.stop}</button>
         </div>
         <div class="throttle">
           <div><div class="num"><span class="v">0</span><span class="u">km/h</span></div><div class="under"><span class="limit"></span></div><div class="dirl"></div></div>
@@ -453,8 +455,8 @@ class Panel {
         <p>Another throttle is driving this train. Taking it releases it there first. In manual driving the train stops before it is yours.</p>
         <div class="row"><button class="cancel" type="button">Cancel</button><button class="ok" type="button">Take train</button></div></div></div>`;
     const q = (s) => el.querySelector(s);
-    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $num: q(".num"), $v: q(".v"), $limit: q(".limit"), $brake: q(".brake"), $dirl: q(".dirl"), $track: q(".track"),
-      $act: q(".act"), $still: q(".still"), $sel: q(".selector"), $sub: q(".sub"), $x: q(".x"), $note: q(".sel-note"), $grid: q(".grid"), $rel: q(".rel"),
+    Object.assign(this, { $pic: q(".pic"), $blocks: q(".blocks"), $signal: q(".signal"), $fns: q(".fns"), $num: q(".num"), $v: q(".v"), $limit: q(".limit"), $stop: q(".stop"), $dirl: q(".dirl"), $track: q(".track"),
+      $act: q(".throttle .act"), $still: q(".still"), $sel: q(".selector"), $sub: q(".sub"), $x: q(".x"), $note: q(".sel-note"), $grid: q(".grid"), $rel: q(".rel"),
       $confirm: q(".confirm"), $ctitle: q(".confirm h3") });
     this.ticks = [];
     for (let i = 0; i <= 20; i++) {
@@ -469,16 +471,17 @@ class Panel {
     this.$grid.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b && !b.disabled) this.choose(b.dataset.t); });
     q(".cancel").addEventListener("click", () => { this.confirm = null; this.update(); });
     q(".ok").addEventListener("click", () => this.take(this.confirm));
-    this.$act.addEventListener("click", () => {
+    this.$stop.addEventListener("click", () => {
       if (!this.live()) return;
-      if (this.stops()) { this.value = 0; this.speed = 0; } else this.dir = -this.dir;
-      this.renderThrottle(); this.renderReadout(T(heldBy(this.id)));
+      this.value = 0; this.speed = 0;
+      this.renderThrottle();
     });
     this.$fns.addEventListener("click", (e) => {
       const b = e.target.closest(".fn"), mine = heldBy(this.id);
       if (!b || !this.live()) return;
       if (b.classList.contains("shunting")) {
         this.shunting = !this.shunting;
+        if (this.shunting) this.braking = false;
         this.value = Math.min(this.value, this.top());
         this.renderThrottle();
         return;
@@ -487,13 +490,34 @@ class Panel {
       on.has(b.dataset.f) ? on.delete(b.dataset.f) : on.add(b.dataset.f);
       notify();
     });
-    const brake = (on) => { this.braking = on && this.live(); this.renderThrottle(); };
-    this.$brake.addEventListener("pointerdown", (e) => { this.$brake.setPointerCapture(e.pointerId); brake(true); });
-    for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur", "keyup"]) this.$brake.addEventListener(end, () => brake(false));
-    this.$brake.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); brake(true); } });
+    /* The button under the slider: the brake, held, or the reverser. Pressed,
+       the brake takes the slider down to the train's speed and ends a drag;
+       the click that follows the pointer coming up off the brake flips nothing. */
+    const brake = (on) => {
+      if (on && !this.braking && this.live() && !this.shunting) {
+        this.braking = true; this.drag = null;
+        this.value = Math.min(this.value, Math.round(Math.abs(this.speed)));
+      } else if (!on) this.braking = false;
+      this.renderThrottle();
+    };
+    const hold = (e) => e.key === " " || e.key === "Enter";
+    this.$act.addEventListener("pointerdown", (e) => {
+      this.brakeClick = this.brakes();
+      if (this.brakeClick) { this.$act.setPointerCapture(e.pointerId); brake(true); }
+    });
+    for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) this.$act.addEventListener(end, () => brake(false));
+    this.$act.addEventListener("keydown", (e) => { this.brakeClick = false; if (hold(e) && this.brakes()) { e.preventDefault(); brake(true); } });
+    this.$act.addEventListener("keyup", (e) => { if (hold(e) && this.braking) { e.preventDefault(); brake(false); } });
+    this.$act.addEventListener("click", () => {
+      const braked = this.brakeClick;
+      this.brakeClick = false;
+      if (braked || this.brakes() || !this.live()) return;
+      this.dir = -this.dir;
+      this.renderThrottle(); this.renderReadout(T(heldBy(this.id)));
+    });
     const tr = this.$track;
     tr.addEventListener("pointerdown", (e) => {
-      if (!this.live()) return;
+      if (!this.live() || this.braking) return;
       tr.setPointerCapture(e.pointerId);
       const r = tr.getBoundingClientRect();
       this.drag = { y: e.clientY, v: this.value, span: r.height * (1 - 36 / tr.clientHeight) };
@@ -508,12 +532,12 @@ class Panel {
     tr.addEventListener("keydown", (e) => {
       const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
       if (step === undefined || !this.live()) return;
-      e.preventDefault(); this.setValue(this.value + step);
+      e.preventDefault(); if (!this.braking) this.setValue(this.value + step);
     });
   }
   live() { return S.power && !!heldBy(this.id); }
-  rest() { this.value = 0; this.speed = 0; this.dir = 1; this.shunting = false; this.braking = false; }
-  stops() { return this.value > 0 || this.speed !== 0; }
+  rest() { this.value = 0; this.speed = 0; this.dir = 1; this.shunting = false; this.braking = false; this.brakeClick = false; }
+  brakes() { return this.braking || this.value > 0 || this.speed !== 0; }
   top() {
     const t = T(heldBy(this.id));
     if (!t) return 100;
@@ -521,7 +545,8 @@ class Panel {
     return this.shunting ? Math.min(SHUNTING_SPEED, top) : top;
   }
   setValue(v) { this.value = Math.round(Math.min(this.top(), Math.max(0, v))); this.renderThrottle(); }
-  /* The train's speed goes towards the slider's value, or to 0 under the brake. */
+  /* The train's speed goes towards the slider's value, or to 0 under the
+     brake, which takes the slider down with it. */
   run(dt) {
     if (!S.power) this.speed = 0;
     const asked = this.braking ? 0 : this.value * this.dir;
@@ -529,7 +554,7 @@ class Panel {
     const coasts = !this.braking && !this.shunting && Math.abs(asked) < Math.abs(this.speed);
     const step = (coasts ? COASTING : RATE) * dt, gap = asked - this.speed;
     this.speed = Math.abs(gap) <= step ? asked : this.speed + Math.sign(gap) * step;
-    if (this.braking && this.speed === 0) this.value = 0;
+    if (this.braking) this.value = Math.min(this.value, Math.round(Math.abs(this.speed)));
     this.renderThrottle();
   }
   choose(tid) {
@@ -608,13 +633,15 @@ class Panel {
     this.$track.setAttribute("aria-valuemax", top);
     this.$track.setAttribute("aria-valuenow", v);
     this.$track.setAttribute("aria-valuetext", `${v} km/h ${fwd ? "forward" : "reverse"}`);
-    this.$brake.disabled = this.shunting;
-    this.$brake.setAttribute("aria-pressed", this.braking);
-    if (this.stops()) {
-      this.$act.className = "act stopping"; this.$act.innerHTML = I.stop; this.$act.setAttribute("aria-label", "Stop");
+    if (this.brakes()) {
+      this.$act.className = "act brake"; this.$act.innerHTML = I.brake; this.$act.setAttribute("aria-label", "Brake");
+      this.$act.setAttribute("aria-pressed", this.braking);
+      this.$act.disabled = this.shunting;
     } else {
       this.$act.className = "act rest"; this.$act.innerHTML = fwd ? I.fwd : I.rev;
       this.$act.setAttribute("aria-label", fwd ? "Forward. Press to set reverse" : "Reverse. Press to set forward");
+      this.$act.removeAttribute("aria-pressed");
+      this.$act.disabled = false;
     }
   }
   renderSelector(mine) {
@@ -730,7 +757,7 @@ function route() {
   const g = document.createElement("div");
   g.className = "gallery";
   g.innerHTML = `<header class="g-head"><h1>Throttle mockup</h1>
-    <p>A throwaway mockup of the throttle redesign, with made-up trains. Every frame works: drag a slider, press the buttons under it, tap a picture to choose a train. The frames share one railroad, so a train taken in one frame shows faint in the others. The band's power button switches the track off.</p>
+    <p>A throwaway mockup of the throttle redesign, with made-up trains. Every frame works: drag a slider, hold the brake under it, press the stop, tap a picture to choose a train. The frames share one railroad, so a train taken in one frame shows faint in the others. The band's power button switches the track off.</p>
     <div class="g-tools"><div class="seg" role="group" aria-label="Theme"><button type="button" data-th="" aria-pressed="true">System</button><button type="button" data-th="light" aria-pressed="false">Light</button><button type="button" data-th="dark" aria-pressed="false">Dark</button></div>
     <a class="g-link" href="#live">Open full screen</a></div></header><div class="g-frames"></div>`;
   root.append(g);

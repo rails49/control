@@ -121,11 +121,11 @@ layout at every panel width, 360–440 px
 - **Left**: the clock in the first row, the blocks in the second,
   and the signal beside both. Under them **the shunting switch and the
   functions**, which scroll where they do not fit, and at the bottom the
-  brake, the column's full width and 64 px high.
+  stop, the column's full width and 64 px high.
 - **Right**: the train's speed, `limit <n>` under it, *assumed*
   under that while the top speed is a guess, then the reverser's way, the slider filling the height left,
-  and under the slider the stop or reverser, the slider's full width, 64 px
-  high and level with the brake, where a right thumb holding a phone is.
+  and under the slider the brake or reverser, the slider's full width, 64 px
+  high and level with the stop, where a right thumb holding a phone is.
 
 **The blocks** are three rows, each a small upper-case label and a block name
 in a monospace pill: *at* the block the train stands in, or *crossing a
@@ -355,21 +355,35 @@ measured or not.
 maximum speed and full power are set and saved there ([STOCK.md](STOCK.md)).
 The throttle shows none of them and changes none.
 
-**The brake**, labelled *Brake*, is at the bottom of the left column, under the
-functions, and does not scroll with them
-(GLOSSARY.md, **Brake**, [#1916](https://github.com/rails49/rails49/issues/1916)).
+**The brake** is the button under the slider wherever that is not the
+reverser (below), drawn as a wheel with a brake shoe each side, a filled disc
+between two arcs, with the `aria-label` *Brake*
+(GLOSSARY.md, **Brake**, [#1916](https://github.com/rails49/rails49/issues/1916),
+[#2114](https://github.com/rails49/rails49/issues/2114)).
 It is held, not latched:
 
-- The pointer going down on it sends one `throttle_wanted` with the slider's
-  signed value and `braking: true`. Every slider input while it is held
-  carries `braking: true`. `layout` slows the train at its deceleration
-  towards 0, whatever the slider says.
+- The pointer going down on it first takes the slider down to the train's
+  speed, rounded to the whole km/h, where that is lower than where the slider
+  stands, and then sends one `throttle_wanted` with the slider's signed value
+  and `braking: true`. `layout` slows the train at its deceleration towards
+  0, whatever the slider says.
+- While it is held, each `speed` of the train's row on
+  `tc49/layout/state/speeds` takes the slider down to it in the same way, and
+  sends nothing. The slider never goes up then. With the slider at 80 and the
+  train at 20 and speeding up, the slider goes to 20 as the brake is pressed.
+  With the slider at 30 and the train coasting at 60, the slider stays at 30
+  until the train is below it.
+- While it is held the slider takes no pointer and no key, and sends nothing.
+  Pressing the brake ends a drag of the slider under way; that finger moves
+  the slider again only after a new press.
 - A hold ends as a momentary function's does (below): at `pointerup`,
   `pointercancel` or `lostpointercapture`, as the button loses focus, as the
   page is hidden and as the panel is removed. It also ends as the rails go
   dead. Each hold's end sends one frame with the slider's value and
   `braking: false`, however many of those arrive, over dead rails too. The
-  train then goes to the slider's value.
+  train keeps the speed it has, or coasts on to a lower one the slider was
+  already at. A train braked to a stand has the slider at 0, and stays
+  standing.
 - Space or Enter held on the focused button does the same, the key's repeat
   ignored.
 - A lost link to the broker removes the panel and so ends the hold, and the
@@ -383,33 +397,34 @@ It is held, not latched:
   *Reset*. A frame the throttle
   sends for the train first replaces it
   ([#1967](https://github.com/rails49/rails49/issues/1967)).
-- When the train's `speed` on `state/speeds` reaches 0 while the brake is
-  held, the slider goes to 0 and sends nothing, and a drag of it under way
-  ends. The frame that ends the hold then carries `0`, and the train stays
-  standing. A hold that ends before the view has seen that row carries the
-  slider's value, and the train starts towards it.
-- A forced stop of the train ends the hold with no frame, and the slider keeps
-  the person's value. Where the speed of 0 is heard before the forced stop,
-  the slider goes back to that value.
+- A forced stop of the train ends the hold with no frame, and the slider
+  stays where the brake had taken it.
 - It is drawn pressed (`aria-pressed`) while it is held, and is dead wherever
   the slider is.
 - It is disabled while the train shunts (below). A hold under way as the
   train's row starts to say `shunting` ends there.
 
-**The button under the slider** is the reverser where the train stands and the
-slider is at 0, and the stop everywhere else. The train stands where the
-`speed` of its row on `tc49/layout/state/speeds` is 0 or it has no row
-([#1915](https://github.com/rails49/rails49/issues/1915)):
+**The stop**, a white square on red with the `aria-label` *Stop*, is at the
+bottom of the left column, under the functions, and does not scroll with
+them. It is always there, and is live wherever the slider is, also while the
+train stands with the slider at 0 and while the train shunts. One press puts
+the slider to 0 and publishes `0` with `at_once: true`, never with `braking`,
+and leaves the reverser where it is, because it is the control a person
+reaches for when something is wrong and sliding back through every speed
+between is not that. `layout` writes the train `0.0` at once, without
+momentum ([#1851](https://github.com/rails49/rails49/issues/1851)). A train
+that stands because the slider was pulled the other way at speed waits for
+this `0`.
 
-- **The stop**, a white square on red, while the train runs or the slider is
-  above 0. A train still slowing with the slider at 0 has it, and so does a
-  train that stands because the slider was pulled the other way at speed,
-  whose press sends the `0` that train waits for. One press puts the slider to 0
-  and publishes `0` with `at_once: true`, never with `braking`, and leaves the reverser where it is,
-  because it is the control a person reaches for when something is wrong and
-  sliding back through every speed between is not that. `layout` writes the
-  train `0.0` at once, without momentum
-  ([#1851](https://github.com/rails49/rails49/issues/1851)).
+**The button under the slider** is the reverser where the train stands, the
+slider is at 0 and the brake is not held, and the brake everywhere else. The
+train stands where the `speed` of its row on `tc49/layout/state/speeds` is 0
+or it has no row ([#1915](https://github.com/rails49/rails49/issues/1915)). A
+train still slowing with the slider at 0 has the brake.
+
+- **A brake held until the train stands** stays the brake until it is let go
+  of. Letting go does not flip the reverser: neither the pointer coming up,
+  nor the click that follows it, nor the key coming up. The next press does.
 - **The reverser**, ▶ at Forward and ◀ at Reverse: a press flips the
   reverser (GLOSSARY.md, **Reverser**) and sends nothing; the next slider
   input carries the new sign. Forward drives the train the way it faces,
@@ -441,13 +456,15 @@ own shunting key is `off` and on no throttle.
   at any speed.
 - While the row says `shunting`, the slider's top is the lower of
   `shunting_speed` and the top it has otherwise, and the brake is disabled.
+  Under the slider of a shunting train that runs there is then a dimmed
+  brake. The stop stays live.
 
 The shunting speed is the row's `shunting_speed`, and this view holds no copy
 of it.
 
 **The speed is one signed number for the train.** Each slider input publishes
-one `tc49/layout/throttle_wanted` `{train, speed}`, with `braking: true` while
-the brake is held and `shunting: true` while the train shunts: the slider's value, signed
+one `tc49/layout/throttle_wanted` `{train, speed}`, with `shunting: true`
+while the train shunts: the slider's value, signed
 by the reverser — Forward positive, Reverse negative — in scale km/h for the
 train. `layout` turns it into each locomotive's own fraction through its speed
 curve. The train reaches the speed sent under momentum (GLOSSARY.md,
@@ -467,8 +484,7 @@ question ([#292](https://github.com/rails49/control/issues/292)).
 
 **The slider goes to 0, sending nothing**, when the train is released by
 anybody, when a train is taken, when the run takes the train off the layout,
-when a train comes to a stand with its brake held, when a forced stop ends
-without *Reset*, as where a person places the train, and when `state/power`
+when a forced stop ends without *Reset*, as where a person places the train, and when `state/power`
 reads `off`. The reverser keeps its position through
 all of these except a take. A train released in `automatic` mid-move is
 `layout`'s to drive: running, it goes on at the speed last asked of it, held to
@@ -481,7 +497,8 @@ hand had hold of. A drag of the slider ends. A held brake ends without a
 frame. A momentary function held is let go of with its usual `on: false`.
 While the overlay shows, the panel sends no `throttle_wanted` but *Reset*'s;
 `throttle_alive` goes on, so the train is not released for silence. The slider
-keeps the person's value until the forced stop ends.
+stays where it is, where a held brake had taken it too, until the forced stop
+ends.
 
 **Reset** is one press with no confirmation. It sends what the stop sends,
 `throttle_wanted` with speed `0` and `at_once: true`, and puts the slider to 0.
@@ -496,7 +513,9 @@ writes the train `0.0` at once on the far sensor's first `occupied` report
 ([layout/README.md](../layout/README.md#the-traction-write)).
 
 What is on screen is what went on the bus: the slider publishes the value it
-is now showing, and its `aria-valuenow` is that value.
+is now showing, and its `aria-valuenow` is that value. The one exception is a
+held brake, which moves the slider down and sends nothing; the frame that ends
+the hold carries the value the slider then shows.
 
 **The throttle does not turn a train round.** Facing is the scheduler's, set
 where requests are composed, in the run view's menu
@@ -506,7 +525,7 @@ A Turn around or a Front at other end made on the panel while the slider is
 above 0 is a forced stop, *The train was turned around while running*. A train
 stopped because the slider was pulled the other way at speed stands until the
 throttle sends `0` too, and is no forced stop: nothing covers its panel, and
-the stop button sends the `0`. After the `0`, Forward drives the train the way its arrow now
+the stop sends the `0`. After the `0`, Forward drives the train the way its arrow now
 points (#1514).
 
 **The functions** of the train's own cars, by the names the catalogue gives
@@ -575,7 +594,8 @@ nothing.
 gesture can be sent from this view and the reason stands where the controls
 are, on the selector, as a line under its header, and on the driving controls,
 in a box over the bottom of the area below the picture, with the functions, the
-brake and the slider column dimmed and the blocks, the clock and the signal still
+stop and the slider column, the brake or reverser with it, dimmed, each once,
+and the blocks, the clock and the signal still
 readable, as `STILL` in `ui/src/model/throttle.ts` has them: *the railroad is
 draining — switch it on to drive* and *the track has no power — switch it on
 to drive*, or *no broker answering — is the bus running?* with no session
@@ -787,12 +807,15 @@ then, that the maximum speed mark sits at the train's `maximum`, at the top
 where a curve row's top is below it, and is not drawn with no row, that the slider's value is in whole km/h and which way the
 reverser is set and Reverse sends the negative, that a row lowering the top
 below where it stands sends nothing and the next arrow sends a value within
-the new top, that the brake is in the left column after the function area and outside it,
-that the stop or reverser is the only button under the slider and is the stop with the
-slider above 0 or the train running, publishes 0 at once and leaves the
-reverser, and with the train standing or without a row and the slider at 0
-flips the reverser, publishes nothing and signs the next slider input the
-other way, and is Forward on every take, that the
+the new top, that the stop is in the left column after the function area and outside it,
+publishes 0 at once and leaves the reverser, and is live with the train
+standing and the slider at 0 and while the train shunts, that the brake or
+reverser is the only button under the slider and is the brake, with its
+symbol and labelled *Brake*, with the slider above 0 or the train running, a
+disabled brake while the train shunts and runs, and with the train standing
+or without a row and the slider at 0 the reverser, which flips, publishes
+nothing and signs the next slider input the other way, and is Forward on
+every take, that the
 signal has two main lamps, green over red, and four distant lamps, that
 `caution` lights the main green and both ambers, `clear` the main green and
 both greens and `stop` the main red and no distant lamp, read off `aspect` at
@@ -820,10 +843,16 @@ by pressing them, not by trusting a disabled attribute. A momentary function
 held sends one `on: false` when the pointer goes up after the rails went dead,
 when its button loses focus with the key still down, when the page is hidden
 and when the panel is removed. The brake sends one frame with `braking: true`
-at a press and one with `braking: false` at each of its ends, every slider
-input between them carries `braking: true` and the stop's `0` does not, a row
-whose `speed` is 0 under the hold puts the slider to 0 and publishes nothing,
-and over dead rails a press publishes nothing and a hold ends. The shunting
+at a press and one with `braking: false` at each of its ends, and the stop's
+`0` under it carries no `braking`; a press puts the slider at the speed of a
+train slower than it and its frame carries that value, and leaves the slider
+of a train faster than it until the train is below it; rows with falling
+speeds under the hold take the slider down, never up, and publish nothing,
+and the end carries the value the slider then shows; under the hold a pointer
+and a key on the slider move nothing and publish nothing, and a drag under way
+has ended; braked to a stand it stays the brake until let go of, by pointer
+and by key, letting go leaves the reverser and the next press flips it; and
+over dead rails a press publishes nothing and a hold ends. The shunting
 switch is pressed as the row says and not as it was last pressed; a press
 sends one `throttle_wanted` asking for the opposite, at the row's
 `shunting_speed` where the slider is above it, and no `function_wanted`; the
@@ -834,12 +863,18 @@ two and the brake is disabled. A forced stop covers the panel whose train
 `state/forced_stops` lists, on a page that joins late too, and a row that
 cannot be read changes nothing; the driving controls and an open selector are
 inert, and pressing one publishes nothing; a brake held as it comes and let go
-of after publishes nothing and leaves the slider where it was, whether the row
-or the speed is heard first, and owes no frame after a lost link; a drag
+of after publishes nothing and leaves the slider where the brake had taken it,
+whether the row or the speed is heard first, and owes no frame after a lost
+link; a drag
 publishes nothing more, and a momentary function sends one `on: false`; *Reset*
 publishes one `0` with `at_once: true`, puts the slider to 0 and leaves the
 reverser; the overlay stays until the row clears; and a row that clears as the
 train is placed, with no *Reset*, puts the slider to 0 and publishes nothing.
+`ui/test/driving.browser.test.ts` draws the driving controls alone in headless
+chromium: the stop and the button under the slider level and 64 px high in
+panels 360 and 440 px wide, each dimmed once over dead rails, and a brake
+held to a stand by a real pointer or key staying the brake until let go of
+and flipping nothing, the click that follows the pointer coming up included.
 `ui/test/forced-stop.test.ts` mounts the overlay alone: the sentence for each
 reason, the alert, the focus, and *Reset* disabled with the reason where
 nothing can be sent.
