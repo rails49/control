@@ -904,6 +904,25 @@ describe("the run view's machine", () => {
       expect(sent).toEqual([{ train: "t1", block: "b", dest: ["b.B"] }]);
     });
 
+    it("drops on a block held over as a plain drag does, sending no mark on it", () => {
+      const { it, sent, move, tick } = dragging();
+      move(on("b", 0.9), 100, 0);
+      tick(500);
+      expect(it.marks?.via).toEqual({ train: "t1", at: ["b.B"] });
+      it.up(on("b", 0.9), { x: 100, y: 0 });
+      expect(sent).toEqual([{ train: "t1", block: "b", dest: ["b.B"] }]);
+    });
+
+    it("sends the other marks of a drop on a block held over", () => {
+      const { it, sent, move, tick } = dragging();
+      move(onC(0.1), 100, 0);
+      tick(500);
+      move(on("b", 0.9), 200, 1000);
+      tick(1500);
+      it.up(on("b", 0.9), { x: 200, y: 0 });
+      expect(sent).toEqual([{ train: "t1", block: "b", dest: ["b.B"], via: ["c.A"] }]);
+    });
+
     it("draws no via once the drag is dropped or abandoned", () => {
       const { it, move, tick } = dragging();
       move(on("b", 0.5), 100, 0);

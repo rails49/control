@@ -908,8 +908,8 @@ with a via marked asks for that block, which is the loop: out through the vias
 and back. A drag with no hold publishes `{train, dest}` with no `via`. With a
 finger the hold marks a via and opens no menu: the long press that opens the
 menu ends when the finger leaves the press, and the hold begins only then.
-A pause of half a second over the drop block before the release is a hold,
-so that block is marked as a via too.
+A mark on the block dropped on is not sent, so a pause over the drop block
+before the release makes the request a drag with no hold makes.
 
 The departure end is never part
 of the gesture: it is the train's **facing** end, which the scheduler holds
