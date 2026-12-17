@@ -387,7 +387,7 @@ describe("which functions are on", () => {
   });
 });
 
-/** Whether the train has a locomotive, from the trains route (#2082). */
+/** Whether the train has a locomotive, from the trains route. */
 describe("the train's locomotive", () => {
   it("is as the trains route says, and null where the roster lacks the train", () => {
     const model = panel();

@@ -422,8 +422,8 @@ describe("what fills it in a live session", () => {
   });
 
   /** A photo that does not load leaves the empty slot, and no other car's is
-   *  asked for (#2082). */
-  it("shows the first car's photo for a train of wagons only", async () => {
+   *  asked for. */
+  it("shows the first car's photo for a train without a locomotive", async () => {
     serving({
       drawings: ["toy"],
       rosterOf: () => ({ rake: trainDoc(300, { photo: "Hbis", locomotive: false }) }),

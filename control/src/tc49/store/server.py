@@ -694,27 +694,11 @@ def _put(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
 
 
 def _trains(roster: Roster) -> dict[str, Any]:
-    """What the run views read a roster for: each train's length, what a
-    person driving it can switch, whether it carries a camera, the model
-    whose photo it shows, whether it has a locomotive, which the throttle
-    lists it by, its cars' addresses, which the throttle shows, and its
-    colour, which the run view draws its route in.
+    """Each train as the run views read it, derived from the roster
+    (ui/THROTTLE.md).
 
-    Derived rather than written down, which is why it is a path of its own
-    below the document: `/rosters/<name>` is the roster as the file has it and
-    `GET` and `PUT` there are inverses, and one answer cannot be both that and
-    this. The cars a train is made of and which function number each name
-    sits on are the stock screen's and the translator's, not a view's
-    (ui/THROTTLE.md, ADR-0045) — and so is where a camera answers: the route
-    says a train carries one, the picture reaching a view through the
-    `camera` app (ADR-0082). The photo's model is a view's: a model
-    name is not a decoder detail. So are the decoder addresses, head first,
-    for a person to copy onto another throttle; a view shows them and never
-    writes one (#1032). Each function's mode is a view's too: the throttle holds a
-    momentary one on only while its button is (#977). A function that is `off`
-    is left out: control keeps it off, and no throttle shows it. Written out rather than `asdict`, which would put every field of
-    the document on this face the day one is added — and would drop all of
-    these, which a train derives.
+    A function that is `off` is left out. The cars, the function numbers and
+    where a camera answers are not in it (ADR-0045, ADR-0082).
     """
     return {
         "roster": roster.railroad,

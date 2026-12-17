@@ -177,13 +177,8 @@ export interface RosterRow extends Placed {
  * The roster pane's rows: every train the railroad owns, and every train the
  * run has, ordered by name.
  *
- * Two sources because they are two things — the store says which trains the
- * railroad owns, how long each is and the model whose photo it shows
- * (`/rosters/<railroad>/trains`, #866), the bus says where they are
- * (ADR-0010) — and one list, because a person looking at the pane is looking
- * for a train and does not care which half named it. A train the picture has
- * and the roster does not still gets a row: it is on the layout, and a pane
- * that hid it would hide the thing the operator can see.
+ * A train the picture has and the store's answer does not still gets a row,
+ * with `null` for its length and photo.
  */
 export function roster(
   stock: Record<string, Pick<TrainDoc, "length" | "photo">>,
