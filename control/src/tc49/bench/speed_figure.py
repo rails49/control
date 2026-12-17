@@ -241,9 +241,9 @@ def _titled(axes: Axes, run: Run) -> None:
     axes.text(0, 1.07, run.note, transform=axes.transAxes, color=INK_2, fontsize=9)
 
 
-def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
-    """Write the figure of `runs` to `svg`, and to `pdf` where one is named.
-    The same runs give the same bytes of `svg`."""
+def draw(runs: list[Run], svg: Path, pdf: Path) -> None:
+    """Write the figure of `runs` to `svg` and to `pdf`. The same runs give
+    the same bytes of both."""
     driven = [run for run in runs if not run.throttle]
     by_throttle = [run for run in runs if run.throttle]
     rows = len(driven) + 1
@@ -301,5 +301,4 @@ def draw(runs: list[Run], svg: Path, pdf: Path | None = None) -> None:
     # A date or a random id would change the bytes of an unchanged figure.
     with matplotlib.rc_context({"svg.hashsalt": "speed-profiles"}):
         figure.savefig(svg, metadata={"Date": None})
-    if pdf is not None:
-        figure.savefig(pdf, metadata={"CreationDate": None})
+    figure.savefig(pdf, metadata={"CreationDate": None})

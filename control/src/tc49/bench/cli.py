@@ -17,7 +17,7 @@ review that a committed layout file used to give in a diff (ADR-0015).
 keeps by hand: the symbol library, the set of rejection reasons, and the
 train colours.
 `speed-profiles` runs the scenarios of `speed_profiles.py` and writes their
-rows and the figure of them into a checkout.
+rows and the figure of them, as an SVG and a PDF, into a checkout.
 
 **Two things called `--store`, on either side of a process boundary.** `serve`
 opens a store **directory** on this machine, because it is what serves it.
@@ -66,7 +66,13 @@ from tc49.bench.runner import (
     load,
     run_scenario,
 )
-from tc49.bench.speed_profiles import FIGURE_PATH, RECORDED_PATH, profiles, recorded
+from tc49.bench.speed_profiles import (
+    FIGURE_PATH,
+    PDF_PATH,
+    RECORDED_PATH,
+    profiles,
+    recorded,
+)
 from tc49.bench.sweep import sweep
 from tc49.lib import rejection
 from tc49.lib.documents import Documents
@@ -292,15 +298,12 @@ def command_line() -> argparse.ArgumentParser:
     profiles_parser = commands.add_parser(
         "speed-profiles",
         help="record a train's speed in each situation layout drives it"
-        " through, and draw the figure of the layout doc",
+        " through, and draw the figure of the layout doc and the UI",
     )
     profiles_parser.add_argument(
         "--out",
         type=Path,
         help="the checkout to write into (default the one this runs in)",
-    )
-    profiles_parser.add_argument(
-        "--pdf", type=Path, metavar="FILE", help="also write the figure as a PDF"
     )
 
     layout_parser = commands.add_parser("layout", help="inspect a drawn railroad")
@@ -472,12 +475,12 @@ def main(argv: list[str] | None = None, out: TextIO = sys.stdout) -> int:
 
         into: Path = args.out or find_root()
         runs = profiles()
-        written = [into / RECORDED_PATH, into / FIGURE_PATH]
+        written = [into / RECORDED_PATH, into / FIGURE_PATH, into / PDF_PATH]
         for path in written:
             path.parent.mkdir(parents=True, exist_ok=True)
         written[0].write_text(recorded(runs))
-        draw(runs, written[1], args.pdf)
-        for path in [*written, *([args.pdf] if args.pdf else [])]:
+        draw(runs, written[1], written[2])
+        for path in written:
             out.write(f"wrote {path}\n")
         return 0
 

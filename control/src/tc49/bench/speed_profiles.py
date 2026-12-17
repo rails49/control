@@ -36,8 +36,9 @@ from tc49.scheduler import Scheduler
 
 RECORDED_PATH = "benchmarks/expected/speed-profiles.json"
 FIGURE_PATH = "docs/layout/speed-profiles.svg"
+PDF_PATH = "ui/public/speed-profiles.pdf"
 """Where `tc49 speed-profiles` writes the rows and the figure, inside a
-checkout."""
+checkout. The UI serves the PDF."""
 
 SCALE = "N"
 BLOCK_MM = 1200
