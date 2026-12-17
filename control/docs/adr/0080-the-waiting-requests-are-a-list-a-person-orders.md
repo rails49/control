@@ -11,6 +11,11 @@ and [#1597](https://github.com/rails49/control/issues/1597).** The block a
 train stands in is free to that train, and a placement is not judged on
 length. The current rule is in [BUS.md](../../../bus/docs/BUS.md), `placement_wanted`.
 
+**Rule 2 amended by [#2093](https://github.com/rails49/rails49/issues/2093).**
+Priority also orders the started trains, for their next moves and their second
+blocks. The list's order is unchanged. The current rule is in
+[DISPATCH.md](../dispatcher/DISPATCH.md#time-model), *Grant order*.
+
 The queue was ordered by train priority and, within a priority, by how often a
 request had been refused. A person could not see it, and could cancel only
 every request of one train at once. A second drag of a train that had a

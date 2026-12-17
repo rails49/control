@@ -458,7 +458,9 @@ panel shows is what the dispatcher does next.
 higher priority**, lowest number highest and a train with none after every
 train that has one
 ([ADR-0045](../adr/0045-the-railroad-owns-cars-and-a-train-is-an-ordered-list-of-them.md)).
-Priority does nothing else.
+Priority also orders the started trains for their next moves and their second
+blocks (*Time model*), and a person's reorder overrides it in the list
+([#2093](https://github.com/rails49/rails49/issues/2093)).
 
 **At every grant phase** the dispatcher walks the list and offers each
 waiting request the first claim in turn, launching each whose conditions
@@ -494,8 +496,9 @@ Occupancy is a **standing lock** — every train always holds the lock on the
 block it stands in, moving or parked, requested or not. Launching is therefore
 not "taking a lock on the train's own block"; it is the safety layer granting
 the request's first increment: the first transit plus the second block under
-incremental locking, with the increment beyond it asked for as the train
-starts moving, or the whole route under the full-route baseline. While the
+incremental locking, with the increment beyond it asked for in the sweep that
+grants the first move and in each sweep after while that move runs
+(*Time model*), or the whole route under the full-route baseline. While the
 railroad runs without sensors every launch takes the whole route and no move
 follows (*Without sensors*).
 
@@ -683,17 +686,46 @@ outside that argument until the argument is extended to such blocks: the train
 occupies whatever its tail has not been seen to leave, turnouts included
 ([GOALS.md](../GOALS.md)).
 
-**Grant order** — within a sweep, active trains first (by request arrival
-order, tie-break train id), then waiting requests in list order, the queue
-discipline above.
-Draining work in progress before admitting new holders favours makespan and
-mirrors the progress argument of [SAFETY.md](SAFETY.md): advancing the first
-train of the witness ordering is always safe, while launching adds a resource
-holder.
+**Grant order** — a sweep that grants runs three passes, in this order
+([#2093](https://github.com/rails49/rails49/issues/2093)):
+
+1. **Next moves.** Each started train with no move outstanding is offered its
+   next move, without its second block.
+2. **Launches.** The waiting requests in list order, the queue discipline
+   above.
+3. **Second blocks.** Each started train with a move outstanding, and nothing
+   locked beyond the block that move enters, asks for the transit and block
+   after it (*Locking*). A move granted in this sweep counts, in pass 1 or at
+   a launch. A second block not given publishes nothing.
+
+In passes 1 and 3 the started trains go by priority, the highest first, then
+by the order their requests were admitted, then by train id. A train with no
+priority comes after every train that has one, and the priority is the one the
+request took at admission. The list's order does not change. Pass 3 passes
+over a train whose request is cancelled, a train on
+`tc49/layout/state/overdue`, and a train whose move enters a block disputed or
+out of use, and each asks again at the first sweep after that ends.
+`state/overdue` changing runs no sweep. A train a throttle holds asks as any
+other. A second block once locked is kept, whatever the priority of a train
+that comes to need it, and no rule counts which train would reach a block
+sooner.
+
+Locks are taken in the order of the passes. `move_granted` and `move` for each
+move granted wait until pass 3 is done, so a grant's aspect is the one its
+signal then shows (ADR-0025). Under `FullRoute`, and while the railroad runs
+without sensors, there is no pass 3.
+
+Serving moves before launches favours makespan and mirrors the progress argument of
+[SAFETY.md](SAFETY.md): advancing the first train of the witness ordering is
+always safe, while launching adds a resource holder. Second blocks come last:
+a train without one still moves, at `caution`, while a train without its next
+move, or a request that could start, stands. A running train therefore
+sometimes brakes because a train started ahead of it.
 
 **Handoff follows the reading that releases.** A lock a move held is released by the
 reading that shows the train off it, and the sweep that reading
-triggers is where the waiting train is granted — a convoy flows as each tail clears the block
+triggers is where the waiting train is granted, and where a running train is
+given a second block it was refused — a convoy flows as each tail clears the block
 behind it, the backward-propagating start wave real trains have. Minimum
 latency is the travel time of the route's transits; the degenerate request's
 launch-and-complete is the zero-transit case.
@@ -717,14 +749,16 @@ locks. A resource that is both shows as locked
    before the train moves; unlock each behind the train. Trivially
    deadlock-free, low throughput. Serves as the benchmark yardstick.
 2. **Incremental locking** (research core) — lock what the train needs to
-   advance, its current block plus the next transit and block, and then ask
-   for the transit and block after that. It runs at **depth two**, because one
+   advance, its current block plus the next transit and block, and then,
+   while that move runs, ask for the transit and block after that, at each
+   sweep until it is given (*Time model*). It runs at **depth two**, because one
    block ahead is only enough to move slowly enough to stop at the next signal
    and two is what buys full speed, and it never asks for a third
    ([ADR-0026](../adr/0026-two-blocks-ahead-is-full-speed.md)). The second
    increment is **asked for, not required**: obstructed or unsafe, the move
    happens anyway and is granted at `caution` instead of `clear`
-   ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)).
+   ([ADR-0029](../adr/0029-a-lock-held-ahead-is-a-block-the-check-must-see.md)),
+   and the signal leaves `caution` once it is given and its transit set.
    Refusing the move on its account would leave `caution` with nothing to
    describe. A lookahead lock is an ordinary grant made early, so
    [ADR-0003](../adr/0003-route-aware-bankers-safety-check.md)'s check answers
@@ -761,7 +795,8 @@ the name of a block or transit. Where the route comes to a block or transit it
 came to at an earlier position, and the train still occupies it from that
 time, the train is granted it only once it has released it: until then the
 grant is refused `held`, naming it, with holder `""`. The increment ahead is
-asked the same way, so the move before it is granted at `caution`. A block or
+asked the same way, so the move before it is granted at `caution`, and it is
+given once released, while that move runs. A block or
 transit the train occupies that its route has not come to before is granted
 as ever: a request that leaves by the transit its train came in by, from an
 earlier request, is one. A transit locked a second time is aligned again, and
