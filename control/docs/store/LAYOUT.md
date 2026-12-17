@@ -629,6 +629,7 @@ trains:
 requests:
   - { train: freight_1, from: yard_w.B, to: [dn_e, up_e] }
   - { train: freight_1, from: A,        to: [yard_w.B],   at: 12 }
+  - { train: freight_1, from: A,        to: [yard_w.B],   via: [[dn_e, up_e]] }
 ```
 
 - **`layout:` names the railroad id**, not a path — the same string the
@@ -656,6 +657,12 @@ requests:
   and `to: [yard_w.B]` is one. The list is **unordered**: the entries are
   equally acceptable and route selection decides between them, so writing a
   preferred track first has no effect.
+- **`via` is optional: the vias, a list in route order.** Each item is one end
+  or a list of ends, written as `to` writes them, and the route passes one end
+  of each via in order without the request ending there. So
+  `via: [[station_b_1, station_b_2]]` is one via of four ends. Absent or empty
+  means none. A `via` of another shape, or naming a block the railroad does not
+  have, is refused at load as a bad `to` is.
 - **`facing` is declared, then derived.** It is the run the train would make
   across `at` ([GLOSSARY.md](../../GLOSSARY.md#stock)) — `A-to-B` or `B-to-A`,
   required at placement, `A-to-B` meaning its nose is at that block's `B`
@@ -714,10 +721,9 @@ Two structural facts fall out of the model and surprise people:
   end.** On `reversing-loops` `line_yellow.A` reaches `station_a_2.A`, and
   leaving `station_a_2.B` returns to `line_yellow.A`. A train goes out, through
   the station, and comes back facing the other way without ever backing up. A
-  single route still cannot use it — a route is a simple path, so the return
-  leg would revisit `line_yellow` — so turning a train is two requests. That is consistent
-  with ADR-0001 but for a subtler reason than the ADR contemplates: here it is
-  the simple-path rule doing the work, not the no-reversal rule. Autoreverse
+  request with no via cannot use it — no block comes twice between two points
+  of a request, and the return leg would revisit `line_yellow` — so turning a
+  train is two requests, or one with a via in the station. Autoreverse
   wiring is an electrical concern of the railroad and leaves no trace in either
   document.
 
