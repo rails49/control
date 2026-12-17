@@ -189,6 +189,10 @@ export const RING = {
   gap: 0.12,
 };
 
+/** Half the diagonal of the open diamond on a via end, a little wider than
+ *  the ring on an arrival end so the two tell apart. */
+export const DIAMOND = 0.38;
+
 /** A note beside a marker on a run. It is not text on a symbol and has no
  *  rectangle to fit, so it keeps a size of its own rather than following the
  *  label's. */
