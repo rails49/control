@@ -66,7 +66,7 @@ export class Drag {
   private marked: { block: string; ends: EndRef[] }[] = [];
 
   /** The ends of every via marked so far, in the order marked. */
-  get vias(): EndRef[] {
+  get markedEnds(): EndRef[] {
     return this.marked.flatMap(({ ends }) => ends);
   }
 
@@ -388,9 +388,9 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
     },
     shift: () => STILL,
     get marks() {
-      const { from, to, drop, train, vias } = drag;
+      const { from, to, drop, train, markedEnds } = drag;
       if (from === null || to === null || train === null) return null;
-      const via = vias.length === 0 ? {} : { via: { train, at: vias } };
+      const via = markedEnds.length === 0 ? {} : { via: { train, at: markedEnds } };
       if (drop === null || painted() === null) return { reach: { from, to }, ...via };
       return {
         reach: { from, to },
