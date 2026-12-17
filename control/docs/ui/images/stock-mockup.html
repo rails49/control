@@ -360,7 +360,7 @@ function trainFns(t) {
   return [...seen.values()];
 }
 function trainPhoto(t) {
-  const e = t.entries.find((x) => modelOf(x).kind === "locomotive");
+  const e = t.entries.find((x) => modelOf(x).kind === "locomotive") ?? t.entries[0];
   return e ? modelOf(e).photo : null;
 }
 const trainsWithCar = (ck) => Object.entries(S.trains).filter(([, t]) => t.entries.some((e) => e.car === ck));
