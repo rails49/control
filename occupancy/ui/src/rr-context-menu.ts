@@ -89,8 +89,8 @@ export class RRContextMenu extends LitElement {
   }
 
   /**
-   * On the document, in the capture phase: a press or a key aimed elsewhere
-   * closes the menu before anything else hears it.
+   * On the document, in the capture phase: a press outside the menu, or Escape,
+   * closes it before the page under it hears the event.
    */
   private _listen(on: boolean): void {
     const method = on ? 'addEventListener' : 'removeEventListener';

@@ -188,7 +188,7 @@ export class RRApp extends LitElement {
   @state() private _liveRefusal: string | null = null;
   /**
    * Worked out again only where `manifest.layout` is another object, as it is
-   * after every edit: in Live, each answer redraws the band.
+   * after every edit of the layout: in Live, each answer redraws the band.
    */
   private _checked: { layout: Layout; fit: CalibrationFit; missing: MissingRequirement[] } | null = null;
 
@@ -248,7 +248,10 @@ export class RRApp extends LitElement {
     void this._lookForService();
   }
 
-  /** Finds the occupancy service and opens its archive, in Live unless a view was picked. */
+  /**
+   * Finds the occupancy service and opens its archive. Goes to Live where the
+   * box has one, unless a view was picked.
+   */
   private async _lookForService() {
     const found = await findService();
     if (found === null) {
@@ -543,8 +546,9 @@ export class RRApp extends LitElement {
   };
 
   /**
-   * Undo, redo and save, in the views that show the editor. Cmd/Ctrl+S works in a
-   * field too, and always cancels the browser's Save Page.
+   * Undo, redo and save, in the views that show the editor, with an archive open.
+   * Cmd/Ctrl+S works in a field too, and cancels the browser's Save Page even
+   * where it saves nothing.
    */
   private _onKeyDown = async (event: KeyboardEvent) => {
     if (this._viewMode === 'live' || !this._session) return;
@@ -1006,7 +1010,6 @@ export class RRApp extends LitElement {
     try {
       if (this._session) manifest = this._session.archive.getManifest();
     } catch (e) {
-      // Ignore if manifest not yet ready
     }
     const layout: Layout | null = manifest?.layout ?? null;
 

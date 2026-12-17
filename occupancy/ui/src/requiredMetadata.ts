@@ -1,9 +1,9 @@
 import { calibrationFit, type ManifestData } from '@rails49/r49';
 
 /**
- * Layout metadata an archive lacks, which the settings dialog stays open for.
- * It is required here and optional in the schema, so an archive without it
- * still opens (ADR 0015).
+ * Layout metadata an archive lacks or has wrong, which the settings dialog stays
+ * open for. It is required here and optional in the schema, so an archive
+ * without it still opens (ADR 0015 for the camera height).
  */
 export interface MissingRequirement {
   /** Stable, to match on. `message` may be reworded. */
@@ -13,8 +13,9 @@ export interface MissingRequirement {
 }
 
 /**
- * What the layout still lacks, in the order of the settings dialog's fields.
- * Empty with no manifest. `scale` is never missing: the schema requires it.
+ * What the layout still lacks, or a camera height that is not above every
+ * calibration point, in the order of the settings dialog's fields. Empty with no
+ * manifest. `scale` is never missing: the schema requires it.
  */
 export function missingLayoutMetadata(
   manifest: ManifestData | null | undefined,

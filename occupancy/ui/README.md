@@ -46,7 +46,7 @@ Non-element modules use plain camelCase filenames with no prefix.
 rr-app                          ← shell: owns the editing session and the view mode
 ├── look-shell                  ← @rails49/look: the page
 │   ├── look-band               ← UI name, layout name and scale, DPT, where a save goes, the service delay, settings gear
-│   └── look-rail               ← the views; in the editor, History and Tools, and Corpus on a corpus archive
+│   └── look-rail               ← the views; in the editor, History, Tools, Reference in Setup, and Corpus in Review or on a corpus archive
 │       └── rr-live-rail        ← Live: the Details, Classifier and Detector switches, the interval, Reset delays
 ├── rr-settings-dialog          ← layout metadata + required-metadata gate (look-dialog)
 ├── rr-reference-dialog         ← asks before a new reference image deletes the images in the old pose (look-dialog)
@@ -318,9 +318,9 @@ The session goes on, and an edit made meanwhile goes with the next save. With no
 `emptyMessage` and nothing opens. `docs/UI.md` § A service with no archive gets a fresh one.
 
 `rr-notify` is a child's transient message, toasted here because this is where toasts live. A toast
-shows its message as text, never as HTML. It is raised at `warning`: most of what reaches it is the
-editor declining to author something, and the rest names images that could not be read. It stays up until
-the user closes it ([#265]), or for the detail's `duration` in ms when it gives one.
+shows its message as text, never as HTML. It is raised at `warning`: the editor declined
+something, could not read an image, or took a block off the list. It stays up until the user closes
+it ([#265]), or for the detail's `duration` in ms when it gives one.
 
 **Keyboard:** Cmd/Ctrl+Z and Cmd+Shift+Z / Ctrl+Y, and Cmd/Ctrl+S, with or without Shift, which
 saves to the service at once, bound on `window`, **editor view only** ([#326], `docs/UI.md`
@@ -354,9 +354,8 @@ hijack Cmd+Z mid-typing. A press with a drag still live does nothing (see `histo
   toast the editor's refusals get. A press while an add is running adds nothing: two adds at once
   would interleave over one history entry.
   A press with no session — a service whose manifest would not load — says so rather than nothing,
-  and so does a press on a read-only service. `rr-frame-capture` from the editor's camera button
-  takes the same path with the service's next frame ([#381]).
-* **Both store the frame as the service's `POST /live/align` answers it** ([#410]): the frame in
+  and so does a press on a read-only service.
+* **The frame is stored as the service's `POST /live/align` answers it** ([#410]): in
   the reference image's pose, through `serviceAlign.ts`, before `addPrepared`. A refusal adds
   nothing and is a warning toast naming the service's reason.
 * At page start, with nothing open, it looks for an occupancy service and **opens the archive it
@@ -1237,7 +1236,7 @@ a `.new-archive` line once a save gave the archive a new id, or a new reference 
 | `findingsRow` | `CountRow \| null` | The row of the statistics table picked, which narrows the queue to its findings ([#465]) |
 
 **Emits:** `rr-notify` (`{ message }`) when a click is refused, such as the **car tool** clicking
-inside a car already labelled ([#43]), or when an image add is refused ([#255], [#260]) — one event
+a coupling ([#43]), or when an image add is refused ([#255], [#260]) — one event
 per pick, however many of its files were refused ([#262]) — and after a read pass with images it
 could not read ([#333]). `rr-app` owns the toast. Each notice the
 session sends (`subscribeNotices`: a track refusal, or what to do instead of a track click that did
@@ -1325,8 +1324,7 @@ the camera button is pressed, for `rr-app` to add the service's next frame ([#38
   * **Only the primary button authors.** `rr-pointer-down` and `-up` are ignored unless
     `originalEvent.button <= 0`, because a right-click arrives through those same events: without the
     filter the press that opens the menu also runs the click path and puts the calibration dialog up
-    behind it. One `pointerId` covers every mouse button, so the filter on `-up` is also what keeps
-    the release of a secondary button from committing a left drag still in progress. Touch and pen
+    behind it. One `pointerId` covers every mouse button, so `-up` is filtered too. Touch and pen
     report button 0.
   * The press that **dismisses** the menu is swallowed by `rr-context-menu` and never reaches the
     viewer, so closing a menu over empty image does not place a point.

@@ -83,8 +83,8 @@ export interface ResultSource {
   resultFor(frame: SourceFrame): Promise<FrameResult>;
   /**
    * Null or absent before the source has one, and then nothing is drawn in its
-   * place. Read again with every frame: a service re-reads its manifest when its
-   * event stream reconnects.
+   * place. Read again with every frame: the source re-reads the service's
+   * manifest when the event stream reconnects.
    */
   readonly layout?: SourceLayout | null;
   /** Whether to ask for each sensor's patch, from the next request on. */
