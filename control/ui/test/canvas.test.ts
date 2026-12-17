@@ -893,6 +893,32 @@ describe("what each mode draws", () => {
     run.remove();
   });
 
+  /** A via end is an open diamond centred on the end, in its train's colour,
+   *  and no ring (#2108). */
+  it("draws a via end as a diamond in its train's colour", async () => {
+    const run = await running({
+      ...LIVE,
+      markers: [{ id: "goods-1", train: "goods", at: "west.B", role: "via" }],
+      colours: new Map([["goods", "orange"]]),
+    });
+    const ring = run.renderRoot.querySelector("circle.marker")!;
+    expect(ring).toBeNull();
+    const diamond = run.renderRoot.querySelector("polygon.via")!;
+    expect(diamond.getAttribute("style")).toBe("--train: var(--train-orange)");
+    const corners = diamond
+      .getAttribute("points")!
+      .trim()
+      .split(/\s+/)
+      .map((corner) => corner.split(",").map(Number));
+    const xs = corners.map(([x]) => x!);
+    const ys = corners.map(([, y]) => y!);
+    // `west.B` is at (6, 0.5).
+    expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(6);
+    expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo(0.5);
+    expect(corners).toHaveLength(4);
+    run.remove();
+  });
+
   /** A train's name is drawn in every block that carries it, whatever the
    *  block's colour, and nowhere else: no label on the connection (#897). */
   it("labels each block carrying a train, lit or not", async () => {

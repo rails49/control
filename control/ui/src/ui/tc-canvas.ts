@@ -76,6 +76,7 @@ import { wiring, type Stroke, type Wiring } from "../render/wires.js";
 import { BLOCK, FACE, PIN, PORTAL, RING, fitted, trainStyle } from "../render/units.js";
 import type { Position } from "../symbols.generated.js";
 import { canvasStyles, exportStyles } from "./tc-canvas.styles.js";
+import { diamond } from "./via-diamond.js";
 
 /** Which of the two surfaces this is. */
 export type Mode = "edit" | "run";
@@ -919,7 +920,9 @@ export class TcCanvas extends LitElement {
     const at = anchorAt(this.document, marker.at);
     if (at === null) return nothing;
     const { x, y } = at;
-    const style = trainStyle(this.running!.colours.get(marker.train));
+    const colour = this.running!.colours.get(marker.train);
+    if (marker.role === "via") return diamond(x, y, colour);
+    const style = trainStyle(colour);
     return svg`
       <circle
         class=${`marker ${marker.role}`}
