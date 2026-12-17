@@ -252,9 +252,9 @@ stands until its throttle sends `0`, which is *Reset*
 train itself (ADR-0084, ADR-0088). A train no
 throttle holds stands at its signal in `manual` and is driven at its speed
 limit in `automatic`. So a release writes `0.0` in `manual`; in `automatic`
-mid-move the train keeps its speed at the release where that is at or below
-its speed limit and is brought down to the limit where it is above, or is
-given the limit where it stands (ADR-0101), and is then asked its
+mid-move the train goes on at the speed last asked of it where that is at or
+below its speed limit and goes to the limit where it is above, or is given
+the limit where it stands (ADR-0101), and is then asked its
 limit as any train `layout` drives is
 ([layout/README.md](../layout/README.md#the-traction-write)); in `automatic`
 with no move outstanding, `0.0`.
@@ -286,10 +286,10 @@ held train is dropped stays, which is why the release goes first.
 
 The release writes **one frame and no speed of its own**. `layout` decides what
 a release is worth on the rails — `0.0` in `manual`; in `automatic` mid-move,
-the speed at the release held to the speed limit, or the limit where the
-train stands, and from then on the limit wherever `layout` asks it (SYSTEM.md,
-*Who drives*); a zero from here would be a second party deciding how fast the
-railroad drives it.
+the speed last asked held to the speed limit, or the limit where the train
+stands, and from then on the limit wherever `layout` asks it
+([layout/README.md](../layout/README.md#who-drives-and-a-persons-throttle)); a zero
+from here would be a second party deciding how fast the railroad drives it.
 
 **The slider is live whenever the panel's throttle holds the train** and the rails
 are live, granted move or not
@@ -466,8 +466,8 @@ when a train comes to a stand with its brake held, when a forced stop ends
 without *Reset*, as where a person places the train, and when `state/power`
 reads `off`. The reverser keeps its position through
 all of these except a take. A train released in `automatic` mid-move is
-`layout`'s to drive: running, it keeps its speed at the release, held to its
-speed limit, and is then asked its limit as any train `layout` drives is
+`layout`'s to drive: running, it goes on at the speed last asked of it, held to
+its speed limit, and is then asked its limit as any train `layout` drives is
 ([layout/README.md](../layout/README.md#the-traction-write)). The slider here
 is at 0 because the panel's throttle no longer drives it.
 
