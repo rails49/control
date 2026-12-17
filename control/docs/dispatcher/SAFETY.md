@@ -149,7 +149,7 @@ launch(req, k):
   stay pending
 ```
 
-`candidates(req, k)` yields at most `k` simple routes in the order fixed by the
+`candidates(req, k)` yields at most `k` routes in the order fixed by the
 dispatch policy — routes to **every** surviving arrival end merged into one
 list, fewest transits, then fewest congested blocks, then a lexicographic
 tie-break, and only routes whose every block fits the train
@@ -157,6 +157,12 @@ tie-break, and only routes whose every block fits the train
 merged list, not a budget per arrival end. The congestion count is a function
 of the dispatcher's state and only reorders candidates; nothing in the safety
 argument depends on the order routes are tried.
+
+Where a request names vias, a candidate runs through one end of each, in
+order, and may come to a block or transit more than once: it repeats nothing
+only between two consecutive points of the request. The check is unchanged:
+it is handed the remaining route, and a block that comes twice on it is asked
+about twice, with the same answer.
 
 The route is fixed once chosen, so
 [ADR-0002](../adr/0002-fixed-route-per-request.md) is untouched — and so is

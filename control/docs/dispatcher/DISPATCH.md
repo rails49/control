@@ -28,9 +28,18 @@ avoidance at high throughput. Terminology follows [GLOSSARY.md](../../GLOSSARY.m
   ([ADR-0002](../adr/0002-fixed-route-per-request.md)).
 - **No reversal** — routes are strict pass-throughs; terminal blocks occur
   only as endpoints ([ADR-0001](../adr/0001-no-reversal-within-a-route.md)).
-- **Simple paths** — no block or transit occurs twice in a route. So a
-  reversing loop turns a train over two requests, not one: the loop needs no
-  reversal, but the second leg would revisit the loop's own blocks
+- **Vias** — a request may name vias, in route order, each a set of block
+  ends. Its route runs from the train's block through one end of each via, in
+  order, to an arrival end. The train enters a via's block by that end and
+  leaves by the other.
+- **No repeat between points** — between two consecutive points of a request
+  (the start, each via, the arrival) no block or transit comes twice, except
+  that, where the request names a via, the route between two points may end
+  in the block it began in. Across points a block or transit may come again,
+  so a loop is one request. A request with no via holds no block or transit
+  twice, so without a via a reversing loop turns a train over two requests:
+  the loop needs no reversal, but the second leg would revisit the loop's own
+  blocks
   ([LAYOUT.md](../store/LAYOUT.md#reading-a-layout)).
 - **Event-driven** — the dispatcher reacts to bus events and never reads a
   clock — it never learns what time it is
@@ -244,8 +253,8 @@ need different information:
   drag on a moving train is answered as it is asked. Reachability is a pure
   function of layout, origin, departure end, arrival ends, train length and
   the railroad's `short_blocks`: route selection prunes only on fit, which
-  that setting lifts, and on the simple-path rule, congestion enters solely
-  as a sort key and `k` only caps the list. The setting is the one input
+  that setting lifts, and on the rule against a repeat, congestion enters
+  solely as a sort key and `k` only caps the list. The setting is the one input
   that changes at run time: a person who turns it off between admission and
   the launch can leave an admitted request with no route, and the launch
   attempt rejects it `unreachable`. **Otherwise reachability waits for the
@@ -344,9 +353,12 @@ chained, or ended by a placement or a removal), the request is cancelled
 The route chooser is a **pluggable strategy**. It began as a pure
 topology ordering; #33 made it congestion-aware. The chooser:
 
-1. Consider routes to **every** surviving arrival end, merged into one list.
-   The arrival ends are unordered and equally acceptable, so the ordering below
-   decides between them; the request states no preference among them.
+1. Consider whole routes to **every** surviving arrival end, merged into one
+   list. A whole route runs from the train's block through one end of each via,
+   in order, to an arrival end, and repeats nothing between two consecutive
+   points (Semantics). The arrival ends, and the ends of one via, are unordered
+   and equally acceptable, so the ordering below decides between them; the
+   request states no preference among them.
 2. Consider only routes whose every block fits the train, unless the
    railroad's settings say `short_blocks`, when a route may end in or pass
    through a shorter block
@@ -367,17 +379,22 @@ topology ordering; #33 made it congestion-aware. The chooser:
    the train ([#1684](https://github.com/rails49/control/issues/1684)).
 4. Order by transit count — which under the simulator is travel time, since
    every transit costs the same fixed delays regardless of length.
-5. Break ties on congestion: the number of route blocks beyond the origin that
-   are locked by another train — idle holders included — lie on the
+5. Break ties on congestion: the number of route blocks beyond the origin,
+   each counted once however often the route comes to it, that are locked by
+   another train — idle holders included — lie on the
    committed remaining route of another active train, or have a sensor reading
    occupied with nobody standing in them: unheld, or residue
    ([ADR-0077](../adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md)).
 6. Break remaining ties on the lexicographically smallest block-id sequence,
    so repeated runs are bit-identical.
 
-`k` is a single budget over that merged list, not a budget per arrival end, so
-it keeps its plain meaning: how many alternatives a launch may try before
-staying pending.
+`k` is a single budget over that merged list, not a budget per arrival end or
+per via, so it keeps its plain meaning: how many whole routes a launch may
+try before staying pending.
+
+Steps 2 and 3 apply to every block of the whole route. Under the full-route
+baseline the chooser offers only whole routes that hold no block or transit
+twice.
 
 Step 5 is what keeps equidistant candidates from concentrating. Arrival ends
 on parallel tracks of one station tend to tie at step 4 — a station is reached
