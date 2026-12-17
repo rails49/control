@@ -282,6 +282,11 @@ def test_a_request_may_name_vias_and_follow_an_earlier_one_of_its_train() -> Non
     assert REQUEST_SUBMITTED not in INBOUND
 
 
+def test_a_wanted_request_may_name_vias() -> None:
+    assert TOPICS[REQUEST_WANTED].fields == ("train", "dest", "via")
+    assert REQUEST_WANTED in INBOUND
+
+
 def test_an_admitted_request_carries_its_vias() -> None:
     assert TOPICS["tc49/dispatch/request_admitted"].fields == (
         "id",
