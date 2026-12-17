@@ -349,10 +349,13 @@ entry sensor's first `occupied` report since the move was acted on, that is the
 block's passing speed while the block's far signal shows `caution` or `clear`.
 While it shows `stop` it is the block's stopping speed where that applies
 (above), and the train's maximum speed where it does not. From the far sensor
-until the next block's entry sensor reports, it is the next block's passing
-speed while the next block's far signal shows `caution` or `clear`, and the
-train's maximum speed while it shows `stop`. Each is no faster than the
-train's maximum speed and its top speed. An action that lowers a speed does not wait for the confirm
+until the next block's entry sensor reports, in the transit between the two
+blocks, it is the higher of the two blocks' passing speeds, a block that gives
+none counting as the train's maximum speed. No far signal changes it there, and
+neither block's stopping speed enters it. So a low passing speed on both
+blocks slows a train over the turnouts between them, and one on the next block
+alone does not. Each is no faster than the train's maximum speed and its top
+speed. An action that lowers a speed does not wait for the confirm
 time. A far stop begun at the entry sensor's report goes on whatever that
 sensor reads next: a short train whose tail clears it before the confirm time
 still slows. Where the far signal leaves `stop` while the train is in the

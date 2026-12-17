@@ -1083,7 +1083,8 @@ what a drop would cost:
   block, short of its far sensor, the block's passing speed where that
   block's far signal shows `caution` or `clear`, and its stopping speed where
   it shows `stop`. Past the far sensor, until the next block's entry sensor
-  reports, the train's maximum speed. A train standing in a block with no
+  reports, the higher of the two blocks' passing speeds, whatever either far
+  signal shows. A train standing in a block with no
   move out of it has the block's stopping speed. Every value is held to
   `maximum`; a block that gives no passing speed gives `maximum`, and so does
   a train `layout` holds no block for. It is said for every train, whoever
