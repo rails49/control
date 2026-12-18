@@ -18,11 +18,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/ui/tc-app.js";
 import "../src/ui/tc-requests.js";
 import { reordering, requestRows, type Listed, type RequestRow } from "../src/model/requests.js";
-import type { Entry, Scheduled, Timetable } from "../src/model/timetable.js";
+import type { LookEditCell } from "@rails49/look";
+import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
+import { timetableOf, type Entry, type Scheduled, type Timetable } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { RequestReorder, TcRequests } from "../src/ui/tc-requests.js";
 import { columnHeading } from "../src/ui/shared.styles.js";
 import { requestsStyles } from "../src/ui/tc-requests.styles.js";
+import { read } from "./support/cells.js";
 import { nameOf } from "./support/named.js";
 import { running, settled } from "./support/shell.js";
 import { brokering, joined, said, unbrokered, written } from "./support/session.js";
@@ -230,8 +233,7 @@ describe("tc-requests", () => {
   });
 
   /** Every other row takes the stripe shade, and no line divides two rows.
-   *  The note line and the open row are inside their row's `li`, so they
-   *  share its stripe. A row picked up is marked over its stripe, and a done
+   *  The note line is inside its row's `li`, so it shares its stripe. A row picked up is marked over its stripe, and a done
    *  row is dimmed with it. */
   it("stripes every other row and rules no line between rows", () => {
     const sheet = requestsStyles.cssText;
@@ -250,7 +252,16 @@ describe("tc-requests", () => {
       expect(rule(sheet, part)).toMatch(/grid-template-columns:\s*subgrid/);
     }
     expect(rule(sheet, ".note")).toMatch(/grid-column:\s*train\s*\/\s*-1/);
-    expect(rule(sheet, "tc-entry")).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+  });
+
+  /** A row that is done is dimmed, and a dimmed input reads as one that
+   *  cannot be typed in. */
+  it("does not dim a done row while its cell is an input, and lets its words be selected", () => {
+    const sheet = requestsStyles.cssText;
+    expect(rule(sheet, "li.done")).toMatch(/opacity:\s*0\.\d+/);
+    expect(rule(sheet, "li.done.editing")).toMatch(/opacity:\s*1;/);
+    expect(sheet.indexOf("li.done.editing {")).toBeGreaterThan(sheet.indexOf("li.done {"));
+    expect(rule(sheet, "li.editing")).toMatch(/-webkit-user-select:\s*text/);
   });
 
   /** The name's rule wraps it at any character and sets no ellipsis (#1305). */
@@ -396,7 +407,7 @@ describe("tc-requests with a timetable", () => {
   /** Each row's time and state. */
   function timed(element: TcRequests): string[][] {
     return [...element.renderRoot.querySelectorAll("li")].map((row) =>
-      [".time", ".train", ".state"].map((part) => row.querySelector(part)!.textContent!.trim()),
+      [".time", ".train", ".state"].map((part) => read(row.querySelector(part)!)),
     );
   }
 
@@ -423,7 +434,7 @@ describe("tc-requests with a timetable", () => {
   it("scrolls to the row of an entry that goes out", async () => {
     const seen: string[] = [];
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-      seen.push(this.querySelector(".time")!.textContent!);
+      seen.push(read(this.querySelector(".time")!));
     });
     const element = await shown(loaded(GOODS, EXPRESS, SHUNTER, LATER));
     element.timetable = loaded(GOODS, EXPRESS, { ...SHUNTER, state: "out", request: "s1" }, LATER);
@@ -438,27 +449,20 @@ describe("tc-requests with a timetable", () => {
     }
   });
 
-  it("keeps an open row open, and its fields, when its entry ends", async () => {
+  it("keeps an open cell, and its row, when its entry ends", async () => {
     const element = await shown(loaded(ENDED, GOODS, EXPRESS, SHUNTER, LATER));
-    element.renderRoot.querySelectorAll("li")[0]!.click();
-    await element.updateComplete;
-    const fields = element.renderRoot.querySelector("tc-entry");
-    expect(fields).not.toBeNull();
+    const time = () => element.renderRoot.querySelectorAll("li")[0]!.querySelector<LookEditCell>(".time look-edit-cell")!;
+    time().click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const opened = time();
+    expect(opened.renderRoot.querySelector("sl-input")).not.toBeNull();
 
     element.requests = ROWS.slice(1);
     element.timetable = loaded(ENDED, GOODS, { ...EXPRESS, state: "ended" }, SHUNTER, LATER);
     await element.updateComplete;
     const rows = [...element.renderRoot.querySelectorAll("li")];
-    expect(rows.map((row) => row.querySelector("tc-entry") !== null)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-    ]);
-    expect(rows[6]!.querySelector("tc-entry")).toBe(fields);
+    expect(rows.findIndex((row) => row.contains(opened))).toBe(6);
+    expect(opened.renderRoot.querySelector("sl-input")).not.toBeNull();
     expect(rows[6]!.querySelector(".state")!.textContent!.trim()).toBe("ended");
   });
 });
@@ -782,5 +786,440 @@ describe("a held cancel", () => {
   it("is not read where `cancelling` is not a block id", async () => {
     const { element } = await serving([{ ...EXPRESS, cancelling: 7 } as unknown as Listed]);
     expect(states(element)).toEqual(["underway"]);
+  });
+});
+
+/**
+ * The timetable list's editable cells (#2148): a click on an entry's Time,
+ * To or Via opens it as an input (look's `look-edit-cell`), and words that
+ * pass `edited` and the checks write one `entry_wanted`. A trash icon on each
+ * entry's row writes its delete.
+ */
+describe("the run view's timetable cells", () => {
+  beforeEach(brokering);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    unbrokered();
+  });
+
+  const ENTRY_WANTED = "tc49/schedule/entry_wanted";
+
+  /** `goods` to `b.A` at 06:02, standing two minutes there. */
+  const GOODS: Entry = { at: "06:02", train: "goods", to: ["b.A"], dwell: 2, description: "meets the express" };
+  const TURN: Entry = { at: "06:10", train: "goods", turn: true };
+  const LATER: Entry = { at: "06:30", train: "local", to: ["b.B"] };
+  const ENDED: Entry = { at: "06:01", train: "local", to: ["a.A"] };
+
+  /** The list these make with the three requests:
+   *
+   *      0  06:02  express  e1, underway
+   *      1  06:02  goods    g1, waiting
+   *      2         local    l1, waiting, no entry
+   *      3  06:10  goods    turn, held
+   *      4  06:30  local    later
+   *      5  06:01  local    ended
+   */
+  const ENTRIES: Scheduled[] = [
+    { entry: ENDED, state: "ended", round: 0, request: "l0" },
+    { entry: { at: "06:02", train: "express", to: ["a.B"] }, state: "out", round: 0, request: "e1" },
+    { entry: GOODS, state: "out", round: 0, request: "g1" },
+    { entry: TURN, state: "held", round: 0 },
+    { entry: LATER, state: "later", round: 0 },
+  ];
+
+  /** The scheduler's row for `entries`: each entry's document fields with
+   *  what became of it beside them. */
+  function row(entries: Scheduled[] = ENTRIES): Record<string, unknown> {
+    return {
+      timetable: "evening",
+      phase: "running",
+      record: false,
+      start: "06:00",
+      repeat: "1d00:00",
+      trains: {},
+      entries: entries.map(({ entry, ...became }) => ({ ...entry, ...became })),
+    };
+  }
+
+  /** A joined session on the toy railroad, blocks `a` and `b`, whose picture
+   *  holds three requests and whose scheduler has `entries` loaded. */
+  async function serving(entries?: Scheduled[]): Promise<{ shell: TcApp; element: TcRequests }> {
+    const shell = await joined();
+    await said(shell, ALLOCATION, {
+      trains: { goods: "a", express: "b", local: "a" },
+      occupied: { goods: ["a"], express: ["b"], local: ["a"] },
+      locks: { a: "goods" },
+      requests: [
+        { id: "e1", train: "express", depart: "b.A", dest: ["a.B"], route: ["b", "a"] },
+        { id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] },
+        { id: "l1", train: "local", depart: "a.A", dest: ["b.B"] },
+      ],
+    });
+    await said(shell, TIMETABLE, row(entries));
+    const element = running(shell).renderRoot.querySelector("tc-requests")!;
+    return { shell, element };
+  }
+
+  const TIMETABLE = "tc49/schedule/state/timetable";
+
+  type Column = "time" | "way" | "via";
+
+  function rows(element: TcRequests): HTMLLIElement[] {
+    return [...element.renderRoot.querySelectorAll("li")];
+  }
+
+  /** The editable cell in column `column` of the row at `at`, `null` for a
+   *  plain cell. */
+  function cell(element: TcRequests, at: number, column: string): LookEditCell | null {
+    return rows(element)[at]!.querySelector<LookEditCell>(`.${column} look-edit-cell`);
+  }
+
+  /** Whether `cell` is an input. */
+  function opened(cell: LookEditCell): boolean {
+    return input(cell) !== null;
+  }
+
+  function input(cell: LookEditCell): SlInput | null {
+    return cell.renderRoot.querySelector("sl-input");
+  }
+
+  /** Lets every element draw and every awaited step run. */
+  async function drawn(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  /** A click on column `column` of the row at `at`; the cell it opened. */
+  async function open(element: TcRequests, at: number, column: Column): Promise<LookEditCell> {
+    cell(element, at, column)!.click();
+    await drawn();
+    return cell(element, at, column)!;
+  }
+
+  /** `words` typed in an open cell. */
+  function typing(cell: LookEditCell, words: string): void {
+    const field = input(cell)!;
+    field.value = words;
+    field.dispatchEvent(new Event("sl-input", { bubbles: true, composed: true }));
+  }
+
+  async function key(cell: LookEditCell, name: string): Promise<void> {
+    input(cell)!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, composed: true }));
+    await drawn();
+  }
+
+  /** `words` typed in column `column` of the row at `at`, and Enter. */
+  async function typed(element: TcRequests, at: number, column: Column, words: string): Promise<LookEditCell> {
+    const opening = await open(element, at, column);
+    typing(opening, words);
+    await key(opening, "Enter");
+    return opening;
+  }
+
+  /** The reason an open cell shows under its words, `null` for none. */
+  function reason(cell: LookEditCell): string | null {
+    return cell.renderRoot.querySelector(".reason")?.textContent?.trim() ?? null;
+  }
+
+  /** Whether a key would go to `cell`'s input. */
+  function focused(cell: LookEditCell): boolean {
+    return (cell.renderRoot as ShadowRoot).activeElement === input(cell);
+  }
+
+  function trash(element: TcRequests, at: number): HTMLElement | null {
+    return rows(element)[at]!.querySelector<HTMLElement>(".delete");
+  }
+
+  it("draws Time, To and Via of each entry's row as editable cells, To and Via off on a turn-round", async () => {
+    const { element } = await serving();
+    const editable = rows(element).map((_, at) =>
+      (["time", "way", "via"] as const).map((column) => {
+        const found = cell(element, at, column);
+        return found === null ? "plain" : found.disabled ? "off" : "on";
+      }),
+    );
+    expect(editable).toEqual([
+      ["on", "on", "on"],
+      ["on", "on", "on"],
+      ["plain", "plain", "plain"],
+      ["on", "off", "off"],
+      ["on", "on", "on"],
+      ["on", "on", "on"],
+    ]);
+  });
+
+  it("draws no editable cell in Train, State or the action", async () => {
+    const { element } = await serving();
+    expect(element.renderRoot.querySelectorAll(".train look-edit-cell, .state look-edit-cell, .action look-edit-cell")).toHaveLength(0);
+  });
+
+  it("reads the entry's words in its cells, the request's start before its ends", async () => {
+    const { shell, element } = await serving();
+    const [ended, express, goods, turn, later] = ENTRIES;
+    await said(shell, TIMETABLE, row([ended!, express!, goods!, turn!, { ...later!, entry: { ...LATER, via: [["a"], ["b.A", "a"]] } }]));
+    const words = rows(element).map((li) => [".time", ".way", ".via"].map((part) => read(li.querySelector(part)!)));
+    expect(words).toEqual([
+      ["06:02", "b.A → a.B", ""],
+      ["06:02", "a.B → b.A", ""],
+      ["", "a.A → b.B", ""],
+      ["06:10", "turn", ""],
+      ["06:30", "→ b.B", "a > b.A, a"],
+      ["06:01", "→ a.A", ""],
+    ]);
+  });
+
+  it.each([
+    [0, "time"],
+    [1, "way"],
+    [3, "time"],
+    [4, "via"],
+    [5, "way"],
+  ] as const)("opens the cell of row %i in %s at a click, with the focus", async (at, column) => {
+    const { element } = await serving();
+    const opening = await open(element, at, column);
+    expect(opened(opening)).toBe(true);
+    expect(focused(opening)).toBe(true);
+    expect(rows(element)[at]!.classList.contains("editing")).toBe(true);
+  });
+
+  it("opens no turn-round's To or Via at a click", async () => {
+    const { element } = await serving();
+    for (const column of ["way", "via"] as const) {
+      expect(opened(await open(element, 3, column))).toBe(false);
+    }
+  });
+
+  /** `was` is the entry's document fields, with nothing of what became of
+   *  it, and `now` keeps its dwell and description. */
+  it.each([
+    [1, "time", "06:10", GOODS, { ...GOODS, at: "06:10" }],
+    [1, "way", "a, b.B", GOODS, { ...GOODS, to: ["a", "b.B"] }],
+    [1, "via", "a > b.B, a", GOODS, { ...GOODS, via: [["a"], ["b.B", "a"]] }],
+    [1, "time", "1d01:00", GOODS, { ...GOODS, at: "1d01:00" }],
+    [5, "time", "06:03", ENDED, { ...ENDED, at: "06:03" }],
+  ] as const)("writes one entry_wanted for row %i with %s typed as %j, and closes the cell", async (at, column, words, was, now) => {
+    const { element } = await serving();
+    const opening = await typed(element, at, column, words);
+    expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was, now } }]);
+    expect(opened(opening)).toBe(false);
+  });
+
+  /** The scheduler drops a `was` that leaves out a via the entry has. */
+  it.each([
+    ["time", "06:40", { at: "06:40" }],
+    ["way", "a.B", { to: ["a.B"] }],
+  ] as const)("writes `was` and `now` with the entry's via for %s changed", async (column, words, change) => {
+    const via = [["a"], ["b.A"]];
+    const [ended, express, goods, turn, later] = ENTRIES;
+    const { element } = await serving([ended!, express!, goods!, turn!, { ...later!, entry: { ...LATER, via } }]);
+    await typed(element, 4, column, words);
+    const was = { ...LATER, via };
+    expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was, now: { ...was, ...change } } }]);
+  });
+
+  /** The scheduler drops an entry outside the repeat, and the railroad has
+   *  the blocks `a` and `b`. */
+  it.each([
+    ["time", "05:00", "before the start 06:00"],
+    ["time", "1d06:00", "after the last minute, 1d05:59"],
+    ["way", "", "no arrival end"],
+    ["way", "b.C", "b.C: the end is A or B"],
+    ["way", "a, z.A", "the railroad has no block z"],
+    ["way", "a, a.A", "a is named twice"],
+    ["via", "a >", "a via names no end"],
+    ["via", "b.C", "b.C: the end is A or B"],
+    ["via", "a > z", "the railroad has no block z"],
+    ["via", "b, b.A > a", "b is named twice"],
+  ] as const)("writes nothing for %s typed as %j, and keeps the cell open with the words and %j", async (column, words, why) => {
+    const { element } = await serving();
+    const opening = await typed(element, 1, column, words);
+    expect(written()).toEqual([]);
+    expect(opened(opening)).toBe(true);
+    expect(input(opening)!.value).toBe(words);
+    expect(reason(opening)).toBe(why);
+  });
+
+  it.each(["soon", "25:00", ""])("writes nothing for a time typed as %j, which is no time, and keeps the cell open", async (words) => {
+    const { element } = await serving();
+    const opening = await typed(element, 1, "time", words);
+    expect(written()).toEqual([]);
+    expect(opened(opening)).toBe(true);
+    expect(input(opening)!.value).toBe(words);
+  });
+
+  /** The railroad may no longer have a block the entry names. */
+  it.each([
+    ["time", " 06:30 "],
+    ["way", "z,b.A "],
+    ["via", " "],
+  ] as const)("writes nothing for %s typed as %j, which changes nothing, and closes the cell", async (column, words) => {
+    const [ended, express, goods, turn, later] = ENTRIES;
+    const { element } = await serving([ended!, express!, goods!, turn!, { ...later!, entry: { ...LATER, to: ["z", "b.A"] } }]);
+    const opening = await typed(element, 4, column, words);
+    expect(written()).toEqual([]);
+    expect(opened(opening)).toBe(false);
+  });
+
+  it("writes nothing at Escape, and closes the cell", async () => {
+    const { element } = await serving();
+    const opening = await open(element, 1, "time");
+    typing(opening, "06:10");
+    await key(opening, "Escape");
+    expect(written()).toEqual([]);
+    expect(opened(opening)).toBe(false);
+    expect(rows(element)[1]!.classList.contains("editing")).toBe(false);
+  });
+
+  it("writes cancel_wanted and no entry_wanted for the cancel of an out entry's row", async () => {
+    const { element } = await serving();
+    rows(element)[1]!.querySelector<HTMLButtonElement>(".cancel")!.click();
+    await drawn();
+    expect(written()).toEqual([{ topic: "tc49/dispatch/cancel_wanted", payload: { id: "g1" } }]);
+    expect(opened(cell(element, 1, "time")!)).toBe(false);
+  });
+
+  describe("the trash icon", () => {
+    it("is on each entry's row, labelled Delete entry, and not on a request no entry went out as", async () => {
+      const { element } = await serving();
+      expect(rows(element).map((_, at) => trash(element, at) !== null)).toEqual([true, true, false, true, true, true]);
+      expect(nameOf(trash(element, 4)!)).toBe("Delete entry");
+      expect(trash(element, 4)!.closest("sl-tooltip")!.getAttribute("content")).toBe("Delete entry");
+    });
+
+    it("comes after a listed request's arrived and cancel", async () => {
+      const { shell, element } = await serving();
+      await said(shell, "tc49/layout/state/settings", { at: 1, without_sensors: true });
+      const buttons = [...rows(element)[0]!.querySelectorAll(".action sl-button, .action sl-icon-button")];
+      expect(buttons.map((button) => button.className)).toEqual(["arrived", "cancel", "delete"]);
+    });
+
+    it("writes one entry_wanted with now null and the entry's via in `was`, asking nothing", async () => {
+      const via = [["a", "b"]];
+      const [ended, express, goods, turn, later] = ENTRIES;
+      const { element } = await serving([ended!, express!, goods!, turn!, { ...later!, entry: { ...LATER, via } }]);
+      trash(element, 4)!.click();
+      expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was: { ...LATER, via }, now: null } }]);
+    });
+
+    it("does not pick a waiting row up", async () => {
+      const { element } = await serving();
+      trash(element, 1)!.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true, composed: true }));
+      await element.updateComplete;
+      expect(element.renderRoot.querySelectorAll("li.held")).toHaveLength(0);
+    });
+  });
+
+  it("draws no editable cell and no trash icon with no session joined", async () => {
+    const element = document.createElement("tc-requests");
+    element.timetable = timetableOf(row())!;
+    element.requests = ROWS;
+    document.body.append(element);
+    await element.updateComplete;
+    expect(element.renderRoot.querySelectorAll("look-edit-cell, .delete")).toHaveLength(0);
+    document.body.replaceChildren();
+  });
+
+  /** A row picked up captures the pointer, and a browser may send it the
+   *  click that ends the drag. happy-dom lays nothing out: every box is
+   *  empty at the origin, so a release 40px down is off the row. */
+  it("opens no cell of a waiting row that is dragged", async () => {
+    const { element } = await serving();
+    const li = rows(element)[1]!;
+    const time = cell(element, 1, "time")!;
+    time.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true, composed: true }));
+    li.dispatchEvent(new PointerEvent("pointerup", { clientY: 40, bubbles: true }));
+    li.dispatchEvent(new MouseEvent("click", { clientY: 40, bubbles: true }));
+    await drawn();
+    expect(opened(cell(element, 1, "time")!)).toBe(false);
+  });
+
+  /** The row captures the pointer, so the click lands on the row and not on
+   *  the cell pressed. happy-dom lays nothing out, so the release reads as a
+   *  drop at the end of the list. */
+  it("opens the cell of a waiting row pressed and released without a drag", async () => {
+    const { element } = await serving();
+    const li = rows(element)[1]!;
+    cell(element, 1, "way")!.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true, composed: true }));
+    li.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    li.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await drawn();
+    expect(opened(cell(element, 1, "way")!)).toBe(true);
+  });
+
+  describe("while the scheduler's rows change", () => {
+    /** The cell at `at` in `column` opened with `words` typed. */
+    async function editing(element: TcRequests, at: number, column: Column, words: string): Promise<LookEditCell> {
+      const opening = await open(element, at, column);
+      typing(opening, words);
+      return opening;
+    }
+
+    /** Where the open cell is, and that it is `cell` with `words` and the
+     *  focus. */
+    function kept(element: TcRequests, opening: LookEditCell, words: string): number {
+      const at = rows(element).findIndex((li) => li.contains(opening));
+      expect(opened(opening)).toBe(true);
+      expect(input(opening)!.value).toBe(words);
+      expect(focused(opening)).toBe(true);
+      return at;
+    }
+
+    it("keeps the cell, its words and its focus while another entry ends, and writes the change to its entry", async () => {
+      const { shell, element } = await serving();
+      const opening = await editing(element, 4, "time", "06:40");
+      const [ended, express, ...rest] = ENTRIES;
+      await said(shell, TIMETABLE, { ...row([ended!, { ...express!, state: "ended" }, ...rest]), });
+      await drawn();
+      expect(kept(element, opening, "06:40")).toBe(4);
+      expect(written()).toEqual([]);
+      await key(opening, "Enter");
+      expect(written()).toEqual([{ topic: ENTRY_WANTED, payload: { was: LATER, now: { ...LATER, at: "06:40" } } }]);
+    });
+
+    it("keeps the cell while an entry is added above its entry", async () => {
+      const { shell, element } = await serving();
+      const opening = await editing(element, 4, "via", "a > b");
+      const [ended, ...rest] = ENTRIES;
+      await said(shell, TIMETABLE, row([ended!, { entry: { at: "06:01", train: "express", to: ["b.A"] }, state: "later", round: 0 }, ...rest]));
+      await drawn();
+      expect(kept(element, opening, "a > b")).toBe(5);
+    });
+
+    /** The entry's row becomes its request's row. */
+    it("keeps the cell while its entry goes out", async () => {
+      const { shell, element } = await serving();
+      const opening = await editing(element, 4, "time", "06:40");
+      await said(shell, TIMETABLE, row([...ENTRIES.slice(0, 4), { entry: LATER, state: "out", round: 0, request: "l1" }]));
+      await drawn();
+      expect(rows(element)[2]!.dataset["id"]).toBe("l1");
+      expect(kept(element, opening, "06:40")).toBe(2);
+    });
+
+    it("does not scroll to the newest entry while a cell is open, and scrolls a cell that opens into view", async () => {
+      const { shell, element } = await serving();
+      const scrolled: Element[] = [];
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+      await open(element, 4, "time");
+      expect(scrolled).toEqual([rows(element)[4]]);
+      scrolled.length = 0;
+      await said(shell, TIMETABLE, row([...ENTRIES.slice(0, 3), { ...ENTRIES[3]!, state: "out", request: "g2" }, ENTRIES[4]!]));
+      await drawn();
+      expect(scrolled).toEqual([]);
+    });
+
+    it("scrolls to the newest entry again once the cell is closed", async () => {
+      const { shell, element } = await serving();
+      const scrolled: Element[] = [];
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+      await key(await open(element, 4, "time"), "Escape");
+      scrolled.length = 0;
+      await said(shell, TIMETABLE, row([...ENTRIES.slice(0, 3), { ...ENTRIES[3]!, state: "out", request: "g2" }, ENTRIES[4]!]));
+      await drawn();
+      expect(scrolled).toHaveLength(1);
+    });
   });
 });

@@ -30,16 +30,15 @@
  * is no request and is not dragged. `newest` is the entry the list is
  * scrolled to when the scheduler says a new row, and `rowOf` is its row.
  *
- * An entry's row opens to its time, arrival ends, vias, dwell and description
- * ([#1358](https://github.com/rails49/control/issues/1358),
- * [#1386](https://github.com/rails49/control/issues/1386)). `edited` is the
- * entry with what a person typed in one of them, `outside` why a typed time
- * is not within the timetable's repeat, `misnamed` why typed arrival ends
- * are refused, `misrouted` why typed vias are, and `same` is whether two
- * entries are equal as the scheduler compares them. Which row is open is
- * `Opened`: `tapped` is what a tap makes of it, `asking` what a change the
- * row asked for makes of it, and `followed` where it is when the scheduler
- * says new rows. Entries carry no id, so the open row is the first in the
+ * An entry's time, arrival ends and vias are cells of its row that a person
+ * types in ([#2148](https://github.com/rails49/rails49/issues/2148)).
+ * `edited` is the entry with what a person typed in one of them, `outside`
+ * why a typed time is not within the timetable's repeat, `misnamed` why
+ * typed arrival ends are refused, `misrouted` why typed vias are, and `same`
+ * is whether two entries are equal as the scheduler compares them. The row
+ * of the cell last clicked open is `Opened`: `asking` is what a change a row
+ * asked for makes of it, and `followed` where it is when the scheduler says
+ * new rows. Entries carry no id, so the open row is the first in the
  * timetable whose entry reads the same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
@@ -452,9 +451,9 @@ export function same(a: Entry, b: Entry): boolean {
   );
 }
 
-/** The entry whose row is open in the list
- *  ([#1358](https://github.com/rails49/control/issues/1358)). One row is
- *  open at a time. */
+/** The entry whose row is open in the list: the row of the cell last
+ *  clicked open ([#2148](https://github.com/rails49/rails49/issues/2148)).
+ *  One row is open at a time. */
 export interface Opened {
   /** The entry as the scheduler's row lists it. */
   entry: Entry;
@@ -480,18 +479,13 @@ function lists(rows: readonly ListRow[], entry: Entry): boolean {
   return rows.some((row) => row.entry !== undefined && same(row.entry, entry));
 }
 
-/** What is open after a tap on `entry`'s row: that row, or none where it was
- *  the open one. */
-export function tapped(open: Opened | null, entry: Entry): Opened | null {
-  return open !== null && same(open.entry, entry) ? null : { entry, sent: null };
-}
-
-/** What is open after the open row asked for its entry to read `now`, `null`
- *  to delete it. A deleted entry's row is closed at once, so a second Delete
- *  is not sent for an entry that reads the same. A changed one is kept as
- *  asked, to find its row again. */
-export function asking(open: Opened | null, now: Entry | null): Opened | null {
-  return open === null || now === null ? null : { ...open, sent: now };
+/** What is open after a row asked for the entry `was` to read `now`, `null`
+ *  to delete it. Asked of the open row's entry, a deleted entry's row is
+ *  closed at once, and a changed one is kept as asked, to find its row
+ *  again. Asked of another entry, the open row stays as it is. */
+export function asking(open: Opened | null, was: Entry, now: Entry | null): Opened | null {
+  if (open === null || !same(open.entry, was)) return open;
+  return now === null ? null : { ...open, sent: now };
 }
 
 /** What is open in new rows. A change the scheduler took is in them: the

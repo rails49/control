@@ -11,6 +11,7 @@
  * `tc49/schedule/state/timetable`.
  */
 
+import type { LookEditCell } from "@rails49/look";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../src/ui/tc-app.js";
@@ -22,13 +23,23 @@ import {
   type RequestRow,
 } from "../src/model/requests.js";
 import {
+  asking,
   done,
+  edited,
+  followed,
   listRows,
+  misnamed,
+  misrouted,
   moving,
   newest,
+  placeOf,
+  same,
   starts,
   timetableOf,
+  viaWords,
   type Entry,
+  type ListRow,
+  type Opened,
   type Scheduled,
   type Timetable,
   type TrainStart,
@@ -36,6 +47,7 @@ import {
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { RequestReorder, TcRequests } from "../src/ui/tc-requests.js";
 import { requestsStyles } from "../src/ui/tc-requests.styles.js";
+import { read } from "./support/cells.js";
 import { running, settled } from "./support/shell.js";
 import { brokering, joined, said, unbrokered, written } from "./support/session.js";
 
@@ -848,7 +860,8 @@ describe("tc-requests with a timetable", () => {
         this: Element,
       ) {
         asked.push(this);
-        seen.push(this.querySelector(".time")?.textContent ?? null);
+        const time = this.querySelector(".time");
+        seen.push(time === null ? null : read(time));
       });
     });
 
@@ -927,10 +940,11 @@ describe("tc-requests with a timetable", () => {
       expect(times()).toEqual(["06:30"]);
     });
 
-    it("is not scrolled to an entry that goes out while a row is open", async () => {
+    it("is not scrolled to an entry that goes out while a cell is open", async () => {
       const element = await list(loaded({ entry: next, state: "held", round: 0 }, { entry: last, state: "later", round: 0 }));
-      element.renderRoot.querySelectorAll("li")[1]!.click();
-      await element.updateComplete;
+      const time = () => element.renderRoot.querySelectorAll("li")[1]!.querySelector<LookEditCell>(".time look-edit-cell")!;
+      time().click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       asked.length = 0;
       element.timetable = loaded(
         { entry: next, state: "out", round: 0, request: "g1" },
@@ -939,7 +953,9 @@ describe("tc-requests with a timetable", () => {
       await element.updateComplete;
       expect(asked).toEqual([]);
       // Nor once it closes: the entry went out while it was open.
-      element.renderRoot.querySelectorAll("li")[1]!.click();
+      time().renderRoot.querySelector("sl-input")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
+      );
       await element.updateComplete;
       element.timetable = loaded(
         { entry: next, state: "out", round: 0, request: "g1" },
@@ -1121,7 +1137,10 @@ describe("the run view's list", () => {
 function drawn(element: TcRequests): (string | null)[][] {
   return [...element.renderRoot.querySelectorAll("li")].map((row) =>
     [".time", ".train", ".way", ".state"].map(
-      (part) => row.querySelector(part)?.textContent!.trim() ?? null,
+      (part) => {
+        const cell = row.querySelector(part);
+        return cell === null ? null : read(cell);
+      },
     ),
   );
 }
@@ -1131,3 +1150,368 @@ function rule(sheet: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^\\s*${escaped} \\{([^}]*)\\}`, "m").exec(sheet)![1]!;
 }
+
+/** What a person types in an entry's cells, and which row is open
+ *  ([#1358](https://github.com/rails49/control/issues/1358),
+ *  [#2148](https://github.com/rails49/rails49/issues/2148)). */
+describe("an entry typed in", () => {
+  /** The dispatcher's list: `express` underway, `goods` waiting, and `local`
+   *  waiting on a request no entry went out as. */
+  const SERVED = requestRows(LISTED);
+
+  /** `goods` to `b.A` at 06:02, standing two minutes there. */
+  const GOODS: Entry = {
+    at: "06:02",
+    train: "goods",
+    to: ["b.A"],
+    dwell: 2,
+    description: "meets the express",
+  };
+
+  /** An entry with no dwell and no description. */
+  const BARE: Entry = { at: "06:30", train: "local", to: ["c.B"] };
+
+  /** A turn-round. */
+  const TURN: Entry = { at: "06:10", train: "goods", turn: true };
+
+  describe("an entry with a field typed", () => {
+    it("has a time typed as HH:MM, day 0 said without its day", () => {
+      expect(edited(GOODS, "at", "06:10")).toEqual({ ...GOODS, at: "06:10" });
+      expect(edited(GOODS, "at", "0d06:10")).toEqual({ ...GOODS, at: "06:10" });
+      expect(edited(GOODS, "at", " 23:59 ")).toEqual({ ...GOODS, at: "23:59" });
+    });
+
+    it("keeps the day of a time typed with one", () => {
+      expect(edited(GOODS, "at", "1d06:10")).toEqual({ ...GOODS, at: "1d06:10" });
+    });
+
+    it.each(["", "soon", "0610", "6:10", "24:00", "06:60"])("is not changed by %j, which is no time", (words) => {
+      expect(edited(GOODS, "at", words)).toBeNull();
+    });
+
+    it("is not changed by the time it has", () => {
+      expect(edited(GOODS, "at", "06:02")).toBeNull();
+    });
+
+    it("has a dwell typed as whole minutes", () => {
+      expect(edited(GOODS, "dwell", "5")).toEqual({ ...GOODS, dwell: 5 });
+      expect(edited(BARE, "dwell", " 3 ")).toEqual({ ...BARE, dwell: 3 });
+    });
+
+    /** A dwell of 0 is the key left out (BUS.md). */
+    it.each(["0", ""])("has no dwell with %j typed", (words) => {
+      expect(edited(GOODS, "dwell", words)).toEqual({
+        at: "06:02",
+        train: "goods",
+        to: ["b.A"],
+        description: "meets the express",
+      });
+    });
+
+    it.each(["-1", "1.5", "two", "1e2"])("is not changed by a dwell of %j", (words) => {
+      expect(edited(GOODS, "dwell", words)).toBeNull();
+    });
+
+    it("is not changed by the dwell it has, 0 where it has none", () => {
+      expect(edited(GOODS, "dwell", "2")).toBeNull();
+      expect(edited(BARE, "dwell", "0")).toBeNull();
+      expect(edited({ ...BARE, dwell: 0 }, "dwell", "")).toBeNull();
+    });
+
+    /** A turn-round has no dwell, and the scheduler drops one that has. */
+    it("is given no dwell where it is a turn-round", () => {
+      expect(edited(TURN, "dwell", "2")).toBeNull();
+    });
+
+    it("has a description typed, the space round it dropped", () => {
+      expect(edited(BARE, "description", " via the loop ")).toEqual({
+        ...BARE,
+        description: "via the loop",
+      });
+      expect(edited(TURN, "description", "runs round")).toEqual({
+        ...TURN,
+        description: "runs round",
+      });
+    });
+
+    it("has no description once it is emptied", () => {
+      expect(edited(GOODS, "description", " ")).toEqual({
+        at: "06:02",
+        train: "goods",
+        to: ["b.A"],
+        dwell: 2,
+      });
+    });
+
+    it("is not changed by the description it has, or by none where it has none", () => {
+      expect(edited(GOODS, "description", "meets the express")).toBeNull();
+      expect(edited(BARE, "description", "")).toBeNull();
+    });
+
+    it("has its arrival ends typed: a block, or a block with an end", () => {
+      expect(edited(GOODS, "to", "c")).toEqual({ ...GOODS, to: ["c"] });
+      expect(edited(GOODS, "to", "c.B")).toEqual({ ...GOODS, to: ["c.B"] });
+    });
+
+    it("has several arrival ends in the order typed, the space round each dropped", () => {
+      expect(edited(GOODS, "to", " dn_e ,up_e.B,  c.A ")).toEqual({
+        ...GOODS,
+        to: ["dn_e", "up_e.B", "c.A"],
+      });
+    });
+
+    it("is not changed by the arrival ends it has", () => {
+      expect(edited(GOODS, "to", "b.A")).toBeNull();
+      expect(edited({ ...GOODS, to: ["b", "c.A"] }, "to", "b, c.A")).toBeNull();
+    });
+
+    /** `misnamed` says why such ends are refused. */
+    it.each([
+      ["", []],
+      [" , ", []],
+      ["b.C", ["b.C"]],
+      ["b, b.A", ["b", "b.A"]],
+    ])("has the arrival ends typed as %j, good or not", (words, to) => {
+      expect(edited(GOODS, "to", words)).toEqual({ ...GOODS, to });
+    });
+
+    /** A turn-round has no arrival ends to change. */
+    it("is given no arrival ends where it is a turn-round", () => {
+      expect(edited(TURN, "to", "b")).toBeNull();
+    });
+
+    it("has its vias typed in route order: ends split at commas, vias at >", () => {
+      expect(edited(GOODS, "via", "b > c.A, d")).toEqual({ ...GOODS, via: [["b"], ["c.A", "d"]] });
+      expect(edited(GOODS, "via", " station_b_1 ,station_b_2>station_c_1 ")).toEqual({
+        ...GOODS,
+        via: [["station_b_1", "station_b_2"], ["station_c_1"]],
+      });
+    });
+
+    it("has no via once the field is emptied", () => {
+      expect(edited({ ...GOODS, via: [["c"]] }, "via", " ")).toEqual(GOODS);
+    });
+
+    it("is not changed by the vias it has, or by none where it has none", () => {
+      expect(edited({ ...GOODS, via: [["b", "c"], ["d"]] }, "via", "b,c > d")).toBeNull();
+      expect(edited(GOODS, "via", "")).toBeNull();
+    });
+
+    /** `misrouted` says why such vias are refused. */
+    it.each([
+      [" > b", [[], ["b"]]],
+      ["b >", [["b"], []]],
+      ["b > b", [["b"], ["b"]]],
+    ])("has the vias typed as %j, good or not", (words, via) => {
+      expect(edited(GOODS, "via", words)).toEqual({ ...GOODS, via });
+    });
+
+    it("is given no vias where it is a turn-round", () => {
+      expect(edited(TURN, "via", "b")).toBeNull();
+    });
+  });
+
+  describe("arrival ends typed", () => {
+    const BLOCKS = ["a", "b", "dn_e", "up_e"];
+
+    it.each(["a", "b.A", "dn_e, up_e.B", " a.B ,b ", "a, b,"])("are good as %j", (words) => {
+      expect(misnamed(BLOCKS, words)).toBeNull();
+    });
+
+    it.each(["", "  ", " , "])("are refused as none for %j", (words) => {
+      expect(misnamed(BLOCKS, words)).toBe("no arrival end");
+    });
+
+    it.each([
+      ["b.C", "b.C: the end is A or B"],
+      ["a, b.", "b.: the end is A or B"],
+      ["a.a", "a.a: the end is A or B"],
+    ])("are refused for an end other than A or B in %j", (words, why) => {
+      expect(misnamed(BLOCKS, words)).toBe(why);
+    });
+
+    it("are refused for a block the railroad does not have, named", () => {
+      expect(misnamed(BLOCKS, "a, dn_w.A")).toBe("the railroad has no block dn_w");
+      expect(misnamed([], "a")).toBe("the railroad has no block a");
+    });
+
+    it.each([
+      ["dn_e, dn_e", "dn_e"],
+      ["dn_e, dn_e.A", "dn_e"],
+      ["up_e.A, a, up_e.B", "up_e"],
+      ["b.B, b", "b"],
+    ])("are refused for a block named twice in %j, named", (words, block) => {
+      expect(misnamed(BLOCKS, words)).toBe(`${block} is named twice`);
+    });
+  });
+
+  describe("vias typed", () => {
+    const BLOCKS = ["a", "b", "dn_e", "up_e"];
+
+    it.each(["", "  ", "a", "b.A > dn_e, up_e.B", "b > b", "b.A > b.B", "a > b,"])(
+      "are good as %j",
+      (words) => {
+        expect(misrouted(BLOCKS, words)).toBeNull();
+      },
+    );
+
+    it.each([">", "a >", "> a", "a > > b", "a > , > b", "a >  "])(
+      "are refused for a via that names no end in %j",
+      (words) => {
+        expect(misrouted(BLOCKS, words)).toBe("a via names no end");
+      },
+    );
+
+    it.each([
+      ["b.C", "b.C: the end is A or B"],
+      ["a > b.", "b.: the end is A or B"],
+    ])("are refused for an end other than A or B in %j", (words, why) => {
+      expect(misrouted(BLOCKS, words)).toBe(why);
+    });
+
+    it("are refused for a block the railroad does not have, named", () => {
+      expect(misrouted(BLOCKS, "a > z.A")).toBe("the railroad has no block z");
+    });
+
+    it.each([
+      ["dn_e, dn_e", "dn_e"],
+      ["a > dn_e.A, dn_e", "dn_e"],
+      ["up_e.A, up_e.B", "up_e"],
+    ])("are refused for a block named twice within one via in %j, named", (words, block) => {
+      expect(misrouted(BLOCKS, words)).toBe(`${block} is named twice`);
+    });
+  });
+
+  describe("vias written", () => {
+    it("joins the ends of one via with commas and vias with >", () => {
+      expect(viaWords([["b_1", "b_2"], ["c_1.A"]])).toBe("b_1, b_2 > c_1.A");
+    });
+
+    it("writes nothing for no via", () => {
+      expect(viaWords([])).toBe("");
+    });
+
+    it("writes what the Via field reads back as the same vias", () => {
+      const via = [["b.A", "dn_e"], ["up_e.B"]];
+      expect(edited(GOODS, "via", viaWords(via))).toEqual({ ...GOODS, via });
+    });
+  });
+
+  describe("two entries", () => {
+    it("are the same with every field of the document equal", () => {
+      expect(same(GOODS, { ...GOODS, to: ["b.A"] })).toBe(true);
+      expect(same(TURN, { ...TURN })).toBe(true);
+    });
+
+    it("are the same where one leaves out a dwell of 0 or an empty description", () => {
+      expect(same(BARE, { ...BARE, dwell: 0, description: "" })).toBe(true);
+    });
+
+    it.each([
+      ["time", { at: "06:03" }],
+      ["train", { train: "local" }],
+      ["arrival ends", { to: ["b.A", "c.B"] }],
+      ["dwell", { dwell: 3 }],
+      ["description", { description: "" }],
+    ])("are not the same with another %s", (_, other) => {
+      expect(same(GOODS, { ...GOODS, ...other })).toBe(false);
+    });
+
+    it("are not the same where one has a via, or another via", () => {
+      expect(same(BARE, { ...BARE, via: [["a"]] })).toBe(false);
+      expect(same({ ...BARE, via: [["a"], ["b"]] }, { ...BARE, via: [["a", "b"]] })).toBe(false);
+      expect(same({ ...BARE, via: [["a"], ["b"]] }, { ...BARE, via: [["a"], ["b"]] })).toBe(true);
+    });
+
+    it("are not the same where one is a turn-round", () => {
+      expect(same(TURN, { at: "06:10", train: "goods", to: ["b.A"] })).toBe(false);
+    });
+  });
+
+  describe("the open row", () => {
+    const later: Entry = { at: "06:30", train: "local", to: ["c.B"] };
+
+    /** `GOODS`, a turn-round and `later`, in that order. */
+    const rows: ListRow[] = [
+      { entry: GOODS, state: "ended" },
+      { entry: TURN, state: "held" },
+      { entry: later, state: "later" },
+    ];
+
+    const open = (entry: Entry, sent: Entry | null = null): Opened => ({ entry, sent });
+
+    it("is none once a row asked for its entry to be deleted", () => {
+      expect(asking(open(later), { ...later }, null)).toBeNull();
+    });
+
+    it("keeps what a row asked its entry to read", () => {
+      const moved = { ...later, at: "06:00" };
+      expect(asking(open(later), later, moved)).toEqual(open(later, moved));
+      expect(asking(null, later, moved)).toBeNull();
+    });
+
+    /** The trash icon of another row, or a cell of another row left. */
+    it("stays as it is where a row asked something of another entry", () => {
+      expect(asking(open(later), GOODS, null)).toEqual(open(later));
+      expect(asking(open(later), GOODS, { ...GOODS, at: "06:03" })).toEqual(open(later));
+    });
+
+    it("stays where new rows list its entry as it read", () => {
+      expect(followed(open(later), rows)).toEqual(open(later));
+      // The scheduler has not taken the change yet.
+      const asked = open(later, { ...later, at: "06:00" });
+      expect(followed(asked, rows)).toEqual(asked);
+    });
+
+    /** A changed time moves the entry in the scheduler's row, and entries
+     *  carry no id. */
+    it("is the row that reads as the change asked, once new rows list one", () => {
+      const moved = { ...later, at: "06:00" };
+      const said: ListRow[] = [
+        { entry: moved, state: "held" },
+        { entry: GOODS, state: "ended" },
+        { entry: TURN, state: "held" },
+      ];
+      expect(followed(open(later, moved), said)).toEqual(open(moved));
+    });
+
+    it("is none once no row lists its entry", () => {
+      expect(followed(open(BARE, null), rows.slice(0, 2))).toBeNull();
+      expect(followed(null, rows)).toBeNull();
+    });
+
+    /** The scheduler changes the first in the timetable of two entries that
+     *  read the same. The second is the request `g1`, so its row is above the
+     *  first's. */
+    it("is at the row of the first in the timetable of two entries that read the same", () => {
+      const timetable = loaded(
+        { entry: TURN, state: "held", round: 0 },
+        { entry: { ...TURN }, state: "out", round: 0, request: "g1" },
+      );
+      const twice = listRows(timetable, SERVED);
+      expect(twice[1]!.request?.id).toBe("g1");
+      expect(placeOf(twice, timetable, TURN)).toBe(3);
+      expect(placeOf(twice, timetable, { ...TURN, at: "07:00" })).toBe(-1);
+      expect(placeOf(twice, null, TURN)).toBe(-1);
+    });
+
+    it("is at its own row of two entries that differ only in their vias, and follows a change to it", () => {
+      const round = { ...later, via: [["a"], ["b"]] };
+      const straight = { ...later, via: [["a", "b"]] };
+      const timetable = loaded(
+        { entry: round, state: "later", round: 0 },
+        { entry: straight, state: "later", round: 0 },
+      );
+      const both = listRows(timetable, []);
+      expect(both).toHaveLength(2);
+      expect(placeOf(both, timetable, straight)).toBe(1);
+      expect(placeOf(both, timetable, round)).toBe(0);
+      const described = { ...straight, description: "the long way" };
+      const said: ListRow[] = [both[0]!, { entry: described, state: "later" }];
+      expect(followed(asking(open(straight), straight, described), said)).toEqual({
+        entry: described,
+        sent: null,
+      });
+    });
+  });
+});
