@@ -293,7 +293,11 @@ and each is worth a test.
   checked, locked and granted as far as the block before the one the train
   it names stands in, and that train's block is an idle obstacle as any.
   The one move that follows needs only the last transit, and it ends with one
-  train fewer: the two trains become one in the held block. While a join is
+  train fewer: the two trains become one in the held block. It is granted
+  only once the train stands in the block before, the held block's lock
+  stays with the train named, and until the request ends the train stays in
+  the check as one that has arrived in the block before, releasing nothing
+  ([#2134](https://github.com/rails49/rails49/issues/2134)). While a join is
   listed the train it names is granted no move, so an active one is frozen
   where it stands with what it holds
   ([#2132](https://github.com/rails49/rails49/issues/2132)).

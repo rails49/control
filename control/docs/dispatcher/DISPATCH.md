@@ -395,20 +395,41 @@ in, the held block.
   `route_chosen` and the request's `route` on `state/allocation` carry it
   whole. Route choice, the locks, the safety check and the moves run on the
   route up to the block before, as for a request that arrives there by the
-  end that leads to the held block. The last transit is not locked, the held
-  block stays locked to the train named, and no route passes through it.
+  end that leads to the held block. The held block stays locked to the
+  train named, and no route passes through it. A train already standing in
+  the block before, leaving it by `depart` into the held block, is admitted,
+  and its route is that block alone up to the last transit.
 - In the block before the train stands, with the request under way. The
   move into it is no last move (`last: false`), so the train takes the far
-  stop. Its far signal shows `stop` and no move is granted into the held
-  block.
+  stop. Its far signal shows `stop` until that move has ended.
+- **The last move** ([#2134](https://github.com/rails49/rails49/issues/2134)).
+  Then the last transit is locked to the train and aligned, and once it is
+  on `state/set` the move into the held block is granted at `caution`, and
+  `state/aspects` shows `caution` at that signal. It is the one move granted
+  into a block another train holds or that reads occupied; the held block's
+  lock stays with the train named. A held block or block before disputed or
+  out of use, a last transit another train holds or that conflicts with one
+  it holds, and power not `on` get no grant. `tc49/layout/move` follows with
+  `join: true` and `last: true`, and a person drives the train.
+- From the grant until the request ends, the move explains readings on both
+  sensors of the held block, and none of them disputes it. Nothing the train
+  holds is released, whatever its sensors read: `trains` keeps it in the
+  block before, `crossing` on the last transit, and `occupied` as at the
+  grant. It does not count as moving, so a drain does not wait for it, and
+  it asks for no second block. `cancel_wanted` for the request is dropped,
+  and the request's row on `state/allocation` carries `join_granted: true`.
+  A placement of the joining train, its own block included, or its removal
+  ends the request as it ends any request and releases the last transit. A
+  restart cancels it `revoked`, and the train comes up in the block before,
+  crossing the last transit, for a person to place.
 - From the join's admission to its end the train named is granted no move,
   none of its requests is launched, and nothing is published for them. The
   safety check holds it where it stands, with what it holds.
 - A placement of the train named in another block, or its removal, cancels
   the join `no_join` after `train_placed` or `train_removed`, as
   `cancel_wanted` cancels it. A placement in its own block leaves it.
-  `cancel_wanted`, a placement and a removal of the joining train end the
-  join as they end any request.
+  Before the last move is granted, `cancel_wanted`, a placement and a
+  removal of the joining train end the join as they end any request.
 
 ### Route selection
 
