@@ -100,6 +100,7 @@ from tc49.lib.invariants import (
     adr_0078_nothing_commits_without_power,
     adr_0079_holder_changes_by_release,
     adr_0079_manual_untaken_stands,
+    adr_0079_removal_releases,
     adr_0080_after_follows,
     adr_0080_listed_by_priority,
     adr_0080_placed_into_a_free_block,
@@ -1422,6 +1423,13 @@ HISTORY_CASES: list[tuple[Breaches, str, Rows, Messages, Messages]] = [
         {TAKEN: {"taken": {"single": "t-1"}}},
         [(TAKEN, {"taken": {}}), (TAKEN, {"taken": {"single": "t-2"}})],
         [(TAKEN, {"taken": {"single": "t-2"}})],
+    ),
+    (
+        adr_0079_removal_releases,
+        BENCH,
+        {TAKEN: {"taken": {"single": "t-1"}}},
+        [(TRAIN_REMOVED, {"train": "single"}), (TAKEN, {"taken": {}})],
+        [(TRAIN_REMOVED, {"train": "single"})],
     ),
     (
         adr_0080_listed_by_priority,
