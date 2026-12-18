@@ -34,8 +34,9 @@ export interface LookEditDetail {
   reason: string;
 }
 
-export function fire<T>(el: HTMLElement, type: string, detail: T) {
-  el.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true }));
+/** Dispatches `type` from `el`; false where a listener cancelled a `cancelable` one. */
+export function fire<T>(el: HTMLElement, type: string, detail: T, cancelable = false) {
+  return el.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true, cancelable }));
 }
 
 /** A press, with the Shift key a click or key press carried. */

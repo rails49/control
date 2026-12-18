@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
 import type SlInput from '@shoelace-style/shoelace/dist/components/input/input.js';
-import type { LookEditDetail } from './events.ts';
+import { fire, type LookEditDetail } from './events.ts';
 import { lookTheme } from './theme.ts';
 
 /**
@@ -92,8 +92,7 @@ export class LookEditCell extends LitElement {
     if (this.typed === undefined) return true;
     if (this.typed !== this.value) {
       const detail: LookEditDetail = { words: this.typed, reason: '' };
-      const event = new CustomEvent('look-edit', { detail, bubbles: true, composed: true, cancelable: true });
-      if (!this.dispatchEvent(event)) {
+      if (!fire(this, 'look-edit', detail, true)) {
         this.reason = detail.reason;
         return false;
       }
