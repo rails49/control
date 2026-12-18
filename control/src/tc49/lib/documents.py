@@ -33,7 +33,8 @@ a person sets them (`put_settings`, #1126), and the installation's when a
 person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
 `delete_timetable`, #1345). The dispatcher adds a train with no cars to a
-railroad's roster at a split (`add_train`, #2124). The `curves` app reads
+railroad's roster at a split (`add_train`, #2124), and joins one train into
+another at "joined" (`join`, #2135). The `curves` app reads
 every decoder, adds a measurement at each timed pass and puts a decoder's
 whole record at decoder setup (`decoders`, `add_measurement`, `put_decoder`, #1476,
 rails49/.github#116).
@@ -179,11 +180,17 @@ class Documents:
         )
         return kept_decoder(written, addr)
 
-    def add_train(self, railroad: str, name: str) -> None:
+    def add_train(
+        self, railroad: str, name: str, wanted: Callable[[], bool] = lambda: True
+    ) -> None:
         """Add a train called `name` with no cars to `railroad`'s roster,
         where it has none of that name (#2124). Waited for until the store
-        answers, as `add_measurement` is."""
-        self._asked(("rosters", railroad, "trains"), "POST", {"name": name})
+        answers, as `add_measurement` is, while `wanted()` holds: an add
+        no longer wanted when it would be sent again is a `ConnectionError`
+        (#2135)."""
+        self._asked(
+            ("rosters", railroad, "trains"), "POST", {"name": name}, wanted=wanted
+        )
 
     def put_decoder(self, decoder: Decoder) -> Decoder:
         """Keep `decoder` as the whole record of its address, and the
@@ -292,9 +299,11 @@ class Documents:
         method: str = "GET",
         body: dict[str, Any] | None = None,
         once: bool = False,
+        wanted: Callable[[], bool] = lambda: True,
     ) -> dict[str, Any]:
         """The store's answer to `method` at `path`, retried while it does
-        not answer, and `once` raised as a `ConnectionError` instead. `body`
+        not answer, and `once` raised as a `ConnectionError` instead. A
+        retry `wanted()` no longer holds for is a `ConnectionError` too. `body`
         is the document sent with a `PUT` or a `POST`. The route is given
         a level at a time and each is escaped: a name is one level, so a
         railroad called `a/b` is a name the store does not have rather than a
@@ -310,6 +319,8 @@ class Documents:
                 self._log(f"{where}: {away}, retrying in {backoff:.1f}s")
                 time.sleep(backoff)
                 backoff = min(backoff * 2, self._max_backoff_s)
+                if not wanted():
+                    raise ConnectionError(f"{where}: no longer wanted") from None
 
 
 class _Unanswered(Exception):
@@ -368,19 +379,40 @@ def _reason(answered: urllib.error.HTTPError) -> str:
 
 def adding_train(
     documents: Documents, railroad: str, log: Callable[[str], None]
-) -> Callable[[str], None]:
+) -> Callable[[str, Callable[[], bool]], None]:
     """How the dispatcher asks the store to add a train with no cars to
     `railroad`'s roster, for a split (#2128). It waits for a store that does
-    not answer, so the dispatcher calls it on a thread of its own. A request
-    the store refuses is said on `log`."""
+    not answer while the add is `wanted`, so the dispatcher calls it on a
+    thread of its own. A request the store refuses, and one no longer
+    wanted, is said on `log`."""
 
-    def add(name: str) -> None:
+    def add(name: str, wanted: Callable[[], bool]) -> None:
         try:
-            documents.add_train(railroad, name)
-        except (FileNotFoundError, ValueError) as refused:
+            documents.add_train(railroad, name, wanted)
+        except (ConnectionError, FileNotFoundError, ValueError) as refused:
             log(f"train '{name}' not added to the roster of '{railroad}': {refused}")
 
     return add
+
+
+def joining_trains(
+    documents: Documents, railroad: str, log: Callable[[str], None]
+) -> Callable[[str, str, str, str], bool]:
+    """How the dispatcher asks the store to join train `joined` into `train`
+    on `railroad`'s roster at "joined", naming the end of each that met the
+    other (#2135). One attempt, on the bus loop's own thread. Whether the
+    store joined them: a store that does not answer, or a join it refuses, is
+    False and said on `log`."""
+
+    def join(train: str, joined: str, end: str, joined_end: str) -> bool:
+        try:
+            documents.join(railroad, train, joined, end, joined_end, once=True)
+        except (ConnectionError, FileNotFoundError, ValueError) as no:
+            log(f"'{joined}' not joined into '{train}' on '{railroad}': {no}")
+            return False
+        return True
+
+    return join
 
 
 def reread_roster(

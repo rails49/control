@@ -17,7 +17,7 @@ import yaml
 from rails49_testing.ports import free_port
 
 from tc49.lib.decoders import Decoder, Measurement
-from tc49.lib.documents import Documents, adding_train, reread_roster
+from tc49.lib.documents import Documents, adding_train, joining_trains, reread_roster
 from tc49.lib.fast_clock import DAY_S, KeptClock
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
@@ -137,7 +137,7 @@ def test_a_train_added_is_on_the_roster_once_the_call_returns(
 def test_a_train_added_for_a_split_is_on_the_roster(url: str, root: Path) -> None:
     said: list[str] = []
 
-    adding_train(client(url), RAILROAD, said.append)("ore cars")
+    adding_train(client(url), RAILROAD, said.append)("ore cars", lambda: True)
 
     assert AssetStore(root).roster(RAILROAD).trains["ore cars"].cars == ()
     assert said == []
@@ -146,9 +146,26 @@ def test_a_train_added_for_a_split_is_on_the_roster(url: str, root: Path) -> Non
 def test_a_train_the_store_refuses_to_add_is_said(url: str) -> None:
     said: list[str] = []
 
-    adding_train(client(url), RAILROAD, said.append)("")
+    adding_train(client(url), RAILROAD, said.append)("", lambda: True)
 
     assert len(said) == 1 and "train '' not added" in said[0]
+
+
+def test_an_add_no_longer_wanted_is_not_sent_again_and_is_said() -> None:
+    """A train joined before the store answered its add (#2135)."""
+    said: list[str] = []
+    asked: list[None] = []
+
+    def wanted() -> bool:
+        asked.append(None)
+        return len(asked) < 3
+
+    adding_train(client(f"http://127.0.0.1:{free_port()}"), RAILROAD, said.append)(
+        "ore cars", wanted
+    )
+
+    assert len(asked) == 3
+    assert len(said) == 1 and "no longer wanted" in said[0]
 
 
 ONE = Measurement(
@@ -327,6 +344,44 @@ def test_a_join_made_once_raises_where_no_store_answers() -> None:
 def test_a_join_the_store_refuses_is_raised(url: str) -> None:
     with pytest.raises(ValueError, match="no train"):
         client(url).join(RAILROAD, "atlantis", "freight", "rear", "head")
+
+
+def test_a_join_at_joined_is_written_and_answers_true(url: str, root: Path) -> None:
+    said: list[str] = []
+
+    joined = joining_trains(client(url), RAILROAD, said.append)(
+        "arriver", "freight", "rear", "head"
+    )
+
+    assert joined is True
+    assert "freight" not in AssetStore(root).roster(RAILROAD).trains
+    assert said == []
+
+
+def test_a_join_at_joined_with_no_store_answering_is_false_and_said() -> None:
+    """One attempt and no wait: the bus loop asks this on its own thread."""
+    said: list[str] = []
+    documents = client(f"http://127.0.0.1:{free_port()}")
+
+    assert (
+        joining_trains(documents, RAILROAD, said.append)(
+            "arriver", "freight", "rear", "head"
+        )
+        is False
+    )
+    assert len(said) == 1 and "not joined" in said[0]
+
+
+def test_a_join_at_joined_the_store_refuses_is_false_and_said(url: str) -> None:
+    said: list[str] = []
+
+    assert (
+        joining_trains(client(url), RAILROAD, said.append)(
+            "atlantis", "freight", "rear", "head"
+        )
+        is False
+    )
+    assert len(said) == 1 and "no train" in said[0]
 
 
 def test_the_roster_read_again_is_the_stores(url: str, root: Path) -> None:

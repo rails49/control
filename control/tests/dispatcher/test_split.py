@@ -352,7 +352,9 @@ def test_the_new_train_takes_the_first_name_no_train_has() -> None:
     assert picture(assembly)["locks"]["yard_w"] == "freight_1 cars (2)"
 
 
-def with_store(add_train: Callable[[str], None]) -> tuple[InProcessBus, list[Payload]]:
+def with_store(
+    add_train: Callable[[str, Callable[[], bool]], None],
+) -> tuple[InProcessBus, list[Payload]]:
     """A dispatcher on `crossover-yard` with `freight_1` placed in `yard_w`
     and marked, that asks the store to add a train through `add_train`; and
     every `train_placed` it publishes from then on."""
@@ -377,7 +379,7 @@ def with_store(add_train: Callable[[str], None]) -> tuple[InProcessBus, list[Pay
 
 def test_the_store_is_asked_to_add_the_new_train_once_for_each_split() -> None:
     asked: queue.SimpleQueue[str] = queue.SimpleQueue()
-    bus, _placed = with_store(asked.put)
+    bus, _placed = with_store(lambda name, _wanted: asked.put(name))
 
     bus.publish(PLACEMENT_WANTED, {"train": "freight_1", "block": "up_w"})
     bus.publish(SPLIT_WANTED, {"train": "freight_1", "split": True})
@@ -395,7 +397,7 @@ def test_a_store_that_does_not_answer_holds_up_no_split() -> None:
     asked = threading.Event()
     answer = threading.Event()
 
-    def add_train(_name: str) -> None:
+    def add_train(_name: str, _wanted: Callable[[], bool]) -> None:
         asked.set()
         answer.wait()
 
