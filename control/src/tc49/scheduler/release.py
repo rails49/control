@@ -175,8 +175,8 @@ The rules, in the words of #1345 and #1363:
 - **No retry.** A rejected or cancelled entry is not released again in its
   round. No entry is skipped for being late.
 - **Restart.** The first clock row gives the time. The phase, `stop` and
-  each entry's round and state come from the retained row (`restarted`). A train `stop.trains` did not yet name is not added
-  after a restart.
+  each entry's round and state come from the retained row (`restarted`). A
+  train `stop.trains` did not yet name is not added after a restart.
 
 `State` applies Next round, Due, Order and Skipped when it is made. So every state
 holds them, and a function here only makes the new state, with `replace` or
@@ -739,7 +739,7 @@ def starts(state: State) -> bool:
     """Whether a person's start is taken, which the scheduler does by calling
     `started` and asking for the clock to be set to `clock`: the timetable
     is `starting` or `stopped`, whatever power reads and wherever its trains
-    stand. In `running`, and with no timetable loaded, the answer is no."""
+    stand."""
     return state.timetable is not None and state.phase in (STARTING, STOPPED)
 
 

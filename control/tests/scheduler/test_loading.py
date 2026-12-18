@@ -756,6 +756,29 @@ def test_no_request_goes_for_a_train_in_place_off_the_layout_or_under_way() -> N
     assert seen == []
 
 
+def test_a_train_crossing_out_of_its_start_block_is_sent() -> None:
+    """`freight_1` is named in `yard_w`, its start block, as it would stand
+    in place there, but crosses `west_ladder`, so it is not in place."""
+    bus = standing(Store(evening()))
+    load(bus)
+    say(
+        bus,
+        ALLOCATION,
+        {
+            "trains": STANDING_AT_STOP,
+            "crossing": {"freight_1": "west_ladder.to_dn"},
+            "occupied": {},
+            "locks": {},
+            "requests": [],
+        },
+    )
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert sorted(one["train"] for one in payloads(seen)) == ["express_2", "freight_1"]
+
+
 def test_a_train_in_its_start_block_pointing_the_other_way_is_sent() -> None:
     """`freight_1` is recorded in `yard_w` facing `B-to-A` led by its head,
     and stands there facing `A-to-B` led by its head."""
@@ -913,9 +936,16 @@ def test_a_rejected_or_cancelled_request_is_followed_by_nothing(ending: str) -> 
     assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
 
 
-def test_nothing_follows_a_request_still_out_when_the_timetable_starts() -> None:
+@pytest.mark.parametrize("then", [START_WANTED, TIMETABLE_WANTED])
+def test_nothing_follows_a_request_still_out_when_the_timetable_starts_or_loads(
+    then: str,
+) -> None:
+    """Started, or `evening` loaded again, before the request completes."""
     bus = sent_to_up_w(AT_UP_W)
-    say(bus, START_WANTED, {})
+    if then == START_WANTED:
+        say(bus, START_WANTED, {})
+    else:
+        load(bus)
     arrive(bus)
     seen = heard(bus, FACING)
 

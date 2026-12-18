@@ -1537,8 +1537,8 @@ payload is read defensively, and one that fails the read is dropped.
   whatever power reads and wherever its trains stand: the scheduler
   publishes `tc49/layout/clock_wanted` with the timetable's start time on
   day 0, or with `stop.at` where the row has `stop`, and the phase is
-  `running`. It is the only way a timetable starts. No train is sent or
-  turned. Dropped in `running` and where none is loaded
+  `running`. It is the only way a timetable starts, and it sends and turns
+  no train. Dropped in `running` and where none is loaded
   ([#1353](https://github.com/rails49/control/issues/1353), [#1674](https://github.com/rails49/control/issues/1674), [#2118](https://github.com/rails49/rails49/issues/2118)).
 - `tc49/schedule/timetable_stop_wanted` — browser-writable — no fields: a
   page sends `{}`. Not retained. Stops the loaded timetable while its phase
@@ -1554,9 +1554,11 @@ payload is read defensively, and one that fails the read is dropped.
   train on the layout that has a start block, is not in place and has no
   request in flight, the scheduler submits one ordinary
   `request_submitted`, composed as a drag is. Its `dest` is the one arrival
-  end that leaves the train pointing as recorded: where the train's leading
-  end is the recorded one, `<block>.A` for a recorded `A-to-B` and
-  `<block>.B` for `B-to-A`; where it is not, the other end. Nothing
+  end that leaves the train pointing as recorded: where the end the train
+  leads with as it leaves is the recorded one, `<block>.A` for a recorded
+  `A-to-B` and `<block>.B` for `B-to-A`; where it is not, the other end. A
+  train whose nose is at the buffer of a terminal block leaves led by its
+  other end, since the scheduler turns it as its move out is granted. Nothing
   follows a rejection or a cancellation. Where such a request completes and
   the train's leading end is not the recorded one, the scheduler turns the
   train in one `state/facing` row, as `reversal_wanted` does, so its facing

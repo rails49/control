@@ -134,7 +134,7 @@ it moves the timetable's time by, `said_clock`; and, at a restart, the name
 on its own retained row, `loaded_timetable`, and the requests the
 allocation lists, `listed_requests`. One more gesture, `wanted_start`,
 starts the loaded timetable, `wanted_stop` stops it (#1673), and
-`wanted_to_start` sends its trains to their start blocks (#2118).
+`wanted_to_start` sends its trains to their start blocks.
 """
 
 import math
@@ -343,7 +343,7 @@ def wanted_stop(payload: object) -> bool:
 def wanted_to_start(payload: object) -> bool:
     """Whether a `tc49/schedule/timetable_to_start_wanted` payload is the
     gesture: a mapping. It has no fields, and one given any is read the
-    same (#2118)."""
+    same."""
     return isinstance(payload, dict)
 
 
