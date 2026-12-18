@@ -941,9 +941,9 @@ The drag is **filter-free**: the panel never grays out targets or pre-judges
 fit or reachability. Every drop submits, the dispatcher stays the sole
 feasibility authority, and a rejection renders at the request's endpoints
 with its reason spelled out (`no_fit`, `no_entry`, `unreachable`,
-`no_origin`, `crossing`, `wrong_origin`, `unknown_train`, `unknown_block`,
-`malformed`). `crossing` reads "the train is between two blocks: place it
-first"; when it is sent is in [BUS.md](../../../bus/docs/BUS.md). `no_origin` is a train that is known but off the layout
+`no_origin`, `crossing`, `wrong_origin`, `no_cars`, `unknown_train`,
+`unknown_block`, `malformed`). `crossing` reads "the train is between two
+blocks: place it first"; `no_cars` reads "the train has no cars"; when it is sent is in [BUS.md](../../../bus/docs/BUS.md). `no_origin` is a train that is known but off the layout
 ([ADR-0039](../adr/0039-a-train-may-be-off-the-layout.md)); a drag of the
 canvas cannot ask for one — a train off the layout has no marker to pick up,
 and the scheduler drops a gesture it cannot compose a departure end for — so
