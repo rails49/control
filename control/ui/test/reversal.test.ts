@@ -94,6 +94,7 @@ describe("what the right-click offers", () => {
     expect(offered(shell)).toEqual([
       { label: "Turn around", greyed: false },
       { label: "Front at other end", greyed: false },
+      { label: "Split", greyed: false },
       { label: "Cancel request", greyed: true },
     ]);
   });
@@ -135,8 +136,62 @@ describe("what the right-click offers", () => {
     expect(offered(shell)).toEqual([
       { label: "Turn around", greyed: true },
       { label: "Front at other end", greyed: true },
+      { label: "Split", greyed: false },
       { label: "Cancel request", greyed: false },
     ]);
+  });
+});
+
+/** Which trains are marked "Split" is `state/allocation`'s `split`; the item
+ *  writes the opposite for the train (#2141). */
+describe("choosing Split", () => {
+  /** Whether the menu's "Split" row is checked. */
+  function checked(shell: TcApp): boolean {
+    const menu = running(shell).renderRoot.querySelector("tc-menu")!;
+    return [...menu.renderRoot.querySelectorAll("sl-menu-item")].find(
+      (row) => row.querySelector("span")!.textContent!.trim() === "Split",
+    )!.checked;
+  }
+
+  it("writes split true for a train split does not list", async () => {
+    const shell = await standing();
+    await clicked(shell, MIDDLE.a);
+    expect(checked(shell)).toBe(false);
+    await chose(shell, "Split");
+
+    expect(written()).toEqual([
+      { topic: "tc49/dispatch/split_wanted", payload: { train: "goods", split: true } },
+    ]);
+    expect(offered(shell)).toEqual([]);
+  });
+
+  it("is checked for a train split lists, and writes split false", async () => {
+    const shell = await joined();
+    await said(shell, ALLOCATION, { ...picture(), split: ["goods"] });
+    await clicked(shell, MIDDLE.a);
+    expect(checked(shell)).toBe(true);
+    await chose(shell, "Split");
+
+    expect(written()).toEqual([
+      { topic: "tc49/dispatch/split_wanted", payload: { train: "goods", split: false } },
+    ]);
+  });
+
+  /** A train crossing has been granted a move out of its block; one with a
+   *  waiting request has not. */
+  it("is greyed while crossing names the train, and writes nothing", async () => {
+    const shell = await joined();
+    await said(shell, ALLOCATION, {
+      ...picture([
+        { id: "r1", train: "goods", depart: "a.B", dest: ["b.A"], route: ["a", "b"] },
+      ]),
+      crossing: { goods: "a.B-to-b.A" },
+    });
+    await clicked(shell, MIDDLE.a);
+    expect(offered(shell)).toContainEqual({ label: "Split", greyed: true });
+    await chose(shell, "Split");
+
+    expect(written()).toEqual([]);
   });
 });
 
@@ -232,7 +287,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the train leaves the block it was opened over", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(3);
+    expect(offered(shell)).toHaveLength(4);
 
     await said(shell, ALLOCATION, {
       trains: { goods: "b" },
@@ -252,7 +307,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the session goes", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(3);
+    expect(offered(shell)).toHaveLength(4);
 
     Broker.last!.closes();
     await settled(shell);
@@ -266,7 +321,7 @@ describe("a menu the run has outlived", () => {
   it("takes it down when the app loads another railroad", async () => {
     const shell = await standing();
     await clicked(shell, MIDDLE.a);
-    expect(offered(shell)).toHaveLength(3);
+    expect(offered(shell)).toHaveLength(4);
 
     await loads(shell, "other");
 

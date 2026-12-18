@@ -69,6 +69,7 @@ import {
   pointWanted,
   reorderWanted,
   reversal,
+  splitWanted,
   type Frame,
 } from "../model/trace.js";
 import { panelStyles } from "./tc-panel.styles.js";
@@ -96,6 +97,7 @@ interface Clicked {
  *  handler cannot drift apart. */
 const TURN_AROUND = "turn-around";
 const FRONT_AT_OTHER_END = "front-at-other-end";
+const SPLIT = "split";
 const CANCEL_REQUEST = "cancel-request";
 
 @customElement("tc-panel")
@@ -345,11 +347,12 @@ export class TcPanel extends LitElement {
   }
 
   /**
-   * The three items the panel offers, each greyed by whether that train has
-   * a request in flight: the panel's only pre-judgement of a gesture, against
-   * the filter-free drag where every drop submits (ui/PANEL.md). "Turn
-   * around" and "Front at other end" are greyed while it has one and "Cancel
-   * request" while it has none (ADR-0049).
+   * The four items the panel offers. "Turn around" and "Front at other end"
+   * are greyed while the train has a request in flight and "Cancel request"
+   * while it has none (ADR-0049), against the filter-free drag where every
+   * drop submits (ui/PANEL.md). "Split" is checked where `state/allocation`'s
+   * `split` lists the train, and greyed while a move out of its block is
+   * granted.
    * "Turn around" and not "Reverse", which is the throttle's word, this
    * moving nothing.
    *
@@ -363,14 +366,21 @@ export class TcPanel extends LitElement {
     return [
       { label: "Turn around", action: TURN_AROUND, disabled: busy },
       { label: "Front at other end", action: FRONT_AT_OTHER_END, disabled: busy },
+      {
+        label: "Split",
+        action: SPLIT,
+        checked: this.panel.split(at.train),
+        disabled: this.panel.crosses(at.train),
+      },
       { label: "Cancel request", action: CANCEL_REQUEST, disabled: !busy },
     ];
   }
 
   /** Chosen: one `reversal_wanted` naming the train, the scheduler flipping
    *  its facing and the arrow following; one `leading_end_wanted` naming the
-   *  train, the scheduler changing its leading end and the dot following; or
-   *  one `cancel_wanted` naming the train's first request, the lit route going
+   *  train, the scheduler changing its leading end and the dot following; one
+   *  `split_wanted` with the opposite of the train's mark; or one
+   *  `cancel_wanted` naming the train's first request, the lit route going
    *  out when the dispatcher's picture drops it and those chained after it. */
   private chose(event: CustomEvent<string>): void {
     const train = this.menu?.train;
@@ -378,6 +388,9 @@ export class TcPanel extends LitElement {
     if (train === undefined) return;
     if (event.detail === TURN_AROUND) this.session?.send(reversal(train));
     if (event.detail === FRONT_AT_OTHER_END) this.session?.send(leadingEnd(train));
+    if (event.detail === SPLIT && this.panel !== null) {
+      this.session?.send(splitWanted(train, !this.panel.split(train)));
+    }
     if (event.detail === CANCEL_REQUEST) {
       const id = this.panel?.firstRequest(train) ?? null;
       if (id !== null) this.session?.send(cancellation(id));
