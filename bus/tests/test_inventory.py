@@ -159,6 +159,7 @@ def test_a_move_names_the_train_the_transit_and_the_block_and_no_speed() -> None
         "transit",
         "into",
         "last",
+        "join",
     )
 
 

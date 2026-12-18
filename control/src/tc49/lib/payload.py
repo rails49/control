@@ -1233,13 +1233,15 @@ class Command:
     which transit, into which block, and `last`, whether that block is the
     last of the route of the train's request, so that the request ends with
     this move (#1681). It states no speed: `layout` works out every speed
-    itself (#1659, #1664)."""
+    itself (#1659, #1664). `join`: the move is the last of a join, which a
+    person drives (#2130)."""
 
     train: str
     connection: str
     transit: str
     into: str
     last: bool
+    join: bool = False
 
     @property
     def transit_id(self) -> str:
@@ -1260,17 +1262,23 @@ def command(payload: object) -> Command | None:
     there is to read in a payload.
 
     A payload whose `last` is not a boolean commands none, as one with no
-    `into` commands none (#1681).
+    `into` commands none (#1681). `join` may be left out, which reads as
+    false; one that is there and not a boolean commands none.
     """
     if not isinstance(payload, dict):
         return None
     fields = cast(dict[str, object], payload)
     named = [fields.get(key) for key in ("train", "connection", "transit", "into")]
     last = fields.get("last")
-    if not all(isinstance(name, str) for name in named) or not isinstance(last, bool):
+    join = fields.get("join", False)
+    if (
+        not all(isinstance(name, str) for name in named)
+        or not isinstance(last, bool)
+        or not isinstance(join, bool)
+    ):
         return None
     train, connection, transit, into = cast(list[str], named)
-    return Command(train, connection, transit, into, last)
+    return Command(train, connection, transit, into, last, join)
 
 
 @dataclass(frozen=True)

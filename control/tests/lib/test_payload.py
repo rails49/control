@@ -1107,7 +1107,7 @@ def test_a_command_reads_as_the_train_the_transit_and_the_block_entered() -> Non
     the connection stands beside a bare transit, and whether the two name
     anything on this railroad is the layout's question and not this one."""
     assert command(MOVE_INTO_DN_W) == Command(
-        "freight_1", "west_ladder", "to_dn", "dn_w", False
+        "freight_1", "west_ladder", "to_dn", "dn_w", False, False
     )
 
 
@@ -1121,6 +1121,22 @@ def test_a_command_reads_whether_the_request_ends_in_the_block_entered() -> None
     assert going_on is not None and going_on.last is False
 
 
+def test_a_command_reads_whether_it_is_the_last_move_of_a_join() -> None:
+    """`join` is optional, and absent means false."""
+    joining = command(MOVE_INTO_DN_W | {"join": True})
+    plain = command(MOVE_INTO_DN_W | {"join": False})
+    absent = command(MOVE_INTO_DN_W)
+
+    assert joining is not None and joining.join is True
+    assert plain is not None and plain.join is False
+    assert absent is not None and absent.join is False
+
+
+@pytest.mark.parametrize("join", ["true", "", 1, 0, None])
+def test_a_command_whose_join_is_not_a_boolean_reads_as_none(join: object) -> None:
+    assert command(MOVE_INTO_DN_W | {"join": join}) is None
+
+
 def test_a_command_names_its_transit_qualified() -> None:
     """The command states the transit bare beside its connection, and the
     layout names it `<connection>.<transit>`: `transit_id` is that name, so a
@@ -1132,14 +1148,15 @@ def test_a_command_names_its_transit_qualified() -> None:
 
 def test_a_command_has_no_speed() -> None:
     """`layout` works out every speed itself (#1659), so a command carries
-    the four names, whether the request ends there, and nothing else (#1664,
-    #1681)."""
+    the four names, whether the request ends there, whether it is a join's,
+    and nothing else (#1664, #1681)."""
     assert [field.name for field in fields(Command)] == [
         "train",
         "connection",
         "transit",
         "into",
         "last",
+        "join",
     ]
 
 
