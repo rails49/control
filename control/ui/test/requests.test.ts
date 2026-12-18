@@ -164,13 +164,14 @@ describe("tc-requests", () => {
 
   /** The list is a table (#1393): the same columns with a timetable or
    *  without, the action's unlabelled. */
-  it("heads its columns Time, Train, To and State", async () => {
+  it("heads its columns Time, Train, To, Via and State", async () => {
     const element = await list(ROWS);
     const headings = [...element.renderRoot.querySelectorAll(".columns > *")];
     expect(headings.map((cell) => cell.textContent!.trim())).toEqual([
       "Time",
       "Train",
       "To",
+      "Via",
       "State",
       "",
     ]);
@@ -185,6 +186,7 @@ describe("tc-requests", () => {
       "Time",
       "Train",
       "To",
+      "Via",
       "State",
       "",
     ]);

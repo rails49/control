@@ -12,7 +12,7 @@
  *
  * The rows are a table
  * ([#1393](https://github.com/rails49/control/issues/1393)), one row per
- * entry or request, under the column headings Time, Train, To,
+ * entry or request, under the column headings Time, Train, To, Via,
  * State and an unlabelled action column, the same with a
  * timetable or without. With no rows the headings are drawn, and "no
  * requests" or "no entries" under them. The headings stay at the top of
@@ -174,6 +174,7 @@ export class TcRequests extends LitElement {
           <span class="time">Time</span>
           <span class="train">Train</span>
           <span class="way">To</span>
+          <span class="via">Via</span>
           <span class="state">State</span>
           <span class="action"></span>
         </div>

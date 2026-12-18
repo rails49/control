@@ -3,10 +3,10 @@
  * "waits for" line under a refused request. The list draws the table, its
  * column headings and the open row, and puts these in each row.
  *
- * The cells are Time, Train, To, State and the action, in that order, each
- * a `span` named for its column (`.time`, `.train`, `.way`, `.state`,
- * `.action`). A row has all five, empty where it has nothing for one. An
- * entry's dwell and description are not shown (#2147).
+ * The cells are Time, Train, To, Via, State and the action, in that order,
+ * each a `span` named for its column (`.time`, `.train`, `.way`, `.via`,
+ * `.state`, `.action`). A row has all six, empty where it has nothing for
+ * one. An entry's dwell and description are not shown (#2147).
  *
  * - **Time**: the entry's, on an entry's row and on a request an entry went
  *   out as. A request no entry went out as has none.
@@ -14,9 +14,10 @@
  *   #1410).
  * - **To**: `→ <ends>` for an entry, `turn` for a turn-round,
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
- *   earlier one is no longer listed. Ends are joined with `, `. A request
- *   with vias adds ` via ` and its vias in the entry editor's words: the
- *   ends of one via joined with `, `, and vias with ` > `.
+ *   earlier one is no longer listed. Ends are joined with `, `.
+ * - **Via**: the entry's or the request's vias in the entry editor's words:
+ *   the ends of one via joined with `, `, and vias with ` > `. Empty where
+ *   there are none.
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
  *   and `cancelling — stops in <block>, or place the train` while the
  *   dispatcher holds its cancel (#1115, #1596).
@@ -63,14 +64,12 @@ export function cells(
       : request.cancelling === undefined
         ? request.state
         : `cancelling — stops in ${request.cancelling}, or place the train`;
-  const to =
-    request === undefined
-      ? way(entry!)
-      : `${start(request.from)}→ ${ends(request.to)}${through(request.via)}`;
+  const to = request === undefined ? way(entry!) : `${start(request.from)}→ ${ends(request.to)}`;
   return html`
     <span class="time">${entry?.at}</span>
     <span class="train">${dot(colour)}${request?.train ?? entry?.train}</span>
     <span class="way">${to}</span>
+    <span class="via">${viaWords((entry ?? request)?.via ?? [])}</span>
     <span class="state">${said}</span>
     <span class="action">${request === undefined ? nothing : buttons(request, actions)}</span>
   `;
@@ -93,11 +92,6 @@ function way(entry: Entry): string {
  *  has no start. */
 function start(from: readonly string[]): string {
   return from.length === 0 ? "" : `${ends(from)} `;
-}
-
-/** A request's vias after the word "via", and nothing on one with none. */
-function through(via: readonly (readonly string[])[] | undefined): string {
-  return via === undefined ? "" : ` via ${viaWords(via)}`;
 }
 
 function ends(at: readonly string[]): string {

@@ -668,6 +668,7 @@ describe("tc-requests with a timetable", () => {
       "Time",
       "Train",
       "To",
+      "Via",
       "State",
       "",
     ]);
@@ -697,7 +698,7 @@ describe("tc-requests with a timetable", () => {
     expect(element.renderRoot.querySelector(".table > .hint")!.textContent!.trim()).toBe(
       "no entries",
     );
-    expect(element.renderRoot.querySelectorAll(".columns > *")).toHaveLength(5);
+    expect(element.renderRoot.querySelectorAll(".columns > *")).toHaveLength(6);
   });
 
   it.each(["ended", "rejected", "cancelled", "skipped"] as const)(
