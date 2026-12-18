@@ -196,6 +196,12 @@ export function leadingEnd(train: string): Frame {
   return { topic: LEADING_END_WANTED, payload: { train } };
 }
 
+/** A `split_wanted` frame: mark the train "Split" where `split` is true, or
+ *  take the mark off. */
+export function splitWanted(train: string, split: boolean): Frame {
+  return { topic: SPLIT_WANTED, payload: { train, split } };
+}
+
 /** An `entry_wanted` frame: change one entry of the loaded timetable, or
  *  delete it where `now` is `null`. Entries carry no id, so `was` is the entry
  *  as `state/timetable` lists it, with the document's fields only. The key
