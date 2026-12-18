@@ -880,6 +880,16 @@ def test_a_placement_on_a_route_counts_from_the_visit_the_mover_is_at() -> None:
     assert breaches_over(free, LOOPS, in_cw, [placed("t2", "C3a")])
 
 
+def test_a_placement_onto_another_train_s_residue_is_into_a_free_block() -> None:
+    """t3 is not placed, so its lock on C1 is residue (#2153). t1's lock on
+    A1 still refuses t2."""
+    free = adr_0080_placed_into_a_free_block
+    rows = looped(4, {"A1": "t1", "C1": "t3"}, trains={"t1": "A1", "t2": "C6"})
+
+    assert breaches_over(free, LOOPS, rows, [placed("t2", "C1")]) == []
+    assert breaches_over(free, LOOPS, rows, [placed("t2", "A1")])
+
+
 def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:
     """t1 leaves C1 into CW, round the loop through A1 and back over the same
     transit into C1. Crossing it the first time with both of CW's sensors
