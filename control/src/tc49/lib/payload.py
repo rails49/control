@@ -1235,6 +1235,27 @@ def split_wanted(payload: object) -> SplitWanted | None:
 
 
 @dataclass(frozen=True)
+class TrainJoined:
+    """What a `train_joined` event states (#2135): `train`, the joining
+    train, took `block`, and `joined`, the train it joined, is gone."""
+
+    train: str
+    joined: str
+    block: str
+
+
+def train_joined(payload: object) -> TrainJoined | None:
+    """The join the event states, or None where it states none."""
+    if not isinstance(payload, dict):
+        return None
+    fields = cast(dict[str, object], payload)
+    named = (fields.get("train"), fields.get("joined"), fields.get("block"))
+    if not all(isinstance(each, str) for each in named):
+        return None
+    return TrainJoined(*cast(tuple[str, str, str], named))
+
+
+@dataclass(frozen=True)
 class Command:
     """What a `move` command states: which train, over which connection's
     which transit, into which block, and `last`, whether that block is the
