@@ -189,3 +189,27 @@ describe("an item that does not apply just now", () => {
     expect(open!.disabled).toBe(false);
   });
 });
+
+describe("a checkable item", () => {
+  it("is drawn checked or unchecked, and a plain item is not checkable", async () => {
+    const [on, off, plain] = await drawn({ x: 10, y: 10 }, [
+      { label: "Split", action: "split", checked: true },
+      { label: "Split", action: "split", checked: false },
+      { label: "Turn around", action: "turn-around" },
+    ]);
+    expect([on!.getAttribute("type"), on!.hasAttribute("checked")]).toEqual(["checkbox", true]);
+    expect([off!.getAttribute("type"), off!.hasAttribute("checked")]).toEqual(["checkbox", false]);
+    expect(plain!.getAttribute("type")).toBe("normal");
+  });
+
+  it("chooses nothing while it is disabled", async () => {
+    const [greyed] = await drawn({ x: 10, y: 10 }, [
+      { label: "Split", action: "split", checked: false, disabled: true },
+    ]);
+    const menu = document.querySelector("tc-menu:last-of-type")!;
+    let chose = 0;
+    menu.addEventListener("menu-action", () => (chose += 1));
+    greyed!.click();
+    expect(chose).toBe(0);
+  });
+});
