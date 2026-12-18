@@ -12,15 +12,15 @@
  *
  * The rows are a table
  * ([#1393](https://github.com/rails49/control/issues/1393)), one row per
- * entry or request, under the column headings Time, Train, To, Dwell,
- * Description, State and an unlabelled action column, the same with a
+ * entry or request, under the column headings Time, Train, To,
+ * State and an unlabelled action column, the same with a
  * timetable or without. With no rows the headings are drawn, and "no
  * requests" or "no entries" under them. The headings stay at the top of
  * what scrolls. A row's cells and its "waits for" line are
  * `requests-row.ts`'s.
  *
  * With no timetable loaded the rows are the requests, in the order the
- * dispatcher serves them, with Time, Dwell and Description empty. A refused
+ * dispatcher serves them, with Time empty. A refused
  * request has a line under its row that says which train it waits for
  * (#1114). An underway row whose cancel the dispatcher holds says where the
  * train stops in place of `underway`, and its cancel is off until the row
@@ -31,18 +31,17 @@
  * With a timetable loaded the rows are the requests in the dispatcher's
  * order, then the entries still to come, then the entries that are done
  * (`listRows` in `model/timetable.ts`, #1669). An entry whose request the
- * dispatcher lists is that request's row with the entry's time, dwell and
- * description. A row that is ended, rejected, cancelled or skipped is
- * dimmed. The stylesheet shows Dwell and Description where the list is
- * wide. Each time the timetable is handed in, the list is scrolled to the
+ * dispatcher lists is that request's row with the entry's time. A row
+ * that is ended, rejected, cancelled or skipped is dimmed. An entry's dwell
+ * and description are not shown (#2147). Each time the timetable is handed in, the list is scrolled to the
  * row of its newest entry: one just recorded, or the one that went out last
  * (`newest` and `rowOf` in `model/timetable.ts`). It is not scrolled for an
  * entry that ends, or while a row is open.
  *
  * A tap on an entry's row opens it
  * ([#1358](https://github.com/rails49/control/issues/1358)): `tc-entry` is
- * drawn under the row's line, with the entry's time, arrival ends, dwell
- * and description and a Delete. The view hands this the railroad's block
+ * drawn under the row's line, with the entry's time, arrival ends and
+ * vias and a Delete. The view hands this the railroad's block
  * names, and this hands them to `tc-entry`, which refuses arrival ends at a
  * block the railroad does not have. One row is open at a time and a tap on
  * the open row closes it. A request no entry went out as does not open.
@@ -175,8 +174,6 @@ export class TcRequests extends LitElement {
           <span class="time">Time</span>
           <span class="train">Train</span>
           <span class="way">To</span>
-          <span class="dwell">Dwell</span>
-          <span class="description">Description</span>
           <span class="state">State</span>
           <span class="action"></span>
         </div>

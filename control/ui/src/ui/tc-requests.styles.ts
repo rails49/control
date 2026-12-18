@@ -14,8 +14,8 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * heading keeps its height and stays in view, and the table scrolls under it
  * in what is left of the list's height.
  *
- * The rows are a table (#1393): columns Time, Train, To, Dwell, Description,
- * State and the action, under a row of column headings that stays at the top
+ * The rows are a table (#1393): columns Time, Train, To, State and the
+ * action, under a row of column headings that stays at the top
  * of what scrolls. Every row takes the table's columns (CSS subgrid), so the
  * cells line up with the headings. A row is one line. The train's name has a
  * dot in its colour before it (#1410). The Train column is at
@@ -37,11 +37,6 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * open. A waiting row takes the grab cursor, being something to drag into
  * another place; any other row takes none. A row that is not picked up
  * scrolls the list under a finger.
- *
- * Dwell and Description, headings and cells, are in the markup at any width
- * and shown where the list is 34rem wide or more, the table having their
- * columns only there. The width is the list's own, read with a container
- * query, since a person sets the pane's width (#1344).
  */
 export const requestsStyles = css`
   :host {
@@ -157,36 +152,6 @@ export const requestsStyles = css`
     grid-column: action;
     align-self: center;
     display: flex;
-  }
-
-  /* Not shown in a narrow list. */
-  .dwell,
-  .description {
-    display: none;
-    font-size: 0.7rem;
-    color: var(--hint);
-    overflow-wrap: anywhere;
-  }
-
-  .dwell {
-    grid-column: dwell;
-  }
-
-  .description {
-    grid-column: description;
-  }
-
-  @container (min-width: 34rem) {
-    .table {
-      grid-template-columns:
-        [time] auto [train] fit-content(30%) [way] 1fr [dwell] auto [description] 1fr
-        [state] auto [action] auto;
-    }
-
-    .dwell,
-    .description {
-      display: block;
-    }
   }
 
   /* Which train it waits for, a line per sentence, under the row from the

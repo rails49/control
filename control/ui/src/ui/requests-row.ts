@@ -3,13 +3,13 @@
  * "waits for" line under a refused request. The list draws the table, its
  * column headings and the open row, and puts these in each row.
  *
- * The cells are Time, Train, To, Dwell, Description, State and the action,
- * in that order, each a `span` named for its column (`.time`, `.train`,
- * `.way`, `.dwell`, `.description`, `.state`, `.action`). A row has all
- * seven, empty where it has nothing for one.
+ * The cells are Time, Train, To, State and the action, in that order, each
+ * a `span` named for its column (`.time`, `.train`, `.way`, `.state`,
+ * `.action`). A row has all five, empty where it has nothing for one. An
+ * entry's dwell and description are not shown (#2147).
  *
- * - **Time, Dwell, Description**: the entry's, on an entry's row and on a
- *   request an entry went out as. A request no entry went out as has none.
+ * - **Time**: the entry's, on an entry's row and on a request an entry went
+ *   out as. A request no entry went out as has none.
  * - **Train**: the row's train, after a dot in its colour (`train-dot.ts`,
  *   #1410).
  * - **To**: `→ <ends>` for an entry, `turn` for a turn-round,
@@ -50,7 +50,7 @@ export interface RowActions {
   cancel(id: string): void;
 }
 
-/** The row's seven cells, its train's dot in `colour`: the train's colour in
+/** The row's five cells, its train's dot in `colour`: the train's colour in
  *  the trains read, `undefined` for a train missing from it. */
 export function cells(
   { entry, state, request }: ListRow,
@@ -71,8 +71,6 @@ export function cells(
     <span class="time">${entry?.at}</span>
     <span class="train">${dot(colour)}${request?.train ?? entry?.train}</span>
     <span class="way">${to}</span>
-    <span class="dwell">${entry?.dwell ? `${entry.dwell} min` : nothing}</span>
-    <span class="description">${entry?.description}</span>
     <span class="state">${said}</span>
     <span class="action">${request === undefined ? nothing : buttons(request, actions)}</span>
   `;
