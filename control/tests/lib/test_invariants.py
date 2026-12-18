@@ -582,6 +582,19 @@ def test_a_crossing_train_listed_overdue_is_not_moving() -> None:
     assert adr_0062_moving_while_crossing(view(MEET, rows))
 
 
+def test_a_train_on_a_joins_last_move_is_not_moving() -> None:
+    """A person drives it, and its request's row says so (#2134)."""
+    rows = started({"west_1": "t1", "west_throat.from_1": "t1", "w_main": "t1"}) | {
+        MOVING: {"moving": False}
+    }
+    rows[ALLOCATION] = {**rows[ALLOCATION], "crossing": {"t1": "west_throat.from_1"}}
+    joining = {**request(route=ROUTE), "join": "t2", "join_granted": True}
+    granted = {ALLOCATION: {**rows[ALLOCATION], "requests": [joining]}}
+
+    assert adr_0062_moving_while_crossing(view(MEET, rows | granted)) == []
+    assert adr_0062_moving_while_crossing(view(MEET, rows))
+
+
 def test_a_held_crossing_with_both_sensors_unknown_is_moving() -> None:
     """`layout` stops no train a throttle holds, so it runs on between two
     unknown sensors and `moving` is owed (#1187)."""
