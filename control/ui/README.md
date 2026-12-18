@@ -183,6 +183,8 @@ src/
     requests-row.ts  a row of that list: its cells, look's editable cell
                    where an entry's are edited, its buttons and its "waits
                    for" line
+    cell-editing.ts  which cell of that list is open, and the open row
+                   that keeps its elements while the rows round it change
     train-dot.ts   the dot in a train's colour before its name in the roster
                    pane and that list
     via-diamond.ts  the open diamond in a train's colour on a via end

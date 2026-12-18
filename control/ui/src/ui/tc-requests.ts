@@ -68,7 +68,7 @@
  * a refused drag sends nothing and the row stays where it was.
  */
 
-import type { LookEditCell, LookEditDetail } from "@rails49/look";
+import type { LookEditDetail } from "@rails49/look";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -77,20 +77,17 @@ import { keyed } from "lit/directives/keyed.js";
 import type { TrainColour } from "../colour.generated.js";
 import type { RequestRow } from "../model/requests.js";
 import {
-  asking,
   done,
   entryTyped,
-  followed,
   listRows,
   moving,
   newest,
-  placeOf,
   rowOf,
   type Entry,
   type ListRow,
-  type Opened,
   type Timetable,
 } from "../model/timetable.js";
+import { CellEditing } from "./cell-editing.js";
 import { cells, note, type CellField, type RowActions } from "./requests-row.js";
 import { requestsStyles } from "./tc-requests.styles.js";
 
@@ -147,41 +144,15 @@ export class TcRequests extends LitElement {
   /** The timetable last handed in, `null` for none. */
   private was: Timetable | null = null;
 
-  /** The entry whose row was last clicked open, `null` for none. Its row
-   *  keeps its elements while rows round it change. */
-  @state() private open: Opened | null = null;
-
-  /** Whether a cell of the open row is an input. */
-  @state() private editing = false;
-
-  /** The open row's place in `rows`, -1 for none. */
-  private at = -1;
-
-  /** How many times another row has been opened. */
-  private opens = 0;
-
-  /** The opening and the place of the open row last scrolled to while a
-   *  cell is an input, `null` for none. */
-  private shown: string | null = null;
-
-  /** The editable cell the last press on a row was on, `null` for none. */
-  private pressed: LookEditCell | null = null;
-
-  /** The cell whose words were refused, `null` for none. It stays open, and
-   *  no other cell opens, until it takes words or is Escaped. */
-  private refused: LookEditCell | null = null;
-
-  /** Whether a cell raised words since the last key or blur. */
-  private raised = false;
+  /** Which cell is open. */
+  private readonly editor = new CellEditing(this);
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("requests") || changed.has("timetable")) {
       this.rows = listRows(this.timetable, this.requests);
-      this.open = followed(this.open, this.rows);
-      this.editing &&= this.open !== null;
-      if (this.open === null) this.refused = null;
+      this.editor.follow(this.rows);
     }
-    this.at = this.open === null ? -1 : placeOf(this.rows, this.timetable, this.open.entry);
+    this.editor.place(this.rows, this.timetable);
   }
 
   /** The open row is drawn apart from the rows before and after it, and all
@@ -190,9 +161,10 @@ export class TcRequests extends LitElement {
    *  row opens. */
   override render() {
     const rows = this.rows;
-    const open = rows[this.at];
-    const before = open === undefined ? rows : rows.slice(0, this.at);
-    const after = open === undefined ? [] : rows.slice(this.at + 1);
+    const { at } = this.editor;
+    const open = rows[at];
+    const before = open === undefined ? rows : rows.slice(0, at);
+    const after = open === undefined ? [] : rows.slice(at + 1);
     return html`
       ${this.heading()}
       <div class="table">
@@ -209,7 +181,7 @@ export class TcRequests extends LitElement {
           : html`
               <ul>
                 ${before.map((row) => this.row(row, false))}
-                ${open === undefined ? nothing : keyed(this.opens, this.row(open, true))}
+                ${open === undefined ? nothing : keyed(this.editor.opens, this.row(open, true))}
                 ${after.map((row) => this.row(row, false))}
               </ul>
             `}
@@ -217,21 +189,14 @@ export class TcRequests extends LitElement {
     `;
   }
 
-  /** A row whose cell opens, and a row whose cell is an input that moves,
-   *  is scrolled into the list. Each timetable handed in scrolls the list to
-   *  its newest entry (`newest`), unless a cell is an input. */
+  /** Each timetable handed in scrolls the list to its newest entry
+   *  (`newest`), unless a cell is an input. */
   protected override updated(changed: PropertyValues<this>): void {
-    const shown = this.editing && this.at !== -1 ? `${this.opens}/${this.at}` : null;
-    if (shown !== this.shown) {
-      this.shown = shown;
-      if (shown !== null) {
-        this.renderRoot.querySelectorAll("li")[this.at]?.scrollIntoView({ block: "nearest" });
-      }
-    }
+    this.editor.scroll();
     if (!changed.has("timetable")) return;
     const at = newest(this.was, this.timetable);
     this.was = this.timetable;
-    if (at === null || this.editing) return;
+    if (at === null || this.editor.editing) return;
     const row = rowOf(this.rows, this.timetable!.entries[at]!);
     this.renderRoot.querySelectorAll("li")[row]?.scrollIntoView({ block: "start" });
   }
@@ -268,7 +233,7 @@ export class TcRequests extends LitElement {
       request === undefined
         ? ["still", done(row) ? "done" : ""]
         : [request.state, this.held === request.id ? "held" : "", pickable ? "" : "still"];
-    if (open && this.editing) classes.push("editing");
+    if (open && this.editor.editing) classes.push("editing");
     return html`
       <li
         data-id=${ifDefined(request?.id)}
@@ -276,9 +241,9 @@ export class TcRequests extends LitElement {
         @pointerdown=${(event: PointerEvent) => this.pick(event, request)}
         @pointerup=${(event: PointerEvent) => this.drop(event, request?.id)}
         @pointercancel=${() => (this.held = null)}
-        @click=${{ handleEvent: (event: MouseEvent) => this.clicked(event, entry, open), capture: true }}
-        @keydown=${(event: KeyboardEvent) => open && this.key(event)}
-        @sl-blur=${() => open && this.left()}
+        @click=${{ handleEvent: (event: MouseEvent) => this.editor.clicked(event, entry, open), capture: true }}
+        @keydown=${(event: KeyboardEvent) => open && this.editor.key(event)}
+        @sl-blur=${() => open && this.editor.left()}
       >
         ${cells(row, this.actions(), colour)} ${note(row)}
       </li>
@@ -298,84 +263,19 @@ export class TcRequests extends LitElement {
     };
   }
 
-  /**
-   * A click on a row, heard before its cells hear it. On an editable cell of
-   * an entry's row that is not disabled it opens that cell. The cell is the
-   * one clicked, or the one pressed where the row captured the pointer.
-   *
-   * The cell opens in the open row, which keeps its elements: a click on a
-   * cell of another row makes that row the open one, and the cell is opened
-   * once it is drawn there. A click where the pointer is off the row opens
-   * nothing: a row that is picked up captures the pointer, and a browser may
-   * send it the click that ends a drag.
-   */
-  private async clicked(event: MouseEvent, entry: Entry | undefined, open: boolean) {
-    const row = event.currentTarget as Element;
-    const target = event.target as Element;
-    const hit = target.closest("look-edit-cell");
-    const cell = hit ?? (target === row && this.pressed !== null && over(this.pressed, event) ? this.pressed : null);
-    this.pressed = null;
-    if (this.refused !== null && cell !== null && cell !== this.refused) {
-      event.stopPropagation();
-      return;
-    }
-    if (entry === undefined || cell === null || cell.disabled) return;
-    if (open && hit !== null) {
-      this.editing = true;
-      return;
-    }
-    event.stopPropagation();
-    if (!over(row, event)) return;
-    const column = cell.parentElement!.className;
-    if (!open) {
-      this.open = { entry, sent: null };
-      this.opens += 1;
-    }
-    this.editing = true;
-    await this.updateComplete;
-    this.renderRoot
-      .querySelectorAll("li")
-      [this.at]?.querySelector<LookEditCell>(`.${column} look-edit-cell`)
-      ?.click();
-  }
-
-  /** A key in the open row's cell: Escape closes it, and so do Enter and Tab
-   *  unless its words were refused. */
-  private key(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      this.editing = false;
-      this.refused = null;
-    }
-    if (event.key === "Enter" || event.key === "Tab") this.left();
-  }
-
-  /** The open row's cell raised its words or was left: it is closed unless
-   *  they were refused. */
-  private left(): void {
-    if (!this.raised) this.refused = null;
-    if (this.refused === null) this.editing = false;
-    this.raised = false;
-  }
-
   /** Words typed in the cell of `field` of `was`'s row (`entryTyped`):
    *  refused words keep the cell open with the reason, and an entry as it
    *  should read raises `entry-changed`. */
   private edit(event: CustomEvent<LookEditDetail>, was: Entry, field: CellField): void {
     const now = entryTyped(was, field, event.detail.words, this.timetable!, this.blocks);
-    this.raised = true;
-    this.refused = typeof now === "string" ? (event.target as LookEditCell) : null;
-    if (typeof now === "string") {
-      event.preventDefault();
-      event.detail.reason = now;
-    } else if (now !== null) {
-      this.ask(was, now);
-    }
+    this.editor.typed(event, typeof now === "string" ? now : null);
+    if (now !== null && typeof now !== "string") this.ask(was, now);
   }
 
   /** What a row asks of `was`. The event goes on to the view, which sends
    *  it. */
   private ask(was: Entry, now: Entry | null): void {
-    this.open = asking(this.open, was, now);
+    this.editor.asked(was, now);
     this.dispatchEvent(
       new CustomEvent<EntryChange>("entry-changed", {
         detail: { was, now },
@@ -388,7 +288,7 @@ export class TcRequests extends LitElement {
   /** A press on a waiting request's row takes hold of it. The row captures
    *  the pointer, so the release lands here wherever it happens. */
   private pick(event: PointerEvent, request: RequestRow | undefined): void {
-    this.pressed = (event.target as Element).closest("look-edit-cell");
+    this.editor.press(event);
     if (event.button !== 0 || !this.live || request?.state !== "waiting") return;
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
     this.held = request.id;
@@ -440,14 +340,6 @@ export class TcRequests extends LitElement {
       }),
     );
   }
-}
-
-/** Whether the pointer is over `row`. */
-function over(row: Element, { clientX, clientY }: MouseEvent): boolean {
-  const box = row.getBoundingClientRect();
-  return (
-    box.left <= clientX && clientX <= box.right && box.top <= clientY && clientY <= box.bottom
-  );
 }
 
 declare global {
