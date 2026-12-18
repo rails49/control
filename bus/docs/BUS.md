@@ -401,7 +401,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/grant_refused` | event | dispatcher | a grant blocked, and by what |
 | `tc49/dispatch/lock_granted` | event | dispatcher | resources claimed for a train |
 | `tc49/dispatch/lock_released` | event | dispatcher | resources released |
-| `tc49/dispatch/train_placed` | event | dispatcher | a placement accepted, the standing lock moved with it |
+| `tc49/dispatch/train_placed` | event | dispatcher | a placement accepted, the standing lock moved with it, or a block passed to a new train at a split |
 | `tc49/dispatch/placement_refused` | event | dispatcher | a placement not accepted, and why ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)) |
 | `tc49/dispatch/train_removed` | event | dispatcher | a train taken off the layout |
 | `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
@@ -1798,9 +1798,10 @@ payload is read defensively, and one that fails the read is dropped.
   train with a waiting request, or with a started request and no move granted
   yet, can be marked. It drops anything else with no reply. Setting a set
   mark or clearing a clear one changes nothing. The mark belongs to the train
-  in the block it stands in, and is cleared wherever the train gives up that
-  block. `state/allocation` lists the marked trains in `split`
-  ([#2127](https://github.com/rails49/rails49/issues/2127)).
+  in the block it stands in. `state/allocation` lists the marked trains in
+  `split` ([#2127](https://github.com/rails49/rails49/issues/2127)). Wherever
+  the train gives up that block, the block passes to a new train with no cars
+  and the mark is cleared (`train_placed`).
 - `tc49/dispatch/reorder_wanted` — browser-writable — `id`: the request to
   move; `before`: the id of the request it is to go in front of, or `null`
   for the end of the list. The key's presence is load-bearing: a payload
@@ -1882,7 +1883,13 @@ payload is read defensively, and one that fails the read is dropped.
   `resources`: list of blocks and transits.
 - `tc49/dispatch/train_placed` — `train`; `block`. Published for a placement
   accepted, and also after an `arrival_wanted` the dispatcher accepts, naming
-  the route's last block.
+  the route's last block. Published too for a split: a train marked split
+  (`split_wanted`) gives up its marked block, and the block passes to a new
+  train with no cars, `<train> cars` or `<train> cars (<n>)`, which this
+  names. It comes where the block's `lock_released` would have come, and no
+  `lock_released` names the block; at a placement or a removal of the marked
+  train it comes after that train's own events
+  ([#2128](https://github.com/rails49/rails49/issues/2128)).
 - `tc49/dispatch/placement_refused` — `train`: the train the
   `placement_wanted` named; `block`: the block it named, or `null` for a
   removal; `reason`: enum `unknown_train` (on neither the dispatcher's roster

@@ -545,13 +545,37 @@ A person marks a train "Split" where it stands, or takes the mark off, with
 a placed train with no move granted out of its block: no move outstanding and
 not in `crossing`. A train with a waiting request, or with a started request
 and no move granted yet, can be marked. Anything else is dropped. The mark
-belongs to the train in the block it stands in. Wherever the train gives up
-that block, by a release behind it on a move, a placement elsewhere or a
-removal, the mark is cleared and the block is released as for any train. A
-placement in the block the train stands in, a reversal and a change of leading
-end leave it. `state/allocation` lists the marked trains in `split`, and a
-restart keeps a mark for a train that comes up in the block the kept row stood
-it in.
+belongs to the train in the block it stands in. A placement in that block, a
+reversal and a change of leading end leave it. `state/allocation` lists the
+marked trains in `split`, and a restart keeps a mark for a train that comes up
+in the block the kept row stood it in.
+
+### The split
+
+Wherever a marked train gives up its marked block, the block is not released:
+its lock passes to a new train with no cars, and the mark is cleared
+([#2128](https://github.com/rails49/rails49/issues/2128)). The cars left
+behind keep their block, and no other train is sent into them. It happens at
+a release behind the train on a move, at a placement of the train in another
+block, at a removal of the train, at `arrival_wanted` on a railroad without
+sensors, and at any other release of that block from that train. At a removal
+the block passes at once and is no residue.
+
+The new train is `<train> cars`, or `<train> cars (2)`, `<train> cars (3)` and
+so on: the first name no train the dispatcher knows has. The dispatcher adds
+it to its own roster with no cars and length 0, records it in the block and
+gives it the block's lock. It counts as placed, so it explains both sensors of
+the block. `train_placed` names it and the block where the block's
+`lock_released` would have come, and no `lock_released` names the block. At a
+placement or a removal of the marked train, the marked train's own events come
+first and the new train's `train_placed` after them. A request for the new
+train is rejected `no_cars`, and it is removed like any train.
+
+The dispatcher asks the store to add the new train to the railroad's roster,
+on a thread of its own, and does not wait for the answer. A store that does
+not answer is waited for there, and a request the store refuses is said on
+the log. Until the add lands the train is placed and on no roster but the
+dispatcher's.
 
 ## Time model
 
