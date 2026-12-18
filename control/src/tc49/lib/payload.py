@@ -1864,11 +1864,11 @@ def kept_allocation(payload: object) -> KeptAllocation | None:
         _named(cast(dict[object, object], trains)),
         _named(cast(dict[object, object], crossing)),
         _occupying(cast(dict[object, object], occupied)),
-        _marked(fields.get("split")),
+        _strings(fields.get("split")),
     )
 
 
-def _marked(stated: object) -> frozenset[str]:
+def _strings(stated: object) -> frozenset[str]:
     """The strings of a list, none where `stated` is no list."""
     if not isinstance(stated, list):
         return frozenset()

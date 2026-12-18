@@ -1575,7 +1575,7 @@ describe("the blocks", () => {
       limit: null,
       shunting: false,
       shuntingSpeed: null,
-      joined: null,
+      joinRequest: null,
       stopped: null,
       ...cab,
     };

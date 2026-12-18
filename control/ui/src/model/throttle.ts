@@ -122,7 +122,7 @@ export interface Cab {
   /** The id of its request whose join's last move is granted, as
    *  `state/allocation` says (`join_granted`), `null` where it has none.
    *  The throttle ends the join with it. */
-  joined: string | null;
+  joinRequest: string | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -216,7 +216,7 @@ export function cabs(driving: Driving): Cab[] {
         shunting: row?.shunting ?? false,
         shuntingSpeed: row?.shunting_speed ?? null,
         stopped: stops.get(train) ?? null,
-        joined: joins.get(train) ?? null,
+        joinRequest: joins.get(train) ?? null,
       };
     });
 }
