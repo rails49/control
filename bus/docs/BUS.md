@@ -388,7 +388,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/request_submitted` | event | any | a request, composed and released |
 | `tc49/dispatch/placement_wanted` | event | any (browser) | where a train actually is ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)) |
 | `tc49/dispatch/cancel_wanted` | event | any (browser) | end one request without arriving ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md), [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
-| `tc49/dispatch/arrival_wanted` | event | any (browser) | the train of an underway request is in its destination block, on a railroad run without sensors ([#1320](https://github.com/rails49/control/issues/1320)) |
+| `tc49/dispatch/arrival_wanted` | event | any (browser) | the train of an underway request is in its destination block, on a railroad run without sensors ([#1320](https://github.com/rails49/control/issues/1320)); "joined" for a join ([#2135](https://github.com/rails49/rails49/issues/2135)) |
 | `tc49/dispatch/split_wanted` | event | any (browser) | set or clear a standing train's split mark ([#2127](https://github.com/rails49/rails49/issues/2127)) |
 | `tc49/dispatch/reorder_wanted` | event | any (browser) | move one request in the list the dispatcher serves ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
 | `tc49/dispatch/point_wanted` | event | any (browser) | a person asks for a point's position ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)) |
@@ -404,6 +404,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/train_placed` | event | dispatcher | a placement accepted, the standing lock moved with it, or a block passed to a new train at a split |
 | `tc49/dispatch/placement_refused` | event | dispatcher | a placement not accepted, and why ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)) |
 | `tc49/dispatch/train_removed` | event | dispatcher | a train taken off the layout |
+| `tc49/dispatch/train_joined` | event | dispatcher | a join ended: the train that came in took the block, and the other train is gone ([#2135](https://github.com/rails49/rails49/issues/2135)) |
 | `tc49/dispatch/state/moving` | state | dispatcher | whether any train has a move not yet ended, other than one no throttle holds stopped with both its sensors unknown or one on `state/overdue`, which `layout` reads to end a drain ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/dispatch/state/aspects` | state | dispatcher | every signalled end's aspect |
 | `tc49/dispatch/state/allocation` | state | dispatcher | the run's whole picture |
@@ -421,7 +422,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | Consumer | Filter(s) |
 | --- | --- |
 | Scheduler | `tc49/dispatch/#` **and** `tc49/schedule/#`, **and** `tc49/layout/state/clock` and `tc49/layout/state/power` where it keeps timetables |
-| Dispatcher | `tc49/layout/#` **and** `tc49/dispatch/#` |
+| Dispatcher | `tc49/layout/#`, `tc49/dispatch/#` **and** `tc49/schedule/state/facing` |
 | Curves | `tc49/layout/pass_timed`, `tc49/layout/state/settings`, `tc49/curves/decoder_wanted` **and** `tc49/layout/cv_answered` |
 | Layout interface | `tc49/layout/sensor`, `tc49/layout/align`, `tc49/layout/move`, `tc49/layout/withdraw_wanted`, `tc49/layout/power_wanted`, `tc49/layout/railroad_wanted`, `tc49/layout/driving_wanted`, `tc49/layout/clock_wanted`, `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`, `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`, `tc49/layout/cv_wanted`, `tc49/layout/settings_wanted`, `tc49/layout/state/power`, `tc49/dispatch/train_placed` / `train_removed`, `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`, `tc49/dispatch/state/allocation`, `tc49/schedule/state/facing`, `tc49/curves/state/curve/+`, `tc49/occupancy/state/block_lengths`, `tc49/layout/state/device/#` **and** `tc49/layout/state/wanted/function/#` |
 | Translator | `tc49/layout/state/wanted/#`, **and** `tc49/layout/cv_asked` where it serves CV requests, **and** `tc49/layout/state/railroad` where it publishes sensors, **and** `tc49/layout/state/clock` where it passes the fast clock to its hardware |
@@ -1480,6 +1481,8 @@ payload is read defensively, and one that fails the read is dropped.
   rather than turning it round. Kept through a rebuild under the same
   railroad name and adopted as after a restart; cleared when another railroad
   is loaded ([control's control's ADR-0071](../../control/docs/adr/0071-a-rebuild-under-the-same-name-keeps-the-placements.md)).
+  The dispatcher reads it for "joined" alone, to name the ends of two trains
+  that met ([#2135](https://github.com/rails49/rails49/issues/2135)).
 - `tc49/schedule/timetable_wanted` — browser-writable — `timetable`: a name,
   text and not empty; `new`: `true`, or left out. With `new` the scheduler
   makes a new timetable of that name, in place of the one loaded and of a
@@ -1763,15 +1766,16 @@ payload is read defensively, and one that fails the read is dropped.
   sensors read, `trains` keeps it in the block before, `crossing` on the
   last transit and `occupied` as at the grant, `state/moving` does not count
   it, it asks for no second block, `cancel_wanted` for the request is
-  dropped and the request's row carries `join_granted`. A placement of the
+  dropped and the request's row carries `join_granted`. "Joined", an
+  `arrival_wanted` for the request, ends it (below). A placement of the
   joining train, its own block included, or its removal ends the request as
   it ends any request and releases the last transit. A restart cancels it
   `revoked` as any request, and the train comes up in the block before,
   crossing the last transit
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
   While the railroad runs without sensors the launch locks the whole route
-  but the held block, the last transit included, and `arrival_wanted` for a
-  join is dropped. From the join's admission to its end the train named is
+  but the held block, the last transit included, and `arrival_wanted` for
+  the join ends it as "joined". From the join's admission to its end the train named is
   granted no move, and its own requests wait with nothing published for
   them. A placement of that train in another block, or its removal, cancels
   the join `no_join` as `cancel_wanted` cancels a request; a placement in its
@@ -1837,6 +1841,27 @@ payload is read defensively, and one that fails the read is dropped.
   naming the train and that block, and a request chained after it starts
   from there
   ([#1320](https://github.com/rails49/control/issues/1320)).
+  For a join it is "joined", accepted once the join's last move is granted
+  on any railroad, and for a join under way on a railroad without sensors.
+  The dispatcher first asks the store to join the two trains, once, with
+  `POST /rosters/<name>/join`. It names the end of each train that met the
+  other, read off both trains' rows on `tc49/schedule/state/facing`: the
+  joining train's nose, or its tail where it left its block through the end
+  its facing points away from; and the end of the train joined nearer the
+  block end the joining train came in through. Each train's leading end
+  turns nose and tail into `head` and `rear`. Where the store does not
+  answer or refuses, or either train has no row on `state/facing`, nothing
+  changes and nothing is published, and the request stays under way. On the
+  store's answer the held block's lock goes to the joining train, which
+  stands there as placed; everything else it holds is released, a block it
+  was marked split in passing to a new train; a split mark on the train
+  joined is dropped, and so is a store add for that train not yet sent; the
+  train joined is off the layout and its block is no residue. Published in
+  this order: `lock_released`, `request_completed`, a `request_cancelled`
+  `removed` for each request the train joined had, `train_removed` for it,
+  `train_joined`, `train_placed` for the joining train and the held block. A
+  request chained after the join starts from that block
+  ([#2135](https://github.com/rails49/rails49/issues/2135)).
 - `tc49/dispatch/split_wanted` — browser-writable — `train`: the train;
   `split`: a boolean, `true` to set the train's split mark and `false` to
   clear it. The dispatcher accepts it for a placed train with no move granted
@@ -1942,7 +1967,9 @@ payload is read defensively, and one that fails the read is dropped.
   names. It comes where the block's `lock_released` would have come, and no
   `lock_released` names the block; at a placement or a removal of the marked
   train it comes after that train's own events
-  ([#2128](https://github.com/rails49/rails49/issues/2128)).
+  ([#2128](https://github.com/rails49/rails49/issues/2128)). Published too
+  at "joined", naming the joining train and the held block, after
+  `train_joined` ([#2135](https://github.com/rails49/rails49/issues/2135)).
 - `tc49/dispatch/placement_refused` — `train`: the train the
   `placement_wanted` named; `block`: the block it named, or `null` for a
   removal; `reason`: enum `unknown_train` (on neither the dispatcher's roster
@@ -1952,7 +1979,18 @@ payload is read defensively, and one that fails the read is dropped.
   ([control's control's ADR-0092](../../control/docs/adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)). Read by the run
   view's roster pane, which says it under the train's row
   ([#1011](https://github.com/rails49/control/issues/1011)).
-- `tc49/dispatch/train_removed` — `train`.
+- `tc49/dispatch/train_removed` — `train`. Published too at "joined" for
+  the train joined, before `train_joined`
+  ([#2135](https://github.com/rails49/rails49/issues/2135)).
+- `tc49/dispatch/train_joined` — `train`: the joining train; `joined`: the
+  train joined, which is gone; `block`: the held block. Published at
+  "joined" (`arrival_wanted`), after `train_removed` for `joined` and before
+  `train_placed` for `train`. A reader reads the roster again and replaces
+  its copy of `train`, and forgets `joined`: the one case where an app
+  replaces a train it already has. The dispatcher does so with one attempt,
+  and a store that does not answer leaves the copy it had. The scheduler
+  reads no roster and does nothing on it
+  ([#2135](https://github.com/rails49/rails49/issues/2135)).
 - `tc49/dispatch/state/moving` — `moving`: boolean, true from the grant of a move
   until its entry sensor clears or its far sensor reads occupied, and while a
   restored crossing hint names a train
