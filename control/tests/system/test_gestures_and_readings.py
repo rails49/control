@@ -13,6 +13,11 @@ holds here. The invariants over what the bus shows hold too
 (`tests/invariants.py`, ADR-0096), and no allocation names one block for two
 trains.
 
+A split's mark, a join and "joined" are among the gestures, over a store that
+answers the dispatcher's roster calls or, as a step says, does not (#2140).
+The statistics count the steps taken and how far the joins came
+(`teardown`): pytest's `--hypothesis-show-statistics`.
+
 The readings are what the layout interface publishes, standing in for
 hardware that reports a block emptying under a standing train or filling
 with nothing there (#1154). The simulator is the binding: the physical one
@@ -23,7 +28,7 @@ import unittest
 from typing import Any, cast
 
 from bus.bus import Payload
-from hypothesis import note, settings
+from hypothesis import event, note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
@@ -304,9 +309,13 @@ class GesturesAndReadings(RuleBasedStateMachine):
     roster: Roster
     layout_id: str
     minted: list[str]
+    store: Store
+    reached: set[str]
 
-    @initialize(case=scenarios())
-    def come_up(self, case: tuple[dict[str, Any], Any, Any, Any]) -> None:
+    @initialize(case=scenarios(), data=st.data())
+    def come_up(
+        self, case: tuple[dict[str, Any], Any, Any, Any], data: st.DataObject
+    ) -> None:
         doc, layout, roster, scenario = case
         note(fixture_yaml(doc))
         self.layout = layout
@@ -314,11 +323,51 @@ class GesturesAndReadings(RuleBasedStateMachine):
         self.layout_id = doc["layout"]
         # The scenario's trains stand where it puts them; its requests are not
         # used, every request here being a drag drawn by the rules.
-        self.assembly, self.minted = assembled(layout, roster, scenario.trains)
+        self.store = Store(roster)
+        self.reached = set()
+        self.assembly, self.minted = assembled(
+            layout, roster, scenario.trains, self.store
+        )
+        # Where two stand, a run may start with one dropped on the other's
+        # block: from nothing, few of 40 steps take a join as far as "joined".
+        standing = sorted(scenario.trains.items())
+        if len(standing) > 1 and data.draw(st.booleans()):
+            (train, _), (joined, spec) = standing[:2]
+            self.press(
+                "tc49/schedule/request_wanted",
+                {"train": train, "dest": [spec.at], "join": joined},
+            )
 
     def press(self, topic: str, payload: Payload) -> None:
         note(f"{topic} {payload}")
         press(self.assembly, topic, payload)
+        self.store.landed()
+        self.progress()
+
+    def progress(self) -> None:
+        """How far the joins of this run have come, in `reached`."""
+        requests = self.assembly.bus.last_values[ALLOCATION]["requests"]
+        for row in requests:
+            if "join" in row and "route" in row:
+                self.reached.add("a join under way")
+            if row.get("join_granted"):
+                self.reached.add("a join granted its last move")
+        if self.store.joined:
+            self.reached.add("joined, the store answering")
+        if self.store.refused:
+            self.reached.add("joined, the store not answering")
+
+    def joins(self) -> list[str]:
+        """The ids of the joins "joined" can end: those granted their last
+        move, and while the railroad runs without sensors those under way,
+        which `state/allocation` lists with a route."""
+        requests = self.assembly.bus.last_values[ALLOCATION]["requests"]
+        without = self.assembly.dispatcher.state.without_sensors
+        return [
+            str(row["id"])
+            for row in requests
+            if row.get("join_granted") or (without and "join" in row and "route" in row)
+        ]
 
     def trains(self) -> st.SearchStrategy[str]:
         """A train of the roster, the ones standing on the layout first: the
@@ -382,7 +431,42 @@ class GesturesAndReadings(RuleBasedStateMachine):
 
     @rule(data=st.data())
     def arrived(self, data: st.DataObject) -> None:
-        self.press("tc49/dispatch/arrival_wanted", {"id": data.draw(self.ids())})
+        self.press(ARRIVAL_WANTED, {"id": data.draw(self.ids())})
+
+    @rule(data=st.data(), split=st.booleans())
+    def split(self, data: st.DataObject, split: bool) -> None:
+        event("step: split_wanted")
+        self.press(
+            "tc49/dispatch/split_wanted",
+            {"train": data.draw(self.trains()), "split": split},
+        )
+
+    @precondition(lambda self: len(self.assembly.dispatcher.state.block_of) > 1)
+    @rule(data=st.data())
+    def join(self, data: st.DataObject) -> None:
+        """A train dropped on a block another train stands in."""
+        event("step: a join")
+        standing = self.assembly.dispatcher.state.block_of
+        joined = data.draw(st.sampled_from(sorted(standing)))
+        train = data.draw(st.sampled_from(sorted(set(standing) - {joined})))
+        self.press(
+            "tc49/schedule/request_wanted",
+            {"train": train, "dest": [standing[joined]], "join": joined},
+        )
+
+    @precondition(lambda self: bool(self.joins()))
+    @rule(data=st.data(), answers=st.booleans())
+    def joined(self, data: st.DataObject, answers: bool) -> None:
+        """ "Joined" said for a join it can end, the store answering or not."""
+        event("step: joined")
+        self.store_answers(answers)
+        self.press(ARRIVAL_WANTED, {"id": data.draw(st.sampled_from(self.joins()))})
+
+    @rule(answers=st.booleans())
+    def store_answers(self, answers: bool) -> None:
+        note(f"the store {'answers' if answers else 'does not answer'}")
+        self.store.answers = answers
+        self.store.landed()
 
     @rule(without_sensors=st.booleans())
     def setting(self, without_sensors: bool) -> None:
@@ -416,6 +500,12 @@ class GesturesAndReadings(RuleBasedStateMachine):
     def time_passes(self) -> None:
         note("a turn of the live loop")
         ticks(self.assembly, 1)
+        self.store.landed()
+        self.progress()
+
+    def teardown(self) -> None:
+        for reached in sorted(self.reached):
+            event(f"reached: {reached}")
 
 
 # Hypothesis builds the class at run time, so it is untyped to pyright.
