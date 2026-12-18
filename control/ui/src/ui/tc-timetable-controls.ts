@@ -6,8 +6,9 @@
  * Rename, Delete, Repeat
  * ([#1368](https://github.com/rails49/control/issues/1368)) and Send to start
  * blocks ([#2118](https://github.com/rails49/rails49/issues/2118)), the Record
- * switch, and one button that reads Stop or Start
- * ([#1676](https://github.com/rails49/control/issues/1676)).
+ * switch, and one button that plays or pauses the timetable
+ * ([#1676](https://github.com/rails49/control/issues/1676),
+ * [#2146](https://github.com/rails49/rails49/issues/2146)).
  *
  * The run view puts it in `tc-requests`'s heading and hands it the timetable
  * the scheduler says is loaded, the railroad and the track power.
@@ -22,9 +23,12 @@
  * - **Record** is a switch that shows the row's `record`, not the last
  *   press: a flip sends the gesture and puts the switch back until the row
  *   changes. It is disabled with no timetable loaded.
- * - **Stop or Start** reads Stop while the loaded timetable's phase is
- *   `running`, and Start in `starting` and in `stopped`. It follows the row,
- *   not the last press, and is not drawn with no timetable loaded.
+ * - **Play or pause** is an icon button. It shows a pause icon labelled Stop
+ *   while the loaded timetable's phase is `running`, and a play icon labelled
+ *   Start in `starting` and in `stopped`; the label is its tooltip and its
+ *   accessible name. A press publishes the gesture its label names. It
+ *   follows the row, not the last press, and is not drawn with no timetable
+ *   loaded.
  *
  * It changes nothing by itself. A press raises `timetable-wanted` with the
  * frame the gesture is (`model/trace.ts`), the run view hands that to the
@@ -33,9 +37,9 @@
  * @fires timetable-wanted - `CustomEvent<Frame>`: the gesture to publish.
  */
 
-import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import "@shoelace-style/shoelace/dist/components/switch/switch.js";
+import "@shoelace-style/shoelace/dist/components/tooltip/tooltip.js";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -128,14 +132,20 @@ export class TcTimetableControls extends LitElement {
     `;
   }
 
-  /** The button that reads Stop while `timetable` runs and Start otherwise,
-   *  and publishes the gesture it reads. */
+  /** The button that shows pause, labelled Stop, while `timetable` runs and
+   *  play, labelled Start, otherwise, and publishes the gesture it names. */
   private stopOrStart(timetable: Timetable) {
     const running = timetable.phase === "running";
     const frame = running ? timetableStopWanted() : timetableStartWanted();
-    return html`<sl-button class="stop-start" size="small" @click=${() => this.wanted(frame)}>
-      ${running ? "Stop" : "Start"}
-    </sl-button>`;
+    const label = running ? "Stop" : "Start";
+    return html`<sl-tooltip content=${label}>
+      <sl-icon-button
+        class="stop-start"
+        name=${running ? "pause-fill" : "play-fill"}
+        label=${label}
+        @click=${() => this.wanted(frame)}
+      ></sl-icon-button>
+    </sl-tooltip>`;
   }
 
   /** The menu's rows. Each row's action is the dialog it opens, or

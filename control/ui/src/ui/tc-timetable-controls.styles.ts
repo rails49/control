@@ -25,7 +25,8 @@ export const timetableControlsStyles = css`
     display: contents;
   }
 
-  sl-icon-button.menu {
+  sl-icon-button.menu,
+  sl-icon-button.stop-start {
     font-size: 1.1rem;
   }
 `;

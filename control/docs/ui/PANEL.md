@@ -440,9 +440,10 @@ The rows, what a drag asks, where the list opens, which row is open and what
 a typed field makes of an entry are worked out in
 `ui/src/model/timetable.ts`.
 
-**The heading has a menu, the Record switch and Stop or Start**
+**The heading has a menu, the Record switch and play or pause**
 ([#1357](https://github.com/rails49/control/issues/1357),
-[#1676](https://github.com/rails49/control/issues/1676)), drawn by
+[#1676](https://github.com/rails49/control/issues/1676),
+[#2146](https://github.com/rails49/rails49/issues/2146)), drawn by
 `tc-timetable-controls` after the timetable's name. Where the pane is too
 narrow for one line they are on a line of their own under the name. They are
 there with no timetable loaded too, since New and Load are how one comes to be
@@ -507,14 +508,15 @@ published.
 moves when the row does, not at the press. It is disabled with no timetable
 loaded.
 
-**Stop or Start** is one button, not drawn with no timetable loaded. While
-the phase is `running` it reads Stop and publishes
+**Play or pause** is one icon button, not drawn with no timetable loaded. Its
+label, Stop or Start, is its tooltip and its accessible name. While the phase
+is `running` it shows a pause icon labelled Stop and publishes
 `tc49/schedule/timetable_stop_wanted` (`{}`), which stops the timetable. In
-`starting` and in `stopped` it reads Start and publishes
+`starting` and in `stopped` it shows a play icon labelled Start and publishes
 `tc49/schedule/timetable_start_wanted` (`{}`), which starts the timetable at
 once, wherever its trains stand: from its start time in `starting`, and from
 where it stopped in `stopped`. It is the only way a timetable starts. Its
-label moves when the row does, not at the press.
+icon and label move when the row does, not at the press.
 
 The name check and the power rule are in `ui/src/model/timetable.ts`, the
 store's three calls in `ui/src/model/store.ts`, and the dialogs in
