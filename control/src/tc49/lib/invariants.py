@@ -263,6 +263,7 @@ class _Request:
     standing: int | None  # index in `route` of the block its train is in
     refused: bool  # carries a `refused`, so it was refused since its last grant
     join: str | None = None  # the train a join names (#2132)
+    join_granted: bool = False  # a join's last move is granted (#2134)
 
 
 def _fields(payload: object) -> dict[str, object]:
@@ -342,6 +343,7 @@ def _requests_in(allocation: object) -> list[_Request]:
                 cast(int, standing) if route is not None else None,
                 fields.get("refused") is not None,
                 join if isinstance(join, str) else None,
+                fields.get("join_granted") is True,
             )
         )
     return read
@@ -378,6 +380,7 @@ class _Journey:
     transits: tuple[str, ...]
     standing: int  # index into `blocks` of the block the train is recorded in
     refused: bool  # its request was refused since its last grant
+    join_granted: bool = False  # a join's last move is granted (#2134)
 
     def ahead(self) -> list[int]:
         """The indices into `blocks` past `standing`, each block at the first
@@ -405,6 +408,7 @@ def _journeys(view: View) -> Iterator[_Journey]:
                 route[1::2],
                 standing // 2,
                 request.refused,
+                request.join_granted,
             )
 
 
@@ -706,8 +710,10 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     train, which `layout` has stopped it at, or `state/overdue` lists the train
     ([ADR-0062](../../../docs/adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md),
     as narrowed by #844, #1152, #1171, #1191 and #1187). A train a throttle
-    holds runs on between two unknown sensors, so it counts. The other
-    direction needs the readings: `adr_0062_moving_to_the_tail`.
+    holds runs on between two unknown sensors, so it counts. A train whose
+    request's row carries `join_granted` does not: a person drives a join's
+    last move (#2134). The other direction needs the readings:
+    `adr_0062_moving_to_the_tail`.
 
     On a railroad run without sensors the dispatcher follows no move, so
     `moving` reads false whoever is crossing, and a row that reads true is the
@@ -721,6 +727,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     listed = _listed(view)
     overdue_trains = _overdue(view)
     held = taken(view.rows.get(TAKEN))
+    joining = {request.train for request in _requests(view) if request.join_granted}
     next_moves = {
         journey.train: (
             journey.transits[journey.standing],
@@ -733,6 +740,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
         train
         for train, transit in _crossing(view).items()
         if train not in overdue_trains
+        and train not in joining
         and (
             train in held
             or not _both_listed(view.layout, next_moves.get(train), transit, listed)
@@ -2097,7 +2105,12 @@ class Record:
         crossed = granted.into in self._reading_occupied()
         moves = [move for move in self.moves.get(granted.train, []) if not move.at_far]
         move = self._followed(rid, granted, ends)
-        self.moves[granted.train] = [*moves, move]
+        if self.last_of_join(rid, granted.into):
+            # A person drives it, and no reading ends it or any earlier move
+            # of the train (#2134).
+            self.moves.pop(granted.train, None)
+        else:
+            self.moves[granted.train] = [*moves, move]
         self._brought(
             granted.train, _Move(rid, granted.transit, granted.into, None), move
         )
@@ -2133,6 +2146,12 @@ class Record:
             shown = shown_aspects(self.rows.get(ASPECTS)) or {}
             if shown.get(ends[1], Aspect.STOP) != aspect:
                 self.awaited[ends[1]] = aspect
+
+    def last_of_join(self, rid: str | None, into: str) -> bool:
+        """Whether a grant of request `rid` into `into` is a join's last
+        move: `into` is the block the train the join names stands in."""
+        joined = None if rid is None else self.joins.get(rid)
+        return joined is not None and self.trains.get(joined) == into
 
     def _followed(
         self, rid: str, granted: Grant, ends: tuple[str, str] | None
@@ -3093,7 +3112,9 @@ def adr_0077_not_into_occupied(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
     """No move is granted into, and no lock taken on, a block with a sensor heard
-    reading occupied, whoever holds it, unless the train occupies it
+    reading occupied, whoever holds it, unless the train occupies it or the
+    move is a join's last move into the block of the train the join names
+    (#2134)
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -3113,6 +3134,7 @@ def adr_0077_not_into_occupied(
             granted is not None
             and granted.into in record.heard_occupied
             and granted.into not in record.occupied.get(granted.train, ())
+            and not record.last_of_join(readable_id(payload), granted.into)
         ):
             return [
                 f"{granted.train} granted into {granted.into}, which reads occupied"
@@ -3501,6 +3523,8 @@ def adr_0093_aspects_along_the_locks(
     to a block out of use (#1152) or disputed (#1164) and only through
     transits `state/set` lists (#1425), and none out of a block out of use or
     disputed (#1496); a train refused its next move lights nothing (#1160);
+    the exit of the block before shows `caution` while a join's last move is
+    granted, and nothing else of that train's route is lit (#2134);
     every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and
@@ -3525,6 +3549,15 @@ def adr_0093_aspects_along_the_locks(
 
     for journey in _journeys(view):
         if journey.refused:
+            continue
+        if journey.join_granted:
+            ends = transit_ends(
+                view.layout,
+                journey.blocks[journey.standing],
+                journey.transits[journey.standing],
+            )
+            if ends is not None:
+                expected[ends[0]] = str(Aspect.CAUTION)
             continue
         held = frozenset(journey.transits)
         last = journey.standing + _locked_ahead(
