@@ -27,9 +27,10 @@ export interface LookEditDetail {
     readonly words: string;
     reason: string;
 }
-export declare function fire<T>(el: HTMLElement, type: string, detail: T): void;
+/** Dispatches `type` from `el`; false where a listener cancelled a `cancelable` one. */
+export declare function fire<T>(el: HTMLElement, type: string, detail: T, cancelable?: boolean): boolean;
 /** A press, with the Shift key a click or key press carried. */
-export declare const firePress: (el: HTMLElement, e: Event) => void;
+export declare const firePress: (el: HTMLElement, e: Event) => boolean;
 interface LookEventMap {
     'look-press': CustomEvent<LookPressDetail>;
     'look-view': CustomEvent<LookViewDetail>;

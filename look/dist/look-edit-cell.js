@@ -7,6 +7,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
+import { fire } from './events.js';
 import { lookTheme } from './theme.js';
 /**
  * A cell that shows `value` and, on a click, becomes an `sl-input` holding
@@ -90,8 +91,7 @@ let LookEditCell = class LookEditCell extends LitElement {
             return true;
         if (this.typed !== this.value) {
             const detail = { words: this.typed, reason: '' };
-            const event = new CustomEvent('look-edit', { detail, bubbles: true, composed: true, cancelable: true });
-            if (!this.dispatchEvent(event)) {
+            if (!fire(this, 'look-edit', detail, true)) {
                 this.reason = detail.reason;
                 return false;
             }
