@@ -61,6 +61,13 @@ size and to what it leaves the other part; `keptDivider` and `keepDivider`
 read and write a size this browser keeps under a key. They are in
 [`src/divider.ts`](src/divider.ts).
 
+`<look-edit-cell>` shows a string and, on a click, becomes an input holding
+it. Enter, Tab or a click elsewhere raises a cancelable `look-edit` with the
+typed words; a listener that refuses them cancels it and may set a reason,
+which the cell shows under its words while it stays open. Escape puts the
+string back. `label` names the input for a screen reader. Its properties are
+in [`src/look-edit-cell.ts`](src/look-edit-cell.ts).
+
 ## A test that presses
 
 ```ts
