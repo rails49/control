@@ -225,6 +225,7 @@ export class TcPanel extends LitElement {
       drawing,
       review: this.review ?? UNREVIEWED,
       blocks: model.blocks(),
+      stood: model.standingIn(),
       offered: pointsOffered(drawing, model.lit().legs, model.positionsByAddress()),
     };
   }
@@ -234,7 +235,8 @@ export class TcPanel extends LitElement {
    * names the train and where to put it, and the scheduler composes the
    * request — the id and the departure end are its (ADR-0036). The
    * dispatcher's answer comes back over the same connection and renders itself.
-   * A drop naming both ends sends the bare block, as a via does.
+   * A drop naming both ends sends the bare block, as a via does. A drop on a
+   * block another train stands in names that train to join.
    *
    * The machine calls it, the canvas having driven the gesture: composing it
    * is this view's, and the session carries it.
@@ -242,7 +244,7 @@ export class TcPanel extends LitElement {
   private submit(drop: Drop): void {
     if (this.panel === null) return;
     const dest = drop.dest.length === 1 ? drop.dest : [drop.block];
-    this.session?.send(gesture(this.panel.compose(drop.train, dest, drop.via)));
+    this.session?.send(gesture(this.panel.compose(drop.train, dest, drop.via, drop.join)));
   }
 
   /**
