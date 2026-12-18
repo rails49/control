@@ -6,10 +6,10 @@
  * The cells are Time, Train, To, Via, State and the action, in that order,
  * each a `span` named for its column (`.time`, `.train`, `.way`, `.via`,
  * `.state`, `.action`). A row has all six, empty where it has nothing for
- * one. An entry's dwell and description are not shown (#2147).
+ * one.
  *
  * Where a press means anything, Time, To and Via of a row with an entry are
- * look's editable cell (`look-edit-cell`, #2148) holding the entry's words,
+ * look's editable cell (`look-edit-cell`) holding the entry's words,
  * its input named for a screen reader by the column's heading, and To and
  * Via are disabled on a turn-round. A cell's `look-edit` goes to
  * the list's `edit` with the entry and the field. Every other cell is plain.

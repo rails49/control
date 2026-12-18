@@ -1,71 +1,19 @@
 /**
  * The list under the roster: the loaded timetable's entries and every request
- * the dispatcher holds, with a cancel on each request and a drag to reorder
- * the waiting ones
- * ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
- * [#829](https://github.com/rails49/control/issues/829),
- * [#1356](https://github.com/rails49/control/issues/1356)).
- *
- * It sits in the run view's pane, under the roster, or beside it where the
- * pane is above the drawing. Its heading is "Timetable" and the loaded
- * timetable's name, and it stays in view: the table scrolls under it.
- *
- * The rows are a table
- * ([#1393](https://github.com/rails49/control/issues/1393)), one row per
- * entry or request, under the column headings Time, Train, To, Via,
- * State and an unlabelled action column, the same with a
- * timetable or without. With no rows the headings are drawn, and "no
- * requests" or "no entries" under them. The headings stay at the top of
- * what scrolls. A row's cells and its "waits for" line are
- * `requests-row.ts`'s.
- *
- * With no timetable loaded the rows are the requests, in the order the
- * dispatcher serves them, with Time empty. A refused
- * request has a line under its row that says which train it waits for
- * (#1114). An underway row whose cancel the dispatcher holds says where the
- * train stops in place of `underway`, and its cancel is off until the row
- * goes (#1115): the train runs on into that block first. While the railroad
- * runs without sensors an underway row also has "arrived" before its cancel,
- * for the person to say the train is in its destination block (#1323).
- *
- * With a timetable loaded the rows are the requests in the dispatcher's
- * order, then the entries still to come, then the entries that are done
- * (`listRows` in `model/timetable.ts`, #1669). An entry whose request the
- * dispatcher lists is that request's row with the entry's time, arrival
- * ends and vias. A row that is ended, rejected, cancelled or skipped is
- * dimmed. An entry's dwell and description are not shown (#2147). Each time
- * the timetable is handed in, the list is scrolled to the row of its newest
- * entry: one just recorded, or the one that went out last (`newest` and
- * `rowOf` in `model/timetable.ts`). It is not scrolled for an entry that
- * ends, or while a cell is an input.
- *
- * On an entry's row, whether the entry's or its request's, Time, To and Via
- * are look's editable cell (`look-edit-cell`,
- * [#2148](https://github.com/rails49/rails49/issues/2148)); To and Via are
- * disabled on a turn-round. A click on one opens it as an input with the
- * focus. `entryTyped` checks the cell's words against the timetable and the
- * railroad's block names, which the view hands in. Refused words keep the
- * cell open with them and the reason. Words that change nothing ask nothing,
- * and others raise `entry-changed`. The trash icon of an
- * entry's row raises it with no entry to read. The list is scrolled to a row
- * whose cell opens, and to one whose cell is an input that moves.
- *
- * The row of the cell last clicked open is the open row (`Opened` in
- * `model/timetable.ts`). Its elements are the same ones from the click that
- * opened it until a cell of another row is clicked, wherever the scheduler's
- * rows put its entry and whether it is the entry's row or its request's. Its
- * cell keeps the focus and the words typed in it while the rows round it
- * change, and its words go to that entry.
- *
- * A request no entry went out as has plain cells, and so does every row
- * where no session is joined, which has no trash icon either.
+ * the dispatcher holds, as a table, with a cancel on each request, a trash
+ * icon on each entry, an entry's Time, To and Via edited in place, and a drag
+ * to reorder the waiting ones
+ * ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+ * What it shows and when is in [PANEL.md](../../../docs/ui/PANEL.md).
  *
  * It works nothing out. The requests and the timetable arrive as data
- * (`Panel.requestList`, `Panel.timetable`), the rows are `model/timetable.ts`'s
- * answer and so are which row is open, what typed words make of an entry and
- * what a drag asks: this says which cell was clicked and which row was let go
- * where, and raises `request-reordered` only where that answer is a move, so
- * a refused drag sends nothing and the row stays where it was.
+ * (`Panel.requestList`, `Panel.timetable`). The rows, what typed words make
+ * of an entry (`entryTyped`) and what a drag asks are `model/timetable.ts`'s
+ * answer, a row's cells are `requests-row.ts`'s, and which cell is open is
+ * `cell-editing.ts`'s. This says which cell was clicked and which row was let
+ * go where. It raises `entry-changed` for words that change an entry and for
+ * the trash icon, and `request-reordered` only where a drag is a move, so a
+ * refused drag sends nothing and the row stays where it was.
  */
 
 import type { LookEditDetail } from "@rails49/look";
