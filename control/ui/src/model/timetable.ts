@@ -5,8 +5,7 @@
  *
  * No DOM. The scheduler says which timetable is loaded and what became of
  * each entry on `tc49/schedule/state/timetable` (BUS.md), and `timetableOf`
- * reads of that row what the page shows. The row's `positioning` and an
- * entry's `ended` are not read. Its `start`, its `repeat` and each entry's
+ * reads of that row what the page shows. An entry's `ended` is not read. Its `start`, its `repeat` and each entry's
  * `at` are in the time form `model/clock.ts` reads, `[<day>d]HH:MM`
  * ([#1363](https://github.com/rails49/control/issues/1363)).
  *
@@ -43,9 +42,9 @@
  * timetable whose entry reads the same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
- * timetable starts it in, and whether it is there. That block is where the
- * train stood at the stop while the row has `stop`, and where it stood when
- * the timetable was made otherwise. `startShown` is whether the roster has
+ * timetable starts it in, and whether it is in place there. That block, with
+ * its facing and leading end, is where the train stood at the stop while the
+ * row has `stop`, and what the timetable records otherwise. `startShown` is whether the roster has
  * those cells at all, in `starting` and in `stopped`. `repeatRefused` is why
  * a length is refused as its repeat, and `typedRepeatRefused` why the Repeat
  * dialog sends nothing for what a person typed.
@@ -111,10 +110,12 @@ export interface Scheduled {
   request?: string;
 }
 
-/** Where a train stands at a timetable's start: its block and its facing. */
+/** Where a train stands at a timetable's start: its block, its facing,
+ *  `A-to-B` or `B-to-A`, and its leading end, `head` or `rear`. */
 export interface TrainStart {
   at: string;
   facing: string;
+  leading: string;
 }
 
 /** The loaded timetable, as `tc49/schedule/state/timetable` says it. */
@@ -504,9 +505,11 @@ export function followed(open: Opened | null, rows: readonly ListRow[]): Opened 
 }
 
 /** A train's start cell in the roster: the block the loaded timetable starts
- *  it in, and whether it is there. `met`, it is, whichever way it faces: the
- *  scheduler turns it (#1509); `missed`, it is off the layout, in another
- *  block or crossing a transit. */
+ *  it in, and whether it is in place there. `met`, it stands in that block
+ *  with its facing and leading end both as recorded or both opposite, so it
+ *  points the recorded way; `missed`, it is off the layout, in another block,
+ *  crossing a transit, or in that block pointing the other way
+ *  ([#2118](https://github.com/rails49/rails49/issues/2118)). */
 export interface Start {
   block: string;
   state: "met" | "missed";
@@ -527,19 +530,26 @@ export function startShown(timetable: Timetable | null): timetable is Timetable 
  * `trains` names otherwise. A train with no such block has none.
  *
  * `placed` is each train on the layout and the block it stands in, `null`
- * while it crosses a transit.
+ * while it crosses a transit. `lies` is each train's block, facing and
+ * leading end as the scheduler last said them.
  *
  * None unless `startShown`.
  */
 export function starts(
   timetable: Timetable | null,
   placed: readonly { train: string; block: string | null }[],
+  lies: ReadonlyMap<string, TrainStart>,
 ): Map<string, Start> {
   const cells = new Map<string, Start>();
   if (!startShown(timetable)) return cells;
   const where = new Map(placed.map(({ train, block }) => [train, block]));
-  for (const [train, { at }] of Object.entries((timetable.stop ?? timetable).trains)) {
-    cells.set(train, { block: at, state: where.get(train) === at ? "met" : "missed" });
+  for (const [train, start] of Object.entries((timetable.stop ?? timetable).trains)) {
+    const lie = lies.get(train);
+    const met =
+      where.get(train) === start.at &&
+      lie?.at === start.at &&
+      (lie.facing === start.facing) === (lie.leading === start.leading);
+    cells.set(train, { block: start.at, state: met ? "met" : "missed" });
   }
   return cells;
 }
@@ -605,9 +615,10 @@ function startsOf(trains: unknown): Record<string, TrainStart> | null {
   const starts: Record<string, TrainStart> = {};
   for (const [train, stands] of Object.entries(trains)) {
     if (!mapping(stands)) return null;
-    const { at, facing } = stands;
+    const { at, facing, leading } = stands;
     if (typeof at !== "string" || typeof facing !== "string") return null;
-    starts[train] = { at, facing };
+    if (leading !== "head" && leading !== "rear") return null;
+    starts[train] = { at, facing, leading };
   }
   return starts;
 }

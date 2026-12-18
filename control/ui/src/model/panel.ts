@@ -27,7 +27,13 @@ import type { Wire } from "./drawing.js";
 import { WHOLE, wiresOn } from "./inspect.js";
 import { requestRows, type Refused, type RequestRow } from "./requests.js";
 import type { Explained, Layout, TrainDoc } from "./store.js";
-import { startShown, timetableOf, type Start, type Timetable } from "./timetable.js";
+import {
+  startShown,
+  timetableOf,
+  type Start,
+  type Timetable,
+  type TrainStart,
+} from "./timetable.js";
 import {
   Ordering,
   sensorReport,
@@ -1685,6 +1691,21 @@ export class Panel {
       [...this.heading].map(([train, { block, toward }]) => [
         train,
         `${block}.${toward}`,
+      ]),
+    );
+  }
+
+  /** Each train's block, facing and leading end, as the scheduler last said
+   *  them on `state/facing`, in the form a timetable records them. */
+  lies(): ReadonlyMap<string, TrainStart> {
+    return new Map(
+      [...this.heading].map(([train, { block, toward, head }]) => [
+        train,
+        {
+          at: block,
+          facing: toward === "B" ? "A-to-B" : "B-to-A",
+          leading: head === toward ? "head" : "rear",
+        },
       ]),
     );
   }

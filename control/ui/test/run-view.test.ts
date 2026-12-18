@@ -34,10 +34,9 @@ const EVENING = {
   start: "06:00",
   repeat: "1d00:00",
   trains: {
-    goods: { at: "a", facing: "A-to-B" },
-    shunter: { at: "b", facing: "A-to-B" },
+    goods: { at: "a", facing: "A-to-B", leading: "head" },
+    shunter: { at: "b", facing: "A-to-B", leading: "head" },
   },
-  positioning: [],
   entries: [],
 };
 
@@ -518,9 +517,10 @@ describe("the Start column", () => {
     return session.run.roster.map(({ train, start }) => [train, start?.state]);
   }
 
-  /** The block is the dispatcher's allocation. The facing does not count:
-   *  the scheduler turns a train in its start block (#1509). */
-  it("reads the loaded timetable against the allocation, whichever way the train faces", () => {
+  /** The block is the dispatcher's allocation, and the facing and leading
+   *  end the scheduler's: a train is in place with both as recorded or both
+   *  opposite (#2118). */
+  it("reads the loaded timetable against the allocation, the facing and the leading end", () => {
     const { session, broker } = joined();
     broker.says(TIMETABLE, EVENING);
     expect(session.run.startColumn).toBe(true);
@@ -532,11 +532,17 @@ describe("the Start column", () => {
     broker.says(ALLOCATION, GOODS_IN_A);
     broker.says(FACING, { facing: { goods: "a.B-to-A" }, leading: { goods: "head" } });
     expect(noted(session)).toEqual([
-      ["goods", "met"],
+      ["goods", "missed"],
       ["shunter", "missed"],
     ]);
 
     broker.says(FACING, { facing: { goods: "a.A-to-B" }, leading: { goods: "head" } });
+    expect(noted(session)).toEqual([
+      ["goods", "met"],
+      ["shunter", "missed"],
+    ]);
+
+    broker.says(FACING, { facing: { goods: "a.B-to-A" }, leading: { goods: "rear" } });
     expect(noted(session)).toEqual([
       ["goods", "met"],
       ["shunter", "missed"],
@@ -570,7 +576,7 @@ describe("the Start column", () => {
     broker.says(TIMETABLE, {
       ...EVENING,
       phase: "stopped",
-      stop: { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+      stop: { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A", leading: "head" } } },
     });
     broker.says(ALLOCATION, {
       trains: { goods: "b", shunter: "c" },
@@ -578,6 +584,7 @@ describe("the Start column", () => {
       locks: { b: "goods", c: "shunter" },
       requests: [],
     });
+    broker.says(FACING, { facing: { goods: "b.B-to-A" }, leading: { goods: "head" } });
     expect(session.run.startColumn).toBe(true);
     expect(session.run.roster.map(({ start }) => start)).toEqual([
       { block: "b", state: "met" },

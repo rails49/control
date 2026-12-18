@@ -1260,7 +1260,6 @@ describe("the run view's open row", () => {
     start: "06:00",
     repeat: "1d00:00",
     trains: {},
-    positioning: [],
     entries: ENTRIES.map(({ entry, ...became }) => ({ ...entry, ...became })),
   };
 

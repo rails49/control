@@ -131,6 +131,7 @@ export const TIMETABLE_RENAME_WANTED = "tc49/schedule/timetable_rename_wanted";
 export const TIMETABLE_REPEAT_WANTED = "tc49/schedule/timetable_repeat_wanted";
 export const ENTRY_WANTED = "tc49/schedule/entry_wanted";
 export const TIMETABLE_START_WANTED = "tc49/schedule/timetable_start_wanted";
+export const TIMETABLE_TO_START_WANTED = "tc49/schedule/timetable_to_start_wanted";
 export const TIMETABLE_STOP_WANTED = "tc49/schedule/timetable_stop_wanted";
 export const THROTTLE_WANTED = "tc49/layout/throttle_wanted";
 export const PLACEMENT_WANTED = "tc49/dispatch/placement_wanted";
@@ -236,6 +237,13 @@ export function timetableRepeatWanted(repeat: string): Frame {
  *  fields (#1353). */
 export function timetableStartWanted(): Frame {
   return { topic: TIMETABLE_START_WANTED, payload: {} };
+}
+
+/** A `timetable_to_start_wanted` frame: send each train of the loaded
+ *  timetable that is not in place to its start block. It has no fields
+ *  (#2118). */
+export function timetableToStartWanted(): Frame {
+  return { topic: TIMETABLE_TO_START_WANTED, payload: {} };
 }
 
 /** A `timetable_stop_wanted` frame: stop the running timetable. It has no

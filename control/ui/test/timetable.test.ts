@@ -31,6 +31,7 @@ import {
   type Entry,
   type Scheduled,
   type Timetable,
+  type TrainStart,
 } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { RequestReorder, TcRequests } from "../src/ui/tc-requests.js";
@@ -49,8 +50,7 @@ const SAID = {
   record: false,
   start: "06:00",
   repeat: "1d00:00",
-  trains: { goods: { at: "a", facing: "A-to-B" } },
-  positioning: ["p1"],
+  trains: { goods: { at: "a", facing: "A-to-B", leading: "head" } },
   entries: [
     {
       at: "06:02",
@@ -70,8 +70,7 @@ const SAID = {
 };
 
 describe("the timetable row", () => {
-  /** The row's `positioning` and an entry's `ended` are shown nowhere, and
-   *  are not read. */
+  /** An entry's `ended` is shown nowhere, and is not read. */
   it("is read as what the page shows, each entry's document fields apart from what became of it", () => {
     expect(timetableOf(SAID)).toEqual({
       name: "evening",
@@ -79,7 +78,7 @@ describe("the timetable row", () => {
       record: false,
       start: 6 * 3600,
       repeat: 86_400,
-      trains: { goods: { at: "a", facing: "A-to-B" } },
+      trains: { goods: { at: "a", facing: "A-to-B", leading: "head" } },
       entries: [
         {
           entry: {
@@ -129,12 +128,12 @@ describe("the timetable row", () => {
     const stopped = {
       ...SAID,
       phase: "stopped",
-      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A", leading: "head" } } },
     };
     expect(timetableOf(stopped)).toMatchObject({
       phase: "stopped",
-      trains: { goods: { at: "a", facing: "A-to-B" } },
-      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A" } } },
+      trains: { goods: { at: "a", facing: "A-to-B", leading: "head" } },
+      stop: { at: "1d07:30", trains: { goods: { at: "b", facing: "B-to-A", leading: "head" } } },
     });
   });
 
@@ -173,8 +172,16 @@ describe("the timetable row", () => {
     ["a stop at no time", { ...SAID, phase: "stopped", stop: { at: "soon", trains: {} } }],
     ["a stop with no trains", { ...SAID, phase: "stopped", stop: { at: "07:30" } }],
     [
+      "a train with no leading end",
+      { ...SAID, trains: { goods: { at: "a", facing: "A-to-B" } } },
+    ],
+    [
+      "a train led by neither end",
+      { ...SAID, trains: { goods: { at: "a", facing: "A-to-B", leading: "front" } } },
+    ],
+    [
       "a stop with a train standing nowhere",
-      { ...SAID, phase: "stopped", stop: { at: "07:30", trains: { goods: { facing: "A-to-B" } } } },
+      { ...SAID, phase: "stopped", stop: { at: "07:30", trains: { goods: { facing: "A-to-B", leading: "head" } } } },
     ],
   ])("is not read with %s", (_, said) => {
     expect(timetableOf(said)).toBeUndefined();
@@ -182,14 +189,22 @@ describe("the timetable row", () => {
 });
 
 /**
- * Each train's start cell (#1676). The block is the one `stop.trains` names
- * where the row has `stop`, and the one `trains` names otherwise.
+ * Each train's start cell (#1676, #2118). The block is the one `stop.trains`
+ * names where the row has `stop`, and the one `trains` names otherwise. A
+ * train is in place there with its facing and leading end both as recorded
+ * or both opposite.
  */
 describe("the start cells", () => {
   /** Made with `goods` in `a` and `local` in `c`. Stopped with `goods` in
    *  `b` and `local` not yet named. */
-  const MADE = { goods: { at: "a", facing: "A-to-B" }, local: { at: "c", facing: "A-to-B" } };
-  const STOP = { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A" } } };
+  const MADE = { goods: { at: "a", facing: "A-to-B", leading: "head" }, local: { at: "c", facing: "A-to-B", leading: "head" } };
+  const STOP = { at: "07:30", trains: { goods: { at: "b", facing: "B-to-A", leading: "head" } } };
+
+  /** Each train's block, facing and leading end, as recorded. */
+  const LIES = new Map<string, TrainStart>([
+    ["goods", { at: "b", facing: "B-to-A", leading: "head" }],
+    ["local", { at: "c", facing: "A-to-B", leading: "head" }],
+  ]);
 
   function timetable(phase: string, stop?: typeof STOP): Timetable {
     return timetableOf({
@@ -202,13 +217,14 @@ describe("the start cells", () => {
 
   for (const phase of ["stopped", "starting"]) {
     it(`name the block stop.trains names in ${phase} with a stop, and none for a train it does not name`, () => {
-      const cells = starts(timetable(phase, STOP), [{ train: "goods", block: "b" }]);
+      const cells = starts(timetable(phase, STOP), [{ train: "goods", block: "b" }], LIES);
       expect([...cells]).toEqual([["goods", { block: "b", state: "met" }]]);
     });
   }
 
   it("name the block trains names in starting with no stop", () => {
-    const cells = starts(timetable("starting"), [{ train: "goods", block: "a" }]);
+    const lies = new Map([["goods", { at: "a", facing: "A-to-B", leading: "head" }]]);
+    const cells = starts(timetable("starting"), [{ train: "goods", block: "a" }], lies);
     expect([...cells]).toEqual([
       ["goods", { block: "a", state: "met" }],
       ["local", { block: "c", state: "missed" }],
@@ -216,15 +232,30 @@ describe("the start cells", () => {
   });
 
   it("are none while the timetable runs", () => {
-    expect(starts(timetable("running"), [{ train: "goods", block: "a" }]).size).toBe(0);
+    expect(starts(timetable("running"), [{ train: "goods", block: "a" }], LIES).size).toBe(0);
   });
 
   it("are met in the start block, and missed in another, crossing a transit or off the layout", () => {
     const stopped = timetable("stopped", STOP);
-    expect(starts(stopped, [{ train: "goods", block: "b" }]).get("goods")!.state).toBe("met");
-    expect(starts(stopped, [{ train: "goods", block: "a" }]).get("goods")!.state).toBe("missed");
-    expect(starts(stopped, [{ train: "goods", block: null }]).get("goods")!.state).toBe("missed");
-    expect(starts(stopped, []).get("goods")!.state).toBe("missed");
+    const at = (block: string): Map<string, TrainStart> =>
+      new Map([["goods", { at: block, facing: "B-to-A", leading: "head" }]]);
+    expect(starts(stopped, [{ train: "goods", block: "b" }], at("b")).get("goods")!.state).toBe("met");
+    expect(starts(stopped, [{ train: "goods", block: "a" }], at("a")).get("goods")!.state).toBe("missed");
+    expect(starts(stopped, [{ train: "goods", block: null }], at("b")).get("goods")!.state).toBe(
+      "missed",
+    );
+    expect(starts(stopped, [], new Map()).get("goods")!.state).toBe("missed");
+  });
+
+  it.each([
+    ["as recorded", "B-to-A", "head", "met"],
+    ["turned around, facing and leading end both opposite", "A-to-B", "rear", "met"],
+    ["facing the other way led by the recorded end", "A-to-B", "head", "missed"],
+    ["facing the recorded way led by the other end", "B-to-A", "rear", "missed"],
+  ])("in the start block %s are %s", (_, facing, leading, state) => {
+    const lies = new Map([["goods", { at: "b", facing, leading }]]);
+    const cells = starts(timetable("stopped", STOP), [{ train: "goods", block: "b" }], lies);
+    expect(cells.get("goods")!.state).toBe(state);
   });
 });
 
@@ -1008,8 +1039,7 @@ describe("the run view's list", () => {
     record: false,
     start: "06:00",
     repeat: "1d00:00",
-    trains: { goods: { at: "a", facing: "A-to-B" } },
-    positioning: [],
+    trains: { goods: { at: "a", facing: "A-to-B", leading: "head" } },
     entries: [
       { at: "06:01", train: "local", to: ["d.A"], state: "ended", round: 0, request: "l0", ended: 21_655 },
       { at: "06:02", train: "express", to: ["a.B"], state: "out", round: 0, request: "e1" },

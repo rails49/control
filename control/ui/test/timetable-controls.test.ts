@@ -4,9 +4,10 @@
  * The controls in the heading of the list under the roster
  * ([#1357](https://github.com/rails49/control/issues/1357)): a menu with View
  * ([#1380](https://github.com/rails49/control/issues/1380)), New, Load,
- * Rename, Delete and Repeat
- * ([#1368](https://github.com/rails49/control/issues/1368)), the Record
- * switch, and Stop or Start.
+ * Rename, Delete, Repeat
+ * ([#1368](https://github.com/rails49/control/issues/1368)) and Send to start
+ * blocks ([#2118](https://github.com/rails49/rails49/issues/2118)), the
+ * Record switch, and Stop or Start.
  *
  * `tc-timetable-controls` draws them in the run view, in the heading of
  * `tc-requests`. Each test stands up a joined session, presses a control as a
@@ -55,7 +56,6 @@ function row(over: Record<string, unknown> = {}): Record<string, unknown> {
     start: "06:00",
     repeat: "1d00:00",
     trains: {},
-    positioning: [],
     entries: [],
     ...over,
   };
@@ -245,8 +245,8 @@ describe("the menu", () => {
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
   });
 
-  it("offers View, New, Load, Rename, Delete and Repeat", async () => {
-    const { controls } = await standing();
+  it("offers View, New, Load, Rename, Delete, Repeat and Send to start blocks", async () => {
+    const { controls } = await standing(row({ phase: "starting" }));
     expect(await offered(controls)).toEqual([
       ["View", true],
       ["New", true],
@@ -254,10 +254,11 @@ describe("the menu", () => {
       ["Rename", true],
       ["Delete", true],
       ["Repeat", true],
+      ["Send to start blocks", true],
     ]);
   });
 
-  it("has View, Rename and Repeat disabled with no timetable loaded", async () => {
+  it("has View, Rename, Repeat and Send to start blocks disabled with no timetable loaded", async () => {
     const { controls } = await standing(null);
     expect(await offered(controls)).toEqual([
       ["View", false],
@@ -266,6 +267,7 @@ describe("the menu", () => {
       ["Rename", false],
       ["Delete", true],
       ["Repeat", false],
+      ["Send to start blocks", false],
     ]);
   });
 
@@ -282,6 +284,7 @@ describe("the menu", () => {
         ["Rename", true],
         ["Delete", true],
         ["Repeat", false],
+        ["Send to start blocks", false],
       ]);
       const [view, fresh, load, rename, , repeat] = await rows(controls);
       for (const shut of [fresh!, load!, repeat!]) {
@@ -683,6 +686,32 @@ describe("Repeat", () => {
     expect(trouble(shell)).toBe("track power is on");
     await pressed(shell, ".confirm");
     expect(written()).toEqual([]);
+  });
+});
+
+/** Send to start blocks: enabled while a timetable is loaded and not
+ *  running, and its press publishes the gesture at once (#2118). */
+describe("Send to start blocks", () => {
+  const SEND = "Send to start blocks";
+
+  async function enabled(over: Record<string, unknown>): Promise<boolean> {
+    const { controls } = await standing(row(over));
+    return Object.fromEntries(await offered(controls))[SEND]!;
+  }
+
+  it("is enabled in starting and stopped, whatever power reads, and disabled while running", async () => {
+    expect(await enabled({ phase: "starting" })).toBe(true);
+    expect(await enabled({ phase: "stopped", stop: { at: "07:30", trains: {} } })).toBe(true);
+    expect(await enabled({ phase: "running" })).toBe(false);
+    const { controls } = await standing(row({ phase: "starting" }), "on");
+    expect(Object.fromEntries(await offered(controls))[SEND]).toBe(true);
+  });
+
+  it("publishes timetable_to_start_wanted with no fields and opens no dialog", async () => {
+    const { shell } = await standing(row({ phase: "starting" }));
+    await chosen(shell, SEND);
+    expect(written()).toEqual([{ topic: "tc49/schedule/timetable_to_start_wanted", payload: {} }]);
+    expect(asking(shell)).toBe(false);
   });
 });
 
