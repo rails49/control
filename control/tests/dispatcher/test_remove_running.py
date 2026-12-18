@@ -217,8 +217,8 @@ def test_a_removed_train_may_be_put_back_into_a_block_it_still_holds() -> None:
 
 
 def test_another_train_takes_a_block_a_removed_train_still_holds() -> None:
-    """The person is saying what stands in the block (#2153): the placed
-    train takes its lock, and the removed train gives it up after."""
+    """The placed train takes the lock, and the removed train gives it up
+    after (#2153)."""
     assembly = standing()
     press(assembly, *power(OFF))
     remove(assembly, "freight_1")

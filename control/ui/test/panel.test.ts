@@ -2654,8 +2654,7 @@ describe("which blocks are free to place in", () => {
     expect(model.free("b", "t2")).toBe(false);
   });
 
-  /** A lock whose holder is not placed is residue of its removal (#2153):
-   *  the placement takes it. */
+  /** A lock whose holder is not placed is residue of its removal (#2153). */
   it("calls a block a removed train still holds free to another train", () => {
     const model = panel();
     feed(model, {
