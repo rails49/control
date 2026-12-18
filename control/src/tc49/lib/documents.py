@@ -366,6 +366,23 @@ def _reason(answered: urllib.error.HTTPError) -> str:
     return said if isinstance(said, str) else f"{answered.code} {answered.reason}"
 
 
+def adding_train(
+    documents: Documents, railroad: str, log: Callable[[str], None]
+) -> Callable[[str], None]:
+    """How the dispatcher asks the store to add a train with no cars to
+    `railroad`'s roster, for a split (#2128). It waits for a store that does
+    not answer, so the dispatcher calls it on a thread of its own. A request
+    the store refuses is said on `log`."""
+
+    def add(name: str) -> None:
+        try:
+            documents.add_train(railroad, name)
+        except (FileNotFoundError, ValueError) as refused:
+            log(f"train '{name}' not added to the roster of '{railroad}': {refused}")
+
+    return add
+
+
 def reread_roster(
     documents: Documents, railroad: str, log: Callable[[str], None]
 ) -> Callable[[], Roster | None]:

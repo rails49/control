@@ -62,9 +62,10 @@ move. A person drives the train, and the run ends by "arrived"
 """
 
 import sys
+import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from bus.bus import Bus, Payload
 from bus.inventory import DRAINING, OFF, ON, Aspect, split_device
@@ -106,6 +107,7 @@ from tc49.dispatcher.table import (
     locking,
     not_reporting,
     opening,
+    passing,
     placing,
     reading,
     removing,
@@ -556,6 +558,34 @@ def allocation(
     }
 
 
+def spliced(
+    effects: list[Effect], train: str, block: str, placed: list[Effect]
+) -> list[Effect]:
+    """`effects` with `block` left out of `train`'s releases and `placed`
+    put where the release of it was, or last where there was none or where
+    `effects` place or remove `train` (`Dispatcher._take`)."""
+    out: list[Effect] = []
+    at: int | None = None
+    for effect in effects:
+        if (
+            isinstance(effect, Released | Opened)
+            and effect.train == train
+            and block in effect.resources
+        ):
+            rest = tuple(each for each in effect.resources if each != block)
+            if rest:
+                out.append(replace(effect, resources=rest))
+            at = len(out)
+        else:
+            out.append(effect)
+    if at is None or any(
+        isinstance(effect, Placed | Removed) and effect.train == train
+        for effect in effects
+    ):
+        at = len(out)
+    return [*out[:at], *placed, *out[at:]]
+
+
 def disputed(blocks: AbstractSet[str]) -> Payload:
     """The blocks with a sensor whose `occupied` reading no train explained
     when it came (#153, #1164, #1492). Either of a block's sensors is enough.
@@ -792,6 +822,7 @@ class Dispatcher:
         placement: dict[str, str],
         strategy: LockingStrategy,
         reread: Callable[[], Roster | None] | None = None,
+        add_train: Callable[[str], None] | None = None,
     ) -> None:
         """The railroad's `roster` is the stock: every train it owns, whether
         anything places it or not. `placement` is train to block, and it is
@@ -809,6 +840,11 @@ class Dispatcher:
         the last build is on the store's roster and nowhere else. The bench
         passes none: its stock is the scenario's and nothing changes it.
 
+        `add_train` asks the store to add a train with no cars to the
+        railroad's roster, for a split (`_take`). It may wait on a store that
+        does not answer, so it runs on a thread of its own. None asks
+        nothing, which is the bench's.
+
         Where the bus holds a kept `state/allocation` row, each request it
         lists is cancelled `revoked`, in the row's order, after the standing
         locks and before the opening rows: a restart adopts no request, and
@@ -820,6 +856,7 @@ class Dispatcher:
         # whatever `strategy` is: the whole route or nothing (#1314).
         self._whole = FullRoute(layout, strategy.k)
         self._reread = reread
+        self._add_train = add_train
         # train -> each transit locked to it whose `align` waits (`_locked`).
         self._waiting: dict[str, list[Waiting]] = {}
         # The last picture, where the bus binding held one across a restart:
@@ -1450,8 +1487,7 @@ class Dispatcher:
         """A person setting or clearing a train's split mark. It is taken for
         a placed train with no move granted out of its block, and anything
         else is dropped with no answer. The mark holds the block the train
-        stands in, and `_publish_allocation` drops it once the train no
-        longer holds that block."""
+        stands in until the train gives it up (`_take`)."""
         wanted = split_wanted(payload)
         if wanted is None:
             return
@@ -1534,14 +1570,52 @@ class Dispatcher:
         A train that is already off the layout is left alone. The gesture
         asks for a state it is in, and there is no fact to announce.
         """
-        self._cancel(train, Cancellation.REMOVED, keep=self._state.table.kept(train))
+        keep = self._state.table.kept(train)
+        if train in self._split:
+            # Passed after `train_removed`, not at the cancellation (`_take`).
+            keep.add(self._split[train])
+        self._cancel(train, Cancellation.REMOVED, keep=keep)
         self._take(removing(self._state.table, train))
         self._sweep()
 
     def _take(self, result: tuple[Table, list[Effect]]) -> None:
-        """The table a transition returned, held, and its effects published."""
-        self._state.table, effects = result
+        """The table a transition returned, held, and its effects published.
+
+        A marked train that no longer holds the block it was marked in, or
+        holds it only as residue of its removal, splits there: the block
+        passes to a new train with no cars (`_split_off`) and the mark goes.
+        No `lock_released` names the block. The new train's `train_placed`
+        comes where that release would have come, or after everything else
+        where the effects place or remove the marked train."""
+        table, effects = result
+        for train, block in list(self._split.items()):
+            if table.locks.get(block) == train and block not in table.residue:
+                continue
+            del self._split[train]
+            new = self._split_off(train)
+            table, placed = passing(table, block, new)
+            effects = spliced(effects, train, block, placed)
+        self._state.table = table
         self._published(effects)
+
+    def _split_off(self, train: str) -> str:
+        """The name of a new train with no cars, for the cars `train` leaves:
+        `<train> cars`, then `<train> cars (2)` and on, the first that no
+        train the dispatcher knows has. It joins the dispatcher's roster
+        with length 0, and the store is asked to add it (`add_train`)."""
+        roster = self._state.roster
+        name, n = f"{train} cars", 1
+        while name in roster:
+            n += 1
+            name = f"{train} cars ({n})"
+        roster[name] = 0
+        self._priority[name] = (1, 0)
+        self._carless.add(name)
+        if self._add_train is not None:
+            threading.Thread(
+                target=self._add_train, args=(name,), name="add-train", daemon=True
+            ).start()
+        return name
 
     def _revoke(self, payload: Payload) -> None:
         """A person ending one request without it arriving (ADR-0049,
@@ -2641,15 +2715,7 @@ class Dispatcher:
         """The run's picture, on a last-value topic, when any of what it
         carries has moved. Published from the places that move it: a
         request joining the queue, the grant phase that runs it, and a
-        cancel held for an outstanding move, which sweeps nothing (#1117).
-        A split mark whose train no longer holds the block it was marked in
-        is dropped here, so every row lists only marks that hold."""
-        locks = self._state.locks
-        self._split = {
-            train: block
-            for train, block in self._split.items()
-            if locks.get(block) == train
-        }
+        cancel held for an outstanding move, which sweeps nothing (#1117)."""
         picture = allocation(self._state, self._requests, self._split.keys())
         if picture != self._allocation:
             self._allocation = picture

@@ -17,7 +17,7 @@ import yaml
 from rails49_testing.ports import free_port
 
 from tc49.lib.decoders import Decoder, Measurement
-from tc49.lib.documents import Documents, reread_roster
+from tc49.lib.documents import Documents, adding_train, reread_roster
 from tc49.lib.fast_clock import DAY_S, KeptClock
 from tc49.lib.settings import (
     ARRIVAL_ALLOWANCE_S,
@@ -132,6 +132,23 @@ def test_a_train_added_is_on_the_roster_once_the_call_returns(
 
     added = AssetStore(root).roster(RAILROAD).trains["ore cars"]
     assert added.cars == ()
+
+
+def test_a_train_added_for_a_split_is_on_the_roster(url: str, root: Path) -> None:
+    said: list[str] = []
+
+    adding_train(client(url), RAILROAD, said.append)("ore cars")
+
+    assert AssetStore(root).roster(RAILROAD).trains["ore cars"].cars == ()
+    assert said == []
+
+
+def test_a_train_the_store_refuses_to_add_is_said(url: str) -> None:
+    said: list[str] = []
+
+    adding_train(client(url), RAILROAD, said.append)("")
+
+    assert len(said) == 1 and "train '' not added" in said[0]
 
 
 ONE = Measurement(
