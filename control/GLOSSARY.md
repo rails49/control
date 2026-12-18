@@ -747,10 +747,11 @@ before its next entry is released. It defaults to 0
 _Avoid_: stop (the aspect), wait, layover
 
 **Start block**:
-The block a train stands in when a timetable starts: after a load the block the
-timetable names, after a stop the block the train stood in when the timetable
-was stopped. Starting sends each train that stands in another block there by a
-request ([SYSTEM.md](docs/SYSTEM.md#scheduler)).
+The block a train stands in when a timetable starts, with the facing and
+leading end it had there: after a load those the timetable records, after a
+stop those the train had when the timetable was stopped. Send to start blocks
+drives each train there by a request
+([SYSTEM.md](docs/SYSTEM.md#scheduler)).
 _Avoid_: home, origin, start position
 
 ### Bus

@@ -16,7 +16,7 @@ start: "06:00"
 repeat: "1d00:00"
 
 trains:
-  freight_1: { at: yard_w, facing: A-to-B }
+  freight_1: { at: yard_w, facing: A-to-B, leading: head }
 
 entries:
   - { at: "06:02", train: freight_1, to: [dn_e, up_e], dwell: 2, description: meets the express }
@@ -45,7 +45,7 @@ from dataclasses import dataclass, replace
 from typing import Any, cast
 
 from tc49.lib.fast_clock import DAY_S
-from tc49.lib.layout import FACINGS, as_mapping, check_keys
+from tc49.lib.layout import FACINGS, LEADING_ENDS, as_mapping, check_keys
 from tc49.lib.vias import read_vias
 
 _TIME = re.compile(r"(?:(0|[1-9][0-9]*)d)?([01][0-9]|2[0-3]):([0-5][0-9])")
@@ -54,12 +54,15 @@ _FIELDS = {"timetable", "layout", "start", "repeat", "trains", "entries"}
 
 @dataclass(frozen=True)
 class TrainStart:
-    """Where a train stands when its timetable starts."""
+    """Where a train stands when its timetable starts. The facing and the
+    leading end together say which way it points."""
 
     at: str
     """The block."""
     facing: str
     """`A-to-B` or `B-to-A`, one of `tc49.lib.layout.FACINGS`."""
+    leading: str
+    """`head` or `rear`, one of `tc49.lib.layout.LEADING_ENDS`."""
 
 
 @dataclass(frozen=True)
@@ -212,10 +215,10 @@ class Timetable:
 
 
 def trains_document(trains: Mapping[str, TrainStart]) -> dict[str, Any]:
-    """`trains` as a document has them: each train to its `at` and
-    `facing`. `read_trains` reads it as an equal value."""
+    """`trains` as a document has them: each train to its `at`, `facing`
+    and `leading`. `read_trains` reads it as an equal value."""
     return {
-        train: {"at": start.at, "facing": start.facing}
+        train: {"at": start.at, "facing": start.facing, "leading": start.leading}
         for train, start in trains.items()
     }
 
@@ -223,22 +226,28 @@ def trains_document(trains: Mapping[str, TrainStart]) -> dict[str, Any]:
 def read_trains(said: object, where: str) -> dict[str, TrainStart]:
     """The trains a document's `trains` says, or `ValueError` or `TypeError`
     naming the field that is wrong, after `where`: a mapping of each train
-    to its `at`, a block, and its `facing`, `A-to-B` or `B-to-A`, both and
-    nothing else. It may be empty."""
+    to its `at`, a block, its `facing`, `A-to-B` or `B-to-A`, and its
+    `leading`, `head` or `rear`, all three and nothing else. It may be
+    empty."""
     trains: dict[str, TrainStart] = {}
     listed = cast(dict[object, Any], as_mapping(said, f"{where}: 'trains'"))
     for name, start in listed.items():
         train = _text(name, f"{where}: a train in 'trains'")
         here = f"{where}: train {train!r}"
-        check_keys(start, here, {"at", "facing"})
-        facing = start["facing"]
-        if facing not in FACINGS:
-            raise ValueError(
-                f"{here}: 'facing' is {facing!r}, not"
-                f" {' or '.join(repr(one) for one in FACINGS)}"
-            )
-        trains[train] = TrainStart(_text(start["at"], f"{here}: 'at'"), facing)
+        check_keys(start, here, {"at", "facing", "leading"})
+        facing = _one_of(start["facing"], FACINGS, f"{here}: 'facing'")
+        leading = _one_of(start["leading"], LEADING_ENDS, f"{here}: 'leading'")
+        trains[train] = TrainStart(_text(start["at"], f"{here}: 'at'"), facing, leading)
     return trains
+
+
+def _one_of(value: object, words: tuple[str, ...], what: str) -> str:
+    """`value` where it is one of `words`."""
+    if value not in words:
+        raise ValueError(
+            f"{what} is {value!r}, not {' or '.join(repr(one) for one in words)}"
+        )
+    return cast(str, value)
 
 
 def read_timetable(doc: object) -> Timetable:
@@ -251,8 +260,9 @@ def read_timetable(doc: object) -> Timetable:
     - `timetable` and `layout` are names (see `Timetable`);
     - `start` is a time in the time form as text, on day 0;
     - `repeat` is a length in the time form as text, greater than 0;
-    - `trains` maps each train to its `at`, a block, and its `facing`,
-      `A-to-B` or `B-to-A`, both and nothing else. It may be empty;
+    - `trains` maps each train to its `at`, a block, its `facing`, `A-to-B`
+      or `B-to-A`, and its `leading`, `head` or `rear`, all three and
+      nothing else. It may be empty;
     - `entries` is a list of entries as `read_entry` reads them. It may be
       empty. One out of order is put in order, not refused. One whose `at` is
       before `start`, or at or after `start` plus `repeat`, is refused.

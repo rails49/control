@@ -567,7 +567,7 @@ start: "06:00"           # "HH:MM", quoted: YAML reads a bare 12:30 as a number
 repeat: "1d00:00"        # from the start to where it begins again
 
 trains:                  # where each train stands at the start
-  freight_1: { at: yard_w, facing: A-to-B }
+  freight_1: { at: yard_w, facing: A-to-B, leading: head }
 
 entries:
   - { at: "06:02", train: freight_1, to: [dn_e, up_e], dwell: 2, description: meets the express }
@@ -594,8 +594,9 @@ an empty list.
 - Each entry's `at` is a time in the time form, from `start` to before
   `start` plus `repeat`. With a start of 06:00 and a repeat of `1d00:00`, the
   last minute is `1d05:59`, and `05:59` does not read.
-- `trains` maps a train to `at`, the block it stands in, and `facing`,
-  `A-to-B` or `B-to-A`. Both fields, and nothing else.
+- `trains` maps a train to `at`, the block it stands in, `facing`, `A-to-B`
+  or `B-to-A`, and `leading`, the end that leads, `head` or `rear`. All
+  three fields, and nothing else.
 - An entry has `at`, `train` and one of `to` or `turn: true`, not both.
   - `to` is a non-empty list of arrival ends, each `<block>.<end>` or a bare
     `<block>` meaning either end.

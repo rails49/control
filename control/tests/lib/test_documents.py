@@ -527,7 +527,7 @@ EVENING = Timetable(
     RAILROAD,
     6 * 3600,
     DAY_S,
-    {"freight_1": TrainStart("yard_w", "A-to-B")},
+    {"freight_1": TrainStart("yard_w", "A-to-B", "head")},
     (
         Entry((6 * 60 + 2) * 60, "freight_1", ("dn_e", "up_e"), 2, "meets the express"),
         Entry((12 * 60 + 30) * 60, "freight_1"),

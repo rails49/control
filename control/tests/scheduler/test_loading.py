@@ -1,5 +1,6 @@
-"""The scheduler loads a timetable, sends its trains to their start blocks,
-starts it and releases its entries (#1345, #1353).
+"""The scheduler loads a timetable, sends its trains to their start blocks
+when a person asks, starts it when a person asks and releases its entries
+(#1345, #1353, #2118).
 
 Built as `tests/scheduler/test_recording.py` is: gestures, clock rows, power
 rows and the dispatcher's announcements are published at a `Scheduler` on the
@@ -12,8 +13,6 @@ and `express_2` in `up_e` facing `B-to-A`. The timetable `evening` starts at
 06:00 with `freight_1` in `yard_w`, `express_2` in `dn_w` facing `A-to-B`
 and `local_3`, which is off the layout, in `yard_e`.
 """
-
-import itertools
 
 import pytest
 from bus.bus import InProcessBus, Payload
@@ -56,16 +55,13 @@ REJECTED = "tc49/dispatch/request_rejected"
 COMPLETED = "tc49/dispatch/request_completed"
 
 TRAINS = {
-    "freight_1": TrainStart("yard_w", "A-to-B"),
-    "express_2": TrainStart("dn_w", "A-to-B"),
-    "local_3": TrainStart("yard_e", "B-to-A"),
+    "freight_1": TrainStart("yard_w", "A-to-B", "head"),
+    "express_2": TrainStart("dn_w", "A-to-B", "head"),
+    "local_3": TrainStart("yard_e", "B-to-A", "head"),
 }
 
 TO_START = f"express_2-{NONCE}-1"
 """The id of the request that sends `express_2` to its start block."""
-
-AT_START = {"freight_1": "yard_w", "express_2": "dn_w"}
-"""Where the trains stand once `express_2` has reached its start block."""
 
 
 def evening(*entries: Entry, trains: dict[str, TrainStart] | None = None) -> Timetable:
@@ -100,24 +96,17 @@ def payloads(seen: list[tuple[str, Payload]]) -> list[Payload]:
     return [payload for _, payload in seen]
 
 
-def test_a_load_sends_each_train_standing_elsewhere_to_its_start_block() -> None:
-    """One request, for `express_2`, to the one arrival end that leaves it
-    facing as recorded: `dn_w.A` for `A-to-B`. `freight_1` is in its start
-    block and `local_3` is off the layout."""
-    store = Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",))))
+def test_a_load_submits_no_request_and_turns_no_train() -> None:
+    """`express_2` stands in `up_e`, not in its start block `dn_w`, and
+    `freight_1` points the other way than recorded in `yard_w`."""
+    trains = TRAINS | {"freight_1": TrainStart("yard_w", "B-to-A", "head")}
+    store = Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",)), trains=trains))
     bus = standing(store)
-    seen = collect(bus, SUBMITTED)
+    seen = heard(bus, "tc49/#")
 
     load(bus)
 
-    assert payloads(seen) == [
-        {
-            "id": TO_START,
-            "train": "express_2",
-            "depart": "up_e.A",
-            "dest": ["dn_w.A"],
-        }
-    ]
+    assert [topic for topic, _ in seen] == [TIMETABLE_WANTED, TIMETABLE]
     assert row(bus) == {
         "timetable": "evening",
         "phase": "starting",
@@ -125,11 +114,10 @@ def test_a_load_sends_each_train_standing_elsewhere_to_its_start_block() -> None
         "start": "06:00",
         "repeat": "1d00:00",
         "trains": {
-            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
-            "express_2": {"at": "dn_w", "facing": "A-to-B"},
-            "local_3": {"at": "yard_e", "facing": "B-to-A"},
+            "freight_1": {"at": "yard_w", "facing": "B-to-A", "leading": "head"},
+            "express_2": {"at": "dn_w", "facing": "A-to-B", "leading": "head"},
+            "local_3": {"at": "yard_e", "facing": "B-to-A", "leading": "head"},
         },
-        "positioning": [TO_START],
         "entries": [
             {
                 "at": "06:02",
@@ -142,38 +130,14 @@ def test_a_load_sends_each_train_standing_elsewhere_to_its_start_block() -> None
     }
 
 
-def test_a_train_recorded_facing_b_to_a_is_sent_to_the_b_end() -> None:
-    trains = {"express_2": TrainStart("dn_w", "B-to-A")}
-    bus = standing(Store(evening(trains=trains)))
-    seen = collect(bus, SUBMITTED)
-
-    load(bus)
-
-    assert [payload["dest"] for payload in payloads(seen)] == [["dn_w.B"]]
-
-
-def test_a_train_in_its_start_block_gets_no_request_whatever_its_facing() -> None:
-    """`freight_1` stands in `yard_w` facing `A-to-B`."""
-    trains = {"freight_1": TrainStart("yard_w", "B-to-A")}
-    bus = standing(Store(evening(trains=trains)))
-    seen = collect(bus, SUBMITTED)
-
-    load(bus)
-
-    assert seen == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-
-
 def test_a_load_with_power_on_is_dropped() -> None:
     """`untitled` was made when power went on, and stays loaded."""
     bus = standing(Store(evening()))
     power(bus, "on")
-    seen = collect(bus, SUBMITTED)
 
     load(bus)
 
     assert row(bus)["timetable"] == "untitled"
-    assert seen == []
 
 
 def test_a_load_of_a_name_the_store_does_not_have_leaves_what_was_loaded() -> None:
@@ -182,7 +146,7 @@ def test_a_load_of_a_name_the_store_does_not_have_leaves_what_was_loaded() -> No
 
     load(bus, "morning")
 
-    assert (row(bus)["timetable"], row(bus)["positioning"]) == ("evening", [TO_START])
+    assert row(bus)["timetable"] == "evening"
 
 
 def test_a_load_of_a_document_that_does_not_read_leaves_what_was_loaded() -> None:
@@ -210,272 +174,27 @@ def reject(bus: InProcessBus, request: str, reason: str = "unreachable") -> None
     say(bus, REJECTED, {"id": request, "reason": reason})
 
 
-AGAIN = f"express_2-{NONCE}-2"
-"""The id of the second request that sends `express_2` to its start block."""
-
-
-def test_a_request_to_a_start_block_rejected_unreachable_is_asked_either_way() -> None:
-    """One more request, to both ends of the block."""
-    bus = standing(Store(evening()))
+def test_with_power_on_and_every_train_in_place_the_timetable_waits_for_start() -> None:
+    """At Start `clock_wanted` carries the start time and no speed-up, and
+    the row reads `running` with Record off."""
+    bus = standing(Store(evening(trains=IN_PLACE)))
     load(bus)
-    seen = collect(bus, SUBMITTED)
-
-    reject(bus, TO_START)
-
-    assert payloads(seen) == [
-        {
-            "id": AGAIN,
-            "train": "express_2",
-            "depart": "up_e.A",
-            "dest": ["dn_w.A", "dn_w.B"],
-        }
-    ]
-    assert row(bus)["positioning"] == [AGAIN]
-
-
-def test_a_request_to_a_start_block_rejected_another_way_is_not_asked_again() -> None:
-    bus = standing(Store(evening()))
-    load(bus)
-    seen = collect(bus, SUBMITTED)
-
-    reject(bus, TO_START, "no_fit")
-
-    assert seen == []
-    assert row(bus)["positioning"] == []
-
-
-def test_the_second_request_is_listed_before_the_first_one_ends() -> None:
-    """With power on the timetable would start between the two."""
-    bus = standing(Store(evening()))
-    load(bus)
-    power(bus, "on")
     asked = collect(bus, CLOCK_WANTED)
 
-    reject(bus, TO_START)
-
-    assert asked == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [AGAIN])
-
-
-THIRD = f"express_2-{NONCE}-3"
-"""The id of the third request that sends `express_2` to its start block."""
-
-
-def rejected_twice(bus: InProcessBus) -> list[tuple[str, Payload]]:
-    """`evening` loaded with the history invariants held, and the first
-    request rejected `unreachable`. Each frame from then on, then the second
-    rejected `unreachable` too."""
-    held(bus)
-    load(bus)
-    reject(bus, TO_START)
-    seen = heard(bus, "tc49/#")
-    reject(bus, AGAIN)
-    return seen
-
-
-def test_a_second_unreachable_rejection_turns_the_train_and_asks_a_third_time() -> None:
-    """One facing row turns `express_2`, and then the third request goes to
-    both ends of `dn_w`, departing by `up_e.B`, the end the new facing
-    gives."""
-    bus = standing(Store(evening()))
-
-    seen = rejected_twice(bus)
-
-    said = [(topic, payload) for topic, payload in seen if topic != REJECTED]
-    assert [topic for topic, _ in said] == [FACING, SUBMITTED, TIMETABLE]
-    assert (said[0][1]["facing"]["express_2"], said[0][1]["leading"]["express_2"]) == (
-        "up_e.A-to-B",
-        "rear",
-    )
-    assert said[1][1] == {
-        "id": THIRD,
-        "train": "express_2",
-        "depart": "up_e.B",
-        "dest": ["dn_w.A", "dn_w.B"],
-    }
-    assert row(bus)["positioning"] == [THIRD]
-
-
-def test_the_third_request_is_listed_before_the_second_one_ends() -> None:
-    """With power on the timetable would start between the two."""
-    bus = standing(Store(evening()))
-    load(bus)
     power(bus, "on")
-    reject(bus, TO_START)
-    asked = collect(bus, CLOCK_WANTED)
-
-    reject(bus, AGAIN)
-
-    assert asked == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [THIRD])
-
-
-def test_a_train_the_third_request_backs_into_its_start_block_is_turned_again() -> None:
-    """`express_2` is recorded in `up_w` facing `B-to-A`, and is pushed in
-    from `up_e`, so it arrives facing `A-to-B`. It is turned to `B-to-A`
-    and leads with its head, and the timetable goes on."""
-    bus = standing(Store(evening(trains={"express_2": TrainStart("up_w", "B-to-A")})))
-    rejected_twice(bus)
-    power(bus, "on")
-    asked = collect(bus, CLOCK_WANTED)
-    say(
-        bus,
-        "tc49/dispatch/move_granted",
-        {
-            "id": THIRD,
-            "train": "express_2",
-            "transit": "crossover.up_straight",
-            "into": "up_w",
-            "aspect": "clear",
-        },
-    )
-    allocation(bus, ARRIVED)
-
-    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-    assert asked == []
-
-    say(bus, COMPLETED, {"id": THIRD})
-
-    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_third_unreachable_rejection_turns_the_train_back_and_asks_no_more() -> None:
-    """With power on the timetable waits."""
-    bus = standing(Store(evening()))
-    rejected_twice(bus)
-    power(bus, "on")
-    seen = heard(bus, "tc49/#")
-
-    reject(bus, THIRD)
-
-    said = [topic for topic, _ in seen if topic in (FACING, SUBMITTED, CLOCK_WANTED)]
-    assert said == [FACING]
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-
-
-@pytest.mark.parametrize("ending", ["cancelled", "no_fit"])
-def test_a_third_request_cancelled_or_rejected_another_way_is_followed_by_nothing(
-    ending: str,
-) -> None:
-    """`express_2` keeps the facing and leading end the turn gave it."""
-    bus = standing(Store(evening()))
-    rejected_twice(bus)
-    seen = heard(bus, "tc49/#")
-
-    if ending == "cancelled":
-        say(bus, CANCELLED, {"id": THIRD})
-    else:
-        reject(bus, THIRD, ending)
-
-    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
-    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
-    assert row(bus)["positioning"] == []
-
-
-@pytest.mark.parametrize("ending", ["cancelled", "no_fit"])
-def test_a_second_request_cancelled_or_rejected_another_way_is_followed_by_nothing(
-    ending: str,
-) -> None:
-    bus = standing(Store(evening()))
-    load(bus)
-    reject(bus, TO_START)
-    seen = heard(bus, "tc49/#")
-
-    if ending == "cancelled":
-        say(bus, CANCELLED, {"id": AGAIN})
-    else:
-        reject(bus, AGAIN, ending)
-
-    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-    assert row(bus)["positioning"] == []
-
-
-def test_a_train_with_another_request_in_flight_is_not_turned_or_asked_again() -> None:
-    """A person's drag of `express_2` chains after the second request, and
-    is still in flight when that is rejected."""
-    bus = standing(Store(evening()))
-    load(bus)
-    reject(bus, TO_START)
-    drag(bus, "express_2", "dn_e")
-    seen = heard(bus, "tc49/#")
-
-    reject(bus, AGAIN)
-
-    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-    assert row(bus)["positioning"] == []
-
-
-def test_a_request_of_the_timetable_loaded_before_is_not_asked_again() -> None:
-    morning = Timetable("morning", "crossover-yard", at("09:00"), DAY_S, {}, ())
-    bus = standing(Store(evening(), morning))
-    load(bus)
-    load(bus, "morning")
-    seen = collect(bus, SUBMITTED)
-
-    reject(bus, TO_START)
-
-    assert seen == []
-    assert row(bus)["positioning"] == []
-
-
-def test_the_timetable_starts_when_the_last_request_to_a_start_block_ends() -> None:
-    """With power on and the train in its start block: `clock_wanted`
-    carries the start time and no speed-up, and the row reads `running`."""
-    bus = standing(Store(evening()))
-    load(bus)
-    power(bus, "on")
-    asked = collect(bus, CLOCK_WANTED)
+    clock(bus, "05:41")
 
     assert asked == []
     assert row(bus)["phase"] == "starting"
 
-    say(bus, COMPLETED, {"id": TO_START})
-
-    assert asked == []
-
-    allocation(bus, AT_START)
+    say(bus, START_WANTED, {})
 
     assert payloads(asked) == [{"time": at("06:00")}]
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
-    assert row(bus)["record"] is False
+    assert (row(bus)["phase"], row(bus)["record"]) == ("running", False)
 
 
-def test_with_power_off_the_timetable_does_not_start_until_it_reads_on() -> None:
-    bus = standing(Store(evening()))
-    load(bus)
-    asked = collect(bus, CLOCK_WANTED)
-
-    say(bus, COMPLETED, {"id": TO_START})
-    allocation(bus, AT_START)
-
-    assert asked == []
-    assert row(bus)["phase"] == "starting"
-
-    power(bus, "on")
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_timetable_with_no_train_to_send_starts_when_power_reads_on() -> None:
-    bus = standing(Store(evening(trains={})))
-    load(bus)
-    asked = collect(bus, CLOCK_WANTED)
-
-    power(bus, "on")
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["timetable"] == "evening"
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_person_starts_a_loaded_timetable_with_a_request_still_out() -> None:
-    """And a second gesture, in the `running` phase, is dropped."""
+def test_a_person_starts_a_timetable_with_power_off_and_a_train_out_of_place() -> None:
+    """And a second Start, in `running`, is dropped."""
     bus = standing(Store(evening()))
     load(bus)
     asked = collect(bus, CLOCK_WANTED)
@@ -483,16 +202,11 @@ def test_a_person_starts_a_loaded_timetable_with_a_request_still_out() -> None:
     say(bus, START_WANTED, {})
 
     assert payloads(asked) == [{"time": at("06:00")}]
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [TO_START])
+    assert row(bus)["phase"] == "running"
 
     say(bus, START_WANTED, {})
 
     assert len(asked) == 1
-
-    say(bus, COMPLETED, {"id": TO_START})
-
-    assert len(asked) == 1
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
 
 
 def test_a_start_gesture_with_no_timetable_loaded_is_dropped() -> None:
@@ -507,181 +221,29 @@ def test_a_start_gesture_with_no_timetable_loaded_is_dropped() -> None:
 CANCELLED = "tc49/dispatch/request_cancelled"
 
 
-def out_of_place(ending: str) -> InProcessBus:
-    """A scheduler with `evening` loaded and power on, whose requests that
-    send `express_2` to its start block ended as `ending` says: all three
-    rejected `unreachable`, the first cancelled, or the first rejected
-    `no_fit`. `express_2` still stands in `up_e`."""
-    bus = standing(Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",)))))
-    load(bus)
-    power(bus, "on")
-    if ending == "unreachable":
-        reject(bus, TO_START)
-        reject(bus, AGAIN)
-        reject(bus, THIRD)
-    elif ending == "cancelled":
-        say(bus, CANCELLED, {"id": TO_START})
-    else:
-        reject(bus, TO_START, "no_fit")
-    clock(bus, "06:30")
-    return bus
-
-
-ENDINGS = ["unreachable", "cancelled", "no_fit"]
-
-
-@pytest.mark.parametrize("ending", ENDINGS)
-def test_a_timetable_waits_for_a_train_its_request_left_out_of_place(
-    ending: str,
-) -> None:
-    """With power on and no request to a start block out, the row stays
-    `starting` and no entry is released."""
-    bus = out_of_place(ending)
-    seen = collect(bus, CLOCK_WANTED) + collect(bus, SUBMITTED)
-
-    clock(bus, "06:31")
-
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-    assert states(bus) == ["later"]
-    assert seen == []
-
-
-@pytest.mark.parametrize("ending", ENDINGS)
-def test_a_train_that_reaches_its_start_block_starts_the_timetable(
-    ending: str,
-) -> None:
-    bus = out_of_place(ending)
-    asked = collect(bus, CLOCK_WANTED)
-
-    allocation(bus, AT_START)
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_train_crossing_out_of_its_start_block_holds_the_start() -> None:
-    bus = out_of_place("unreachable")
-    asked = collect(bus, CLOCK_WANTED)
-
-    say(
-        bus,
-        ALLOCATION,
-        {
-            "trains": AT_START,
-            "crossing": {"express_2": "dn_w_to_up_w"},
-            "occupied": {},
-            "locks": {},
-            "requests": [],
-        },
-    )
-
-    assert asked == []
-    assert row(bus)["phase"] == "starting"
-
-
-def test_a_persons_drag_into_the_start_block_starts_the_timetable() -> None:
-    bus = out_of_place("unreachable")
-    asked = collect(bus, CLOCK_WANTED)
-    sent = collect(bus, SUBMITTED)
-
-    drag(bus, "express_2", "dn_w")
-
-    assert [payload["dest"] for payload in payloads(sent)] == [["dn_w.A", "dn_w.B"]]
-    assert asked == []
-
-    allocation(bus, AT_START)
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_person_starts_a_timetable_with_a_train_out_of_place() -> None:
-    bus = out_of_place("unreachable")
-    asked = collect(bus, CLOCK_WANTED)
-
-    say(bus, START_WANTED, {})
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def restarted_out_of_place(*left_out: str) -> InProcessBus:
-    """A scheduler restarted over the rows `out_of_place` leaves, with power
-    on, less the topics `left_out`: the timetable `starting`, no request to
-    a start block out, and `express_2` in `up_e`."""
-    rows = out_of_place("unreachable").last_values
-    store = Store(evening(Entry(at("06:02"), "freight_1", ("dn_e",))))
-    return restarted(
-        store, {topic: row for topic, row in rows.items() if topic not in left_out}
-    )
-
-
-def test_a_restart_with_power_on_before_the_allocation_waits_for_the_train() -> None:
-    bus = restarted_out_of_place(ALLOCATION)
-    asked = collect(bus, CLOCK_WANTED)
-
-    assert row(bus)["phase"] == "starting"
-
-    allocation(bus)
-
-    assert asked == []
-    assert row(bus)["phase"] == "starting"
-
-    allocation(bus, AT_START)
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_restart_with_no_facing_row_waits_for_the_train() -> None:
-    """Where a train stands is the allocation row's, whatever facing the
-    scheduler holds for it."""
-    bus = restarted_out_of_place(FACING)
-    asked = collect(bus, CLOCK_WANTED)
-
-    assert asked == []
-    assert row(bus)["phase"] == "starting"
-
-    allocation(bus, AT_START)
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
 def test_a_person_starts_a_timetable_after_a_restart_before_the_allocation() -> None:
-    bus = restarted_out_of_place(ALLOCATION)
-    asked = collect(bus, CLOCK_WANTED)
-
-    say(bus, START_WANTED, {})
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_load_with_every_train_in_its_start_block_starts_when_power_reads_on() -> (
-    None
-):
-    bus = standing(Store(evening(trains=IN_PLACE)))
-    load(bus)
+    store = Store(evening())
+    rows = standing_loaded(store)
+    bus = restarted(
+        store, {topic: one for topic, one in rows.items() if topic != ALLOCATION}
+    )
     asked = collect(bus, CLOCK_WANTED)
 
     assert row(bus)["phase"] == "starting"
 
-    power(bus, "on")
+    say(bus, START_WANTED, {})
 
     assert payloads(asked) == [{"time": at("06:00")}]
     assert row(bus)["phase"] == "running"
 
 
 def test_a_load_replaces_the_loaded_timetable_and_leaves_its_requests_alone() -> None:
-    """The request of `evening` to a start block is not cancelled, and is
-    not one of `morning`'s."""
+    """A person's request in flight is not cancelled."""
     morning = Timetable("morning", "crossover-yard", at("09:00"), DAY_S, {}, ())
     bus = standing(Store(evening(), morning))
     load(bus)
-    seen = collect(bus, "tc49/dispatch/#")
-    bus.drain()
-    seen.clear()  # the allocation row the bus holds
+    drag(bus, "express_2", "dn_w")
+    seen = heard(bus, "tc49/dispatch/#")
 
     load(bus, "morning")
 
@@ -693,14 +255,13 @@ def test_a_load_replaces_the_loaded_timetable_and_leaves_its_requests_alone() ->
         "start": "09:00",
         "repeat": "1d00:00",
         "trains": {},
-        "positioning": [],
         "entries": [],
     }
 
 
 IN_PLACE = {
-    "freight_1": TrainStart("yard_w", "A-to-B"),
-    "express_2": TrainStart("up_e", "B-to-A"),
+    "freight_1": TrainStart("yard_w", "A-to-B", "head"),
+    "express_2": TrainStart("up_e", "B-to-A", "head"),
 }
 """Both trains where they stand, so a load sends neither anywhere."""
 
@@ -708,11 +269,12 @@ FACING = "tc49/schedule/state/facing"
 
 
 def running(store: Store) -> InProcessBus:
-    """A scheduler with `evening` loaded and started, and the clock row that
-    reads its start time, 06:00, said."""
+    """A scheduler with `evening` loaded, power on and started by a person,
+    and the clock row that reads its start time, 06:00, said."""
     bus = standing(store)
     load(bus)
     power(bus, "on")
+    say(bus, START_WANTED, {})
     clock(bus, "06:00")
     assert row(bus)["phase"] == "running"
     return bus
@@ -803,9 +365,10 @@ def test_an_entry_at_the_start_time_is_released_as_the_timetable_starts() -> Non
     entry = Entry(at("06:00"), "freight_1", ("dn_e",))
     bus = standing(Store(evening(entry, trains=IN_PLACE)))
     load(bus)
+    power(bus, "on")
     seen = collect(bus, SUBMITTED)
 
-    power(bus, "on")
+    say(bus, START_WANTED, {})
 
     assert [payload["train"] for payload in payloads(seen)] == ["freight_1"]
     assert states(bus) == ["out"]
@@ -949,7 +512,7 @@ def test_an_entry_for_a_train_off_the_layout_is_skipped() -> None:
     """`local_3` is in the timetable's `trains` and stands in no block."""
     first = Entry(at("06:02"), "local_3", ("dn_e",))
     second = Entry(at("06:02"), "freight_1", ("dn_e",))
-    trains = IN_PLACE | {"local_3": TrainStart("yard_e", "B-to-A")}
+    trains = IN_PLACE | {"local_3": TrainStart("yard_e", "B-to-A", "head")}
     bus = running(Store(evening(first, second, trains=trains)))
     seen = collect(bus, SUBMITTED)
 
@@ -1041,45 +604,16 @@ def test_a_timetable_runs_on_past_midnight_and_again_the_next_day() -> None:
     assert [(one["state"], one["round"]) for one in entries(bus)] == [("out", 1)]
 
 
-def test_a_restart_adopts_a_loaded_timetable_and_its_requests_to_start_blocks() -> None:
-    """The first allocation row lists the request, so it has not ended."""
-    store = Store(evening())
-    rows = standing_loaded(store)
-    rows[ALLOCATION] = rows[ALLOCATION] | {
-        "requests": [{"id": TO_START, "train": "express_2"}]
-    }
-
-    bus = restarted(store, rows)
+def test_a_restart_adopts_a_loaded_timetable_that_waits_for_start() -> None:
+    """With power on and every train in place it stays `starting`."""
+    store = Store(evening(trains=IN_PLACE))
+    bus = restarted(store, standing_loaded(store))
     asked = collect(bus, CLOCK_WANTED)
-
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [TO_START])
-    assert row(bus)["record"] is False
 
     power(bus, "on")
 
     assert asked == []
-
-    say(bus, COMPLETED, {"id": TO_START})
-    allocation(bus, AT_START)
-
-    assert payloads(asked) == [{"time": at("06:00")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> None:
-    """The train reached its start block while the scheduler was down."""
-    store = Store(evening())
-    rows = standing_loaded(store)
-    rows[ALLOCATION] = rows[ALLOCATION] | {"trains": AT_START}
-
-    bus = restarted(store, rows)
-    asked = collect(bus, CLOCK_WANTED)
-
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-
-    power(bus, "on")
-
-    assert payloads(asked) == [{"time": at("06:00")}]
+    assert (row(bus)["phase"], row(bus)["record"]) == ("starting", False)
 
 
 def standing_loaded(store: Store) -> dict[str, Payload]:
@@ -1131,10 +665,11 @@ def test_a_scheduler_given_no_store_takes_the_two_gestures_and_does_nothing() ->
     assert [topic for topic, _ in seen] == [TIMETABLE_WANTED, START_WANTED]
 
 
-# -- a train in its start block facing the other way is turned (#1517) --------
+# -- a person sends the trains to their start blocks (#2118) -------------------
 
-STATE = "tc49/schedule/state/#"
 REVERSAL = "tc49/schedule/reversal_wanted"
+FRONT = "tc49/schedule/leading_end_wanted"
+TO_START_WANTED = "tc49/schedule/timetable_to_start_wanted"
 
 
 def heard(bus: InProcessBus, topic_filter: str) -> list[tuple[str, Payload]]:
@@ -1152,47 +687,122 @@ def lie(bus: InProcessBus, train: str) -> tuple[str, str]:
     return held["facing"][train], held["leading"][train]
 
 
-def test_at_a_load_a_train_in_its_start_block_facing_the_other_way_is_turned() -> None:
-    """`freight_1` stands in `yard_w` facing `A-to-B` and is recorded
-    `B-to-A`. One facing row turns it, as Turn around does, after the row
-    that names `evening`."""
-    trains = {"freight_1": TrainStart("yard_w", "B-to-A")}
+def send(bus: InProcessBus) -> None:
+    """A person's Send to start blocks."""
+    say(bus, TO_START_WANTED, {})
+
+
+@pytest.mark.parametrize("facing", ["A-to-B", "B-to-A"])
+@pytest.mark.parametrize("recorded", ["head", "rear"])
+@pytest.mark.parametrize("leads", ["head", "rear"])
+def test_a_train_is_sent_to_the_end_that_leaves_it_pointing_as_recorded(
+    facing: str, recorded: str, leads: str
+) -> None:
+    """`express_2` stands in `up_e` and leads with `leads`. Where that is
+    the recorded leading end, `dn_w.A` for `A-to-B` and `dn_w.B` for
+    `B-to-A`; where it is not, the other end."""
+    trains = {"express_2": TrainStart("dn_w", facing, recorded)}
     bus = standing(Store(evening(trains=trains)))
-    seen = heard(bus, STATE)
-
     load(bus)
+    if leads == "rear":
+        say(bus, FRONT, {"train": "express_2"})
+    seen = collect(bus, SUBMITTED)
 
-    assert [topic for topic, _ in seen] == [TIMETABLE, FACING]
-    assert seen[0][1]["timetable"] == "evening"
-    assert {key: seen[1][1][key] for key in ("facing", "leading")} == {
-        "facing": {"express_2": "up_e.B-to-A", "freight_1": "yard_w.B-to-A"},
-        "leading": {"express_2": "head", "freight_1": "rear"},
-    }
+    send(bus)
 
-
-def test_at_a_load_no_other_train_is_turned() -> None:
-    """`freight_1` faces as recorded, `express_2` faces the other run than
-    recorded and stands in another block than `dn_w`, and `local_3` is off
-    the layout. Then `express_2` is left out of the timetable's `trains`."""
-    express = {"express_2": TrainStart("dn_w", "A-to-B")}
-    for named in ({**TRAINS, **express}, {"freight_1": TRAINS["freight_1"]}):
-        bus = standing(Store(evening(trains=named)))
-        seen = heard(bus, FACING)
-
-        load(bus)
-
-        assert seen == []
+    ends = ("A", "B") if facing == "A-to-B" else ("B", "A")
+    end = ends[0] if leads == recorded else ends[1]
+    assert payloads(seen) == [
+        {
+            "id": TO_START,
+            "train": "express_2",
+            "depart": "up_e.A",
+            "dest": [f"dn_w.{end}"],
+        }
+    ]
+    assert row(bus)["phase"] == "starting"
 
 
-def test_at_a_load_a_train_with_a_request_in_flight_is_not_turned() -> None:
-    trains = {"freight_1": TrainStart("yard_w", "B-to-A")}
+def test_a_train_facing_a_buffer_is_sent_by_the_end_it_leaves_led_by() -> None:
+    """`freight_1`, turned around in `yard_w`, faces its buffer led by its
+    rear. It is turned as its move out is granted and leaves led by its
+    head, the recorded end, so it is sent to `dn_w.A` for `A-to-B`."""
+    trains = {"freight_1": TrainStart("dn_w", "A-to-B", "head")}
     bus = standing(Store(evening(trains=trains)))
-    drag(bus, "freight_1", "dn_e")
-    seen = heard(bus, FACING)
-
     load(bus)
+    say(bus, REVERSAL, {"train": "freight_1"})
+    assert lie(bus, "freight_1") == ("yard_w.B-to-A", "rear")
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert [(one["train"], one["dest"]) for one in payloads(seen)] == [
+        ("freight_1", ["dn_w.A"])
+    ]
+
+
+def test_no_request_goes_for_a_train_in_place_off_the_layout_or_under_way() -> None:
+    """`freight_1` is turned around in its start block, so its facing and
+    leading end are both the opposite of the record; `local_3` is off the
+    layout; and `express_2` has a person's request in flight."""
+    bus = standing(Store(evening()))
+    load(bus)
+    say(bus, REVERSAL, {"train": "freight_1"})
+    drag(bus, "express_2", "dn_e")
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
 
     assert seen == []
+
+
+def test_a_train_in_its_start_block_pointing_the_other_way_is_sent() -> None:
+    """`freight_1` is recorded in `yard_w` facing `B-to-A` led by its head,
+    and stands there facing `A-to-B` led by its head."""
+    trains = {"freight_1": TrainStart("yard_w", "B-to-A", "head")}
+    bus = standing(Store(evening(trains=trains)))
+    load(bus)
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert [(one["train"], one["dest"]) for one in payloads(seen)] == [
+        ("freight_1", ["yard_w.B"])
+    ]
+
+
+def test_send_to_start_blocks_is_dropped_with_none_loaded_and_in_running() -> None:
+    bus = standing(Store(evening()))
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert seen == []
+
+    load(bus)
+    say(bus, START_WANTED, {})
+    send(bus)
+
+    assert seen == []
+    assert row(bus)["phase"] == "running"
+
+
+def test_after_a_restart_send_to_start_blocks_waits_for_the_allocation() -> None:
+    store = Store(evening())
+    rows = standing_loaded(store)
+    bus = restarted(
+        store, {topic: one for topic, one in rows.items() if topic != ALLOCATION}
+    )
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert seen == []
+
+    allocation(bus)
+    send(bus)
+
+    assert [one["train"] for one in payloads(seen)] == ["express_2"]
 
 
 ARRIVED = {"freight_1": "yard_w", "express_2": "up_w"}
@@ -1216,34 +826,57 @@ def arrive(bus: InProcessBus) -> None:
     allocation(bus, ARRIVED)
 
 
-AT_UP_W = {"express_2": TrainStart("up_w", "A-to-B")}
-"""`express_2` recorded in `up_w` facing the other way than it arrives."""
+AT_UP_W = {"express_2": TrainStart("up_w", "A-to-B", "rear")}
+"""`express_2` recorded in `up_w` facing `A-to-B` led by its rear. It
+arrives there facing `B-to-A` led by its head, which points the same way."""
 
 
-def test_a_train_sent_to_its_start_block_arriving_the_other_way_is_turned() -> None:
-    """When the request ends, and not before."""
-    bus = standing(Store(evening(trains=AT_UP_W)))
+def sent_to_up_w(trains: dict[str, TrainStart]) -> InProcessBus:
+    """`evening` loaded with `trains` as its start blocks, and Send to start
+    blocks, which sends `express_2` to `up_w.B` as `TO_START`."""
+    bus = standing(Store(evening(trains=trains)))
     load(bus)
+    seen = collect(bus, SUBMITTED)
+    send(bus)
+    assert [(one["id"], one["dest"]) for one in payloads(seen)] == [
+        (TO_START, ["up_w.B"])
+    ]
+    return bus
 
+
+def test_a_train_that_arrives_led_by_the_other_end_is_turned_once() -> None:
+    """When the request ends, and not before. Its facing and leading end
+    then match the record."""
+    bus = sent_to_up_w(AT_UP_W)
+    held(bus)
     arrive(bus)
 
     assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
 
+    seen = heard(bus, FACING)
     say(bus, COMPLETED, {"id": TO_START})
 
+    assert [payload["facing"]["express_2"] for _, payload in seen] == ["up_w.A-to-B"]
     assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
 
 
+def test_a_train_that_arrives_led_by_the_recorded_end_is_not_turned() -> None:
+    bus = sent_to_up_w({"express_2": TrainStart("up_w", "B-to-A", "head")})
+    arrive(bus)
+    seen = heard(bus, FACING)
+
+    say(bus, COMPLETED, {"id": TO_START})
+
+    assert seen == []
+    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
+
+
 def test_a_train_run_to_its_start_block_without_sensors_is_turned() -> None:
-    """On a railroad run without sensors no move is granted, and the
-    dispatcher says `request_completed`, then `train_placed`, then the
-    allocation that records `express_2` in `up_w`. It is turned at
-    `request_completed`, in a row after the one that carries it into `up_w`,
-    and its first entry departs by the recorded end, `up_w.B`."""
-    entry = Entry(at("06:00"), "express_2", ("up_e",))
-    bus = standing(Store(evening(entry, trains=AT_UP_W)))
-    load(bus)
-    power(bus, "on")
+    """No move is granted, and the dispatcher says `request_completed`, then
+    `train_placed`, then the allocation that records `express_2` in `up_w`.
+    It is turned at `request_completed`, in a row after the one that carries
+    it into `up_w`."""
+    bus = sent_to_up_w(AT_UP_W)
     say(
         bus,
         "tc49/dispatch/route_chosen",
@@ -1253,98 +886,55 @@ def test_a_train_run_to_its_start_block_without_sensors_is_turned() -> None:
             "k_tried": 0,
         },
     )
-    seen = heard(bus, "tc49/#")
+    seen = heard(bus, FACING)
 
     say(bus, COMPLETED, {"id": TO_START})
     say(bus, "tc49/dispatch/train_placed", {"train": "express_2", "block": "up_w"})
     allocation(bus, ARRIVED)
-    clock(bus, "06:00")
 
-    said = [(topic, payload) for topic, payload in seen if topic in (FACING, SUBMITTED)]
-    assert [topic for topic, _ in said] == [FACING, FACING, SUBMITTED]
-    assert [payload["facing"]["express_2"] for _, payload in said[:2]] == [
+    assert [payload["facing"]["express_2"] for _, payload in seen] == [
         "up_w.B-to-A",
         "up_w.A-to-B",
     ]
     assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-    assert said[2][1]["depart"] == "up_w.B"
 
 
-def test_a_train_the_second_request_sends_to_its_start_block_is_turned() -> None:
-    bus = standing(Store(evening(trains=AT_UP_W)))
-    load(bus)
-    reject(bus, TO_START)
+@pytest.mark.parametrize("ending", ["unreachable", "no_fit", "cancelled"])
+def test_a_rejected_or_cancelled_request_is_followed_by_nothing(ending: str) -> None:
+    bus = sent_to_up_w(AT_UP_W)
+    seen = heard(bus, "tc49/#")
+
+    if ending == "cancelled":
+        say(bus, CANCELLED, {"id": TO_START})
+    else:
+        reject(bus, TO_START, ending)
+
+    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+
+
+def test_nothing_follows_a_request_still_out_when_the_timetable_starts() -> None:
+    bus = sent_to_up_w(AT_UP_W)
+    say(bus, START_WANTED, {})
     arrive(bus)
-
-    say(bus, COMPLETED, {"id": AGAIN})
-
-    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-
-
-def test_a_train_whose_request_to_its_start_block_ends_elsewhere_is_not_turned() -> (
-    None
-):
-    """The request is rejected, and `express_2` stays in `up_e`."""
-    bus = standing(Store(evening(trains=AT_UP_W)))
-    load(bus)
     seen = heard(bus, FACING)
 
-    reject(bus, TO_START, "no_fit")
+    say(bus, COMPLETED, {"id": TO_START})
 
     assert seen == []
 
 
-def test_a_train_a_person_turns_after_the_load_is_turned_back_at_the_start() -> None:
-    """It keeps the facing the person gave it until the timetable starts,
-    and is turned back before its first entry is released, which departs
-    by the recorded end, `yard_w.B`."""
-    entry = Entry(at("06:00"), "freight_1", ("dn_e",))
-    bus = standing(Store(evening(entry, trains=IN_PLACE)))
-    load(bus)
-    say(bus, REVERSAL, {"train": "freight_1"})
-    clock(bus, "05:41")
-
-    assert lie(bus, "freight_1") == ("yard_w.B-to-A", "rear")
-
-    seen = heard(bus, "tc49/#")
-    power(bus, "on")
-
-    said = [(topic, payload) for topic, payload in seen if topic in (FACING, SUBMITTED)]
-    assert [topic for topic, _ in said] == [FACING, SUBMITTED]
-    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
-    assert said[1][1]["depart"] == "yard_w.B"
-
-
-def test_a_train_turned_by_a_person_is_turned_back_at_a_start_asked_for() -> None:
-    bus = standing(Store(evening(trains=IN_PLACE)))
-    load(bus)
-    say(bus, REVERSAL, {"train": "freight_1"})
-
-    say(bus, START_WANTED, {})
-
-    assert row(bus)["phase"] == "running"
-    assert lie(bus, "freight_1") == ("yard_w.A-to-B", "head")
-
-
-def test_with_record_on_the_schedulers_turn_adds_no_entry() -> None:
-    """A person starts `evening` with the request that sends `express_2` to
-    its start block still out, and switches Record on. That request ends,
-    and the train is turned with the timetable `running`."""
+def test_after_a_restart_nothing_follows_a_request_sent_before_it() -> None:
     store = Store(evening(trains=AT_UP_W))
-    bus = standing(store)
-    load(bus)
-    say(bus, START_WANTED, {})
-    say(bus, RECORD_WANTED, {"record": True})
-    assert (row(bus)["phase"], row(bus)["record"]) == ("running", True)
+    before = sent_to_up_w(AT_UP_W)
+    allocation(before, None, ((TO_START, "express_2"),))
+    bus = restarted(store, before.last_values)
     arrive(bus)
+    seen = heard(bus, FACING)
 
     say(bus, COMPLETED, {"id": TO_START})
 
-    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-    assert entries(bus) == []
-    held = store.document("evening")
-    assert held is not None
-    assert held["entries"] == []
+    assert seen == []
 
 
 # -- a person stops a running timetable (#1673) --------------------------------
@@ -1426,13 +1016,19 @@ def test_a_stop_with_a_train_under_way_cancels_nothing_and_notes_where_it_ends()
     assert seen == []
     assert row(bus)["stop"] == {
         "at": "06:03",
-        "trains": {"freight_1": {"at": "yard_w", "facing": "A-to-B"}},
+        "trains": {
+            "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}
+        },
     }
 
     clock(bus, "06:20")
     say(bus, COMPLETED, {"id": request})
 
-    assert row(bus)["stop"]["trains"]["express_2"] == {"at": "up_w", "facing": "B-to-A"}
+    assert row(bus)["stop"]["trains"]["express_2"] == {
+        "at": "up_w",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
     assert (entries(bus)[0]["state"], entries(bus)[0]["ended"]) == (
         "ended",
         at("06:03"),
@@ -1475,6 +1071,7 @@ def test_a_stop_is_dropped_unless_a_timetable_is_running() -> None:
     assert "stop" not in row(bus)
 
     power(bus, "on")
+    say(bus, START_WANTED, {})
     clock(bus, "06:00")
     clock(bus, "06:02")
     stop(bus)
@@ -1503,8 +1100,8 @@ def test_after_a_restart_a_stop_is_dropped_until_the_first_clock_row() -> None:
 
 def test_after_a_restart_a_stop_is_dropped_until_the_first_allocation_row() -> None:
     """With a clock row read. Taken after it, `stop.trains` names the trains
-    where they stand, and a Start sends a train moved in the break back
-    (#1670)."""
+    where they stand, and Send to start blocks sends a train moved in the
+    break back (#1670)."""
     store = Store(evening(trains=IN_PLACE))
     before = running(store)
     clock(before, "06:02")
@@ -1526,15 +1123,15 @@ def test_after_a_restart_a_stop_is_dropped_until_the_first_allocation_row() -> N
     assert (row(bus)["phase"], row(bus)["stop"]["trains"]) == (
         "stopped",
         {
-            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
-            "express_2": {"at": "up_e", "facing": "B-to-A"},
+            "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
+            "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
         },
     )
     drag(bus, "express_2", "up_w")
-    run(bus, f"express_2-{NONCE}-1", UP)
+    run(bus, "express_2-again-1", UP)
     seen = collect(bus, SUBMITTED)
 
-    say(bus, START_WANTED, {})
+    send(bus)
 
     assert [(one["train"], one["dest"]) for one in payloads(seen)] == [
         ("express_2", ["up_e.B"])
@@ -1557,66 +1154,36 @@ def test_a_stop_leaves_every_entry_as_it_was() -> None:
     assert entries(bus) == before
 
 
-@pytest.mark.parametrize("out", [TO_START, AGAIN])
-def test_a_stop_takes_the_requests_to_start_blocks_off_positioning(out: str) -> None:
-    """After a load and a person's start with the first request, or the
-    second, still out. Its `unreachable` rejection is followed by no request
-    and no turn, and `express_2` is noted where it stands, facing as it did
-    (#1670)."""
-    bus = standing(Store(evening()))
-    held(bus)
-    load(bus)
-    if out == AGAIN:
-        reject(bus, TO_START)
-    say(bus, START_WANTED, {})
-    power(bus, "on")
-    clock(bus, "06:00")
-    clock(bus, "06:02")
-    assert row(bus)["positioning"] == [out]
+# -- a person starts a stopped timetable, or sends its trains back (#1674, #2118)
 
-    stop(bus)
-
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("stopped", [])
-    seen = heard(bus, "tc49/#")
-
-    reject(bus, out)
-
-    assert [topic for topic, _ in seen if topic in (SUBMITTED, FACING)] == []
-    assert row(bus)["positioning"] == []
-    assert row(bus)["stop"]["trains"]["express_2"] == {"at": "up_e", "facing": "B-to-A"}
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-
-
-# -- a person starts a stopped timetable (#1674) -------------------------------
-
-MOVED = f"express_2-{NONCE}-2"
+MOVED = f"express_2-{NONCE}-1"
 """The id of the drag that takes `express_2` out of `up_e` in the break."""
 
-BACK = f"express_2-{NONCE}-3"
-"""The id of the request that sends `express_2` back to `up_e` at Start."""
-
-MOVED_TO = {"freight_1": "yard_w", "express_2": "up_w"}
-"""Where the trains stand once `express_2` has run into `up_w`."""
+BACK = f"express_2-{NONCE}-2"
+"""The id of the request that sends `express_2` back to `up_e`."""
 
 UP = ["up_e", "crossover.up_straight", "up_w"]
 """The route from `up_e` into `up_w`."""
 
 
 def stopped_in_up_e(store: Store | None = None, record: bool = False) -> InProcessBus:
-    """`evening` started by a person with `express_2` still in `up_e`, its
-    request to `dn_w` cancelled, run to 06:02 with power on and stopped,
-    with Record as `record` says. `stop.trains` names `express_2` in `up_e`
-    facing `B-to-A`, where the timetable's `trains` names `dn_w`."""
+    """`evening` started by a person with `express_2` in `up_e`, run to 06:02
+    with power on and stopped, with Record as `record` says. `stop.trains`
+    names `express_2` in `up_e` facing `B-to-A`, where the timetable's
+    `trains` names `dn_w`."""
     bus = standing(store or Store(evening()))
     load(bus)
     say(bus, START_WANTED, {})
-    say(bus, CANCELLED, {"id": TO_START})
     say(bus, RECORD_WANTED, {"record": record})
     power(bus, "on")
     clock(bus, "06:00")
     clock(bus, "06:02")
     stop(bus)
-    assert row(bus)["stop"]["trains"]["express_2"] == {"at": "up_e", "facing": "B-to-A"}
+    assert row(bus)["stop"]["trains"]["express_2"] == {
+        "at": "up_e",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
     return bus
 
 
@@ -1637,156 +1204,118 @@ def moved(bus: InProcessBus) -> None:
     run(bus, MOVED, UP)
 
 
-def test_a_start_after_a_stop_sends_a_moved_train_to_the_block_it_stood_in() -> None:
-    """`up_e`, which `stop.trains` names, by `up_e.B` for `B-to-A`, and not
-    `dn_w`, which the timetable's `trains` names."""
+def test_a_start_after_a_stop_goes_on_at_once_wherever_the_trains_stand() -> None:
+    """With power off and `express_2` moved out of `up_e`: no request and no
+    turn, `clock_wanted` with `stop.at`, and `stop` leaves the row."""
     bus = stopped_in_up_e()
     moved(bus)
-    seen = collect(bus, SUBMITTED)
-
-    say(bus, START_WANTED, {})
-
-    assert [(one["id"], one["dest"]) for one in payloads(seen)] == [(BACK, ["up_e.B"])]
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [BACK])
-    assert row(bus)["stop"]["at"] == "06:02"
-
-
-def test_a_timetable_goes_on_at_the_stop_when_the_moved_train_is_back() -> None:
-    bus = stopped_in_up_e()
-    moved(bus)
-    say(bus, START_WANTED, {})
-    asked = collect(bus, CLOCK_WANTED)
-
-    run(bus, BACK, list(reversed(UP)))
-
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert row(bus)["phase"] == "running"
-    assert "stop" not in row(bus)
-
-
-def test_a_request_back_rejected_unreachable_is_asked_either_way() -> None:
-    bus = stopped_in_up_e()
-    moved(bus)
-    say(bus, START_WANTED, {})
-    seen = collect(bus, SUBMITTED)
-
-    reject(bus, BACK)
-
-    assert [(one["id"], one["dest"]) for one in payloads(seen)] == [
-        (f"express_2-{NONCE}-4", ["up_e.A", "up_e.B"])
-    ]
-    assert row(bus)["positioning"] == [f"express_2-{NONCE}-4"]
-
-
-def test_a_start_with_nothing_moved_goes_on_at_once_with_power_on() -> None:
-    bus = stopped_in_up_e()
-    asked = collect(bus, CLOCK_WANTED)
-    seen = collect(bus, SUBMITTED)
-
-    say(bus, START_WANTED, {})
-
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert seen == []
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_start_with_nothing_moved_and_power_off_goes_on_when_it_reads_on() -> None:
-    bus = stopped_in_up_e()
     power(bus, "off")
     asked = collect(bus, CLOCK_WANTED)
+    seen = heard(bus, "tc49/#")
 
     say(bus, START_WANTED, {})
 
-    assert asked == []
-    assert row(bus)["phase"] == "starting"
-
-    power(bus, "on")
-
     assert payloads(asked) == [{"time": at("06:02")}]
+    assert [topic for topic, _ in seen if topic in (SUBMITTED, FACING)] == []
     assert row(bus)["phase"] == "running"
-
-
-def test_a_second_start_goes_on_with_a_train_out_of_place() -> None:
-    bus = stopped_in_up_e()
-    moved(bus)
-    say(bus, START_WANTED, {})
-    asked = collect(bus, CLOCK_WANTED)
-
-    say(bus, START_WANTED, {})
-
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
     assert "stop" not in row(bus)
 
 
-@pytest.mark.parametrize("how", ["dragged", "placed"])
-def test_a_train_put_back_while_starting_ends_the_wait(how: str) -> None:
-    """The request back is rejected `no_fit`, and a person drags or places
-    `express_2` back into `up_e`."""
+def test_a_moved_train_is_sent_back_to_the_block_it_stood_in_at_the_stop() -> None:
+    """`up_e`, which `stop.trains` names, by `up_e.B` for `B-to-A`, and not
+    `dn_w`, which the timetable's `trains` names. The timetable stays
+    `stopped` once the train is back."""
     bus = stopped_in_up_e()
     moved(bus)
-    say(bus, START_WANTED, {})
-    reject(bus, BACK, "no_fit")
-    asked = collect(bus, CLOCK_WANTED)
-    assert row(bus)["phase"] == "starting"
-
-    if how == "dragged":
-        drag(bus, "express_2", "up_e")
-        run(bus, f"express_2-{NONCE}-4", list(reversed(UP)))
-    else:
-        say(bus, "tc49/dispatch/train_placed", {"train": "express_2", "block": "up_e"})
-        allocation(bus, STANDING_AT_STOP)
-
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert row(bus)["phase"] == "running"
-
-
-def test_a_train_taken_off_in_the_break_does_not_hold_the_start() -> None:
-    bus = stopped_in_up_e()
-    say(bus, "tc49/dispatch/train_removed", {"train": "express_2"})
-    allocation(bus, {"freight_1": "yard_w"})
-    asked = collect(bus, CLOCK_WANTED)
     seen = collect(bus, SUBMITTED)
 
-    say(bus, START_WANTED, {})
+    send(bus)
 
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert seen == []
+    assert [(one["id"], one["dest"]) for one in payloads(seen)] == [(BACK, ["up_e.B"])]
+
+    asked = collect(bus, CLOCK_WANTED)
+    run(bus, BACK, list(reversed(UP)))
+
+    assert asked == []
+    assert (row(bus)["phase"], row(bus)["stop"]["at"]) == ("stopped", "06:02")
 
 
-def test_a_train_turned_in_the_break_is_turned_back_after_the_starting_row() -> None:
-    """With Record on and power off. The turn adds no entry."""
-    store = Store(evening())
-    bus = standing(store)
-    load(bus)
-    say(bus, START_WANTED, {})
-    say(bus, CANCELLED, {"id": TO_START})
-    say(bus, RECORD_WANTED, {"record": True})
-    clock(bus, "06:00")
-    clock(bus, "06:02")
-    stop(bus)
+def test_a_start_turns_no_train_a_person_turned_in_the_break() -> None:
+    """Turn around changes facing and leading end, so the train still points
+    as it did at the stop."""
+    bus = stopped_in_up_e()
     say(bus, REVERSAL, {"train": "express_2"})
-    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
-    seen = heard(bus, STATE)
+    seen = heard(bus, FACING)
 
     say(bus, START_WANTED, {})
 
-    assert [topic for topic, _ in seen] == [TIMETABLE, FACING]
-    assert seen[0][1]["phase"] == "starting"
+    assert seen == []
+    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
+
+
+def back(bus: InProcessBus) -> None:
+    """`express_2` run back from `up_w` into `up_e` by the request back: the
+    grant, the allocation that records it there, and the completion."""
+    say(
+        bus,
+        "tc49/dispatch/move_granted",
+        {
+            "id": BACK,
+            "train": "express_2",
+            "transit": "crossover.up_straight",
+            "into": "up_e",
+            "aspect": "clear",
+        },
+    )
+    allocation(bus, STANDING_AT_STOP)
+    say(bus, COMPLETED, {"id": BACK})
+
+
+def test_a_train_turned_in_the_break_is_turned_once_when_it_is_back() -> None:
+    """`express_2` moved into `up_w` and turned there is led by its rear, so
+    it is sent to `up_e.A`. It runs back nose-first, arrives facing `A-to-B`
+    led by its rear, and is turned to how `stop.trains` has it."""
+    bus = stopped_in_up_e()
+    moved(bus)
+    say(bus, REVERSAL, {"train": "express_2"})
+    sent = collect(bus, SUBMITTED)
+    send(bus)
+    assert [one["dest"] for one in payloads(sent)] == [["up_e.A"]]
+    held(bus)
+    seen = heard(bus, FACING)
+
+    back(bus)
+
+    assert [payload["facing"]["express_2"] for _, payload in seen] == [
+        "up_e.A-to-B",
+        "up_e.B-to-A",
+    ]
     assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-    assert entries(bus) == []
-    held = store.document("evening")
-    assert held is not None
-    assert held["entries"] == []
 
 
-def test_a_train_under_way_at_the_stop_is_put_back_where_its_request_ended() -> None:
+def test_with_record_on_the_requests_and_the_turn_add_no_entry() -> None:
+    store = Store(evening())
+    bus = stopped_in_up_e(store, record=True)
+    moved(bus)
+    say(bus, REVERSAL, {"train": "express_2"})
+    document = store.document("evening")
+    listed = entries(bus)
+
+    send(bus)
+    back(bus)
+
+    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
+    assert entries(bus) == listed
+    assert store.document("evening") == document
+
+
+def test_a_train_under_way_at_the_stop_is_sent_back_where_its_request_ended() -> None:
     """`express_2` is under way into `up_w` at the stop. In the break a
-    person drags it back to `up_e`. Start sends it to `up_w`."""
+    person drags it back to `up_e`. Send to start blocks sends it to
+    `up_w`."""
     bus = standing(Store(evening()))
     load(bus)
     say(bus, START_WANTED, {})
-    say(bus, CANCELLED, {"id": TO_START})
     power(bus, "on")
     clock(bus, "06:00")
     drag(bus, "express_2", "up_w")
@@ -1797,7 +1326,7 @@ def test_a_train_under_way_at_the_stop_is_put_back_where_its_request_ended() -> 
     run(bus, BACK, list(reversed(UP)))
     seen = collect(bus, SUBMITTED)
 
-    say(bus, START_WANTED, {})
+    send(bus)
 
     assert [(one["train"], one["dest"]) for one in payloads(seen)] == [
         ("express_2", ["up_w.B"])
@@ -1827,58 +1356,15 @@ def test_a_start_in_running_is_dropped() -> None:
     assert row(bus)["phase"] == "running"
 
 
-def restarted_starting(*held_back: str) -> tuple[InProcessBus, dict[str, Payload]]:
-    """A scheduler restarted over the rows a Start after a stop leaves, with
-    power on: `starting`, `stop` naming `express_2` in `up_e`, `BACK` out
-    and listed, and `express_2` in `up_w`. The rows `held_back` are left
-    out, and returned to be said later."""
+def test_after_a_restart_a_stopped_timetable_goes_on_before_the_allocation() -> None:
     store = Store(evening())
-    before = stopped_in_up_e(store)
-    moved(before)
-    say(before, START_WANTED, {})
-    allocation(before, MOVED_TO, ((BACK, "express_2"),))
-    rows = dict(before.last_values)
-    assert (rows[TIMETABLE]["phase"], rows[TIMETABLE]["positioning"]) == (
-        "starting",
-        [BACK],
-    )
+    rows = stopped_in_up_e(store).last_values
     bus = restarted(
-        store, {topic: one for topic, one in rows.items() if topic not in held_back}
+        store, {topic: one for topic, one in rows.items() if topic != ALLOCATION}
     )
-    return bus, rows
-
-
-@pytest.mark.parametrize(
-    "late",
-    [
-        *itertools.permutations([CLOCK, POWER, ALLOCATION]),
-        (POWER, ALLOCATION),
-        (ALLOCATION,),
-        (),
-        (FACING,),
-    ],
-)
-def test_after_a_restart_a_starting_timetable_after_a_stop_waits(
-    late: tuple[str, ...],
-) -> None:
-    """Whichever order the clock, power and allocation rows arrive in, and
-    with no facing row. It goes on when the request back has ended with the
-    train in `up_e`."""
-    bus, rows = restarted_starting(*late)
     asked = collect(bus, CLOCK_WANTED)
-    seen = collect(bus, SUBMITTED)
-    for topic in late:
-        if topic != FACING:
-            say(bus, topic, rows[topic])
-        assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [BACK])
-    assert row(bus)["stop"]["at"] == "06:02"
-    clock(bus, "06:30")
 
-    assert asked == []
-    assert seen == []
-
-    say(bus, COMPLETED, {"id": BACK})
-    allocation(bus, STANDING_AT_STOP)
+    say(bus, START_WANTED, {})
 
     assert payloads(asked) == [{"time": at("06:02")}]
     assert row(bus)["phase"] == "running"
@@ -1908,101 +1394,6 @@ def held(bus: InProcessBus) -> None:
     bus.subscribe("#", heard)
 
 
-def turned_in_up_w(bus: InProcessBus) -> None:
-    """`express_2` moved in the break and turned in `up_w`, so that it runs
-    back into `up_e` facing the other way than at the stop, and Start."""
-    moved(bus)
-    say(bus, REVERSAL, {"train": "express_2"})
-    say(bus, START_WANTED, {})
-
-
-def back(bus: InProcessBus) -> None:
-    """`express_2` run back from `up_w` into `up_e` by the request back: the
-    grant, the allocation that records it there, and the completion."""
-    say(
-        bus,
-        "tc49/dispatch/move_granted",
-        {
-            "id": BACK,
-            "train": "express_2",
-            "transit": "crossover.up_straight",
-            "into": "up_e",
-            "aspect": "clear",
-        },
-    )
-    allocation(bus, STANDING_AT_STOP)
-    say(bus, COMPLETED, {"id": BACK})
-
-
-def second_start(bus: InProcessBus) -> list[tuple[str, Payload]]:
-    """`turned_in_up_w`, and Start again with the request back out. Each
-    frame from then on, with the history invariants held."""
-    turned_in_up_w(bus)
-    say(bus, START_WANTED, {})
-    held(bus)
-    return heard(bus, "tc49/#")
-
-
-def test_after_a_second_start_the_request_back_is_followed_by_no_turn() -> None:
-    """The row that reads `running` lists no request, and `express_2` keeps
-    the facing its run back gave it."""
-    bus = stopped_in_up_e()
-    seen = second_start(bus)
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
-
-    back(bus)
-
-    facings = [
-        payload["facing"]["express_2"] for topic, payload in seen if topic == FACING
-    ]
-    assert facings == ["up_e.A-to-B"]
-    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
-
-
-def test_after_a_second_start_an_unreachable_request_back_is_not_asked_again() -> None:
-    bus = stopped_in_up_e()
-    seen = second_start(bus)
-
-    reject(bus, BACK)
-
-    assert [topic for topic, _ in seen if topic in (SUBMITTED, FACING)] == []
-    assert row(bus)["positioning"] == []
-
-
-def test_a_train_back_in_its_block_after_a_stop_facing_the_other_way_is_turned() -> (
-    None
-):
-    """When the request back ends, to the facing `stop.trains` gives it."""
-    bus = stopped_in_up_e()
-    turned_in_up_w(bus)
-    held(bus)
-    seen = heard(bus, FACING)
-
-    back(bus)
-
-    assert [payload["facing"]["express_2"] for _, payload in seen] == [
-        "up_e.A-to-B",
-        "up_e.B-to-A",
-    ]
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-
-
-def test_a_start_with_a_train_turned_in_the_break_turns_it_and_goes_on() -> None:
-    """Nothing moved and power `on`: in one message the facing row, then
-    `clock_wanted`, then the row that reads `running`."""
-    bus = stopped_in_up_e()
-    say(bus, REVERSAL, {"train": "express_2"})
-    held(bus)
-    seen = heard(bus, "tc49/#")
-
-    say(bus, START_WANTED, {})
-
-    said = [(topic, payload) for topic, payload in seen if topic != START_WANTED]
-    assert [topic for topic, _ in said] == [FACING, CLOCK_WANTED, TIMETABLE]
-    assert said[0][1]["facing"]["express_2"] == "up_e.B-to-A"
-    assert said[2][1]["phase"] == "running"
-
-
 def test_a_turn_round_held_at_the_stop_is_applied_after_the_row_that_reads_running() -> (
     None
 ):
@@ -2030,37 +1421,17 @@ def test_a_turn_round_held_at_the_stop_is_applied_after_the_row_that_reads_runni
     assert [one["state"] for one in said[3][1]["entries"]] == ["ended", "ended"]
 
 
-def test_a_turn_round_at_the_start_time_is_applied_after_the_row_that_reads_running() -> (
-    None
-):
-    """After a load with both trains in place, at power `on` (#1670)."""
-    bus = standing(Store(evening(Entry(at("06:00"), "express_2"), trains=IN_PLACE)))
-    load(bus)
-    held(bus)
-    seen = heard(bus, "tc49/#")
-
-    power(bus, "on")
-
-    said = [(topic, payload) for topic, payload in seen if topic != POWER]
-    assert [topic for topic, _ in said] == [CLOCK_WANTED, TIMETABLE, FACING, TIMETABLE]
-    assert said[1][1]["phase"] == "running"
-    assert said[2][1]["facing"]["express_2"] == "up_e.A-to-B"
-    assert [one["state"] for one in said[3][1]["entries"]] == ["ended"]
-
-
-@pytest.mark.parametrize("out", [False, True])
+@pytest.mark.parametrize("reads", ["off", "on"])
 def test_a_turn_round_at_the_start_time_is_applied_after_a_persons_start(
-    out: bool,
+    reads: str,
 ) -> None:
-    """After a load, at a person's Start: with power `off` and both trains
-    in place, or with power `on` and the request that sends `express_2` to
-    its start block still out. The turn-round is `freight_1`'s (#1670)."""
+    """After a load with both trains in place and power as `reads` says:
+    `clock_wanted`, the row that reads `running`, the facing row that turns
+    `freight_1`, then the row with the entry `ended` (#1670)."""
     turn = Entry(at("06:00"), "freight_1")
-    bus = standing(Store(evening(turn, trains=TRAINS if out else IN_PLACE)))
+    bus = standing(Store(evening(turn, trains=IN_PLACE)))
     load(bus)
-    if out:
-        power(bus, "on")
-        assert row(bus)["positioning"] == [TO_START]
+    power(bus, reads)
     held(bus)
     seen = heard(bus, "tc49/#")
 
@@ -2079,7 +1450,6 @@ def test_a_train_under_way_at_the_stop_is_not_added_when_it_goes_on() -> None:
     bus = standing(Store(evening()))
     load(bus)
     say(bus, START_WANTED, {})
-    say(bus, CANCELLED, {"id": TO_START})
     power(bus, "on")
     clock(bus, "06:00")
     drag(bus, "express_2", "up_w")
@@ -2092,160 +1462,3 @@ def test_a_train_under_way_at_the_stop_is_not_added_when_it_goes_on() -> None:
 
     assert seen == []
     assert "stop" not in row(bus)
-
-
-BACK_AGAIN = f"express_2-{NONCE}-4"
-"""The id of the second request that sends `express_2` back to `up_e`."""
-
-BACK_THIRD = f"express_2-{NONCE}-5"
-"""The id of the third request that sends `express_2` back to `up_e`."""
-
-
-def back_rejected_twice(bus: InProcessBus) -> list[tuple[str, Payload]]:
-    """`stopped_in_up_e` with `express_2` moved into `up_w`, the history
-    invariants held, Start, and the request back rejected `unreachable`.
-    Each frame from then on, then the second rejected `unreachable` too."""
-    moved(bus)
-    held(bus)
-    say(bus, START_WANTED, {})
-    reject(bus, BACK)
-    seen = heard(bus, "tc49/#")
-    reject(bus, BACK_AGAIN)
-    return seen
-
-
-def test_after_a_start_the_three_requests_send_a_train_back_to_its_block() -> None:
-    """The third goes to both ends of `up_e`, which `stop.trains` names,
-    after one facing row that turns `express_2`. Its rejection turns the
-    train back."""
-    bus = stopped_in_up_e()
-
-    seen = back_rejected_twice(bus)
-
-    said = [(topic, payload) for topic, payload in seen if topic != REJECTED]
-    assert [topic for topic, _ in said] == [FACING, SUBMITTED, TIMETABLE]
-    assert lie(bus, "express_2") == ("up_w.A-to-B", "rear")
-    assert said[1][1] == {
-        "id": BACK_THIRD,
-        "train": "express_2",
-        "depart": "up_w.B",
-        "dest": ["up_e.A", "up_e.B"],
-    }
-    assert row(bus)["positioning"] == [BACK_THIRD]
-
-    reject(bus, BACK_THIRD)
-
-    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-
-
-def test_a_train_the_third_request_after_a_start_runs_back_is_turned_again() -> None:
-    """`express_2` runs nose-first from `up_w` into `up_e` and arrives
-    facing `A-to-B`, leading with its rear. It is turned to `B-to-A`, as
-    `stop.trains` says, and leads with its head, as at the stop. The
-    timetable goes on at `stop.at` (#1670)."""
-    bus = stopped_in_up_e()
-    back_rejected_twice(bus)
-    asked = collect(bus, CLOCK_WANTED)
-    say(
-        bus,
-        "tc49/dispatch/move_granted",
-        {
-            "id": BACK_THIRD,
-            "train": "express_2",
-            "transit": "crossover.up_straight",
-            "into": "up_e",
-            "aspect": "clear",
-        },
-    )
-    allocation(bus, STANDING_AT_STOP)
-
-    assert lie(bus, "express_2") == ("up_e.A-to-B", "rear")
-    assert asked == []
-
-    say(bus, COMPLETED, {"id": BACK_THIRD})
-
-    assert lie(bus, "express_2") == ("up_e.B-to-A", "head")
-    assert payloads(asked) == [{"time": at("06:02")}]
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("running", [])
-
-
-def test_with_record_on_the_turns_after_a_start_add_no_entry() -> None:
-    """The turn before the third request and the turn back after it leave
-    the entries and the document the store holds as they were."""
-    store = Store(evening())
-    bus = stopped_in_up_e(store, record=True)
-    document = store.document("evening")
-    listed = entries(bus)
-
-    back_rejected_twice(bus)
-    reject(bus, BACK_THIRD)
-
-    assert lie(bus, "express_2") == ("up_w.B-to-A", "head")
-    assert entries(bus) == listed
-    assert store.document("evening") == document
-
-
-def test_after_a_restart_a_request_back_rejected_unreachable_is_not_asked_again() -> (
-    None
-):
-    bus, _ = restarted_starting()
-    seen = collect(bus, SUBMITTED)
-
-    reject(bus, BACK)
-
-    assert seen == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])
-
-
-def test_after_a_restart_a_start_before_the_allocation_is_dropped() -> None:
-    """From a `stopped` row: the trains on the layout were not told."""
-    store = Store(evening())
-    rows = stopped_in_up_e(store).last_values
-    bus = restarted(
-        store, {topic: one for topic, one in rows.items() if topic != ALLOCATION}
-    )
-    seen = collect(bus, SUBMITTED)
-
-    say(bus, START_WANTED, {})
-
-    assert row(bus)["phase"] == "stopped"
-
-    say(bus, ALLOCATION, rows[ALLOCATION])
-    say(bus, START_WANTED, {})
-
-    assert row(bus)["phase"] == "running"
-    assert seen == []
-
-
-@pytest.mark.parametrize(
-    "late",
-    [(), (ALLOCATION,), (POWER, ALLOCATION), (ALLOCATION, POWER), (FACING,)],
-)
-def test_after_a_restart_a_second_request_rejected_unreachable_is_followed_by_nothing(
-    late: tuple[str, ...],
-) -> None:
-    """The second request is listed in `positioning` and in the first
-    allocation row read. The rows `late` arrive after the restart, in that
-    order, and the facing row not at all where it is late."""
-    store = Store(evening())
-    before = standing(store)
-    load(before)
-    reject(before, TO_START)
-    allocation(before, None, ((AGAIN, "express_2"),))
-    power(before, "on")
-    rows = dict(before.last_values)
-    assert rows[TIMETABLE]["positioning"] == [AGAIN]
-    bus = restarted(
-        store, {topic: one for topic, one in rows.items() if topic not in late}
-    )
-    for topic in late:
-        if topic != FACING:
-            say(bus, topic, rows[topic])
-    assert row(bus)["positioning"] == [AGAIN]
-    seen = heard(bus, "tc49/#")
-
-    reject(bus, AGAIN)
-
-    assert [topic for topic, _ in seen if topic in (FACING, SUBMITTED)] == []
-    assert (row(bus)["phase"], row(bus)["positioning"]) == ("starting", [])

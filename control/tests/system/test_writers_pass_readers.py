@@ -477,19 +477,21 @@ def recording_run() -> Recorded:
 
 def loading_run() -> Recorded:
     """A scheduler given a store, as `tests/scheduler/test_loading.py`
-    builds one: `evening` loaded with `express_2` standing elsewhere, the
-    request to its start block completed and the train there, power on, and
-    the entry at 06:02 released. Every topic the test writes is left out,
-    so what is left is the scheduler's."""
+    builds one: `evening` loaded with `express_2` standing elsewhere, sent
+    to its start block by Send to start blocks and there, power on, started,
+    and the entry at 06:02 released. Every topic the test writes is left
+    out, so what is left is the scheduler's."""
     entry = Entry(test_recording.at("06:02"), "freight_1", ("dn_e",))
     bus = test_loading.standing(test_recording.Store(test_loading.evening(entry)))
     seen = recording(bus)
     test_loading.load(bus)
+    test_loading.send(bus)
     test_recording.say(
         bus, "tc49/dispatch/request_completed", {"id": test_loading.TO_START}
     )
-    test_recording.allocation(bus, test_loading.AT_START)
+    test_recording.allocation(bus, {"freight_1": "yard_w", "express_2": "dn_w"})
     test_recording.power(bus, "on")
+    test_recording.say(bus, test_loading.START_WANTED, {})
     test_recording.clock(bus, "06:00")
     test_recording.clock(bus, "06:02")
     ours = {
@@ -497,6 +499,8 @@ def loading_run() -> Recorded:
         test_recording.CLOCK,
         test_recording.POWER,
         test_recording.TIMETABLE_WANTED,
+        test_loading.TO_START_WANTED,
+        test_loading.START_WANTED,
         "tc49/dispatch/request_completed",
     }
     return [(topic, payload) for topic, payload in seen if topic not in ours]
@@ -517,6 +521,7 @@ def stopping_run() -> Recorded:
     seen = recording(bus)
     test_loading.load(bus)
     test_recording.power(bus, "on")
+    test_recording.say(bus, test_loading.START_WANTED, {})
     test_recording.clock(bus, "06:00")
     test_recording.clock(bus, "06:02")
     test_loading.stop(bus)
@@ -532,6 +537,7 @@ def stopping_run() -> Recorded:
         test_recording.POWER,
         test_recording.TIMETABLE_WANTED,
         test_recording.STOP_WANTED,
+        test_loading.START_WANTED,
         "tc49/dispatch/request_completed",
     }
     return [(topic, payload) for topic, payload in seen if topic not in ours]

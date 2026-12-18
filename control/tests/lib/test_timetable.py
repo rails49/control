@@ -35,7 +35,7 @@ start: "06:00"
 repeat: "1d00:00"
 
 trains:
-  freight_1: { at: yard_w, facing: A-to-B }
+  freight_1: { at: yard_w, facing: A-to-B, leading: head }
 
 entries:
   - { at: "06:02", train: freight_1, to: [dn_e, up_e], dwell: 2, description: meets the express }
@@ -66,7 +66,7 @@ def test_a_timetable_is_its_start_its_trains_and_its_entries() -> None:
         layout="crossover-yard",
         start=hm(6, 0),
         repeat=hm(0, 0, day=1),
-        trains={"freight_1": TrainStart(at="yard_w", facing="A-to-B")},
+        trains={"freight_1": TrainStart(at="yard_w", facing="A-to-B", leading="head")},
         entries=(
             Entry(
                 at=hm(6, 2),
@@ -119,12 +119,12 @@ def test_a_block_and_a_train_no_railroad_has_are_read() -> None:
     request (#1345)."""
     read = read_timetable(
         document(
-            trains={"ghost": {"at": "nowhere", "facing": "B-to-A"}},
+            trains={"ghost": {"at": "nowhere", "facing": "B-to-A", "leading": "rear"}},
             entries=[{"at": "06:02", "train": "phantom", "to": ["elsewhere.A"]}],
         )
     )
 
-    assert read.trains == {"ghost": TrainStart("nowhere", "B-to-A")}
+    assert read.trains == {"ghost": TrainStart("nowhere", "B-to-A", "rear")}
     assert read.entries == (Entry(hm(6, 2), "phantom", ("elsewhere.A",)),)
 
 
@@ -150,6 +150,9 @@ RUN = {"at": "06:02", "train": "freight_1", "to": ["dn_e"]}
 
 TURN = {"at": "06:10", "train": "freight_1", "turn": True}
 """A turn-round that reads."""
+
+STARTS = {"at": "yard_w", "facing": "A-to-B", "leading": "head"}
+"""A train's start that reads."""
 
 
 @pytest.mark.parametrize(
@@ -201,18 +204,21 @@ TURN = {"at": "06:10", "train": "freight_1", "turn": True}
         (entry(**RUN | {"at": "05:59"}), "at"),
         (entry(**RUN | {"at": "1d06:00"}), "at"),
         (document(repeat="03:00", entries=[RUN | {"at": "09:00"}]), "at"),
-        # A train's start is its block and its facing.
+        # A train's start is its block, its facing and its leading end.
         (document(trains=[]), "trains"),
-        (document(trains={"": {"at": "yard_w", "facing": "A-to-B"}}), "trains"),
-        (document(trains={7: {"at": "yard_w", "facing": "A-to-B"}}), "trains"),
+        (document(trains={"": STARTS}), "trains"),
+        (document(trains={7: STARTS}), "trains"),
         (document(trains={"freight_1": "yard_w"}), "freight_1"),
-        (start(facing="A-to-B"), "at"),
-        (start(at="yard_w"), "facing"),
-        (start(at="yard_w", facing="A-to-B", length=400), "length"),
-        (start(at="", facing="A-to-B"), "at"),
-        (start(at=7, facing="A-to-B"), "at"),
-        (start(at="yard_w", facing="A"), "facing"),
-        (start(at="yard_w", facing="east"), "facing"),
+        (start(facing="A-to-B", leading="head"), "at"),
+        (start(at="yard_w", leading="head"), "facing"),
+        (start(at="yard_w", facing="A-to-B"), "leading"),
+        (start(**STARTS, length=400), "length"),
+        (start(**STARTS | {"at": ""}), "at"),
+        (start(**STARTS | {"at": 7}), "at"),
+        (start(**STARTS | {"facing": "A"}), "facing"),
+        (start(**STARTS | {"facing": "east"}), "facing"),
+        (start(**STARTS | {"leading": "front"}), "leading"),
+        (start(**STARTS | {"leading": None}), "leading"),
         # An entry has `at`, `train` and one of `to` or `turn: true`.
         (document(entries={}), "entries"),
         (entry(train="freight_1", to=["dn_e"]), "at"),
