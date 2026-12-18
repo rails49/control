@@ -10,7 +10,7 @@ against its reader directly, and one pair met in no test at all: the
 So the apps are run, everything they publish is recorded, and each recorded
 frame is handed to its topic's reader twice: as published, and after a JSON
 round trip, which is what a reader on the other side of a broker is handed.
-Five kinds of run between them cover every writer in the table:
+Six kinds of run between them cover every writer in the table:
 
 1. every bench scenario, assembled as the bench assembles it and run to
    quiescence — the dispatcher, scheduler and simulator — and one
@@ -29,7 +29,9 @@ Five kinds of run between them cover every writer in the table:
    stops a running timetable, so a row with `stop` is read (#1673);
 5. one `curves` app given a stub store, built with one addressed locomotive
    and handed one timed pass (#1478), and one decoder set up against a
-   pretend decoder; at its build it publishes the makes row.
+   pretend decoder; at its build it publishes the makes row;
+6. a join's last move granted and "joined" said, with a store that answers
+   (#2135): `train_joined`, which no bench run writes.
 
 A frame the test publishes itself is not checked: it is not an app's.
 """
@@ -87,6 +89,7 @@ from tc49.lib.payload import (
     shown_aspects,
     taken,
     timed_pass,
+    train_joined,
     unknown_sensors,
     wanted_clock,
 )
@@ -95,6 +98,7 @@ from tc49.lib.timetable import Entry, Timetable
 from tc49.scheduler.release import restarted
 from tests.curves import test_curves
 from tests.curves.decoder import LENZ, PretendDecoder
+from tests.dispatcher import test_join
 from tests.harness import ASSETS, load
 from tests.layout.railroad import (
     ALIGN,
@@ -205,6 +209,11 @@ TABLE: tuple[Rule, ...] = (
         "tc49/dispatch/train_placed",
         "placement",
         lambda f: (read := placement(f)) is not None and read.block is not None,
+    ),
+    Rule(
+        "tc49/dispatch/train_joined",
+        "train_joined",
+        lambda f: train_joined(f) is not None,
     ),
     Rule("tc49/dispatch/request_submitted", "submission", _submitted),
     *(
@@ -562,6 +571,16 @@ def curves_run() -> Recorded:
     return [(topic, payload) for topic, payload in seen if topic not in ours]
 
 
+def joined_run() -> Recorded:
+    """A join as `tests/dispatcher/test_join.py` runs one: `goods` granted
+    its last move into `yard_w`, then "joined" said with a store that
+    answers. The gesture lands on no topic of the table."""
+    assembly = test_join.granted_last(test_join.Store())
+    seen = recording(assembly.bus)
+    test_join.say_joined(assembly)
+    return seen
+
+
 @pytest.fixture(scope="module")
 def runs() -> dict[str, Recorded]:
     recorded = {scenario: bench_run(scenario) for scenario in scenario_ids()}
@@ -571,6 +590,7 @@ def runs() -> dict[str, Recorded]:
     recorded["loading"] = loading_run()
     recorded["stopping"] = stopping_run()
     recorded["curves"] = curves_run()
+    recorded["joined"] = joined_run()
     return recorded
 
 
