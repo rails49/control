@@ -1039,6 +1039,52 @@ describe("the run view's timetable cells", () => {
     expect(reason(opening)).toBe(why);
   });
 
+  describe("a refused cell", () => {
+    /** Row 1's Time, refused as before the start. */
+    async function refused(element: TcRequests): Promise<LookEditCell> {
+      const opening = await typed(element, 1, "time", "05:00");
+      expect(reason(opening)).toBe("before the start 06:00");
+      return opening;
+    }
+
+    it.each([
+      [4, "time"],
+      [1, "way"],
+    ] as const)("keeps its words and reason, and opens no cell, at a click on row %i's %s", async (at, column) => {
+      const { element } = await serving();
+      const opening = await refused(element);
+      const other = await open(element, at, column);
+      expect(opened(other)).toBe(false);
+      expect(opened(opening)).toBe(true);
+      expect(input(opening)!.value).toBe("05:00");
+      expect(reason(opening)).toBe("before the start 06:00");
+    });
+
+    it("lets another cell open once Escape closes it", async () => {
+      const { element } = await serving();
+      await key(await refused(element), "Escape");
+      expect(opened(await open(element, 4, "time"))).toBe(true);
+    });
+
+    it("lets another cell open once its words are taken", async () => {
+      const { element } = await serving();
+      const opening = await refused(element);
+      typing(opening, "06:10");
+      await key(opening, "Enter");
+      expect(opened(opening)).toBe(false);
+      expect(opened(await open(element, 1, "way"))).toBe(true);
+    });
+
+    it("lets another cell open once its words are put back as they were", async () => {
+      const { element } = await serving();
+      const opening = await refused(element);
+      typing(opening, "06:02");
+      await key(opening, "Enter");
+      expect(opened(opening)).toBe(false);
+      expect(opened(await open(element, 4, "time"))).toBe(true);
+    });
+  });
+
   it.each(["soon", "25:00", ""])("writes nothing for a time typed as %j, which is no time, and keeps the cell open", async (words) => {
     const { element } = await serving();
     const opening = await typed(element, 1, "time", words);
