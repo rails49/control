@@ -99,7 +99,7 @@ export function runView(sources: RunSources): RunView {
       stock,
       standing,
       joined ? panel?.refused() : undefined,
-      starts(panel?.timetable ?? null, standing),
+      starts(panel?.timetable ?? null, standing, panel?.lies() ?? new Map()),
       panel?.taken(),
     ),
     colours: colours(stock),

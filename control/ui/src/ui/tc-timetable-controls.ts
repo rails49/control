@@ -3,19 +3,22 @@
  * ([#1345](https://github.com/rails49/control/issues/1345),
  * [#1357](https://github.com/rails49/control/issues/1357)): a menu with View
  * ([#1380](https://github.com/rails49/control/issues/1380)), New, Load,
- * Rename, Delete and Repeat
- * ([#1368](https://github.com/rails49/control/issues/1368)), the Record
+ * Rename, Delete, Repeat
+ * ([#1368](https://github.com/rails49/control/issues/1368)) and Send to start
+ * blocks ([#2118](https://github.com/rails49/rails49/issues/2118)), the Record
  * switch, and one button that reads Stop or Start
  * ([#1676](https://github.com/rails49/control/issues/1676)).
  *
  * The run view puts it in `tc-requests`'s heading and hands it the timetable
  * the scheduler says is loaded, the railroad and the track power.
  *
- * - **The menu** is `tc-menu`, hung under its button. Each row opens a
- *   dialog (`tc-timetable-dialog`). View, Rename and Repeat are disabled
- *   with no timetable loaded. New, Load and Repeat are disabled while track
- *   power is on, and say so as the rail does for a view that does not open:
- *   the scheduler takes them only with power `off`.
+ * - **The menu** is `tc-menu`, hung under its button. Each row but Send to
+ *   start blocks opens a dialog (`tc-timetable-dialog`). View, Rename and
+ *   Repeat are disabled with no timetable loaded. New, Load and Repeat are
+ *   disabled while track power is on, and say so as the rail does for a view
+ *   that does not open: the scheduler takes them only with power `off`.
+ *   Send to start blocks publishes its gesture at once, and is enabled while
+ *   a timetable is loaded and not running.
  * - **Record** is a switch that shows the row's `record`, not the last
  *   press: a flip sends the gesture and puts the switch back until the row
  *   changes. It is disabled with no timetable loaded.
@@ -42,6 +45,7 @@ import {
   timetableRecordWanted,
   timetableStartWanted,
   timetableStopWanted,
+  timetableToStartWanted,
   type Frame,
   type Power,
 } from "../model/trace.js";
@@ -50,6 +54,9 @@ import type { MenuItem } from "./tc-menu.js";
 import { timetableControlsStyles } from "./tc-timetable-controls.styles.js";
 import "./tc-timetable-dialog.js";
 import type { Asked } from "./tc-timetable-dialog.js";
+
+/** The action of the menu row Send to start blocks. */
+const TO_START = "to-start";
 
 @customElement("tc-timetable-controls")
 export class TcTimetableControls extends LitElement {
@@ -131,16 +138,19 @@ export class TcTimetableControls extends LitElement {
     </sl-button>`;
   }
 
-  /** The menu's rows. Each row's action is the dialog it opens. */
+  /** The menu's rows. Each row's action is the dialog it opens, or
+   *  `TO_START` for Send to start blocks. */
   private get items(): MenuItem[] {
     const shut = powered(this.power);
-    const rows: [string, Asked, boolean, string?][] = [
+    const phase = this.timetable?.phase;
+    const rows: [string, Asked | typeof TO_START, boolean, string?][] = [
       ["View", "view", this.timetable === null],
       ["New", "new", shut !== "", shut],
       ["Load", "load", shut !== "", shut],
       ["Rename", "rename", this.timetable === null],
       ["Delete", "delete", false],
       ["Repeat", "repeat", this.timetable === null || shut !== "", shut],
+      ["Send to start blocks", TO_START, phase === undefined || phase === "running"],
     ];
     return rows.map(([label, action, disabled, reason]) => ({
       label,
@@ -158,7 +168,8 @@ export class TcTimetableControls extends LitElement {
 
   private chose = (event: CustomEvent<string>): void => {
     this.menu = null;
-    this.asked = event.detail as Asked;
+    if (event.detail === TO_START) this.wanted(timetableToStartWanted());
+    else this.asked = event.detail as Asked;
   };
 
   private wanted(frame: Frame): void {

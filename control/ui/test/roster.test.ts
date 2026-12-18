@@ -20,7 +20,7 @@ import "../src/ui/tc-app.js";
 import type { Point } from "../src/model/geometry.js";
 import type { RosterRow } from "../src/model/panel.js";
 import { photoUrl } from "../src/model/store.js";
-import { starts, type Timetable } from "../src/model/timetable.js";
+import { starts, type Timetable, type TrainStart } from "../src/model/timetable.js";
 import type { TcApp } from "../src/ui/tc-app.js";
 import type { TcRoster } from "../src/ui/tc-roster.js";
 import { rosterStyles } from "../src/ui/tc-roster.styles.js";
@@ -270,10 +270,10 @@ describe("the Start column", () => {
     start: 6 * 3600,
     repeat: 86_400,
     trains: {
-      express: { at: "b", facing: "B-to-A" },
-      goods: { at: "a", facing: "A-to-B" },
-      local: { at: "c", facing: "A-to-B" },
-      mail: { at: "d", facing: "A-to-B" },
+      express: { at: "b", facing: "B-to-A", leading: "head" },
+      goods: { at: "a", facing: "A-to-B", leading: "head" },
+      local: { at: "c", facing: "A-to-B", leading: "head" },
+      mail: { at: "d", facing: "A-to-B", leading: "head" },
     },
     entries: [],
   };
@@ -287,13 +287,27 @@ describe("the Start column", () => {
     { train: "shunter", block: "f" },
   ];
 
-  const cells = starts(EVENING, PLACED);
+  /** `goods` stands as recorded, and `mail` is turned around: its facing
+   *  and leading end are both opposite to the record, so it points the
+   *  recorded way. */
+  const LIES = new Map<string, TrainStart>([
+    ["goods", { at: "a", facing: "A-to-B", leading: "head" }],
+    ["local", { at: "e", facing: "A-to-B", leading: "head" }],
+    ["mail", { at: "d", facing: "B-to-A", leading: "rear" }],
+    ["shunter", { at: "f", facing: "A-to-B", leading: "head" }],
+  ]);
 
-  /** The scheduler turns a train that stands in its start block facing the
-   *  other way than recorded (#1509), so a person has nothing to correct. */
-  it("is met for a train in its start block, whichever way it faces", () => {
+  const cells = starts(EVENING, PLACED, LIES);
+
+  it("is met for a train in place in its start block", () => {
     expect(cells.get("goods")).toEqual({ block: "a", state: "met" });
     expect(cells.get("mail")).toEqual({ block: "d", state: "met" });
+  });
+
+  /** Send to start blocks sends such a train round (#2118). */
+  it("is missed for a train in its start block pointing the other way", () => {
+    const lies = new Map([...LIES, ["mail", { at: "d", facing: "B-to-A", leading: "head" }]]);
+    expect(starts(EVENING, PLACED, lies).get("mail")).toEqual({ block: "d", state: "missed" });
   });
 
   it("is missed for a train the timetable names and the run does not have", () => {
@@ -305,7 +319,7 @@ describe("the Start column", () => {
   });
 
   it("is missed for a train crossing a transit", () => {
-    const crossing = starts(EVENING, [{ train: "goods", block: null }]);
+    const crossing = starts(EVENING, [{ train: "goods", block: null }], LIES);
     expect(crossing.get("goods")).toEqual({ block: "a", state: "missed" });
   });
 
@@ -314,12 +328,12 @@ describe("the Start column", () => {
   });
 
   it("is not given with no timetable loaded", () => {
-    expect(starts(null, PLACED).size).toBe(0);
+    expect(starts(null, PLACED, LIES).size).toBe(0);
   });
 
   /** A train leaves its start block when the timetable runs. */
   it("is not given while the timetable runs", () => {
-    expect(starts({ ...EVENING, phase: "running" }, PLACED).size).toBe(0);
+    expect(starts({ ...EVENING, phase: "running" }, PLACED, LIES).size).toBe(0);
   });
 
   /** `goods` met in `a`, `local` missed, `shunter` not named. */
