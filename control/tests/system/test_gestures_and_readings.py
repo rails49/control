@@ -10,7 +10,8 @@ every message the bus delivers the lock table's rules hold (#1042), and a
 train granted a move has no permanent obstacle on what is left of its route
 (#1150): a reading or a placement can leave `safe()` false, so it is not what
 holds here. The invariants over what the bus shows hold too
-(`tests/invariants.py`, ADR-0096).
+(`tests/invariants.py`, ADR-0096), and no allocation names one block for two
+trains.
 
 The readings are what the layout interface publishes, standing in for
 hardware that reports a block emptying under a standing train or filling
@@ -40,6 +41,7 @@ from tc49.lib.scenario import TrainSpec
 from tests.generate import ENDS, LAYOUTS, ROSTERS, fixture_yaml, scenarios
 from tests.harness import (
     Assembly,
+    Store,
     assemble_live,
     events,
     press,
@@ -60,13 +62,27 @@ a press naming an address nobody wears is still a gesture a page can send."""
 
 
 def assembled(
-    layout: Layout, roster: Roster, trains: dict[str, TrainSpec]
+    layout: Layout,
+    roster: Roster,
+    trains: dict[str, TrainSpec],
+    store: Store | None = None,
 ) -> tuple[Assembly, list[str]]:
     """The live assembly with `trains` standing, the lock table's rules and the
-    grant's held after every message and the invariants checked, and the ids
-    of the requests submitted on it, a list that grows."""
-    assembly = assemble_live(layout, roster, trains, Incremental)
-    check_invariants(assembly, Incremental)
+    grant's held after every message, no allocation naming one block for two
+    trains, and the invariants checked; and the ids of the requests submitted
+    on it, a list that grows. `store`, where given, answers the dispatcher's
+    calls to a store, so a split's add lands and "joined" can end a join."""
+    store = store or Store(roster)
+    assembly = assemble_live(
+        layout,
+        roster,
+        trains,
+        Incremental,
+        reread=store.reread,
+        add_train=store.add_train,
+        join=store.join,
+    )
+    check_invariants(assembly, Incremental, reread=store.reread)
     minted: list[str] = []
 
     def collect(topic: str, payload: Payload) -> None:
@@ -82,8 +98,13 @@ def assembled(
             _cur, rem, idle, _held = state_view(state)
             assert not set(rem[train]) & set(idle), f"after granting {payload}"
 
+    def one_train_a_block(topic: str, payload: Payload) -> None:
+        blocks = list(payload["trains"].values())
+        assert len(blocks) == len(set(blocks)), f"after {payload}"
+
     assembly.bus.subscribe("tc49/dispatch/request_submitted", collect)
     assembly.bus.subscribe("#", lock_table)
+    assembly.bus.subscribe(ALLOCATION, one_train_a_block)
     assembly.bus.subscribe("tc49/dispatch/move_granted", grant)
     assembly.bus.drain()
     return assembly, minted

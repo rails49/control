@@ -6,7 +6,11 @@ convenience the tests want.
 """
 
 import json
+import queue
 import shutil
+import threading
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -29,6 +33,7 @@ from tc49.bench.runner import load as load_scenario
 from tc49.lib.layout import Layout
 from tc49.lib.roster import Car, Colour, Coupled, Roster, Train
 from tc49.lib.scenario import Scenario
+from tc49.lib.stock import joined_cars
 from tc49.store import AssetStore
 
 __all__ = [
@@ -37,6 +42,7 @@ __all__ = [
     "POWER_WANTED",
     "ROOT",
     "Assembly",
+    "Store",
     "StrategyFactory",
     "a_railroad",
     "build",
@@ -165,6 +171,73 @@ def events(
         for line in lines
         if (leaf is None or line["event"] == leaf)
         and (rid is None or line.get("id") == rid)
+    ]
+
+
+class Store:
+    """The dispatcher's and `layout`'s calls to a store, over a roster held
+    here: the roster read again, a split's add, and a join. `answers` says
+    whether the store answers; one that does not reads None, joins nothing,
+    and keeps the adds asked of it.
+
+    The dispatcher asks an add on a thread of its own (`Dispatcher`). An add
+    lands at `landed`, once that thread has asked it, where the store answers
+    and the dispatcher still wants it, so a run lands its adds in one order.
+    """
+
+    def __init__(self, roster: Roster) -> None:
+        self.roster = roster
+        self.answers = True
+        self.joined = 0  # joins answered
+        self.refused = 0  # joins asked while the store did not answer
+        self._asked: queue.SimpleQueue[tuple[str, Callable[[], bool]]] = (
+            queue.SimpleQueue()
+        )
+        self._adds: list[tuple[str, Callable[[], bool]]] = []
+
+    def reread(self) -> Roster | None:
+        return self.roster if self.answers else None
+
+    def add_train(self, name: str, wanted: Callable[[], bool]) -> None:
+        self._asked.put((name, wanted))
+
+    def join(self, train: str, joined: str, end: str, joined_end: str) -> bool:
+        if not self.answers:
+            self.refused += 1
+            return False
+        self.joined += 1
+        trains = dict(self.roster.trains)
+        stays, gone = trains[train], trains.pop(joined, None)
+        if gone is not None:
+            cars = joined_cars(_entries(stays), _entries(gone), end, joined_end)
+            trains[train] = replace(
+                stays,
+                cars=tuple(Coupled(car["car"], car["orientation"]) for car in cars),
+            )
+        self.roster = replace(self.roster, trains=trains)
+        return True
+
+    def landed(self) -> None:
+        """Every add the dispatcher has asked so far, landed where it can."""
+        for thread in threading.enumerate():
+            if thread.name == "add-train":
+                thread.join(timeout=5.0)
+        while not self._asked.empty():
+            self._adds.append(self._asked.get())
+        if not self.answers:
+            return
+        trains = dict(self.roster.trains)
+        for name, wanted in self._adds:
+            if wanted():
+                trains.setdefault(name, Train(colour=Colour.ORANGE))
+        self._adds = []
+        self.roster = replace(self.roster, trains=trains)
+
+
+def _entries(train: Train) -> list[dict[str, Any]]:
+    return [
+        {"car": coupled.car, "orientation": coupled.orientation}
+        for coupled in train.cars
     ]
 
 

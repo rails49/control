@@ -12,7 +12,8 @@ link — whatever was asked for, including readings no train caused.
 
 Each step is one publish and a drain, or time passing and what it brings
 due. After every message the invariants over what the bus shows hold
-(`tests/invariants.py`, ADR-0096), and no handler raises.
+(`tests/invariants.py`, ADR-0096), no allocation names one block for two
+trains, and no handler raises.
 """
 
 import unittest
@@ -34,6 +35,7 @@ from tc49.layout.interface import THROTTLE_SILENCE_S
 from tc49.lib.layout import Layout
 from tc49.lib.settings import CLEAR_HOLD_S, CONFIRM_TIME_S
 from tc49.scheduler import Scheduler
+from tests.harness import Store
 from tests.invariants import checked
 from tests.layout.railroad import (
     ALLOCATION,
@@ -102,10 +104,15 @@ def railroad() -> Layout:
     return Layout.from_document(drawn)
 
 
-def assembled(point_gap: float = 0.0) -> tuple[InProcessBus, LayoutInterface, Clock]:
+def assembled(
+    point_gap: float = 0.0, store: Store | None = None
+) -> tuple[InProcessBus, LayoutInterface, Clock]:
     """The bench railroad with every app but a translator on one bus, come
-    up and checked."""
+    up and checked, no allocation naming one block for two trains. `store`,
+    where given, answers the calls `layout` and the dispatcher make to a
+    store, so a split's add lands and "joined" can end a join."""
     layout, roster = railroad(), stock()
+    store = store or Store(roster)
     clock = Clock()
     bus = InProcessBus(clock)
     # No point gap by default (#1127): nothing here advances the clock for a
@@ -118,11 +125,27 @@ def assembled(point_gap: float = 0.0) -> tuple[InProcessBus, LayoutInterface, Cl
         point_gap=point_gap,
         sensor_silence_s=NEVER_SILENT_S,
         arrival_allowance_s=NEVER_LATE_S,
+        reread=store.reread,
     )
     Scheduler(bus, layout, {}, nonce=NONCE)
-    Dispatcher(bus, layout, roster, {}, Incremental(layout, DEFAULT_K))
+    Dispatcher(
+        bus,
+        layout,
+        roster,
+        {},
+        Incremental(layout, DEFAULT_K),
+        store.reread,
+        store.add_train,
+        store.join,
+    )
     bus.drain()
-    checked(bus, layout, roster, Incremental)
+    checked(bus, layout, roster, Incremental, reread=store.reread)
+
+    def one_train_a_block(topic: str, payload: Payload) -> None:
+        blocks = list(payload["trains"].values())
+        assert len(blocks) == len(set(blocks)), f"after {payload}"
+
+    bus.subscribe(ALLOCATION, one_train_a_block)
     # Every sensor heard, or each block is out of use and nothing is granted
     # (#1152). A sensor goes unknown again by the `reading` rule, not by the
     # clock, so the rest of a run has a railroad that runs.

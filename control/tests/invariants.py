@@ -17,8 +17,9 @@ inputs is tested directly, by tests that state the outcome. A breach fails the
 test with the ADR, the rule and the line that says what broke.
 """
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from collections.abc import Set as AbstractSet
+from dataclasses import replace
 
 from bus.bus import InProcessBus, Payload
 
@@ -34,9 +35,12 @@ from tc49.lib.invariants import (
     cross_app,
 )
 from tc49.lib.layout import Layout
+from tc49.lib.payload import train_joined
 from tc49.lib.roster import Roster
 from tests.harness import Assembly, StrategyFactory
 from tests.interleaving import InterleavingBus
+
+TRAIN_JOINED = "tc49/dispatch/train_joined"
 
 INCREMENTAL_ONLY = frozenset({"0026"})
 """The ADRs whose invariant holds only where the dispatcher locks
@@ -80,12 +84,16 @@ def checked(
     roster: Roster,
     strategy: StrategyFactory = Incremental,
     without: AbstractSet[str] = frozenset(),
+    reread: Callable[[], Roster | None] | None = None,
 ) -> None:
     """Check the invariants on `bus` from now on.
 
     `strategy` is the dispatcher's, which decides whether ADR-0026 is among
     them. `without` names invariants by function to leave out, each one the
-    assembly cannot meet.
+    assembly cannot meet. `reread` reads the store's roster again: at
+    `train_joined` the joining train's cars are replaced from it and the
+    train joined dropped, as `layout` does (#2136), so the record gives the
+    joined train's addresses to the joining train.
     """
     held = [
         invariant
@@ -97,7 +105,7 @@ def checked(
     record = Record(layout, bus.last_values, roster)
 
     def assert_held(invariants: Collection[Invariant], after: str) -> None:
-        view = View(bus.last_values, layout, roster, record.without_sensors)
+        view = View(bus.last_values, layout, record.roster, record.without_sensors)
         found = breaches(view, invariants)
         assert not found, f"{after}:\n" + "\n".join(found)
 
@@ -115,10 +123,18 @@ def checked(
     ]
 
     def heard(topic: str, payload: Payload) -> None:
-        view = View(record.rows, layout, roster, record.without_sensors)
+        view = View(record.rows, layout, record.roster, record.without_sensors)
         found = history_breaches(record, view, topic, payload, history)
         assert not found, f"at {topic} {payload}:\n" + "\n".join(found)
         record.observe(topic, payload)
+        joined = train_joined(payload) if topic == TRAIN_JOINED else None
+        read = None if joined is None or reread is None else reread()
+        if joined is not None and read is not None:
+            trains = dict(record.roster.trains)
+            trains.pop(joined.joined, None)
+            if joined.train in read.trains:
+                trains[joined.train] = read.trains[joined.train]
+            record.roster = replace(record.roster, trains=trains)
 
     if one_order:
         bus.subscribe("#", heard)
@@ -149,7 +165,7 @@ def checked(
         if depth[0] == 0:
             assert_held(held, "with nothing left to deliver")
             if one_order:
-                view = View(record.rows, layout, roster, record.without_sensors)
+                view = View(record.rows, layout, record.roster, record.without_sensors)
                 found = history_breaches(record, view, QUIET, {}, history)
                 assert not found, "with nothing left to deliver:\n" + "\n".join(found)
                 record.observe(QUIET, {})
@@ -161,6 +177,7 @@ def check(
     assembly: Assembly,
     strategy: StrategyFactory = Incremental,
     without: AbstractSet[str] = frozenset(),
+    reread: Callable[[], Roster | None] | None = None,
 ) -> None:
     """`checked` over an assembly's bus, drawing and roster."""
-    checked(assembly.bus, assembly.layout, assembly.roster, strategy, without)
+    checked(assembly.bus, assembly.layout, assembly.roster, strategy, without, reread)
