@@ -1,9 +1,9 @@
 """A person marks a standing train "Split" (#2127).
 
 `tc49/dispatch/split_wanted` sets or clears the mark. The dispatcher keeps it
-with the train in the block it stands in, lists the marked trains on
-`state/allocation` as `split`, and clears the mark wherever the train gives
-that block up.
+with the train in the block it stands in and lists the marked trains on
+`state/allocation` as `split`. Wherever the train gives that block up, the
+block passes to a new train with no cars and the mark is cleared (#2128).
 """
 
 import queue
@@ -20,8 +20,8 @@ from bus.inventory import OFF
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live
 from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.scenario import TrainSpec
-from tests.invariants import check
 from tests.harness import events, load, power, press, settled, stock, ticks
+from tests.invariants import check
 
 SPLIT_WANTED = "tc49/dispatch/split_wanted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -66,7 +66,9 @@ def picture(assembly: Assembly) -> dict[str, Any]:
 def next_line(assembly: Assembly, line: dict[str, Any], leaf: str) -> dict[str, Any]:
     """The first trace line of `leaf` after `line`."""
     lines = events(assembly.trace)
-    return next(each for each in lines[lines.index(line) + 1 :] if each["event"] == leaf)
+    return next(
+        each for each in lines[lines.index(line) + 1 :] if each["event"] == leaf
+    )
 
 
 def rows(assembly: Assembly) -> int:
@@ -264,7 +266,12 @@ def test_arrival_without_sensors_leaves_a_new_train() -> None:
     press(assembly, ARRIVAL_WANTED, {"id": request["id"]})
 
     assert events(assembly.trace, "train_placed")[-2:] == [
-        {"time": ANY, "event": "train_placed", "train": "freight_1 cars", "block": "yard_w"},
+        {
+            "time": ANY,
+            "event": "train_placed",
+            "train": "freight_1 cars",
+            "block": "yard_w",
+        },
         {"time": ANY, "event": "train_placed", "train": "freight_1", "block": "yard_e"},
     ]
     assert picture(assembly)["locks"] == {
@@ -294,7 +301,8 @@ def test_the_block_released_behind_a_marked_train_passes_to_a_new_train() -> Non
         if "yard_w" in line["resources"]
     ]
     [placed] = [
-        line for line in events(assembly.trace, "train_placed")
+        line
+        for line in events(assembly.trace, "train_placed")
         if line["block"] == "yard_w"
     ]
     assert placed["train"] == "freight_1 cars"
