@@ -24,7 +24,8 @@ and the 5xx it sends when it cannot answer a request it should have.
 
 Standard library only: this is what an app is built on, and it fetches four
 documents per build, and between builds only the roster a running app reads
-once again for a train it has not got (SYSTEM.md, "read once per build").
+once again for a train or a locomotive it has not got (SYSTEM.md, "read once
+per build").
 The writes are the layout binding's: its record of which railroad it loaded
 (`put_loaded`, ADR-0072 decision 5), the railroad's clock when a person
 sets it (`put_clock`, ADR-0090 decision 3), the railroad's settings when
@@ -119,8 +120,8 @@ class Documents:
         (ADR-0045): the same pair the store puts together for a caller that
         can import it.
 
-        `once` is the read a running app makes for a train it has not got
-        (ADR-0092): one attempt each, and a store that does not answer is a
+        `once` is the read a running app makes for a train or a locomotive
+        it has not got (ADR-0092): one attempt each, and a store that does not answer is a
         `ConnectionError` rather than a wait its bus loop would sit through.
         """
         return validate_roster(

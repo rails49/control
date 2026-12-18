@@ -5,6 +5,8 @@ The rules of every action:
 
 - One action runs at a time. A `tc49/curves/decoder_wanted` that arrives
   while one runs is dropped: no row, no log line.
+- A request the action cannot start for ends `failed` with why in `detail`,
+  and no `running` row before it.
 - The action asks through `tc49/layout/cv_wanted`, one request at a time,
   and waits for each answer on `tc49/layout/cv_answered`. It takes only the
   answer whose `id` it waits for. An `adjust` asks on the main at the
@@ -72,13 +74,14 @@ class Actions:
     def __init__(
         self,
         bus: Bus,
-        steps: Callable[[DecoderWanted], Steps | None],
+        steps: Callable[[DecoderWanted], Steps],
         keep: Callable[[Decoder], None],
         log: Callable[[str], None],
         now: Callable[[], datetime],
     ) -> None:
-        """`steps` is the action a request asks for, None where there is
-        none. `keep` writes an action's record, or raises `Failed`."""
+        """`steps` is the action a request asks for, or raises `Failed`
+        where it cannot start. `keep` writes an action's record, or raises
+        `Failed`."""
         self._bus = bus
         self._steps = steps
         self._keep = keep
@@ -107,8 +110,12 @@ class Actions:
         wanted = wanted_decoder(payload)
         if wanted is None or self._running is not None:
             return
-        steps = self._steps(wanted)
-        if steps is None:
+        try:
+            steps = self._steps(wanted)
+        except Failed as failed:
+            self._said(
+                SetupRow(wanted.addr, wanted.action, SetupState.FAILED, str(failed))
+            )
             return
         self._running = _Running(wanted.addr, wanted.action, steps)
         self._publish(SetupRow(wanted.addr, wanted.action, SetupState.RUNNING))
@@ -159,9 +166,13 @@ class Actions:
         running = self._running
         assert running is not None
         self._running = None
-        self._publish(SetupRow(running.addr, running.action, state, detail))
-        said = f"{running.action} of '{running.addr}' {state}"
-        self._log(said if detail is None else f"{said}: {detail}")
+        self._said(SetupRow(running.addr, running.action, state, detail))
+
+    def _said(self, row: SetupRow) -> None:
+        """The row that ends a request, published and said on the log."""
+        self._publish(row)
+        said = f"{row.action} of '{row.addr}' {row.state}"
+        self._log(said if row.detail is None else f"{said}: {row.detail}")
 
     def _publish(self, row: SetupRow) -> None:
         self._bus.publish(setup_topic(row.addr), said_setup(row))

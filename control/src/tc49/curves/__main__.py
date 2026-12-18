@@ -2,7 +2,8 @@
 
 It reads the railroad's roster and every decoder's record from the store
 (`GET /decoders`) at each build, with the decoder make files shipped in
-`tc49.lib`, writes each measurement to the store
+`tc49.lib`, reads the roster once more for an address it has not got
+(`curves.py`), writes each measurement to the store
 (`POST /decoders/<addr>/measurements`) and writes a decoder's whole record
 at the end of a decoder action (`PUT /decoders/<addr>`). It subscribes
 `tc49/layout/pass_timed`, `tc49/layout/state/settings`,

@@ -24,7 +24,14 @@ store and publishes nothing.
 
 A `tc49/curves/decoder_wanted` for a locomotive of the railroad starts a
 decoder action, which `Actions` runs and says on the setup row
-`tc49/curves/state/setup/<addr>`. One action runs at a time, and a request
+`tc49/curves/state/setup/<addr>`. A request or a timed pass at an address
+that is no locomotive of the build reads the roster once more, one attempt
+and no retry, as ADR-0092 has the dispatcher and `layout` do: a car added or
+given its address after the build is a locomotive of the railroad from then
+on, and its row is published. A locomotive the build has keeps what it was
+built with until the next build. A request at an address that is still no
+locomotive ends `failed`, and so does one the store gives no roster for, with
+the store's words. A pass is added whatever the read finds. One action runs at a time, and a request
 that arrives while one runs is dropped. An action asks one CV at a time
 through `tc49/layout/cv_wanted`; an answer that says `failed`, or none within
 15 s, ends it `failed` and leaves the decoder's record as it was. `setup`
@@ -80,7 +87,10 @@ SHORTEST_PASS_S = 1.0
 
 
 class Measurements(Protocol):
-    """Where a decoder's measurements and its record are kept: `Documents`."""
+    """Where a decoder's measurements and its record are kept, and the
+    roster read again: `Documents`."""
+
+    def roster(self, name: str, *, once: bool = False) -> Roster: ...
 
     def add_measurement(self, addr: str, one: Measurement) -> Decoder: ...
 
@@ -157,6 +167,7 @@ class Curves:
         self._log = log
         self._now = now
         self._makes = shipped() if makes is None else makes
+        self._railroad = roster.railroad
         self._locomotives = locomotives(roster)
         self._cars = locomotive_cars(roster)
         self._scale = _stated(bus.last_values.get(SETTINGS)) or SCALE
@@ -178,11 +189,15 @@ class Curves:
         """The time now, as a measurement's `at` is written."""
         return self._now().strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    def _steps(self, wanted: DecoderWanted) -> Steps | None:
-        """The action `wanted` asks for, None where the address is no
-        locomotive of the railroad."""
+    def _steps(self, wanted: DecoderWanted) -> Steps:
+        """The action `wanted` asks for. Raises `Failed` where the address is
+        no locomotive of the roster read again, or the store gives no
+        roster."""
+        unread = self._learn(wanted.addr)
+        if unread is not None:
+            raise Failed(f"reading the roster: {unread}")
         if wanted.addr not in self._locomotives:
-            return None
+            raise Failed(f"no locomotive at address {wanted.addr} in the roster")
         match wanted.action:
             case DecoderAction.SETUP:
                 return setup(wanted.addr, self._makes, wanted.make, self._at)
@@ -194,6 +209,27 @@ class Curves:
                     self._makes,
                     self._at,
                 )
+
+    def _learn(self, addr: str) -> str | None:
+        """Where `addr` is no locomotive of this build, the roster read again
+        and each locomotive it has and this build lacks added, with its car,
+        and its row published (ADR-0092). A locomotive already held keeps the
+        car it was built with until the next build. The read is one attempt,
+        on this thread. Returns the store's words where it gave no roster,
+        and says them on the log."""
+        if addr in self._locomotives:
+            return None
+        try:
+            read = self._store.roster(self._railroad, once=True)
+        except (ConnectionError, FileNotFoundError, TypeError, ValueError) as no:
+            self._log(f"roster of '{self._railroad}' not read again: {no}")
+            return str(no)
+        for found, car in locomotive_cars(read).items():
+            if found not in self._locomotives:
+                self._locomotives.append(found)
+                self._cars[found] = car
+                self._publish(found)
+        return None
 
     def _keep(self, record: Decoder) -> None:
         """`record` written as the decoder's whole record, and its curve row
@@ -231,8 +267,10 @@ class Curves:
 
     def _on_pass(self, topic: str, payload: Payload) -> None:
         """One pass as a measurement, added in the store, and the row for its
-        address fitted from the record the store answers. A frame that does
-        not read is dropped, and so is a pass under `SHORTEST_PASS_S`
+        address fitted from the record the store answers. A pass at an
+        address that is no locomotive of this build reads the roster again
+        first (`_learn`), and is added whatever the read finds. A frame that
+        does not read is dropped, and so is a pass under `SHORTEST_PASS_S`
         seconds. A write the store does not take is said on the log and
         publishes nothing: one it refuses, one for an address it has no
         route for, and an answer that does not read.
@@ -242,6 +280,7 @@ class Curves:
         passed = timed_pass(payload)
         if passed is None or passed.seconds < SHORTEST_PASS_S:
             return
+        self._learn(passed.addr)
         one = Measurement(
             at=self._at(),
             fraction=abs(passed.fraction),
