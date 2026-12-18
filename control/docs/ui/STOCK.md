@@ -24,7 +24,7 @@ throttle's visual style ([#978](https://github.com/rails49/control/issues/978)).
 unsaved. It says *Everything is saved*, *<n> unsaved changes*, *Saved* for a
 moment after a save lands while the view is on screen, or the refusal
 standing: a field's, the save's own (an edit that waits for power off, a
-train with nothing in it, nothing loaded), or the store's. There is no Save button: the view saves
+function the save refuses, nothing loaded), or the store's. There is no Save button: the view saves
 when it is left ([When it saves](#when-it-saves)).
 
 **Two columns below it**: the list, `minmax(300px, 380px)` until its divider
@@ -153,8 +153,8 @@ The page hidden or closed sends the models and the roster with `keepalive`, so
 they outlive the page. A photo goes without it: `keepalive` caps request bodies
 at 64 KiB, so a photo may not be written when the page closes.
 
-**A save that is refused writes nothing**: a train with nothing in it, a
-function number listed twice, a function with no name. The edits stay on the
+**A save that is refused writes nothing**: a function number listed twice,
+a function with no name. The edits stay on the
 page, the bar shows the refusal, the band marks the roster *unsaved*, and the
 next leave tries again. A save the store refuses or does not answer is marked
 the same way. Closing the page loses edits that could not be saved. The band
@@ -177,19 +177,13 @@ validate, so a refusal arrives in the validator's own words and is shown on the
 screen that caused it. An edit made while a save is writing stays an edit for
 the next one ([#723](https://github.com/rails49/control/issues/723)).
 
-**A train with nothing in it cannot be saved.** Making one up and leaving the
-view is the order of work this screen invites, so the screen refuses that save
-itself, before the `PUT`, naming the train: *train 'ore' has nothing in it —
-press Add to put a car or a model in it, or unmake it*. The store refuses the same
-document — an empty `cars` list names no cars (`lib/stock.py`) — so a roster
-it takes is always one `/rosters/<railroad>/trains` can answer, and the roster
-on disk is unchanged either way. The edits stay: there is still something
-to give the store once the train is filled
-([#412](https://github.com/rails49/control/issues/412)). A hand-edited file can
-say the same train the other way — naming no `cars` at all — and the
-store refuses that in the same words, so the screen catches it in the same
-sentence: the guard reads a train with nothing in it rather than the key it is
-written with ([#447](https://github.com/rails49/control/issues/447)).
+**A train with nothing in it is saved like any other.** A split makes one
+(GLOSSARY.md, **Split**), and a person may make one up here and fill it
+later. The roster the view sends lists it with `cars: []`. Its card and its
+editor show "—" for its length and its kind. It is renamed, given a colour,
+given cars and unmade as any train is. A hand-edited file may leave `cars`
+out, which is the same train
+([#2123](https://github.com/rails49/rails49/issues/2123)).
 
 **A restore is refused over unsaved edits.** The railroad is the app's and
 both its documents go with it, so a restore is refused while either is
