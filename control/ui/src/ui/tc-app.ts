@@ -215,6 +215,7 @@ export class TcApp extends LitElement {
       notify: () => this.told(),
       named: (railroad) => this.loaded(railroad),
       rebuilt: () => void this.railroad.reread(),
+      allocated: (trains) => this.railroad.lacking(trains),
     });
     this.wake = new Wake(navigator.wakeLock as WakeLock | undefined, document);
     void this.filing.load();

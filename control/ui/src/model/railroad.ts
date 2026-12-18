@@ -80,6 +80,10 @@ const live: StockStore = {
   savePhoto,
 };
 
+/** The waits, in ms, before each read of the trains after the first that
+ *  `lacking` makes while a train is still missing (#2129). */
+const CHASE_MS = [1000, 2000, 4000, 8000];
+
 /** The three reads a railroad arriving makes, each landing on its own. */
 type Read = "drawing" | "stock" | "trains";
 
@@ -106,6 +110,11 @@ export class Railroad {
   /** The reads the store did not answer, to be made again. */
   private due = new Set<Read>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the trains have been read for the railroad last named. */
+  private got = false;
+  /** Whether `lacking` is reading the trains or waiting to read them again. */
+  private chasing = false;
+  private chaseTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Names a railroad on the bus: the session's `pressRailroad`. */
   private readonly naming: (railroad: string) => void;
@@ -197,6 +206,10 @@ export class Railroad {
     this.turn += 1;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    if (this.chaseTimer !== null) clearTimeout(this.chaseTimer);
+    this.chaseTimer = null;
+    this.chasing = false;
+    this.got = false;
     this.due.clear();
     this.held = null;
     this.owned = {};
@@ -226,12 +239,48 @@ export class Railroad {
       const trains = await this.store.readTrains(railroad);
       if (turn !== this.turn) return;
       this.owned = trains.trains;
+      this.got = true;
       this.wrong = null;
       this.due.delete("trains");
     } catch {
       return;
     }
     this.notify();
+  }
+
+  /**
+   * The run placed `trains`: where one is not among the trains held, they are
+   * read again, and four more times while one is still missing, 1 s, 2 s,
+   * 4 s and 8 s after the read before (#2129). A split's train reaches the
+   * store after the dispatcher places it, so the first read can come too
+   * early. Nothing is read before the first read of the trains has landed,
+   * which brings them, or while a read of this kind is under way.
+   */
+  lacking(trains: readonly string[]): void {
+    if (!this.got || this.chasing || !this.misses(trains)) return;
+    this.chasing = true;
+    void this.chase(trains, 0);
+  }
+
+  /** Whether one of `trains` is not among the trains held. */
+  private misses(trains: readonly string[]): boolean {
+    return trains.some((train) => !(train in this.owned));
+  }
+
+  /** One read of `lacking`'s, and the wait before the next where it is owed. */
+  private async chase(trains: readonly string[], step: number): Promise<void> {
+    const turn = this.turn;
+    await this.reread();
+    if (turn !== this.turn) return;
+    const wait = CHASE_MS[step];
+    if (wait === undefined || !this.misses(trains)) {
+      this.chasing = false;
+      return;
+    }
+    this.chaseTimer = setTimeout(() => {
+      this.chaseTimer = null;
+      void this.chase(trains, step + 1);
+    }, wait);
   }
 
   /** An edit was made to the stock, so what the last save was refused with is
@@ -420,6 +469,7 @@ export class Railroad {
         const trains = await this.store.readTrains(railroad);
         if (turn !== this.turn) return;
         this.owned = trains.trains;
+        this.got = true;
         this.wrong = null;
       }
     } catch (failure) {

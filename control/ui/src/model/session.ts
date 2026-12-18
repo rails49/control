@@ -178,6 +178,9 @@ export interface Hooks {
    *  than the last one heard: that railroad built again from the store under
    *  the same name (BUS.md, #1593). The app reads its trains again. */
   rebuilt(railroad: string): void;
+  /** A `state/allocation` row named these trains as placed. The app reads
+   *  the trains again where it lacks one (#2129). */
+  allocated(trains: string[]): void;
 }
 
 /** Where the broker is, as the page it is asked from says.
@@ -690,6 +693,12 @@ export class Session {
     if (event.event === "power") {
       const { power } = event as unknown as { power?: unknown };
       this.supplied = power === "on" || power === "draining" ? power : "off";
+    }
+    if (event.event === "allocation") {
+      const { trains } = event as unknown as { trains?: unknown };
+      if (typeof trains === "object" && trains !== null) {
+        this.hooks.allocated(Object.keys(trains));
+      }
     }
     const allocated = event.event === "allocation" && !this.allocated;
     if (allocated) this.allocated = true;

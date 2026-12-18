@@ -152,9 +152,22 @@ claim every train is off the layout.
 **The app has it read again when this becomes the current view.** The store is not on
 the bus, so nothing publishes a roster change: a person who makes a train up in
 the [stock view](STOCK.md) and switches here must see it, and until then the run
-keeps the roster it joined with. Only the roster — the session is joined, the
+keeps the roster it last read. Only the roster — the session is joined, the
 connection is open and every retained topic has been replayed, so re-joining
 would take a live picture down to bring back a document.
+
+**The app reads it again for a placed train it has not got**
+([#2129](https://github.com/rails49/rails49/issues/2129)). A
+`tc49/dispatch/state/allocation` row whose `trains` names a train the roster
+held lacks is followed by a read of `GET /rosters/<railroad>/trains`. A split
+makes such a train, and the dispatcher asks the store to add it without
+waiting, so the first read can come too early. While the train is still
+missing the app reads four more times, 1 s, 2 s, 4 s and 8 s after the read
+before, and then stops until another row names a train it lacks. A read that
+brings the train replaces the roster held: the block draws the train in its
+colour and the pane lists it. A train still missing is drawn in the hint
+colour. A row that names only trains the roster has reads nothing, and so does
+a row that arrives before the first read of the roster has landed.
 
 Trains standing nowhere have rows because those rows are what there is to drag
 back onto the railroad. They do not freeze the drawing: track power does
