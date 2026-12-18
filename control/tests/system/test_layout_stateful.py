@@ -14,6 +14,12 @@ Each step is one publish and a drain, or time passing and what it brings
 due. After every message the invariants over what the bus shows hold
 (`tests/invariants.py`, ADR-0096), no allocation names one block for two
 trains, and no handler raises.
+
+A split's mark, a join, "joined" and a throttle on a join's last move are
+among the steps, over a store that answers the roster calls of `layout` and
+the dispatcher or, as a step says, does not (#2140). The statistics count
+the steps taken and how far the joins came (`teardown`): pytest's
+`--hypothesis-show-statistics`.
 """
 
 import unittest
@@ -24,7 +30,7 @@ import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 from bus.inventory import AUTOMATIC, MANUAL
-from hypothesis import note, settings
+from hypothesis import event, note, settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, precondition, rule
 
@@ -723,13 +729,17 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
     app: LayoutInterface
     clock: Clock
     minted: list[str]
+    store: Store
+    reached: set[str]
 
     @initialize(data=st.data())
     def come_up(self, data: st.DataObject) -> None:
         self.layout = railroad()
         self.roster = stock()
         self.minted = []
-        self.bus, self.app, self.clock = assembled()
+        self.reached = set()
+        self.store = Store(self.roster)
+        self.bus, self.app, self.clock = assembled(store=self.store)
 
         def collect(topic: str, payload: Payload) -> None:
             self.minted.append(str(payload["id"]))
@@ -756,18 +766,63 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
             )
         self.press(POWER_WANTED, {"power": "on"})
         self.press(DEVICE_TRACK, {"power": "on"})
+        # Where two stand, a run may start with one dropped on the other's
+        # block, the reported point lying as asked, and the store answering
+        # or not: from nothing, few of 40 steps take a join as far as
+        # "joined" or a throttle on its last move.
+        if len(standing) == 2 and data.draw(st.booleans()):
+            self.store.answers = data.draw(st.booleans())
+            train, joined = standing
+            self.press(
+                REQUEST_WANTED,
+                {"train": train, "dest": [blocks[1]], "join": joined},
+            )
+            if f"{WANTED_POINT}/{REPORTED}" in self.bus.last_values:
+                self.point_obeys()
 
     def press(self, topic: str, payload: Payload) -> None:
         note(f"{topic} {payload}")
         self.bus.publish(topic, payload)
         self.bus.drain()
+        self.store.landed()
+        self.progress()
+
+    def progress(self) -> None:
+        """How far the joins of this run have come, in `reached`."""
+        requests = self.bus.last_values.get(ALLOCATION, {}).get("requests", [])
+        for row in requests:
+            if "join" in row and "route" in row:
+                self.reached.add("a join under way")
+            if row.get("join_granted"):
+                self.reached.add("a join granted its last move")
+        if self.store.joined:
+            self.reached.add("joined, the store answering")
+        if self.store.refused:
+            self.reached.add("joined, the store not answering")
+
+    def placed(self) -> dict[str, str]:
+        """Train to block, as `state/allocation` says."""
+        return self.bus.last_values.get(ALLOCATION, {}).get("trains", {})
 
     def trains(self) -> st.SearchStrategy[str]:
         """A train of the roster, the ones standing first: a train off the
         railroad goes nowhere, so drawn evenly most drags would move nothing."""
         everyone = st.sampled_from(sorted(self.roster.trains))
-        placed = self.bus.last_values.get(ALLOCATION, {}).get("trains", {})
+        placed = self.placed()
         return st.sampled_from(sorted(placed)) | everyone if placed else everyone
+
+    def joins(self, granted: bool = False) -> list[dict[str, str]]:
+        """The rows of the joins "joined" can end: those granted their last
+        move, and unless `granted`, while the railroad runs without sensors,
+        those under way, which `state/allocation` lists with a route."""
+        requests = self.bus.last_values.get(ALLOCATION, {}).get("requests", [])
+        settings = self.bus.last_values.get("tc49/layout/state/settings", {})
+        without = not granted and settings.get("without_sensors", False)
+        return [
+            row
+            for row in requests
+            if row.get("join_granted") or (without and "join" in row and "route" in row)
+        ]
 
     def ids(self) -> st.SearchStrategy[str]:
         return st.sampled_from([*self.minted, UNMINTED])
@@ -830,6 +885,43 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
     def setting(self, without_sensors: bool) -> None:
         self.press(SETTINGS_WANTED, {"without_sensors": without_sensors})
 
+    # -- a split and a join ------------------------------------------------
+
+    @rule(data=st.data(), split=st.booleans())
+    def split(self, data: st.DataObject, split: bool) -> None:
+        event("step: split_wanted")
+        self.press(
+            "tc49/dispatch/split_wanted",
+            {"train": data.draw(self.trains()), "split": split},
+        )
+
+    @precondition(lambda self: len(self.placed()) > 1)
+    @rule(data=st.data())
+    def join(self, data: st.DataObject) -> None:
+        """A train dropped on a block another train stands in."""
+        event("step: a join")
+        placed = self.placed()
+        joined = data.draw(st.sampled_from(sorted(placed)))
+        train = data.draw(st.sampled_from(sorted(set(placed) - {joined})))
+        self.press(
+            REQUEST_WANTED, {"train": train, "dest": [placed[joined]], "join": joined}
+        )
+
+    @precondition(lambda self: bool(self.joins()))
+    @rule(data=st.data(), answers=st.booleans())
+    def joined(self, data: st.DataObject, answers: bool) -> None:
+        """ "Joined" said for a join it can end, the store answering or not."""
+        event("step: joined")
+        self.store_answers(answers)
+        row = data.draw(st.sampled_from(self.joins()))
+        self.press(ARRIVAL_WANTED, {"id": row["id"]})
+
+    @rule(answers=st.booleans())
+    def store_answers(self, answers: bool) -> None:
+        note(f"the store {'answers' if answers else 'does not answer'}")
+        self.store.answers = answers
+        self.store.landed()
+
     # -- a throttle, and the driving mode ---------------------------------
 
     @rule(data=st.data())
@@ -854,6 +946,22 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
                 "speed": speed,
                 "throttle": data.draw(st.sampled_from(THROTTLES)),
             },
+        )
+
+    @precondition(lambda self: bool(self.joins(granted=True)))
+    @rule(
+        data=st.data(),
+        throttle=st.sampled_from(THROTTLES),
+        speed=st.sampled_from([-125.0, 0.0, 125.0, 250.0]),
+    )
+    def take_joining(self, data: st.DataObject, throttle: str, speed: float) -> None:
+        """A throttle takes the train on a join's last move and drives it."""
+        event("step: a throttle takes a joining train")
+        self.reached.add("a throttle on a join's last move")
+        train = data.draw(st.sampled_from(self.joins(granted=True)))["train"]
+        self.press(TAKE_WANTED, {"train": train, "throttle": throttle})
+        self.press(
+            THROTTLE_WANTED, {"train": train, "speed": speed, "throttle": throttle}
         )
 
     @rule(throttle=st.sampled_from(THROTTLES))
@@ -899,6 +1007,14 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
     def point_reports(self, addr: str, position: str) -> None:
         self.press(f"{DEVICE_POINT}/{addr}", {"addr": addr, "position": position})
 
+    @precondition(lambda self: f"{WANTED_POINT}/{REPORTED}" in self.bus.last_values)
+    @rule()
+    def point_obeys(self) -> None:
+        """`REPORTED` reports the position `layout` last wrote it, which
+        `point_reports` draws one time in four."""
+        wanted = self.bus.last_values[f"{WANTED_POINT}/{REPORTED}"]["position"]
+        self.press(f"{DEVICE_POINT}/{REPORTED}", {"addr": REPORTED, "position": wanted})
+
     @rule(power=st.sampled_from(["on", "off"]))
     def track_reports(self, power: str) -> None:
         self.press(DEVICE_TRACK, {"power": power})
@@ -923,6 +1039,12 @@ class LayoutUnderTheAssembly(RuleBasedStateMachine):
     def time_passes(self, seconds: float) -> None:
         note(f"{seconds} s pass")
         settle(self.bus, self.app, self.clock, seconds)
+        self.store.landed()
+        self.progress()
+
+    def teardown(self) -> None:
+        for reached in sorted(self.reached):
+            event(f"reached: {reached}")
 
 
 # Hypothesis builds the class at run time, so it is untyped to pyright.
