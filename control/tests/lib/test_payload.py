@@ -27,6 +27,7 @@ from tc49.lib.payload import (
     Placement,
     Reorder,
     SettingsWanted,
+    SplitWanted,
     Switch,
     Take,
     Throttle,
@@ -70,6 +71,7 @@ from tc49.lib.payload import (
     set_transits,
     settled_reading,
     shown_aspects,
+    split_wanted,
     stamp,
     supply,
     taken,
@@ -1016,6 +1018,29 @@ def test_a_payload_naming_no_placement_reads_as_none() -> None:
         assert placement(payload) is None, payload
 
 
+def test_a_split_mark_reads_as_the_train_and_whether_it_is_set() -> None:
+    assert split_wanted({"train": "freight_1", "split": True}) == SplitWanted(
+        "freight_1", True
+    )
+    assert split_wanted({"train": "freight_1", "split": False}) == SplitWanted(
+        "freight_1", False
+    )
+
+
+def test_a_payload_naming_no_split_mark_reads_as_none() -> None:
+    refused: list[object] = [
+        None,
+        ["freight_1", True],
+        {"split": True},
+        {"train": "freight_1"},
+        {"train": 7, "split": True},
+        {"train": "freight_1", "split": "yes"},
+        {"train": "freight_1", "split": 1},
+    ]
+    for payload in refused:
+        assert split_wanted(payload) is None, payload
+
+
 PASS: dict[str, object] = {
     "train": "freight",
     "block": "b",
@@ -1546,6 +1571,17 @@ def test_a_value_stating_no_allocation_reads_as_none() -> None:
     ]
     for payload in refused:
         assert kept_allocation(payload) is None, payload
+
+
+def test_an_allocation_states_the_trains_marked_split() -> None:
+    """A row with no `split` list, or an entry that is no string, marks
+    nothing there."""
+    row: dict[str, object] = {"trains": {}, "crossing": {}, "occupied": {}}
+    assert kept_allocation({**row, "split": ["freight_1", 7]}) == KeptAllocation(
+        {}, {}, split=frozenset({"freight_1"})
+    )
+    assert kept_allocation({**row, "split": "freight_1"}) == KeptAllocation({}, {})
+    assert kept_allocation(row) == KeptAllocation({}, {})
 
 
 def test_a_train_an_allocation_names_unreadably_loses_itself_and_no_other() -> None:
