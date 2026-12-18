@@ -886,7 +886,8 @@ requests
 request the dispatcher then answers with `request_admitted` or
 `request_rejected`. The block's outer thirds name one arrival end — the end
 the train enters through, as [GLOSSARY.md](../../GLOSSARY.md) defines it — and
-the middle third names both, "either way round". While the drag is in
+the middle third names both, "either way round", and is sent as the bare
+block. While the drag is in
 flight the target block's body is shaded where the drop would arrive: the A
 half for the A end, the B half for the B end, the whole body for both
 ([#896](https://github.com/rails49/control/issues/896)). The shade is on the
