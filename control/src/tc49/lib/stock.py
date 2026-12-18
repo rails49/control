@@ -40,15 +40,24 @@ from collections.abc import Mapping
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from tc49.lib.layout import as_mapping, check_length, check_name, check_required
+from tc49.lib.layout import (
+    LEADING_ENDS,
+    REAR,
+    as_mapping,
+    check_length,
+    check_name,
+    check_required,
+)
 from tc49.lib.roster import (
     ACCELERATION_KMH_S,
     DECELERATION_KMH_S,
+    FORWARD,
     FULL_POWER_PERCENT,
     KINDS,
     MAX_SPEED_KMH,
     MODES,
     ORIENTATIONS,
+    REVERSE,
     SCALES,
     Car,
     Colour,
@@ -153,6 +162,37 @@ def validate_roster(doc: Any, catalogue: Mapping[str, Model]) -> Roster:
                     f"{where}: car '{car}' is in trains '{standing[car]}' and '{name}'"
                 )
     return Roster(railroad, trains, cars)
+
+
+def joined_cars(
+    stays: list[dict[str, Any]],
+    joined: list[dict[str, Any]],
+    end: str,
+    joined_end: str,
+) -> list[dict[str, Any]]:
+    """The car entries of a train after another is joined into it, as a
+    roster document writes them (#2125).
+
+    `end` is the end of the train that stays that met the other train, and
+    `joined_end` the end of the train joined that met it, each `head` or
+    `rear`. The joined cars go behind at `rear` and in front at `head`. Where
+    the joined train met it with the end on the same side, `rear` with `rear`
+    or `head` with `head`, they go in reverse order with each orientation
+    turned. An end that is neither is a `ValueError`.
+    """
+    for named in (end, joined_end):
+        if named not in LEADING_ENDS:
+            raise ValueError(f"an end must be head or rear, got {named!r}")
+    added = list(joined)
+    if end == joined_end:
+        added = [_turned(entry) for entry in reversed(added)]
+    return [*stays, *added] if end == REAR else [*added, *stays]
+
+
+def _turned(entry: dict[str, Any]) -> dict[str, Any]:
+    """A car entry coupled the other way round."""
+    orientation = entry.get("orientation", FORWARD)
+    return {**entry, "orientation": REVERSE if orientation == FORWARD else FORWARD}
 
 
 def _car(doc: Any, catalogue: Mapping[str, Model], where: str) -> Car:
