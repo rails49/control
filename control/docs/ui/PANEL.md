@@ -169,6 +169,13 @@ colour and the pane lists it. A train still missing is drawn in the hint
 colour. A row that names only trains the roster has reads nothing, and so does
 a row that arrives before the first read of the roster has landed.
 
+**The app reads it again when a join ends**
+([#2138](https://github.com/rails49/rails49/issues/2138)).
+`tc49/dispatch/train_joined` is followed by one read of
+`GET /rosters/<railroad>/trains`, which replaces the roster held. The pane
+no longer lists the train that is gone, and the joined train keeps its colour
+and shows the photo the roster now gives it.
+
 Trains standing nowhere have rows because those rows are what there is to drag
 back onto the railroad. They do not freeze the drawing: track power does
 ([EDITOR.md](EDITOR.md#track-power-freezes-the-drawing)), and a save with power
@@ -237,8 +244,8 @@ shaded with it.
   where there are none.
 - **State** is the row's word, or "cancelling — stops in B7, or place the
   train" while a cancel is held (below).
-- **The action** column has *arrived*, where the row has one, then the
-  cancel, then an entry's trash icon (below).
+- **The action** column has *arrived* or *joined*, where the row has one,
+  then the cancel, then an entry's trash icon (below).
 
 One row per request, in list order — the order the dispatcher serves them, so
 what the list shows is what the dispatcher does next. A row is the train,
@@ -295,6 +302,15 @@ block. It publishes `tc49/dispatch/arrival_wanted` (`{id}`) naming that
 request, and the dispatcher ends the run there ([BUS.md](../../../bus/docs/BUS.md)). A waiting row has
 none, and while the railroad runs by its sensors no row has one
 ([#1323](https://github.com/rails49/control/issues/1323)).
+
+A join's row says **joined** where another row says *arrived*
+([#2138](https://github.com/rails49/rails49/issues/2138)). Without sensors an
+underway join has *joined* and its cancel. Once the dispatcher grants the
+join's last move, the row's `join_granted: true` in `state/allocation`, the
+row has *joined* and no cancel, with sensors or without: the dispatcher drops
+a cancel then. *Joined* publishes the same `arrival_wanted` (`{id}`) and stays
+until the row leaves the list. Where the store did not answer the join, the
+dispatcher changes nothing, the row stays, and the person presses again.
 
 A **waiting** row can be dragged to another place in the list, which publishes
 `tc49/dispatch/reorder_wanted` (`{id, before}`): `before` is the first waiting
