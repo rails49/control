@@ -71,7 +71,6 @@ def evening(
         "start": "06:00",
         "repeat": repeat,
         "trains": {},
-        "positioning": [],
         "entries": [one | LATER for one in listed],
     }
     return store, restarted(store, before.last_values | {TIMETABLE: said})

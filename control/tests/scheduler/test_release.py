@@ -38,22 +38,20 @@ from tc49.scheduler.release import (
     dragged,
     due,
     ended,
+    in_place,
     listed,
     loads,
-    located,
     made,
     new,
     placed,
-    positioned,
     powered,
     recording,
     released,
     renamed,
     repeated,
     restarted,
-    resumed,
-    resumes,
     row,
+    sends,
     start_blocks,
     started,
     starts,
@@ -100,17 +98,13 @@ def running(*entries: Entry, start: str = "06:00", repeat: str = "1d00:00") -> S
     )
 
 
-def loaded(*entries: Entry, positioning: tuple[str, ...] = ()) -> State:
+def loaded(*entries: Entry) -> State:
     """A timetable of `entries` just loaded, with power off and its trains on
-    the layout, where the trains stand told, and a request to a start block
-    out under each id in `positioning`."""
+    the layout."""
     return State(
         running(*entries).timetable,
         STARTING,
-        positioning=positioning,
         placed=frozenset(entry.train for entry in entries),
-        in_flight=dict.fromkeys(positioning, "freight"),
-        standing={},
     )
 
 
@@ -507,59 +501,68 @@ def test_a_timetable_whose_entries_have_all_ended_runs_them_in_the_next_round() 
     assert due(clocked(state, at("1d06:02"), 1)) == (Release(0, entry),)
 
 
-def test_a_loaded_timetable_starts_when_its_requests_to_start_blocks_have_ended() -> (
-    None
-):
-    """However they ended, and only with power on."""
-    state = powered(loaded(positioning=("f-8", "f-9")), "on")
-
-    state = ended(state, "f-8", COMPLETED)
-
-    assert state.positioning == ("f-9",)
-    assert not starts(state)
-
-    state = ended(state, "f-9", REJECTED)
-
-    assert state.positioning == ()
-    assert starts(state)
-
-
-@pytest.mark.parametrize("reads", ["off", "draining"])
-def test_a_loaded_timetable_does_not_start_until_power_reads_on(reads: str) -> None:
+@pytest.mark.parametrize("reads", ["off", "draining", "on"])
+def test_a_loaded_timetable_starts_when_a_person_asks_whatever_power_reads(
+    reads: str,
+) -> None:
+    """Wherever its trains stand: the rule is told nothing of them."""
     state = powered(loaded(), reads)
 
-    assert not starts(state)
-    assert starts(powered(state, "on"))
+    assert starts(state)
+    assert started(state).phase == RUNNING
 
 
-def test_a_loaded_timetable_starts_when_a_person_asks() -> None:
-    """With a request to a start block still out and power off."""
-    state = loaded(positioning=("f-9",))
-
-    assert not starts(state)
-    assert starts(state, asked=True)
-
-    state = started(state)
-
-    assert state.phase == RUNNING
-    assert state.positioning == ("f-9",)
-    assert ended(state, "f-9", COMPLETED).positioning == ()
-
-
-def test_only_a_loaded_timetable_starts() -> None:
+def test_only_a_starting_or_stopped_timetable_starts() -> None:
     entry = Entry(at("06:02"), "freight", ("dn_e",))
 
     for state in (State(power="on"), running(entry)):
         assert not starts(state)
-        assert not starts(state, asked=True)
+    assert starts(release_stopped(clocked(running(entry), at("06:05"), 1), {}))
 
 
 def test_a_loaded_timetable_releases_nothing_and_its_entries_read_later() -> None:
     entry = Entry(at("06:00"), "freight", ("dn_e",))
-    state = clocked(powered(loaded(entry, positioning=("f-9",)), "on"), at("09:30"), 1)
+    state = clocked(powered(loaded(entry), "on"), at("09:30"), 1)
 
     assert due(state) == ()
     assert states(state) == [LATER]
+
+
+def test_send_to_start_blocks_is_taken_while_a_timetable_is_loaded_and_not_running() -> (
+    None
+):
+    """Once the trains on the layout were told."""
+    entry = Entry(at("06:02"), "freight", ("dn_e",))
+    stopped = release_stopped(clocked(running(entry), at("06:05"), 1), {})
+
+    assert sends(loaded())
+    assert sends(stopped)
+    assert not sends(running(entry))
+    assert not sends(replace(loaded(), placed=None))
+    assert not sends(placed(State(), frozenset()))
+
+
+RECORDED = TrainStart("yard_w", "A-to-B", "head")
+
+
+@pytest.mark.parametrize(
+    ("stands", "is_in_place"),
+    [
+        (TrainStart("yard_w", "A-to-B", "head"), True),
+        (TrainStart("yard_w", "B-to-A", "rear"), True),
+        (TrainStart("yard_w", "B-to-A", "head"), False),
+        (TrainStart("yard_w", "A-to-B", "rear"), False),
+        (TrainStart("dn_e", "A-to-B", "head"), False),
+        (None, False),
+    ],
+    ids=["as recorded", "both opposite", "facing", "leading end", "block", "nowhere"],
+)
+def test_a_train_is_in_place_in_its_start_block_pointing_as_recorded(
+    stands: TrainStart | None, is_in_place: bool
+) -> None:
+    """Facing and leading end both as recorded, or both the opposite: a
+    turn changes both and the train points the same way."""
+    assert in_place(RECORDED, stands) is is_in_place
 
 
 def test_a_timetable_is_loaded_only_with_power_off_and_the_trains_told() -> None:
@@ -580,7 +583,7 @@ def test_a_load_replaces_the_timetable_loaded_with_record_off() -> None:
         "crossover-yard",
         at("09:00"),
         DAY_S,
-        {"freight": TrainStart("yard_w", "A-to-B")},
+        {"freight": TrainStart("yard_w", "A-to-B", "head")},
         (Entry(at("09:00"), "freight", ("up_e",)),),
     )
 
@@ -592,8 +595,7 @@ def test_a_load_replaces_the_timetable_loaded_with_record_off() -> None:
         "record": False,
         "start": "09:00",
         "repeat": "1d00:00",
-        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B"}},
-        "positioning": [],
+        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}},
         "entries": [
             {
                 "at": "09:00",
@@ -609,54 +611,15 @@ def test_a_load_replaces_the_timetable_loaded_with_record_off() -> None:
     assert state.in_flight == {"freight-ab-1": "freight"}
 
 
-def test_a_request_to_a_start_block_is_listed_until_it_ends() -> None:
-    state = positioned(positioned(powered(loaded(), "on"), "f-8"), "f-9")
-
-    assert row(state)["positioning"] == ["f-8", "f-9"]
-    assert not starts(state)
-
-    state = ended(ended(state, "f-8", CANCELLED), "f-9", COMPLETED)
-
-    assert row(state)["positioning"] == []
-    assert starts(state)
-
-
-def test_after_a_restart_a_request_to_a_start_block_not_listed_has_ended() -> None:
-    before = loaded(positioning=("f-8", "f-9"))
-    assert before.timetable is not None
-    state = restarted(row(before), before.timetable)
-    assert state is not None
-    state = standing_in(powered(state, "on"), {})
-
-    assert state.positioning == ("f-8", "f-9")
-    assert not starts(state)
-
-    state = listed(state, {"f-9": "freight"})
-
-    assert state.positioning == ("f-9",)
-    assert starts(listed(state, {}))
-
-
 STARTS = {
-    "freight": TrainStart("yard_w", "A-to-B"),
-    "express": TrainStart("platform", "B-to-A"),
+    "freight": TrainStart("yard_w", "A-to-B", "head"),
+    "express": TrainStart("platform", "B-to-A", "head"),
 }
-
-IN_PLACE = {"freight": "yard_w", "express": "platform"}
-
-
-def standing_in(
-    state: State, standing: dict[str, str], crossing: frozenset[str] = frozenset()
-) -> State:
-    """`state` told that each train stands in the block `standing` names,
-    and that the trains `crossing` names cross a transit."""
-    return located(state, {}, standing, crossing)
 
 
 def waiting() -> State:
     """A timetable that starts `freight` in `yard_w` and `express` in
-    `platform`, just loaded, with power on and no request to a start block
-    out."""
+    `platform`, just loaded, with power on."""
     state = loaded()
     assert state.timetable is not None
     return powered(
@@ -664,72 +627,14 @@ def waiting() -> State:
     )
 
 
-def test_a_starting_timetable_waits_for_a_train_in_another_block() -> None:
-    elsewhere = {"freight": "dn_e", "express": "platform"}
-
-    assert not starts(standing_in(waiting(), elsewhere))
-    assert starts(standing_in(waiting(), IN_PLACE))
-
-
-def test_a_starting_timetable_waits_for_a_train_crossing_a_transit() -> None:
-    """A train crossing out of its start block stands in no block."""
-    assert not starts(standing_in(waiting(), IN_PLACE, frozenset({"freight"})))
-
-
-def test_off_the_layout_unnamed_or_facing_the_other_way_does_not_hold_the_start() -> (
-    None
-):
-    """`express` is off the layout, `goods` is not named and crosses a
-    transit, and `freight` faces the other way than recorded."""
-    state = located(
-        waiting(),
-        {"freight": TrainStart("yard_w", "B-to-A")},
-        {"freight": "yard_w", "goods": "dn_e"},
-        frozenset({"goods"}),
-    )
-
-    assert starts(state)
-
-
-def test_a_train_the_scheduler_holds_no_facing_for_stands_where_it_stands() -> None:
-    """Where a train stands is the allocation's, told whatever facing the
-    scheduler holds."""
-    state = located(waiting(), {}, {"freight": "dn_e"}, frozenset())
-
-    assert not starts(state)
-
-
-def test_a_person_asking_starts_with_a_train_out_of_place_and_power_off() -> None:
-    state = standing_in(
-        powered(waiting(), "off"), {"freight": "dn_e"}, frozenset({"freight"})
-    )
-
-    assert not starts(state)
-    assert starts(state, asked=True)
-
-
-def test_after_a_restart_a_starting_timetable_waits_for_its_trains() -> None:
+def test_after_a_restart_a_starting_timetable_waits_for_a_person() -> None:
     before = waiting()
     assert before.timetable is not None
     state = restarted(row(before), before.timetable)
     assert state is not None
-    state = powered(state, "on")
 
     assert state.phase == STARTING
-    assert not starts(standing_in(state, {"freight": "dn_e"}))
-    assert starts(standing_in(state, IN_PLACE))
-
-
-def test_a_restart_the_rule_was_not_told_where_trains_stand_does_not_start() -> None:
-    """Until it is told, no train is in place. A person asking starts it."""
-    before = waiting()
-    assert before.timetable is not None
-    state = restarted(row(before), before.timetable)
-    assert state is not None
-    state = powered(state, "on")
-
-    assert not starts(state)
-    assert starts(state, asked=True)
+    assert starts(state)
 
 
 def test_a_restart_from_a_row_that_reads_loaded_has_no_timetable() -> None:
@@ -786,7 +691,7 @@ def every_state() -> State:
         "crossover-yard",
         at("06:00"),
         DAY_S,
-        {"freight": TrainStart("yard_w", "A-to-B")},
+        {"freight": TrainStart("yard_w", "A-to-B", "head")},
         (
             Entry(at("06:01"), "freight", ("dn_e", "up_e"), 2, "meets the express"),
             Entry(at("06:02"), "express", ("up_w",)),
@@ -803,7 +708,6 @@ def every_state() -> State:
         RUNNING,
         record=True,
         clock=at("06:20"),
-        positioning=("local-ab-1",),
         progress=(
             Progress(ENDED, "freight-ab-1", at("06:05")),
             Progress(REJECTED, "express-ab-1"),
@@ -832,8 +736,7 @@ def test_the_state_row_has_the_timetable_and_each_entrys_state() -> None:
         "record": True,
         "start": "06:00",
         "repeat": "1d00:00",
-        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B"}},
-        "positioning": ["local-ab-1"],
+        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}},
         "entries": [
             {
                 "at": "06:01",
@@ -934,7 +837,6 @@ def test_a_restart_releases_nothing_the_row_says_has_gone_out() -> None:
     assert state is not None
     assert state.timetable == before.timetable
     assert (state.phase, state.record, state.clock) == (RUNNING, True, None)
-    assert state.positioning == ("local-ab-1",)
     assert state.progress[:6] == before.progress[:6]
     assert states(state)[6:] == [LATER, LATER]
 
@@ -1043,8 +945,6 @@ def _without_round() -> dict[str, Any]:
         _with(record="yes"),
         _with(start=360),
         _with(trains=[]),
-        _with(positioning="local-ab-1"),
-        _with(positioning=[7]),
         _with(entries={}),
         _with(entries=["06:01"]),
         _without("phase"),
@@ -1069,7 +969,7 @@ def test_a_row_that_cannot_be_read_restarts_no_timetable(said: object) -> None:
     assert restarted(said, document) is None
 
 
-YARD = {"freight": TrainStart("yard_w", "A-to-B")}
+YARD = {"freight": TrainStart("yard_w", "A-to-B", "head")}
 
 
 def told(time: int, power: str = "on") -> State:
@@ -1099,8 +999,7 @@ def test_a_new_timetable_starts_at_the_clocks_minute_and_is_running() -> None:
         "record": True,
         "start": "06:00",
         "repeat": "1d00:00",
-        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B"}},
-        "positioning": [],
+        "trains": {"freight": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}},
         "entries": [],
     }
     assert state.timetable is not None
@@ -1125,7 +1024,7 @@ def test_a_new_timetable_replaces_the_one_loaded() -> None:
 
     assert row(state)["timetable"] == "morning"
     assert row(state)["start"] == "09:15"
-    assert (state.positioning, state.progress) == ((), ())
+    assert state.progress == ()
     assert state.clock == at("09:15") + 59
 
 
@@ -1724,9 +1623,9 @@ def test_an_entry_out_at_the_stop_that_arrives_ends_at_the_stop() -> None:
 
 
 STOP_STARTS = {
-    "freight": TrainStart("yard_w", "A-to-B"),
-    "express": TrainStart("platform", "B-to-A"),
-    "local": TrainStart("dn_w", "A-to-B"),
+    "freight": TrainStart("yard_w", "A-to-B", "head"),
+    "express": TrainStart("platform", "B-to-A", "head"),
+    "local": TrainStart("dn_w", "A-to-B", "head"),
 }
 
 
@@ -1742,38 +1641,40 @@ def test_a_stop_notes_where_each_named_train_at_rest_on_the_layout_stands() -> N
     off the layout and `goods` is not named (#1673)."""
     state = announced(named(), "e-1", "express")
     stands = {
-        "freight": TrainStart("dn_e", "B-to-A"),
-        "express": TrainStart("platform", "A-to-B"),
-        "goods": TrainStart("up_e", "A-to-B"),
+        "freight": TrainStart("dn_e", "B-to-A", "head"),
+        "express": TrainStart("platform", "A-to-B", "head"),
+        "goods": TrainStart("up_e", "A-to-B", "head"),
     }
 
     state = halted(state, "06:05", stands)
 
     assert state.stop is not None
-    assert state.stop.trains == {"freight": TrainStart("dn_e", "B-to-A")}
+    assert state.stop.trains == {"freight": TrainStart("dn_e", "B-to-A", "head")}
 
 
 def test_a_train_is_noted_when_the_last_request_it_had_at_the_stop_ends() -> None:
     """Not when the first ends, and a request announced after the stop does
     not hold it back. It takes where it stands then (#1673)."""
     state = announced(announced(named(), "e-1", "express"), "e-2", "express")
-    state = halted(state, "06:05", {"express": TrainStart("platform", "A-to-B")})
+    state = halted(
+        state, "06:05", {"express": TrainStart("platform", "A-to-B", "head")}
+    )
     state = announced(state, "e-3", "express")
 
-    state = ended(state, "e-1", COMPLETED, TrainStart("dn_e", "A-to-B"))
+    state = ended(state, "e-1", COMPLETED, TrainStart("dn_e", "A-to-B", "head"))
 
     assert state.stop is not None
     assert state.stop.trains == {}
 
-    state = ended(state, "e-2", CANCELLED, TrainStart("up_e", "B-to-A"))
+    state = ended(state, "e-2", CANCELLED, TrainStart("up_e", "B-to-A", "head"))
 
     assert state.stop is not None
-    assert state.stop.trains == {"express": TrainStart("up_e", "B-to-A")}
+    assert state.stop.trains == {"express": TrainStart("up_e", "B-to-A", "head")}
     assert state.in_flight == {"e-3": "express"}
 
 
 def test_a_train_whose_request_ends_off_the_layout_is_not_noted() -> None:
-    stands = {"express": TrainStart("platform", "A-to-B")}
+    stands = {"express": TrainStart("platform", "A-to-B", "head")}
     state = halted(announced(named(), "e-1", "express"), "06:05", stands)
 
     state = ended(state, "e-1", CANCELLED)
@@ -1816,12 +1717,14 @@ def test_the_row_has_stop_in_stopped_and_none_in_running_or_after_a_load() -> No
     assert "stop" not in row(state)
     assert "stop" not in row(loaded_state)
 
-    said = row(halted(state, "1d06:05", {"freight": TrainStart("dn_e", "B-to-A")}))
+    said = row(
+        halted(state, "1d06:05", {"freight": TrainStart("dn_e", "B-to-A", "head")})
+    )
 
     assert said["phase"] == "stopped"
     assert said["stop"] == {
         "at": "1d06:05",
-        "trains": {"freight": {"at": "dn_e", "facing": "B-to-A"}},
+        "trains": {"freight": {"at": "dn_e", "facing": "B-to-A", "leading": "head"}},
     }
 
 
@@ -1831,7 +1734,7 @@ def stopped_row() -> tuple[dict[str, Any], Timetable]:
     document."""
     state = named(EARLY, EXPRESS, LATE)
     state = ended(released(clocked(state, at("06:02"), 1), 0, "f-1"), "f-1", COMPLETED)
-    state = halted(state, "06:05", {"freight": TrainStart("dn_e", "B-to-A")})
+    state = halted(state, "06:05", {"freight": TrainStart("dn_e", "B-to-A", "head")})
     assert state.timetable is not None
     return json.loads(json.dumps(row(state))), state.timetable
 
@@ -1845,14 +1748,14 @@ def test_a_restart_from_a_stopped_row_stays_stopped_and_releases_nothing() -> No
     assert state.phase == STOPPED
     assert state.stop is not None
     assert state.stop.at == at("06:05")
-    assert state.stop.trains == {"freight": TrainStart("dn_e", "B-to-A")}
+    assert state.stop.trains == {"freight": TrainStart("dn_e", "B-to-A", "head")}
     assert row(state) == said
 
     state = placed(powered(state, "on"), frozenset({"freight", "express"}))
     for time in ("06:05", "08:00", "1d06:05"):
         state = clocked(state, at(time), 1)
         assert due(state) == ()
-        assert not starts(state)
+        assert state.phase == STOPPED
 
 
 def _stop_with(**fields: object) -> dict[str, Any]:
@@ -1872,6 +1775,7 @@ def _stopped_without_stop() -> dict[str, Any]:
     [
         _stopped_without_stop(),
         stopped_row()[0] | {"phase": "running"},
+        stopped_row()[0] | {"phase": "starting"},
         _stop_with(at="6:05"),
         _stop_with(at=None),
         _stop_with(trains=[]),
@@ -1880,8 +1784,8 @@ def _stopped_without_stop() -> dict[str, Any]:
     ],
 )
 def test_a_stop_that_cannot_be_read_restarts_no_timetable(said: object) -> None:
-    """A `stopped` row with no `stop`, a `running` one with one, and a
-    `stop` whose `at` or `trains` does not read."""
+    """A `stopped` row with no `stop`, a `running` or `starting` one with
+    one, and a `stop` whose `at` or `trains` does not read."""
     assert restarted(said, stopped_row()[1]) is None
 
 
@@ -1922,68 +1826,7 @@ def test_an_entry_after_the_stop_reads_later_whatever_the_clock_says() -> None:
         assert states(clocked(state, at(time), 1)) == [LATER]
 
 
-# -- a person starts a stopped timetable, and it goes on (#1674) ---------------
-
-
-def put_back(state: State) -> State:
-    """`state` started again by a person after a stop: `starting`."""
-    assert resumes(state)
-    return resumed(state)
-
-
-def test_only_a_stopped_timetable_is_put_back_to_starting() -> None:
-    """`stop` stays. A running and a starting timetable, and none, are not
-    put back."""
-    state = halted(named(EARLY), "06:05")
-
-    state = put_back(state)
-
-    assert state.phase == STARTING
-    assert state.stop is not None
-    assert row(state)["stop"]["at"] == "06:05"
-    assert not resumes(state)
-    assert not resumes(named(EARLY))
-    assert not resumes(State())
-
-
-def after_a_stop(standing: dict[str, str]) -> State:
-    """A timetable stopped at 06:05 with `freight` noted in `dn_e` and
-    `express` in `platform`, put back to `starting` with power on, told
-    that the trains stand as `standing` says."""
-    stands = {
-        "freight": TrainStart("dn_e", "B-to-A"),
-        "express": TrainStart("platform", "A-to-B"),
-    }
-    state = put_back(powered(halted(named(), "06:05", stands), "on"))
-    return standing_in(state, standing)
-
-
-AT_STOP = {"freight": "dn_e", "express": "platform"}
-
-
-def test_after_a_stop_a_train_out_of_the_block_it_stood_in_holds_the_start() -> None:
-    """The block `stop.trains` names, not the one the timetable's `trains`
-    names, and a train crossing a transit stands in no block."""
-    assert starts(after_a_stop(AT_STOP))
-    assert not starts(after_a_stop({"freight": "yard_w", "express": "platform"}))
-    assert not starts(
-        standing_in(after_a_stop(AT_STOP), AT_STOP, frozenset({"freight"}))
-    )
-
-
-def test_after_a_stop_off_the_layout_unnamed_or_turned_does_not_hold_the_start() -> (
-    None
-):
-    """`express` is off the layout, `local` is named by the timetable and
-    not by `stop.trains`, and `freight` faces the other way than noted."""
-    state = located(
-        after_a_stop({}),
-        {"freight": TrainStart("dn_e", "A-to-B")},
-        {"freight": "dn_e", "local": "yard_e"},
-        frozenset({"local"}),
-    )
-
-    assert starts(state)
+# -- a person starts a stopped timetable, and it goes on (#1674, #2118) --------
 
 
 def test_going_on_after_a_stop_sets_the_clock_to_the_stop_and_keeps_the_entries() -> (
@@ -2000,7 +1843,7 @@ def test_going_on_after_a_stop_sets_the_clock_to_the_stop_and_keeps_the_entries(
     before = row(state)["entries"]
     state = halted(state, "06:05")
     assert row(state)["entries"] == before
-    state = put_back(clocked(state, at("06:40"), 1))
+    state = clocked(state, at("06:40"), 1)
     assert row(state)["entries"] == before
 
     state = started(state)
@@ -2022,7 +1865,7 @@ def test_an_entry_five_minutes_after_the_stop_is_due_five_minutes_after_going_on
     None
 ):
     entry = Entry(at("06:10"), "freight", ("dn_e",))
-    state = put_back(clocked(halted(named(entry), "06:05"), at("07:30"), 1))
+    state = clocked(halted(named(entry), "06:05"), at("07:30"), 1)
 
     state = clocked(started(state), at("06:05"), 1)
 
@@ -2039,7 +1882,6 @@ def test_a_train_that_arrived_in_the_break_stands_its_dwell_after_going_on() -> 
     state = released(clocked(named(first, second), at("06:02"), 1), 0, "f-1")
     state = halted(state, "06:05")
     state = ended(clocked(state, at("06:30"), 1), "f-1", COMPLETED)
-    state = put_back(state)
 
     state = clocked(started(state), at("06:05"), 1)
 
@@ -2048,93 +1890,25 @@ def test_a_train_that_arrived_in_the_break_stands_its_dwell_after_going_on() -> 
     assert due(clocked(state, at("06:09"), 1)) == (Release(1, second),)
 
 
-def test_in_the_starting_after_a_stop_a_repeat_reads_the_stop_for_the_clock() -> None:
-    """Stopped at 1d07:00: round 8 of 3 hours. The clock has run on to
-    2d10:00, which is not read."""
-    state = running(EARLY, EXPRESS, LATE)
-    state = replace(state, progress=(Progress(round=1),) * 3)
-    state = put_back(halted(state, "1d07:00"))
-    state = powered(clocked(state, at("2d10:00"), 1), "off")
-
-    assert rounds(repeated(state, at("03:00"))) == [(HELD, 8), (HELD, 8), (LATER, 8)]
-
-
-def test_in_the_starting_after_a_stop_nothing_is_released_or_recorded() -> None:
-    """A clock row past an entry, a drag with Record on, and the arrival of
-    the entry that was out at the stop, which ends at the stop."""
-    first = Entry(at("06:02"), "express", ("up_e",))
-    second = Entry(at("06:10"), "freight", ("dn_e",))
-    state = recording(named(first, second), True)
-    state = released(clocked(state, at("06:02"), 1), 0, "e-1")
-    state = put_back(halted(state, "06:05"))
-
-    state = clocked(state, at("06:30"), 1)
-    state = dragged(state, "freight", ("up_w",), "f-2")
-
-    assert due(state) == ()
-    assert states(state) == [OUT, LATER]
-
-    state = ended(state, "e-1", COMPLETED)
-
-    assert (state.progress[0].state, state.progress[0].ended) == (ENDED, at("06:05"))
-    assert due(state) == ()
-
-
-def test_going_on_after_a_stop_lists_no_request_to_a_start_block() -> None:
-    """The request stays in flight. After a load it stays listed."""
-    state = positioned(announced(after_a_stop(AT_STOP), "f-9", "freight"), "f-9")
-
-    state = started(state)
-
-    assert state.positioning == ()
-    assert state.in_flight == {"f-9": "freight"}
-    assert started(loaded(positioning=("f-9",))).positioning == ("f-9",)
-
-
-def test_a_stop_lists_no_request_to_a_start_block() -> None:
-    """After a load and a person's start with `f-9` still out. It stays in
-    flight, and its train is noted where it stands when it ends."""
-    state = replace(named(), phase=STARTING)
-    state = started(positioned(announced(state, "f-9", "freight"), "f-9"))
-    state = clocked(state, at("06:00"), 1)
-    assert (state.phase, state.positioning) == (RUNNING, ("f-9",))
-    express = {"express": TrainStart("platform", "B-to-A")}
-    stands = express | {"freight": TrainStart("dn_w", "A-to-B")}
-
-    state = halted(state, "06:05", stands)
-
-    assert (state.phase, state.positioning) == (STOPPED, ())
-    assert state.in_flight == {"f-9": "freight"}
-    assert state.stop is not None
-    assert state.stop.trains == express
-
-    state = ended(state, "f-9", REJECTED, TrainStart("dn_w", "A-to-B"))
-
-    assert state.stop is not None
-    assert state.stop.trains == stands
-
-
 def test_a_train_not_yet_noted_at_the_stop_is_not_added_when_it_goes_on() -> None:
     """`express` is under way at the stop, and its request ends after the
     timetable went on."""
     state = announced(named(), "e-1", "express")
-    state = put_back(halted(state, "06:05"))
-    state = started(state)
+    state = started(halted(state, "06:05"))
 
-    state = ended(state, "e-1", COMPLETED, TrainStart("up_e", "B-to-A"))
+    state = ended(state, "e-1", COMPLETED, TrainStart("up_e", "B-to-A", "head"))
 
     assert state.stop is None
     assert start_blocks(state) == STOP_STARTS
 
 
-def test_a_start_is_not_taken_until_the_trains_on_the_layout_were_told() -> None:
-    """After a restart from a `stopped` row."""
+def test_after_a_restart_a_stopped_timetable_starts_when_a_person_asks() -> None:
+    """Before the trains on the layout were told."""
     said, document = stopped_row()
     state = restarted(said, document)
     assert state is not None
 
-    assert not resumes(state)
-    assert resumes(placed(state, frozenset({"freight"})))
+    assert starts(state)
 
 
 def test_a_stop_is_not_taken_until_the_trains_on_the_layout_were_told() -> None:
@@ -2147,35 +1921,3 @@ def test_a_stop_is_not_taken_until_the_trains_on_the_layout_were_told() -> None:
 
     assert not stops(state)
     assert stops(placed(state, frozenset({"freight"})))
-
-
-def starting_row() -> tuple[dict[str, Any], Timetable]:
-    """The row of a timetable stopped at 06:05 with `freight` noted in
-    `dn_e`, put back to `starting`, with the request `f-9` that sends
-    `freight` there listed in `positioning`, and the document."""
-    state = halted(named(EARLY), "06:05", {"freight": TrainStart("dn_e", "B-to-A")})
-    state = positioned(put_back(state), "f-9")
-    assert state.timetable is not None
-    return json.loads(json.dumps(row(state))), state.timetable
-
-
-def test_a_restart_in_the_starting_after_a_stop_waits_for_its_request() -> None:
-    """It goes on once the request has ended with `freight` in `dn_e`."""
-    said, document = starting_row()
-
-    state = restarted(said, document)
-
-    assert state is not None
-    assert (state.phase, state.positioning) == (STARTING, ("f-9",))
-    assert state.stop is not None
-    assert row(state) == said
-    state = powered(listed(state, {"f-9": "freight"}), "on")
-    state = standing_in(state, {"freight": "yard_w"})
-    assert not starts(state)
-    state = standing_in(ended(state, "f-9", COMPLETED), {"freight": "yard_w"})
-    assert not starts(state)
-
-    state = standing_in(state, {"freight": "dn_e"})
-
-    assert starts(state)
-    assert started(state).clock == at("06:05")

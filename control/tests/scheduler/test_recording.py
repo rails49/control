@@ -153,10 +153,9 @@ def test_with_power_on_and_a_clock_row_untitled_is_made_and_written() -> None:
         "start": "06:00",
         "repeat": "1d00:00",
         "trains": {
-            "express_2": {"at": "up_e", "facing": "B-to-A"},
-            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
+            "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
+            "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
         },
-        "positioning": [],
         "entries": [],
     }
     assert store.document("untitled") == {
@@ -165,8 +164,8 @@ def test_with_power_on_and_a_clock_row_untitled_is_made_and_written() -> None:
         "start": "06:00",
         "repeat": "1d00:00",
         "trains": {
-            "express_2": {"at": "up_e", "facing": "B-to-A"},
-            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
+            "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
+            "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
         },
         "entries": [],
     }
@@ -220,7 +219,9 @@ def test_a_train_off_the_layout_is_left_out_of_a_new_timetables_trains() -> None
     clock(bus, "06:00")
     power(bus, "on")
 
-    assert row(bus)["trains"] == {"freight_1": {"at": "yard_w", "facing": "A-to-B"}}
+    assert row(bus)["trains"] == {
+        "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}
+    }
 
 
 def test_untitled_waits_for_an_allocation_row() -> None:
@@ -569,13 +570,17 @@ def test_a_train_placed_while_recording_is_added_to_the_trains() -> None:
     place(bus, "shunter", "up_w")
 
     assert row(bus)["trains"] == {
-        "express_2": {"at": "up_e", "facing": "B-to-A"},
-        "freight_1": {"at": "yard_w", "facing": "A-to-B"},
-        "shunter": {"at": "up_w", "facing": "B-to-A"},
+        "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
+        "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
+        "shunter": {"at": "up_w", "facing": "B-to-A", "leading": "head"},
     }
     held = store.document("untitled")
     assert held is not None
-    assert held["trains"]["shunter"] == {"at": "up_w", "facing": "B-to-A"}
+    assert held["trains"]["shunter"] == {
+        "at": "up_w",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
 
 
 def test_a_train_placed_with_record_off_is_added_once_record_is_on() -> None:
@@ -592,10 +597,18 @@ def test_a_train_placed_with_record_off_is_added_once_record_is_on() -> None:
 
     say(bus, RECORD_WANTED, {"record": True})
 
-    assert row(bus)["trains"]["shunter"] == {"at": "up_w", "facing": "B-to-A"}
+    assert row(bus)["trains"]["shunter"] == {
+        "at": "up_w",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
     held = store.document("untitled")
     assert held is not None
-    assert held["trains"]["shunter"] == {"at": "up_w", "facing": "B-to-A"}
+    assert held["trains"]["shunter"] == {
+        "at": "up_w",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
 
 
 def test_a_train_named_and_placed_again_elsewhere_keeps_its_line() -> None:
@@ -607,10 +620,18 @@ def test_a_train_named_and_placed_again_elsewhere_keeps_its_line() -> None:
 
     place(bus, "freight_1", "up_w")
 
-    assert row(bus)["trains"]["freight_1"] == {"at": "yard_w", "facing": "A-to-B"}
+    assert row(bus)["trains"]["freight_1"] == {
+        "at": "yard_w",
+        "facing": "A-to-B",
+        "leading": "head",
+    }
     held = store.document("untitled")
     assert held is not None
-    assert held["trains"]["freight_1"] == {"at": "yard_w", "facing": "A-to-B"}
+    assert held["trains"]["freight_1"] == {
+        "at": "yard_w",
+        "facing": "A-to-B",
+        "leading": "head",
+    }
 
 
 def test_a_removal_leaves_the_trains_as_they_were() -> None:
@@ -639,9 +660,9 @@ def test_a_train_placed_where_a_named_train_starts_is_added() -> None:
     allocation(bus, {"express_2": "up_e", "shunter": "yard_w"})
 
     assert row(bus)["trains"] == {
-        "express_2": {"at": "up_e", "facing": "B-to-A"},
-        "freight_1": {"at": "yard_w", "facing": "A-to-B"},
-        "shunter": {"at": "yard_w", "facing": "B-to-A"},
+        "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
+        "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
+        "shunter": {"at": "yard_w", "facing": "B-to-A", "leading": "head"},
     }
 
 
@@ -649,8 +670,8 @@ def test_a_train_placed_while_a_timetable_is_loaded_is_not_added() -> None:
     """With Record switched on, as a `starting` timetable adds no entry for a
     drag either."""
     trains = {
-        "freight_1": TrainStart("yard_w", "A-to-B"),
-        "express_2": TrainStart("up_e", "B-to-A"),
+        "freight_1": TrainStart("yard_w", "A-to-B", "head"),
+        "express_2": TrainStart("up_e", "B-to-A", "head"),
     }
     store = Store(
         Timetable("evening", "crossover-yard", at("06:00"), DAY_S, trains, ())
@@ -684,7 +705,11 @@ def test_a_train_placed_after_a_restart_waits_for_the_first_clock_row() -> None:
 
     clock(bus, "06:09")
 
-    assert row(bus)["trains"]["shunter"] == {"at": "up_w", "facing": "B-to-A"}
+    assert row(bus)["trains"]["shunter"] == {
+        "at": "up_w",
+        "facing": "B-to-A",
+        "leading": "head",
+    }
 
 
 def test_a_new_timetable_by_name_is_made_with_power_off() -> None:
@@ -704,10 +729,9 @@ def test_a_new_timetable_by_name_is_made_with_power_off() -> None:
         "start": "07:15",
         "repeat": "1d00:00",
         "trains": {
-            "express_2": {"at": "up_e", "facing": "B-to-A"},
-            "freight_1": {"at": "yard_w", "facing": "A-to-B"},
+            "express_2": {"at": "up_e", "facing": "B-to-A", "leading": "head"},
+            "freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"},
         },
-        "positioning": [],
         "entries": [],
     }
     held = store.document("evening")

@@ -2314,7 +2314,7 @@ TIMETABLE = {
     "layout": "shed",
     "start": "06:00",
     "repeat": "1d00:00",
-    "trains": {"freight_1": {"at": "yard_w", "facing": "A-to-B"}},
+    "trains": {"freight_1": {"at": "yard_w", "facing": "A-to-B", "leading": "head"}},
     "entries": [
         {
             "at": "06:02",

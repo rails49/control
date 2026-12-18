@@ -59,10 +59,8 @@ from tc49.lib.payload import (
     observed_position,
     overdue,
     placement,
-    positioning_requests,
     power,
     recorded_starts,
-    rejected_for,
     reported_reason,
     reported_sensor,
     said_clock,
@@ -92,8 +90,8 @@ from tc49.lib.payload import (
     wanted_take,
     wanted_throttle,
     wanted_timetable,
+    wanted_to_start,
 )
-from tc49.lib.rejection import Reason
 from tc49.lib.timetable import Entry
 
 
@@ -1890,22 +1888,12 @@ def test_a_stop_gesture_is_read_as_a_start_gesture_is(payload: object) -> None:
     assert wanted_stop(payload) is wanted_start(payload)
 
 
-@pytest.mark.parametrize(
-    ("payload", "reason"),
-    [
-        ({"id": "freight_1-1", "reason": "unreachable"}, Reason.UNREACHABLE),
-        ({"id": "freight_1-1", "reason": "no_fit"}, Reason.NO_FIT),
-        ({"id": "freight_1-1", "reason": "tired"}, None),
-        ({"id": "freight_1-1", "reason": 7}, None),
-        ({"id": "freight_1-1"}, None),
-        ("unreachable", None),
-    ],
-)
-def test_a_rejection_names_one_of_the_dispatchers_reasons_or_none(
-    payload: object, reason: Reason | None
+@pytest.mark.parametrize("payload", [{}, {"at": 3}, None, "send", [], 0])
+def test_a_send_to_start_blocks_gesture_is_read_as_a_start_gesture_is(
+    payload: object,
 ) -> None:
-    """The scheduler reads `unreachable` off it (#1353)."""
-    assert rejected_for(payload) == reason
+    """It has no fields (#2118)."""
+    assert wanted_to_start(payload) is wanted_start(payload)
 
 
 @pytest.mark.parametrize(
@@ -2029,27 +2017,6 @@ def test_a_timetable_row_with_a_stop_gives_each_train_its_place_at_the_stop() ->
 )
 def test_a_stop_that_cannot_be_read_records_no_start(stop: object) -> None:
     assert recorded_starts(STARTS_TO_A_STOP | {"stop": stop}) == {}
-
-
-def test_a_timetable_row_lists_the_requests_to_start_blocks() -> None:
-    """An id that is no text is passed over (#1672)."""
-    row = {"timetable": "evening", "positioning": ["r1", 7, "r2"]}
-    assert positioning_requests(row) == {"r1", "r2"}
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        "evening",
-        {"timetable": None, "positioning": ["r1"]},
-        {"timetable": "evening"},
-        {"timetable": "evening", "positioning": "r1"},
-    ],
-)
-def test_a_timetable_row_that_cannot_be_read_lists_no_request(
-    payload: object,
-) -> None:
-    assert positioning_requests(payload) == frozenset()
 
 
 def test_a_clock_row_says_the_time_and_the_speed_up() -> None:

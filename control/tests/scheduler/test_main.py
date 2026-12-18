@@ -466,7 +466,9 @@ def test_it_records_a_drag_and_writes_the_timetable_to_the_store(
         "start": "06:00",
         "repeat": "1d00:00",
         # A train placed from off the layout faces B-to-A.
-        "trains": {"freight_1": {"at": "yard_w", "facing": "B-to-A"}},
+        "trains": {
+            "freight_1": {"at": "yard_w", "facing": "B-to-A", "leading": "head"}
+        },
         "entries": [{"at": "06:00", "train": "freight_1", "to": ["yard_e.A"]}],
     }
     witness.close()

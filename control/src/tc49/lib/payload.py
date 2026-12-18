@@ -134,7 +134,7 @@ it moves the timetable's time by, `said_clock`; and, at a restart, the name
 on its own retained row, `loaded_timetable`, and the requests the
 allocation lists, `listed_requests`. One more gesture, `wanted_start`,
 starts the loaded timetable, `wanted_stop` stops it (#1673), and
-`rejected_for` reads why a request to a start block was rejected (#1353).
+`wanted_to_start` sends its trains to their start blocks (#2118).
 """
 
 import math
@@ -161,7 +161,6 @@ from bus.inventory import (
 )
 
 from tc49.lib.layout import LEADING_ENDS, Point
-from tc49.lib.rejection import Reason
 from tc49.lib.settings import (
     arrival_allowance,
     clear_hold,
@@ -341,16 +340,11 @@ def wanted_stop(payload: object) -> bool:
     return isinstance(payload, dict)
 
 
-def rejected_for(payload: object) -> Reason | None:
-    """Why a `tc49/dispatch/request_rejected` says the request was
-    rejected, or None where it names none of the dispatcher's reasons
-    (`tc49.lib.rejection.Reason`)."""
-    if not isinstance(payload, dict):
-        return None
-    why = cast(dict[str, object], payload).get("reason")
-    if not isinstance(why, str) or why not in set(Reason):
-        return None
-    return Reason(why)
+def wanted_to_start(payload: object) -> bool:
+    """Whether a `tc49/schedule/timetable_to_start_wanted` payload is the
+    gesture: a mapping. It has no fields, and one given any is read the
+    same (#2118)."""
+    return isinstance(payload, dict)
 
 
 def readable_id(payload: object) -> str | None:
@@ -1754,21 +1748,6 @@ def recorded_starts(payload: object) -> dict[str, str]:
         if isinstance(at, str) and isinstance(facing, str):
             starts[train] = f"{at}.{facing}"
     return starts
-
-
-def positioning_requests(payload: object) -> frozenset[str]:
-    """The ids of the requests to start blocks a
-    `tc49/schedule/state/timetable` value lists in `positioning` (#1672).
-
-    Empty where the row says no timetable is loaded or cannot be read. An id
-    that is no text is passed over.
-    """
-    if loaded_timetable(payload) is None:
-        return frozenset()
-    listed = cast(dict[str, object], payload).get("positioning")
-    if not isinstance(listed, list):
-        return frozenset()
-    return frozenset(one for one in cast(list[object], listed) if isinstance(one, str))
 
 
 @dataclass(frozen=True)

@@ -157,10 +157,10 @@ request leaves its entry in the timetable. Placing a train, removing one and
 reordering the request list are not recorded.
 
 A person loads a timetable with power off. The app moves a train only by a
-request, so each train that stands elsewhere is driven to its start block,
-to arrive facing as recorded where a route allows. When they are in place
-and power is on, or when the person says so, the clock is set to the
-timetable's start time, and each entry goes to the dispatcher as an
+request, so when the person asks, each train that is not in place is driven
+to its start block, to arrive pointing as recorded. When the person starts
+the timetable, the clock is set to its start time, and each entry goes to
+the dispatcher as an
 ordinary request when the clock reaches its time. A train's entries go in
 order, so a train that arrives late leaves late, and a dwell is the least
 time it stands before the next. A train off the layout is left out, and an
@@ -169,12 +169,12 @@ own drag still goes to the dispatcher at once. Loading leaves recording
 off ([#1353](https://github.com/rails49/control/issues/1353)).
 
 A person stops a running timetable and starts it again. Stopped, it
-releases no entry and keeps its place and its time. Before it goes on,
-after a load and after a stop alike, each train is driven to its start
-block: after a stop the block it stood in when the timetable was stopped.
-It goes on when they are in place and power is on, or when the person says
-so, from the entry and the time it was stopped at
-([#1674](https://github.com/rails49/control/issues/1674)).
+releases no entry and keeps its place and its time. Asked in the break,
+each train is driven to the block it stood in when the timetable was
+stopped. It goes on when the person starts it, from the entry and the time
+it was stopped at
+([#1674](https://github.com/rails49/control/issues/1674),
+[#2118](https://github.com/rails49/rails49/issues/2118)).
 
 To invent traffic that can succeed, the scheduler has to know which trains are
 idle and where they stand, so it reads the layout and follows the dispatcher's

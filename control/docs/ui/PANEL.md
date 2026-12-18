@@ -164,32 +164,29 @@ off keeps the trains that still fit.
 **The Start column names the block the loaded timetable starts each train
 in** ([#1357](https://github.com/rails49/control/issues/1357),
 [#1392](https://github.com/rails49/control/issues/1392),
-[#1676](https://github.com/rails49/control/issues/1676)). The timetable's
-`trains` name the block each train stood in and its facing when the timetable
-was made (`tc49/schedule/state/timetable`, [BUS.md](../../../bus/docs/BUS.md)). While the row has `stop`,
+[#1676](https://github.com/rails49/control/issues/1676),
+[#2118](https://github.com/rails49/rails49/issues/2118)). The timetable's
+`trains` name the block each train starts in, with its facing and leading
+end (`tc49/schedule/state/timetable`, [BUS.md](../../../bus/docs/BUS.md)). While the row has `stop`,
 `stop.trains` names them in their place, where each train stood when the
 timetable was stopped. The cell reads:
 
-- the block, in the hint colour, for a train in it;
-- the block, in red, for a train off the layout, in another block or crossing
-  a transit.
+- the block, in the hint colour, for a train in place: in that block with its
+  facing and leading end both as recorded or both opposite, so it points the
+  recorded way;
+- the block, in red, for a train off the layout, in another block, crossing
+  a transit, or in its start block pointing the other way.
 
-A train in its start block is in place whichever way it faces: the scheduler
-turns a train that stands there facing the other way than recorded
-([#1509](https://github.com/rails49/control/issues/1509)). A train with no
-start block has an empty cell: one `trains` does not name, or while the row
+The facing and leading end are the ones `tc49/schedule/state/facing` gives.
+A train with no start block has an empty cell: one `trains` does not name, or while the row
 has `stop`, one `stop.trains` does not name. The train's block is the one
 `tc49/dispatch/state/allocation` gives. The column, its heading included, is
 drawn while the timetable's phase is `starting` or `stopped`, and not while it
 runs. With no timetable loaded there is no Start column.
-In `starting` the scheduler sends a train to its start block where it can
-([BUS.md](../../../bus/docs/BUS.md)), so a red cell that stays is one a person acts on: place the train or
-give it a request. A red cell for a train on the layout also holds up the
-start: the timetable starts by itself only once no such cell is left and power
-is on. While `stopped` the scheduler sends no train and nothing starts by
-itself: a red cell is a train moved since the stop, which Start sends back,
-or a train taken off the layout, which Start does not send. The page corrects
-nothing. The cell is worked out by `starts` in
+A red cell is one a person acts on: Send to start blocks in the menu sends
+each red train on the layout there, or the person places the train or gives
+it a request. A red cell holds nothing up: the timetable starts only on
+Start. The page corrects nothing. The cell is worked out by `starts` in
 `ui/src/model/timetable.ts`.
 
 **The list under the roster is headed "Timetable"**, in the same pane:
@@ -455,7 +452,8 @@ or asks the store, and what is drawn afterwards is what
 drops with nothing ([BUS.md](../../../bus/docs/BUS.md)), so the page checks what it can before it
 publishes.
 
-The menu opens under its button and has six rows, each opening a dialog:
+The menu opens under its button and has seven rows. Each but the last opens
+a dialog:
 
 - **View** shows the loaded timetable's file as the store has it, the text
   `GET /timetables/<railroad>/<name>` answers to `Accept: application/yaml`,
@@ -487,6 +485,12 @@ The menu opens under its button and has six rows, each opening a dialog:
   naming that entry and the shortest repeat that fits, its offset from the
   start plus one minute: with a start of 06:00 and a latest entry at 08:59,
   *the latest entry is at 08:59, so the shortest repeat is 03:00*.
+- **Send to start blocks** opens no dialog. It publishes
+  `tc49/schedule/timetable_to_start_wanted` (`{}`), and the scheduler sends
+  each train on the layout that is not in place and has no request in flight
+  to its start block
+  ([#2118](https://github.com/rails49/rails49/issues/2118)). It is enabled
+  while a timetable is loaded and not running, whatever track power reads.
 
 New, Load and Repeat are disabled while track power reads `on` or
 `draining`, since the scheduler takes them only with power `off`. The row says *track power is
@@ -507,11 +511,10 @@ loaded.
 the phase is `running` it reads Stop and publishes
 `tc49/schedule/timetable_stop_wanted` (`{}`), which stops the timetable. In
 `starting` and in `stopped` it reads Start and publishes
-`tc49/schedule/timetable_start_wanted` (`{}`). In `stopped` a press makes the
-phase `starting` and sends each train moved since the stop back to its start
-block. In `starting` a press starts the timetable at once, whether or not its
-trains have reached their start blocks, so a second press goes on with the
-trains where they are. Its label moves when the row does, not at the press.
+`tc49/schedule/timetable_start_wanted` (`{}`), which starts the timetable at
+once, wherever its trains stand: from its start time in `starting`, and from
+where it stopped in `stopped`. It is the only way a timetable starts. Its
+label moves when the row does, not at the press.
 
 The name check and the power rule are in `ui/src/model/timetable.ts`, the
 store's three calls in `ui/src/model/store.ts`, and the dialogs in
