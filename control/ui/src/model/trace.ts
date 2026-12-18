@@ -137,6 +137,7 @@ export const THROTTLE_WANTED = "tc49/layout/throttle_wanted";
 export const PLACEMENT_WANTED = "tc49/dispatch/placement_wanted";
 export const CANCEL_WANTED = "tc49/dispatch/cancel_wanted";
 export const ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted";
+export const SPLIT_WANTED = "tc49/dispatch/split_wanted";
 export const REORDER_WANTED = "tc49/dispatch/reorder_wanted";
 export const POINT_WANTED = "tc49/dispatch/point_wanted";
 export const POWER_WANTED = "tc49/layout/power_wanted";
