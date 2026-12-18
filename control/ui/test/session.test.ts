@@ -78,6 +78,7 @@ function standing(): Stood {
       stood.rebuilds.push(railroad);
     },
     allocated: () => {},
+    joined: () => {},
   });
   stood.broker = Broker.last!;
   return stood;

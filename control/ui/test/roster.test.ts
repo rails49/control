@@ -848,3 +848,58 @@ describe("a placed train it has not got", () => {
     expect(reads).toBe(0);
   });
 });
+
+/**
+ * A join ends with `train_joined` (#2138): the app reads the trains once
+ * more, so the train that is gone leaves the pane and the joined train shows
+ * what the roster now gives it.
+ */
+describe("a join that has ended", () => {
+  let owns: Record<string, ReturnType<typeof trainDoc>>;
+  let reads: number;
+
+  beforeEach(() => {
+    brokering();
+    owns = { goods: trainDoc(400), ore: trainDoc(300) };
+    reads = 0;
+    serving({
+      drawings: ["toy"],
+      rosterOf: () => {
+        reads += 1;
+        return owns;
+      },
+      read: stored,
+      review: () => Promise.resolve(DERIVES),
+    });
+  });
+
+  afterEach(unbrokered);
+
+  it("reads the trains once, and the pane lists the joined train and not the one gone", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a", ore: "b" },
+      occupied: { goods: ["a"], ore: ["b"] },
+      locks: { a: "goods", b: "ore" },
+      requests: [],
+    });
+    await settled(shell);
+    reads = 0;
+    owns = { goods: trainDoc(700, { photo: "Joined" }) };
+
+    await said(shell, "tc49/dispatch/train_joined", { train: "goods", joined: "ore", block: "b" });
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "b" },
+      occupied: { goods: ["b"] },
+      locks: { b: "goods" },
+      requests: [],
+    });
+    await settled(shell);
+
+    expect(reads).toBe(1);
+    expect(rows(paneOf(shell)).map(([name]) => name)).not.toContain("ore");
+    const row = paneOf(shell).renderRoot.querySelector("tbody tr")!;
+    expect(row.querySelector(".name")!.textContent!.trim()).toBe("goods");
+    expect(row.querySelector("img")!.getAttribute("src")).toBe(photoUrl("Joined"));
+  });
+});

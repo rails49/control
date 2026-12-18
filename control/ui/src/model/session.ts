@@ -181,6 +181,10 @@ export interface Hooks {
   /** A `state/allocation` row named these trains as placed. The app reads
    *  the trains again where it lacks one (#2129). */
   allocated(trains: string[]): void;
+  /** `train_joined` said a join has ended: the train joined is gone from the
+   *  roster and the joining train holds its cars. The app reads the trains
+   *  again (#2138). */
+  joined(): void;
 }
 
 /** Where the broker is, as the page it is asked from says.
@@ -700,6 +704,7 @@ export class Session {
         this.hooks.allocated(Object.keys(trains));
       }
     }
+    if (event.event === "train_joined") this.hooks.joined();
     const allocated = event.event === "allocation" && !this.allocated;
     if (allocated) this.allocated = true;
     if (this.panel === null) {
