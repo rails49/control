@@ -686,6 +686,23 @@ def test_a_request_completed_with_no_move_propelled_faces_the_end_entered() -> N
     assert facing(seen)["shunter"] == "CE1.A-to-B"
 
 
+def test_a_request_completed_carries_the_facing_on_from_the_block_it_names() -> None:
+    """`shunter` faces B-to-A in `A1`, a block of its route, as a join's
+    train does in the block before (#2135). Only the transit out of `A1` is
+    carried: it leaves by `A1.B`, propelled, and its nose points at `CE1.B`,
+    the end it came in by."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, FACING)
+    Scheduler(
+        bus,
+        reversing_loops(),
+        seed({"shunter": TrainSpec("A1", "B-to-A")}),
+    )
+
+    without_sensors(bus, "shunter-1", "shunter", LOOP_ROUTE)
+    assert facing(seen)["shunter"] == "CE1.A-to-B"
+
+
 def test_a_request_completed_with_no_move_into_a_terminal_block() -> None:
     """`express_2` leaves `up_e` nose-first by `up_e.A`, through `up_w` and
     into `yard_w` through `yard_w.B`, so its nose points at `yard_w.A`, the
