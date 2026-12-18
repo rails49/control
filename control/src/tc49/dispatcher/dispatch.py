@@ -839,9 +839,7 @@ def submission(payload: Payload, rid: str) -> Submission | None:
         return None
     depart = payload.get("depart")
     after = payload.get("after")
-    join = payload.get("join")
-    if join is not None and (not isinstance(join, str) or not join):
-        return None
+    join = wanted.join
     if after is not None:
         if not isinstance(after, str) or not after or depart is not None:
             return None
