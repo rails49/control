@@ -1098,14 +1098,14 @@ class Dispatcher:
         if request.train in self._carless:
             self._reject(rid, Reason.NO_CARS, request.train)
             return
+        if request.join is not None and not self._joinable(request):
+            self._reject(rid, Reason.NO_JOIN, request.train)
+            return
         if request.after is not None and not self._follows_own(request):
             self._reject(rid, Reason.MALFORMED)
             return
         if self._names_no_such_block(request):
             self._reject(rid, Reason.UNKNOWN_BLOCK, request.train)
-            return
-        if request.join is not None and not self._joinable(request):
-            self._reject(rid, Reason.NO_JOIN, request.train)
             return
         if request.vias and self._state.without_sensors:
             self._reject(rid, Reason.VIA_WITHOUT_SENSORS, request.train)

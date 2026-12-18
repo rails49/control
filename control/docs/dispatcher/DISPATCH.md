@@ -384,7 +384,7 @@ chained request would.
 to join, and its arrival ends are the ends of the one block that train stands
 in, the held block.
 
-- After `unknown_block`, admission checks that the train named is another
+- Right after `no_cars`, admission checks that the train named is another
   known train, placed in the block of every arrival end, with no move
   outstanding and not in `crossing`. Otherwise the request is rejected
   `no_join`. The held block's ends are pruned for entry as any arrival end
