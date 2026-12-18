@@ -2,7 +2,7 @@
 
 /**
  * A row of the timetable list (`ui/requests-row.ts`, #1393): its cells,
- * Time, Train, To, State and the action, and the "waits
+ * Time, Train, To, Via, State and the action, and the "waits
  * for" line under a refused request. Each test draws one row into a table row of
  * its own and reads what a person sees.
  */
@@ -60,22 +60,17 @@ afterEach(() => {
 });
 
 describe("a row's cells", () => {
-  it("are Time, Train, To, State and the action, in that order", () => {
-    const element = drawn({ entry: MEETS, state: "later" });
+  it("are Time, Train, To, Via, State and the action, in that order", () => {
+    const element = drawn({ entry: { ...MEETS, via: [["a.B"]] }, state: "later" });
     expect([...element.children].map((part) => part.className)).toEqual([
       "time",
       "train",
       "way",
+      "via",
       "state",
       "action",
     ]);
-    expect(words(element)).toEqual([
-      "06:05",
-      "goods",
-      "→ b.A, c.B",
-      "later",
-      "",
-    ]);
+    expect(words(element)).toEqual(["06:05", "goods", "→ b.A, c.B", "a.B", "later", ""]);
   });
 
   it("read turn in To for a turn-round", () => {
@@ -85,7 +80,7 @@ describe("a row's cells", () => {
 
   it("read from → to for a request, with Time empty", () => {
     const element = drawn({ request: GOODS });
-    expect(words(element).slice(0, 4)).toEqual(["", "goods", "a.B → b.A", "waiting"]);
+    expect(words(element).slice(0, 5)).toEqual(["", "goods", "a.B → b.A", "", "waiting"]);
   });
 
   it("join several ends with a comma", () => {
@@ -95,11 +90,19 @@ describe("a row's cells", () => {
 
   /** In the entry editor's words: ends within one via joined with commas,
    *  vias with `>` (#2108). */
-  it("name a request's vias after its ends, in order", () => {
+  it("name a request's vias in Via, in order, and not in To", () => {
     const element = drawn({
       request: { ...GOODS, to: ["d.A"], via: [["b_1.A", "b_2.A"], ["c.A"]] },
     });
-    expect(cell(element, "way")).toBe("a.B → d.A via b_1.A, b_2.A > c.A");
+    expect(cell(element, "way")).toBe("a.B → d.A");
+    expect(cell(element, "via")).toBe("b_1.A, b_2.A > c.A");
+  });
+
+  it("name an entry's vias in Via, and leave Via empty where there are none", () => {
+    const via = [["b_1", "b_2"], ["c.A"]];
+    expect(cell(drawn({ entry: { ...MEETS, via }, state: "later" }), "via")).toBe("b_1, b_2 > c.A");
+    expect(cell(drawn({ entry: MEETS, state: "later" }), "via")).toBe("");
+    expect(cell(drawn({ request: GOODS }), "via")).toBe("");
   });
 
   /** A chained request whose earlier one is no longer listed has no start. */
@@ -110,7 +113,7 @@ describe("a row's cells", () => {
 
   it("give an out entry's request the entry's time", () => {
     const element = drawn({ entry: MEETS, state: "out", request: GOODS });
-    expect(words(element).slice(0, 4)).toEqual(["06:05", "goods", "a.B → b.A", "waiting"]);
+    expect(words(element).slice(0, 5)).toEqual(["06:05", "goods", "a.B → b.A", "", "waiting"]);
   });
 
   /** So a person can match a row to its train's route (#1410). */

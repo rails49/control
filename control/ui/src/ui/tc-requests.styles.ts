@@ -14,8 +14,8 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * heading keeps its height and stays in view, and the table scrolls under it
  * in what is left of the list's height.
  *
- * The rows are a table (#1393): columns Time, Train, To, State and the
- * action, under a row of column headings that stays at the top
+ * The rows are a table (#1393): columns Time, Train, To, Via, State and the
+ * action, all shown at every width, under a row of column headings that stays at the top
  * of what scrolls. Every row takes the table's columns (CSS subgrid), so the
  * cells line up with the headings. A row is one line. The train's name has a
  * dot in its colour before it (#1410). The Train column is at
@@ -60,7 +60,7 @@ export const requestsStyles = css`
     overflow-y: auto;
     touch-action: manipulation; /* no double-tap zoom (#1443) */
     display: grid;
-    grid-template-columns: [time] auto [train] fit-content(30%) [way] 1fr [state] auto [action] auto;
+    grid-template-columns: [time] auto [train] fit-content(30%) [way] 1fr [via] 1fr [state] auto [action] auto;
     align-content: start;
     column-gap: 0.5rem;
     scroll-padding-top: 1.4rem; /* a row scrolled to is not under the headings */
@@ -135,6 +135,11 @@ export const requestsStyles = css`
 
   .way {
     grid-column: way;
+    font-size: 0.7rem;
+  }
+
+  .via {
+    grid-column: via;
     font-size: 0.7rem;
   }
 
