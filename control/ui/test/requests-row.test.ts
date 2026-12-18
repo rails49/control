@@ -113,6 +113,14 @@ describe("a row's cells", () => {
     expect(cell(drawn({ request: GOODS }), "via")).toBe("");
   });
 
+  it("read from → block joining train for a request that joins one, its vias in Via", () => {
+    const element = drawn({
+      request: { ...GOODS, to: ["siding.A", "siding.B"], via: [["c.A"]], join: "ore" },
+    });
+    expect(cell(element, "way")).toBe("a.B → siding joining ore");
+    expect(cell(element, "via")).toBe("c.A");
+  });
+
   /** A chained request whose earlier one is no longer listed has no start. */
   it("read → to for a chained request with no from", () => {
     const element = drawn({ request: { ...GOODS, id: "g2", from: [], to: ["c.B"], after: "g1" } });
