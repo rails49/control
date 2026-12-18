@@ -220,23 +220,37 @@ def test_a_roster_naming_a_model_the_installation_has_not_is_refused(
     assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
 
 
-def test_a_roster_with_a_train_that_has_nothing_in_it_is_refused(
+def test_a_roster_with_a_train_that_lists_no_cars_is_written_and_read_back(
     tmp_path: Path, backup: Backup
 ) -> None:
-    """400 and nothing written, so a roster the store takes is always one
-    `GET /rosters/<name>/trains` can answer: an empty `cars` list names no
-    cars, and the train it names is the one to go and fill (#412)."""
+    """A train with no cars is kept and served with length 0 and its other
+    fields empty (#2122)."""
     catalogued(tmp_path)
-    status, body = handle(
-        AssetStore(tmp_path),
-        backup,
-        "PUT",
-        "/rosters/oval",
-        {"roster": "oval", "cars": {}, "trains": {"ore": {"cars": []}}},
+    store = AssetStore(tmp_path)
+    doc: dict[str, Any] = {
+        "roster": "oval",
+        "cars": {},
+        "trains": {"ore": {"cars": [], "colour": "orange"}},
+    }
+    assert handle(store, backup, "PUT", "/rosters/oval", doc) == (
+        200,
+        {"saved": "oval"},
     )
-    assert status == 400
-    assert "train 'ore': names no cars" in body["error"]
-    assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
+    assert handle(store, backup, "GET", "/rosters/oval", None) == (200, doc)
+    assert handle(store, backup, "GET", "/rosters/oval/trains", None)[1] == {
+        "roster": "oval",
+        "trains": {
+            "ore": {
+                "length": 0,
+                "functions": [],
+                "camera": False,
+                "photo": None,
+                "locomotive": False,
+                "addresses": [],
+                "colour": "orange",
+            }
+        },
+    }
 
 
 def test_two_cars_sharing_a_decoder_address_are_refused(

@@ -364,10 +364,8 @@ LAN is still the trust boundary and a browser is not on it
   ([ADR-0061](adr/0061-stock-with-nothing-of-its-own-is-named-by-its-model.md)).
   A `PUT` is the whole document, so a roster arriving without a car is that
   car removed and there is no `DELETE`
-  ([#388](https://github.com/rails49/control/issues/388)). A train names at least
-  one entry: an empty `cars` list is refused, so a roster the store takes is
-  always one `/rosters/<name>/trains` can answer
-  ([#412](https://github.com/rails49/control/issues/412)).
+  ([#388](https://github.com/rails49/control/issues/388)). A train's `cars`
+  list may be empty: such a train has length 0 and no kind.
 - **A railroad carries its translator script** — the text a translator loads
   to speak to that railroad's command station, one per railroad, kept beside
   its drawing as `layouts/<railroad>.script.py` and **writable over HTTP**

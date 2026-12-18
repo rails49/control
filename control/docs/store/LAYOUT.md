@@ -466,6 +466,10 @@ trains:
   train the other is running in
   ([#1067](https://github.com/rails49/control/issues/1067)). An entry naming a
   model builds its own car and is not counted.
+- **`cars:` under a train is required, and its list may be empty.** A train
+  that lists no cars has length 0 and no kind, and no block's `admits`
+  matches it. A train with no `cars` key is refused as `<where>: names no
+  cars`.
 - **`cars:` under a train is ordered, head first.** `orientation` is `forward`
   or `reverse` and defaults to `forward`; `reverse` says the car's forward
   end points toward the train's rear, so a top-and-tail set is a reversed
@@ -486,8 +490,9 @@ trains:
   locomotives: every hauled train has one, so counting them would make every
   train `mixed`. Exactly one kind hauled gives that kind, more than one gives
   `mixed`, and none gives `light engine`, which is a real move rather than a
-  degenerate case. The two lists differ: `locomotive` is never a train's kind,
-  and `mixed` and `light engine` are never a model's. A block's `admits` lists
+  degenerate case. A train with no cars has no kind. The two lists differ:
+  `locomotive` is never a train's kind, and `mixed` and `light engine` are
+  never a model's. A block's `admits` lists
   train kinds, so an engine shed takes `[light engine]` and never
   `[locomotive]`
   ([ADR-0046](../adr/0046-a-blocks-role-and-filter-are-advice-to-the-generator.md)).

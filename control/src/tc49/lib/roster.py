@@ -272,14 +272,16 @@ class Train:
         return sum(coupled.car.length for coupled in self.cars)
 
     @property
-    def kind(self) -> str:
+    def kind(self) -> str | None:
         """What the train is, from **the cars it hauls, ignoring
         locomotives**: every hauled train has one, so counting them would
         make every train *mixed* and the classification would say nothing.
         Exactly one sort hauled gives that sort, more than one gives `mixed`,
-        and nothing but locomotives is a `light engine` (GLOSSARY.md,
-        **Kind**).
+        nothing but locomotives is a `light engine`, and a train with no cars
+        has none (GLOSSARY.md, **Kind**).
         """
+        if not self.cars:
+            return None
         hauled = {
             coupled.car.kind for coupled in self.cars if coupled.car.kind != LOCOMOTIVE
         }

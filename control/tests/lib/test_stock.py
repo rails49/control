@@ -1041,18 +1041,28 @@ def test_a_train_that_states_a_length_is_refused() -> None:
         )
 
 
-def test_a_train_with_nothing_in_it_is_refused(tmp_path: Path) -> None:
-    """`cars: []` names no cars, in the same words as a train with no `cars`
-    key. The screen invites the order of work that writes one — make a train
-    up, then fill it — and a train left empty is one of no length, so a
-    roster the store took would put a train of nothing on every run view
-    (#412)."""
+def test_a_train_may_list_no_cars() -> None:
+    """`cars: []` is a train, as a split leaves one to hold a block (#2122).
+    It has length 0 and no kind, and nothing to drive, switch or show."""
+    train = roster({}, {"ore": {"cars": [], "colour": "orange"}}).trains["ore"]
+    assert train.length == 0
+    assert train.kind is None
+    assert train.addresses == ()
+    assert train.functions == ()
+    assert train.camera is None
+    assert train.photo is None
+    assert not train.locomotive
+
+
+def test_a_train_with_no_cars_key_is_refused(tmp_path: Path) -> None:
+    """`cars` stays a required key; its list may be empty."""
     with pytest.raises(ValueError, match="train 'ore': names no cars"):
-        roster({}, {"ore": {"cars": []}})
+        roster({}, {"ore": {"colour": "orange"}})
     store = _catalogued_store(tmp_path)
     with pytest.raises(ValueError, match="train 'ore': names no cars"):
         store.put_roster(
-            {"roster": "oval", "cars": {}, "trains": {"ore": {"cars": []}}}, "oval"
+            {"roster": "oval", "cars": {}, "trains": {"ore": {"colour": "orange"}}},
+            "oval",
         )
     assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
 
