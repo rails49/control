@@ -105,6 +105,16 @@ def test_a_well_formed_payload_reads_as_the_gesture_it_names() -> None:
     )
 
 
+def test_a_gesture_may_name_a_train_to_join() -> None:
+    """`dest` is then the block that train stands in (#2133)."""
+    assert gesture({"train": "goods", "dest": ["siding"], "join": "ore"}) == Gesture(
+        "goods", ("siding",), join="ore"
+    )
+    assert gesture({"train": "goods", "dest": ["siding"]}) == Gesture(
+        "goods", ("siding",)
+    )
+
+
 def test_a_payload_naming_no_gesture_reads_as_none() -> None:
     """Every shape either app refuses today, refused in the one place both
     now read: the answer is None and never an exception (ADR-0034)."""
@@ -116,6 +126,9 @@ def test_a_payload_naming_no_gesture_reads_as_none() -> None:
         {"train": None, "dest": ["yard_e.A"]},  # a train that is not a name
         {"train": "freight_1", "dest": "yard_e.A"},  # one end, not a set of them
         {"train": "freight_1", "dest": ["yard_e.A", 7]},  # not all ends
+        {"train": "goods", "dest": ["siding"], "join": ""},  # no train to join
+        {"train": "goods", "dest": ["siding"], "join": 7},  # nor a name
+        {"train": "goods", "dest": ["siding"], "join": ["ore"]},  # nor one name
     ]
     for payload in refused:
         assert gesture(payload) is None, payload

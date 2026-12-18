@@ -186,16 +186,23 @@ class Gesture:
     arrivals: tuple[str, ...]
     vias: tuple[tuple[str, ...], ...] = ()
     """In route order, each via its blocks and block ends; `()` for none."""
+    join: str | None = None
+    """The train to join, which stands in the block `arrivals` names; None
+    for none."""
 
 
 def gesture(payload: object) -> Gesture | None:
     """The gesture the payload names, or None where it names none. A via item
-    is one block or end, or a non-empty list of them."""
+    is one block or end, or a non-empty list of them. A `join` that is not a
+    non-empty train name names none (#2133)."""
     if not isinstance(payload, dict):
         return None
     stated = cast(dict[str, object], payload)
     train, dest, via = stated.get("train"), stated.get("dest"), stated.get("via", [])
     if not isinstance(train, str) or not isinstance(dest, list):
+        return None
+    join = stated.get("join")
+    if join is not None and (not isinstance(join, str) or not join):
         return None
     ends = cast(list[object], dest)
     if not all(isinstance(end, str) for end in ends):
@@ -204,7 +211,7 @@ def gesture(payload: object) -> Gesture | None:
         vias = read_vias(via)
     except (TypeError, ValueError):
         return None
-    return Gesture(train, tuple(cast(list[str], ends)), vias)
+    return Gesture(train, tuple(cast(list[str], ends)), vias, join)
 
 
 def requested_vias(payload: dict[str, object]) -> tuple[tuple[str, ...], ...] | None:
