@@ -31,64 +31,80 @@
  * With a timetable loaded the rows are the requests in the dispatcher's
  * order, then the entries still to come, then the entries that are done
  * (`listRows` in `model/timetable.ts`, #1669). An entry whose request the
- * dispatcher lists is that request's row with the entry's time. A row
- * that is ended, rejected, cancelled or skipped is dimmed. An entry's dwell
- * and description are not shown (#2147). Each time the timetable is handed in, the list is scrolled to the
- * row of its newest entry: one just recorded, or the one that went out last
- * (`newest` and `rowOf` in `model/timetable.ts`). It is not scrolled for an
- * entry that ends, or while a row is open.
+ * dispatcher lists is that request's row with the entry's time, arrival
+ * ends and vias. A row that is ended, rejected, cancelled or skipped is
+ * dimmed. An entry's dwell and description are not shown (#2147). Each time
+ * the timetable is handed in, the list is scrolled to the row of its newest
+ * entry: one just recorded, or the one that went out last (`newest` and
+ * `rowOf` in `model/timetable.ts`). It is not scrolled for an entry that
+ * ends, or while a cell is an input.
  *
- * A tap on an entry's row opens it
- * ([#1358](https://github.com/rails49/control/issues/1358)): `tc-entry` is
- * drawn under the row's line, with the entry's time, arrival ends and
- * vias and a Delete. The view hands this the railroad's block
- * names, and this hands them to `tc-entry`, which refuses arrival ends at a
- * block the railroad does not have. One row is open at a time and a tap on
- * the open row closes it. A request no entry went out as does not open.
- * Which row is open after a tap, after a change and when the scheduler says
- * new rows is `model/timetable.ts`'s answer (`Opened`). The list is scrolled
- * to a row that opens and to an open row that moves. What the open row asks,
- * `entry-changed`, goes on to the view.
+ * On an entry's row, whether the entry's or its request's, Time, To and Via
+ * are look's editable cell (`look-edit-cell`,
+ * [#2148](https://github.com/rails49/rails49/issues/2148)); To and Via are
+ * disabled on a turn-round. A click on one opens it as an input with the
+ * focus. The cell's words are checked here against the timetable and the
+ * railroad's block names, which the view hands in (`edit`). Words that are no
+ * time, or that `outside`, `misnamed` or `misrouted` refuses, are refused and
+ * the cell stays open with them and the reason. Words that change nothing
+ * ask nothing, and others raise `entry-changed`. The trash icon of an
+ * entry's row raises it with no entry to read. The list is scrolled to a row
+ * whose cell opens, and to one whose cell is an input that moves.
  *
- * The open row's elements are the same ones from the tap that opened it until
- * it closes or another row is tapped, wherever the scheduler's rows put its
- * entry and whether it is the entry's row or its request's. A field in it
- * keeps the focus and the words typed in it while the rows round it change.
+ * The row of the cell last clicked open is the open row (`Opened` in
+ * `model/timetable.ts`). Its elements are the same ones from the click that
+ * opened it until a cell of another row is clicked, wherever the scheduler's
+ * rows put its entry and whether it is the entry's row or its request's. Its
+ * cell keeps the focus and the words typed in it while the rows round it
+ * change, and its words go to that entry.
+ *
+ * A request no entry went out as has plain cells, and so does every row
+ * where no session is joined, which has no trash icon either.
  *
  * It works nothing out. The requests and the timetable arrive as data
  * (`Panel.requestList`, `Panel.timetable`), the rows are `model/timetable.ts`'s
- * answer and so are which row is open and what a drag asks: this says which
- * row was tapped and which was let go where, and raises `request-reordered`
- * only where that answer is a move, so a refused drag sends nothing and the
- * row stays where it was.
+ * answer and so are which row is open, what typed words make of an entry and
+ * what a drag asks: this says which cell was clicked and which row was let go
+ * where, and raises `request-reordered` only where that answer is a move, so
+ * a refused drag sends nothing and the row stays where it was.
  */
 
+import type { LookEditCell, LookEditDetail } from "@rails49/look";
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { keyed } from "lit/directives/keyed.js";
 
 import type { TrainColour } from "../colour.generated.js";
+import { timeOf } from "../model/clock.js";
 import type { RequestRow } from "../model/requests.js";
 import {
   asking,
   done,
+  edited,
   followed,
   listRows,
+  misnamed,
+  misrouted,
   moving,
   newest,
+  outside,
   placeOf,
   rowOf,
-  tapped,
   type Entry,
   type ListRow,
   type Opened,
   type Timetable,
 } from "../model/timetable.js";
-import { cells, note, type RowActions } from "./requests-row.js";
-import "./tc-entry.js";
-import type { EntryChange } from "./tc-entry.js";
+import { cells, note, type CellField, type RowActions } from "./requests-row.js";
 import { requestsStyles } from "./tc-requests.styles.js";
+
+/** What a row asks of its entry: the entry as it reads, and as it should
+ *  read, `null` to delete it. */
+export interface EntryChange {
+  was: Entry;
+  now: Entry | null;
+}
 
 /** A row's cancel or "arrived" pressed: the request the row shows. */
 export interface RequestPress {
@@ -115,8 +131,7 @@ export class TcRequests extends LitElement {
    *  (#1410). A train missing from it has its dot in the hint colour. */
   @property({ attribute: false }) colours: ReadonlyMap<string, TrainColour> = new Map();
 
-  /** The names of the railroad's blocks, which an open row's To field takes
-   *  (`tc-entry`). */
+  /** The names of the railroad's blocks, which To and Via take. */
   @property({ attribute: false }) blocks: readonly string[] = [];
 
   /** Whether a press means anything: only a joined session has a dispatcher
@@ -137,31 +152,42 @@ export class TcRequests extends LitElement {
   /** The timetable last handed in, `null` for none. */
   private was: Timetable | null = null;
 
-  /** The entry whose row is open, `null` for none. */
+  /** The entry whose row was last clicked open, `null` for none. Its row
+   *  keeps its elements while rows round it change. */
   @state() private open: Opened | null = null;
+
+  /** Whether a cell of the open row is an input. */
+  @state() private editing = false;
 
   /** The open row's place in `rows`, -1 for none. */
   private at = -1;
 
-  /** How many taps on an entry's row there have been. */
-  private taps = 0;
+  /** How many times another row has been opened. */
+  private opens = 0;
 
-  /** The tap that opened the row last scrolled to and the place it had,
-   *  `null` for none. */
+  /** The opening and the place of the open row last scrolled to while a
+   *  cell is an input, `null` for none. */
   private shown: string | null = null;
+
+  /** The editable cell the last press on a row was on, `null` for none. */
+  private pressed: LookEditCell | null = null;
+
+  /** Whether the last words a cell raised were refused. */
+  private refused = false;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("requests") || changed.has("timetable")) {
       this.rows = listRows(this.timetable, this.requests);
       this.open = followed(this.open, this.rows);
+      this.editing &&= this.open !== null;
     }
     this.at = this.open === null ? -1 : placeOf(this.rows, this.timetable, this.open.entry);
   }
 
   /** The open row is drawn apart from the rows before and after it, and all
-   *  rows with one template: its `li` and its `tc-entry` are kept while rows
-   *  are added, taken away or changed round it, and made again only for
-   *  another tap. */
+   *  rows with one template: its `li` and its cells are kept while rows are
+   *  added, taken away or changed round it, and made again only when another
+   *  row opens. */
   override render() {
     const rows = this.rows;
     const open = rows[this.at];
@@ -183,7 +209,7 @@ export class TcRequests extends LitElement {
           : html`
               <ul>
                 ${before.map((row) => this.row(row, false))}
-                ${open === undefined ? nothing : keyed(this.taps, this.row(open, true))}
+                ${open === undefined ? nothing : keyed(this.opens, this.row(open, true))}
                 ${after.map((row) => this.row(row, false))}
               </ul>
             `}
@@ -191,21 +217,21 @@ export class TcRequests extends LitElement {
     `;
   }
 
-  /** A row that opens, and an open row that moves, is scrolled into the
-   *  list. Each timetable handed in scrolls the list to its newest entry
-   *  (`newest`), unless a row is open. */
+  /** A row whose cell opens, and a row whose cell is an input that moves,
+   *  is scrolled into the list. Each timetable handed in scrolls the list to
+   *  its newest entry (`newest`), unless a cell is an input. */
   protected override updated(changed: PropertyValues<this>): void {
-    const shown = this.at === -1 ? null : `${this.taps}/${this.at}`;
+    const shown = this.editing && this.at !== -1 ? `${this.opens}/${this.at}` : null;
     if (shown !== this.shown) {
       this.shown = shown;
-      this.renderRoot.querySelector("tc-entry")?.parentElement?.scrollIntoView({
-        block: "nearest",
-      });
+      if (shown !== null) {
+        this.renderRoot.querySelectorAll("li")[this.at]?.scrollIntoView({ block: "nearest" });
+      }
     }
     if (!changed.has("timetable")) return;
     const at = newest(this.was, this.timetable);
     this.was = this.timetable;
-    if (at === null || this.open !== null) return;
+    if (at === null || this.editing) return;
     const row = rowOf(this.rows, this.timetable!.entries[at]!);
     this.renderRoot.querySelectorAll("li")[row]?.scrollIntoView({ block: "start" });
   }
@@ -232,7 +258,7 @@ export class TcRequests extends LitElement {
    * - A waiting request can be picked up; an underway one cannot, having
    *   started.
    *
-   * `open` draws the entry's fields under the row's line.
+   * `open` is the open row, whose cell may be an input.
    */
   private row(row: ListRow, open: boolean) {
     const { entry, request } = row;
@@ -242,6 +268,7 @@ export class TcRequests extends LitElement {
       request === undefined
         ? ["still", done(row) ? "done" : ""]
         : [request.state, this.held === request.id ? "held" : "", pickable ? "" : "still"];
+    if (open && this.editing) classes.push("editing");
     return html`
       <li
         data-id=${ifDefined(request?.id)}
@@ -249,10 +276,11 @@ export class TcRequests extends LitElement {
         @pointerdown=${(event: PointerEvent) => this.pick(event, request)}
         @pointerup=${(event: PointerEvent) => this.drop(event, request?.id)}
         @pointercancel=${() => (this.held = null)}
-        @click=${(event: MouseEvent) => this.tapped(event, entry)}
+        @click=${{ handleEvent: (event: MouseEvent) => this.clicked(event, entry, open), capture: true }}
+        @keydown=${(event: KeyboardEvent) => open && this.key(event)}
+        @sl-blur=${() => open && this.left()}
       >
         ${cells(row, this.actions(), colour)} ${note(row)}
-        ${entry !== undefined && open ? this.fields(entry) : nothing}
       </li>
     `;
   }
@@ -265,49 +293,108 @@ export class TcRequests extends LitElement {
       arrivable: this.arrivable,
       arrived: (id) => this.arrived(id),
       cancel: (id) => this.cancel(id),
+      edit: (event, entry, field) => this.edit(event, entry, field),
+      remove: (entry) => this.ask(entry, null),
     };
   }
 
-  /** The open part of an entry's row (`tc-entry`). A press in it does not
-   *  pick the row up. */
-  private fields(entry: Entry) {
-    return html`<tc-entry
-      .entry=${entry}
-      .timetable=${this.timetable}
-      .blocks=${this.blocks}
-      @pointerdown=${(event: PointerEvent) => event.stopPropagation()}
-      @entry-changed=${this.asked}
-    ></tc-entry>`;
+  /**
+   * A click on a row, heard before its cells hear it. On an editable cell of
+   * an entry's row that is not disabled it opens that cell. The cell is the
+   * one clicked, or the one pressed where the row captured the pointer.
+   *
+   * The cell opens in the open row, which keeps its elements: a click on a
+   * cell of another row makes that row the open one, and the cell is opened
+   * once it is drawn there. A click where the pointer is off the row opens
+   * nothing: a row that is picked up captures the pointer, and a browser may
+   * send it the click that ends a drag.
+   */
+  private async clicked(event: MouseEvent, entry: Entry | undefined, open: boolean) {
+    const row = event.currentTarget as Element;
+    const target = event.target as Element;
+    const hit = target.closest("look-edit-cell");
+    const cell = hit ?? (target === row && this.pressed !== null && over(this.pressed, event) ? this.pressed : null);
+    this.pressed = null;
+    if (entry === undefined || cell === null || cell.disabled) return;
+    if (open && hit !== null) {
+      this.editing = true;
+      return;
+    }
+    event.stopPropagation();
+    if (!over(row, event)) return;
+    const column = cell.parentElement!.className;
+    if (!open) {
+      this.open = { entry, sent: null };
+      this.opens += 1;
+    }
+    this.editing = true;
+    await this.updateComplete;
+    this.renderRoot
+      .querySelectorAll("li")
+      [this.at]?.querySelector<LookEditCell>(`.${column} look-edit-cell`)
+      ?.click();
+  }
+
+  /** A key in the open row's cell: Escape closes it, and so do Enter and Tab
+   *  unless its words were refused. */
+  private key(event: KeyboardEvent): void {
+    if (event.key === "Escape") this.editing = false;
+    if (event.key === "Enter" || event.key === "Tab") this.left();
+  }
+
+  /** The open row's cell raised its words or was left: it is closed unless
+   *  they were refused. */
+  private left(): void {
+    if (!this.refused) this.editing = false;
+    this.refused = false;
   }
 
   /**
-   * A click on a row. On an entry's row it is a tap, and what it opens or
-   * closes is `tapped`'s answer (`model/timetable.ts`). It is no tap:
-   *
-   * - on the row's cancel or "arrived", or in its open part;
-   * - where the pointer is off the row. A row that is picked up captures the
-   *   pointer, and a browser may send it the click that ends a drag.
-   *
-   * Every row has this listener, a request's with no entry too, where it
-   * opens nothing.
+   * Words typed in the cell of `field` of `was`'s row, checked: a time that
+   * is no time, or words `outside`, `misnamed` or `misrouted` refuses, are
+   * refused and the cell stays open, with the check's reason. Words that
+   * change nothing (`edited`) ask nothing, and any others raise
+   * `entry-changed`.
    */
-  private tapped(event: MouseEvent, entry: Entry | undefined): void {
-    if (entry === undefined) return;
-    if ((event.target as Element).closest("button, tc-entry") !== null) return;
-    if (!over(event.currentTarget as Element, event)) return;
-    this.open = tapped(this.open, entry);
-    this.taps += 1;
+  private edit(event: CustomEvent<LookEditDetail>, was: Entry, field: CellField): void {
+    const { words } = event.detail;
+    const now = edited(was, field, words);
+    const why =
+      now === null
+        ? field === "at" && timeOf(words) === null
+          ? ""
+          : null
+        : field === "at"
+          ? this.timetable && outside(this.timetable, words)
+          : field === "to"
+            ? misnamed(this.blocks, words)
+            : misrouted(this.blocks, words);
+    this.refused = why !== null;
+    if (why !== null) {
+      event.preventDefault();
+      event.detail.reason = why;
+    } else if (now !== null) {
+      this.ask(was, now);
+    }
   }
 
-  /** What the open row asked. The event goes on to the view, which sends
+  /** What a row asks of `was`. The event goes on to the view, which sends
    *  it. */
-  private asked(event: CustomEvent<EntryChange>): void {
-    this.open = asking(this.open, event.detail.now);
+  private ask(was: Entry, now: Entry | null): void {
+    this.open = asking(this.open, was, now);
+    this.dispatchEvent(
+      new CustomEvent<EntryChange>("entry-changed", {
+        detail: { was, now },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   /** A press on a waiting request's row takes hold of it. The row captures
    *  the pointer, so the release lands here wherever it happens. */
   private pick(event: PointerEvent, request: RequestRow | undefined): void {
+    this.pressed = (event.target as Element).closest("look-edit-cell");
     if (event.button !== 0 || !this.live || request?.state !== "waiting") return;
     (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
     this.held = request.id;

@@ -1,12 +1,17 @@
 /**
  * A row of the timetable list (`tc-requests`, #1393): its cells, and the
- * "waits for" line under a refused request. The list draws the table, its
- * column headings and the open row, and puts these in each row.
+ * "waits for" line under a refused request. The list draws the table and
+ * its column headings, and puts these in each row.
  *
  * The cells are Time, Train, To, Via, State and the action, in that order,
  * each a `span` named for its column (`.time`, `.train`, `.way`, `.via`,
  * `.state`, `.action`). A row has all six, empty where it has nothing for
  * one. An entry's dwell and description are not shown (#2147).
+ *
+ * Where a press means anything, Time, To and Via of a row with an entry are
+ * look's editable cell (`look-edit-cell`, #2148) holding the entry's words,
+ * and To and Via are disabled on a turn-round. Words raised in one go to the
+ * list's `edit` with the entry and the field. Every other cell is plain.
  *
  * - **Time**: the entry's, on an entry's row and on a request an entry went
  *   out as. A request no entry went out as has none.
@@ -14,25 +19,31 @@
  *   #1410).
  * - **To**: `→ <ends>` for an entry, `turn` for a turn-round,
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
- *   earlier one is no longer listed. Ends are joined with `, `.
+ *   earlier one is no longer listed. Ends are joined with `, `. On a
+ *   request an entry went out as, `<to>` is the entry's arrival ends. Only
+ *   the ends, or `turn`, are the editable cell.
  * - **Via**: the entry's or the request's vias in the entry editor's words:
  *   the ends of one via joined with `, `, and vias with ` > `. Empty where
  *   there are none.
  * - **State**: the entry's state, or the request's `waiting` or `underway`,
  *   and `cancelling — stops in <block>, or place the train` while the
  *   dispatcher holds its cancel (#1115, #1596).
- * - **Action**, on a request where a press means anything: "arrived" on an
+ * - **Action**, where a press means anything: on a request, "arrived" on an
  *   underway row where the list is arrivable (#1323), then the cancel, off
- *   while a cancel is held. A press on either does not reach the row, so it
- *   picks nothing up.
+ *   while a cancel is held; then on a row with an entry the trash icon,
+ *   "Delete entry" as its tooltip and its accessible name. A press on any of
+ *   them does not reach the row, so it picks nothing up.
  *
  * The note is *driven by a throttle* where a throttle holds the request's
  * train (#1442), then a line per sentence of the request's `note` (#1114),
  * and nothing on any other row.
  */
 
+import "@rails49/look";
+import type { LookEditDetail } from "@rails49/look";
 import "@shoelace-style/shoelace/dist/components/button/button.js";
 import "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
+import "@shoelace-style/shoelace/dist/components/tooltip/tooltip.js";
 import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden.js";
 import { html, nothing, type TemplateResult } from "lit";
 
@@ -40,18 +51,25 @@ import type { TrainColour } from "../colour.generated.js";
 import { viaWords, type Entry, type ListRow } from "../model/timetable.js";
 import { dot } from "./train-dot.js";
 
-/** What a row's buttons need from the list. */
+/** The fields of an entry its row's cells edit. */
+export type CellField = "at" | "to" | "via";
+
+/** What a row's cells and buttons need from the list. */
 export interface RowActions {
   /** Whether a press means anything: only a joined session has a dispatcher
-   *  to send it to. */
+   *  to send it to and a scheduler to send a change to. */
   live: boolean;
   /** Whether an underway row offers "arrived" (#1323). */
   arrivable: boolean;
   arrived(id: string): void;
   cancel(id: string): void;
+  /** Words typed in the cell of `field` of `entry`'s row. */
+  edit(event: CustomEvent<LookEditDetail>, entry: Entry, field: CellField): void;
+  /** The trash icon of `entry`'s row pressed. */
+  remove(entry: Entry): void;
 }
 
-/** The row's five cells, its train's dot in `colour`: the train's colour in
+/** The row's six cells, its train's dot in `colour`: the train's colour in
  *  the trains read, `undefined` for a train missing from it. */
 export function cells(
   { entry, state, request }: ListRow,
@@ -64,14 +82,25 @@ export function cells(
       : request.cancelling === undefined
         ? request.state
         : `cancelling — stops in ${request.cancelling}, or place the train`;
-  const to = request === undefined ? way(entry!) : `${start(request.from)}→ ${ends(request.to)}`;
+  const before = request === undefined ? (entry!.to === undefined ? "" : "→ ") : `${start(request.from)}→ `;
+  const to = entry?.to ?? request?.to;
+  const cell = (field: CellField, words: string, disabled = false) =>
+    entry === undefined || !actions.live
+      ? words
+      : html`<look-edit-cell
+          class="edit"
+          .value=${words}
+          ?disabled=${disabled}
+          @look-edit=${(event: CustomEvent<LookEditDetail>) => actions.edit(event, entry, field)}
+        ></look-edit-cell>`;
+  const turn = entry?.turn === true;
   return html`
-    <span class="time">${entry?.at}</span>
+    <span class="time">${entry === undefined ? nothing : cell("at", entry.at)}</span>
     <span class="train">${dot(colour)}${request?.train ?? entry?.train}</span>
-    <span class="way">${to}</span>
-    <span class="via">${viaWords((entry ?? request)?.via ?? [])}</span>
+    <span class="way">${before}${cell("to", to === undefined ? "turn" : ends(to), turn)}</span>
+    <span class="via">${cell("via", viaWords((entry ?? request)?.via ?? []), turn)}</span>
     <span class="state">${said}</span>
-    <span class="action">${request === undefined ? nothing : buttons(request, actions)}</span>
+    <span class="action">${buttons(entry, request, actions)}</span>
   `;
 }
 
@@ -81,11 +110,6 @@ export function cells(
 export function note({ request }: ListRow): TemplateResult {
   const lines = [...(request?.taken ? ["driven by a throttle"] : []), ...(request?.note ?? [])];
   return html`${lines.map((sentence) => html`<span class="note">${sentence}</span>`)}`;
-}
-
-/** Where an entry goes. */
-function way(entry: Entry): string {
-  return entry.to === undefined ? "turn" : `→ ${ends(entry.to)}`;
 }
 
 /** Where a request starts, and the space before its arrow; nothing where it
@@ -98,33 +122,48 @@ function ends(at: readonly string[]): string {
   return at.join(", ");
 }
 
-/** A request's "arrived" and cancel, where a press means anything. */
+/** A request's "arrived" and cancel, then an entry's trash icon, where a
+ *  press means anything. */
 function buttons(
-  { id, state, cancelling }: NonNullable<ListRow["request"]>,
-  { live, arrivable, arrived, cancel }: RowActions,
+  entry: Entry | undefined,
+  request: ListRow["request"],
+  { live, arrivable, arrived, cancel, remove }: RowActions,
 ) {
   if (!live) return nothing;
   const stop = (event: PointerEvent) => event.stopPropagation();
   return html`
-    ${arrivable && state === "underway"
+    ${request !== undefined && arrivable && request.state === "underway"
       ? html`<sl-button
           class="arrived"
           variant="text"
           size="small"
           @pointerdown=${stop}
-          @click=${() => arrived(id)}
+          @click=${() => arrived(request.id)}
         >
           <span aria-hidden="true">arrived</span>
           <sl-visually-hidden>Train has arrived</sl-visually-hidden>
         </sl-button>`
       : nothing}
-    <sl-icon-button
-      class="cancel"
-      name="x-lg"
-      label=${cancelling === undefined ? "Cancel request" : "already cancelling"}
-      ?disabled=${cancelling !== undefined}
-      @pointerdown=${stop}
-      @click=${() => cancel(id)}
-    ></sl-icon-button>
+    ${request === undefined
+      ? nothing
+      : html`<sl-icon-button
+          class="cancel"
+          name="x-lg"
+          label=${request.cancelling === undefined ? "Cancel request" : "already cancelling"}
+          ?disabled=${request.cancelling !== undefined}
+          @pointerdown=${stop}
+          @click=${() => cancel(request.id)}
+        ></sl-icon-button>`}
+    ${entry === undefined
+      ? nothing
+      : html`<sl-tooltip content="Delete entry">
+          <sl-icon-button
+            class="delete"
+            name="trash"
+            label="Delete entry"
+            @pointerdown=${stop}
+            @click=${() => remove(entry)}
+          ></sl-icon-button>
+        </sl-tooltip>`}
   `;
 }

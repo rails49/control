@@ -14,9 +14,17 @@ import type { TrainColour } from "../src/colour.generated.js";
 import type { RequestRow } from "../src/model/requests.js";
 import type { Entry, ListRow } from "../src/model/timetable.js";
 import { cells, note, type RowActions } from "../src/ui/requests-row.js";
+import { read } from "./support/cells.js";
 import { nameOf } from "./support/named.js";
 
-const LIVE: RowActions = { live: true, arrivable: false, arrived: () => {}, cancel: () => {} };
+const LIVE: RowActions = {
+  live: true,
+  arrivable: false,
+  arrived: () => {},
+  cancel: () => {},
+  edit: () => {},
+  remove: () => {},
+};
 
 const GOODS: RequestRow = { id: "g1", train: "goods", from: ["a.B"], to: ["b.A"], state: "waiting" };
 
@@ -47,12 +55,12 @@ function drawn(row: ListRow, actions: RowActions = LIVE, colour?: TrainColour): 
 
 /** Each cell's words, left to right. */
 function words(element: HTMLElement): string[] {
-  return [...element.children].map((cell) => cell.textContent!.trim());
+  return [...element.children].map(read);
 }
 
 /** The words of the one cell with `name`. */
 function cell(element: HTMLElement, name: string): string {
-  return element.querySelector(`.${name}`)!.textContent!.trim();
+  return read(element.querySelector(`.${name}`)!);
 }
 
 afterEach(() => {
@@ -111,9 +119,10 @@ describe("a row's cells", () => {
     expect(cell(element, "way")).toBe("→ c.B");
   });
 
-  it("give an out entry's request the entry's time", () => {
-    const element = drawn({ entry: MEETS, state: "out", request: GOODS });
-    expect(words(element).slice(0, 5)).toEqual(["06:05", "goods", "a.B → b.A", "", "waiting"]);
+  /** The cells a person types in read what they change: the entry's. */
+  it("give an out entry's request the entry's time, arrival ends and vias after the request's start", () => {
+    const element = drawn({ entry: { ...MEETS, via: [["d"]] }, state: "out", request: GOODS });
+    expect(words(element).slice(0, 5)).toEqual(["06:05", "goods", "a.B → b.A, c.B", "d", "waiting"]);
   });
 
   /** So a person can match a row to its train's route (#1410). */
@@ -144,13 +153,18 @@ describe("a row's action", () => {
     );
   }
 
-  it("is a cancel on a request, and nothing on an entry that is not out", () => {
+  it("is a cancel on a request, a trash icon on an entry, and both on an out entry's request", () => {
     expect(buttons(drawn({ request: GOODS }))).toEqual([["cancel", "Cancel request"]]);
-    expect(buttons(drawn({ entry: MEETS, state: "later" }))).toEqual([]);
+    expect(buttons(drawn({ entry: MEETS, state: "later" }))).toEqual([["delete", "Delete entry"]]);
+    expect(buttons(drawn({ entry: MEETS, state: "out", request: GOODS }))).toEqual([
+      ["cancel", "Cancel request"],
+      ["delete", "Delete entry"],
+    ]);
   });
 
   it("is nothing where a press means nothing", () => {
     expect(buttons(drawn({ request: GOODS }, { ...LIVE, live: false }))).toEqual([]);
+    expect(buttons(drawn({ entry: MEETS, state: "later" }, { ...LIVE, live: false }))).toEqual([]);
   });
 
   /** Running without sensors a person says the train is in its destination
@@ -176,7 +190,7 @@ describe("a row's action", () => {
     const element = drawn(
       { request: EXPRESS },
       {
-        live: true,
+        ...LIVE,
         arrivable: true,
         arrived: (id) => pressed.push(`arrived ${id}`),
         cancel: (id) => pressed.push(`cancel ${id}`),

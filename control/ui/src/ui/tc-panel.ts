@@ -78,9 +78,8 @@ import "./tc-requests.js";
 import "./tc-roster.js";
 import "./tc-timetable-controls.js";
 import type { TcCanvas } from "./tc-canvas.js";
-import type { EntryChange } from "./tc-entry.js";
 import type { MenuItem } from "./tc-menu.js";
-import type { RequestPress, RequestReorder } from "./tc-requests.js";
+import type { EntryChange, RequestPress, RequestReorder } from "./tc-requests.js";
 import type { RosterDrag, TcRoster } from "./tc-roster.js";
 
 /** What the right-click found, as the canvas hands it over: `trainAt`'s answer
@@ -407,7 +406,7 @@ export class TcPanel extends LitElement {
     this.session?.send(reorderWanted(id, before));
   }
 
-  /** A field of an entry's open row changed, or its Delete: one
+  /** An entry's cell changed in the list, or its trash icon pressed: one
    *  `entry_wanted`. The list shows the change when the scheduler's row has
    *  it, not before (#1358). */
   private entryChanged(event: CustomEvent<EntryChange>): void {
