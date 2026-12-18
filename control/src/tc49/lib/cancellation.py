@@ -30,7 +30,7 @@ class Reason(StrEnum):
     the order the gesture that causes each reaches it: a person revoked the
     request itself, or a person said where the train actually is and that
     statement retired the request under it — off the layout, or standing in
-    some other block.
+    some other block — or a person moved the train a join names.
 
     `removed` and `displaced` are one gesture in two directions
     (ADR-0039), and they are kept apart because they leave the railroad in
@@ -43,3 +43,6 @@ class Reason(StrEnum):
     `without_sensors` on or off, which ends every request (#1321)."""
     REMOVED = "removed"
     DISPLACED = "displaced"
+    NO_JOIN = "no_join"
+    """The train a join names was placed in another block or removed
+    (#2132)."""

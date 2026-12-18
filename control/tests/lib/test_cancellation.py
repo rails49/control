@@ -18,7 +18,13 @@ def test_a_reason_compares_equal_to_the_name_a_payload_carries() -> None:
     assert json.loads('"displaced"') == Reason.DISPLACED
 
 
-def test_the_three_reasons_are_the_whole_set() -> None:
-    """One gesture revokes a request; the other two are the two directions
-    of a placement (ADR-0039, ADR-0049)."""
-    assert [reason.value for reason in Reason] == ["revoked", "removed", "displaced"]
+def test_the_four_reasons_are_the_whole_set() -> None:
+    """One gesture revokes a request; the next two are the two directions
+    of a placement (ADR-0039, ADR-0049); the last is a placement of the train
+    a join names (#2132)."""
+    assert [reason.value for reason in Reason] == [
+        "revoked",
+        "removed",
+        "displaced",
+        "no_join",
+    ]

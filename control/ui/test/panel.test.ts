@@ -682,6 +682,23 @@ describe("request layers", () => {
     });
   });
 
+  it("spells out a join with no train standing there to join (#2132)", () => {
+    const model = panel();
+    placed(model);
+    feed(model, submitted, {
+      event: "request_rejected",
+      id: "t1-1",
+      reason: "no_join",
+    });
+    expect(model.markers()[0]).toEqual({
+      id: "t1-1",
+      train: "t1",
+      at: "a.B",
+      role: "rejected",
+      note: "no train stands there to join",
+    });
+  });
+
   it("spells out a payload the dispatcher could not read (#107)", () => {
     const spelled = {
       unknown_train: "the session has no such train",

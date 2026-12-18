@@ -470,6 +470,7 @@ const REJECTED: Record<Reason, string> = {
   via_without_sensors: "a via needs sensors: make two requests",
   unknown_train: "the session has no such train",
   no_cars: "the train has no cars",
+  no_join: "no train stands there to join",
   unknown_block: "the layout has no such block",
   malformed: "the request could not be read",
 };
