@@ -1387,6 +1387,8 @@ class Record:
         self.arrived: dict[str, str] = {}  # addr -> train at its sensor, owed a 0
         self.released: dict[str, str] = {}  # addr -> train let go of, owed a 0
         self.keeps: set[str] = set()  # trains let go of mid-move in automatic
+        # trains whose last `move` was a join's, until placed or removed
+        self.joining: set[str] = set()
         # train let go of mid-move in automatic while it ran the other way from
         # its move, until its next 0 or take -> whether its lever was at 0
         self.backing: dict[str, bool] = {}
@@ -1621,6 +1623,7 @@ class Record:
                 self.started.pop(train, None)
                 self.going.pop(train, None)
                 self.keeps.discard(train)
+                self.joining.discard(train)
                 self.arrivals.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
@@ -1941,7 +1944,7 @@ class Record:
                 reported=() if going.tail_in else started.reported,
                 at_far=started.at_far or blocked,
             )
-            if going.reached:
+            if going.reached and train not in self.joining:
                 for addr, _orientation in _addresses(self.roster, train):
                     driven_on = started.at_far and addr in self.zeroed
                     if speeds.get(addr, 0.0) != 0.0 and not driven_on:
@@ -2172,6 +2175,7 @@ class Record:
             self.arrivals.pop(placed.train, None)
         if placed is None or placed.block is None:
             return
+        self.joining.discard(placed.train)
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
         train, block = placed.train, placed.block
@@ -2383,6 +2387,8 @@ class Record:
         self.granted.pop(commanded.train, None)
         self.halted.discard(commanded.train)
         self.commanded[commanded.train] = commanded
+        if commanded.join:
+            self.joining.add(commanded.train)
         going = self.going.get(commanded.train)
         if going is not None and going.far == self._far(commanded):
             self.going[commanded.train] = replace(
@@ -2549,6 +2555,7 @@ class Record:
                 and self.under_way(train)
                 and not self.waits(train)
                 and not (train in self.halted and standing)
+                and train not in self.joining
             ):
                 self.keeps.add(train)
                 if self._backs(train):
@@ -3323,7 +3330,9 @@ def adr_0101_arrival_stops_the_train(
     settled row breaches nothing. A car of a held train that its throttle
     drove on after such a 0 is owed none either: the train is stopped once
     for its far sensor (rails49/.github#88). A further `move` heard for the
-    train ends what is owed (rails49/.github#90)."""
+    train ends what is owed (rails49/.github#90). A train on the last move of
+    a join is owed nothing, until `train_placed` or `train_removed` names it
+    (#2130)."""
     written = _written(topic, payload)
     if written is not None and written[1] != 0.0 and written[0] in record.arrived:
         train = record.arrived[written[0]]
@@ -3397,7 +3406,10 @@ def adr_0101_release_in_automatic(
 
     Bar too the `0.0` of a train let go of with its lever at 0 while it ran
     the other way from its move: `layout` takes it up through that `0.0`
-    (`Record.backing`, #1909)."""
+    (`Record.backing`, #1909).
+
+    A train let go of on the last move of a join gets 0 with its move
+    outstanding, until `train_placed` or `train_removed` names it (#2130)."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -3777,9 +3789,10 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " for the confirm time, each car of the train is at 0, written then or"
         " since the sensor's first `occupied` report, whoever drives the train,"
         " bar a car its throttle drove on after that 0. A further `move` heard"
-        " for the train ends what is owed.",
+        " for the train ends what is owed. A train on the last move of a join"
+        " is owed nothing until it is placed or removed.",
         (MOVE, EVERY_TRACTION, TAKEN, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED)
-        + (SENSOR,),
+        + (SENSOR, TRAIN_PLACED),
         adr_0101_arrival_stops_the_train,
     ),
     HistoryInvariant(
@@ -3788,10 +3801,11 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         " with dead rails; with a move outstanding and live rails it keeps a"
         " nonzero speed, bar a train a throttle held at its far sensor's first"
         " `occupied` report, standing between that report and the next speed"
-        " `layout` gives it.",
+        " `layout` gives it. A train let go of on the last move of a join gets"
+        " 0 until it is placed or removed.",
         (TAKEN, DRIVING, POWER, POWER_WANTED, EVERY_TRACTION, MOVING, SENSOR)
         + (MOVE_GRANTED, EVERY_SETTLED, UNKNOWN_SENSORS, TRAIN_REMOVED, OVERDUE)
-        + (THROTTLE_WANTED,),
+        + (THROTTLE_WANTED, MOVE, TRAIN_PLACED),
         adr_0101_release_in_automatic,
     ),
     HistoryInvariant(

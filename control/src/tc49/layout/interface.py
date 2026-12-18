@@ -350,6 +350,8 @@ class LayoutInterface:
         # The trains driven since their last move was acted on, one running
         # then included.
         self._driven: set[str] = set()
+        # The trains on the last move of a join, until placed or removed.
+        self._joining: set[str] = set()
         # The transit and block of each train's move taken back before it came.
         self._withdrawing: dict[str, tuple[str, str]] = {}
         # By sensor: the settled level, the last one reported, and the one that
@@ -644,8 +646,8 @@ class LayoutInterface:
         if not self._point_record.authorised(transit):
             self._held[transit] = commanded
             return
-        driving = self._drives(commanded.train)
-        wheels = bool(addressed(self._roster, commanded.train))
+        driving = self._drives(commanded.train) and not commanded.join
+        wheels = bool(addressed(self._roster, commanded.train)) and not commanded.join
         head_first = self._traction(commanded, near)
         if wheels and head_first is None:
             if driving:
@@ -660,6 +662,10 @@ class LayoutInterface:
         # An `align` authorises one move.
         reported = self._point_record.spend(transit)
         self._position[commanded.train] = commanded.into
+        if commanded.join:
+            self._joining.add(commanded.train)
+            if commanded.train in self._taken:
+                self._momentum.shunt(commanded.train, True)
         # A train already running is driven: its decoder keeps its speed.
         if self._momentum.running(commanded.train):
             self._driven.add(commanded.train)
@@ -692,6 +698,7 @@ class LayoutInterface:
             driving=driving,
             reported=reported,
             centered=commanded.last
+            and not commanded.join
             and self._layout.stops_centered(
                 commanded.into,
                 None if made_up is None else made_up.length,
@@ -703,7 +710,7 @@ class LayoutInterface:
         self._crossing[commanded.into] = crossing
         if driving:
             self._give(commanded.into, crossing)
-        elif commanded.train in self._taken:
+        elif commanded.train in self._taken or commanded.join:
             self._passed(commanded.train, commanded.into)
             count = self._counts.get(crossing.far)
             if count is not None and count.level == OCCUPIED:
@@ -884,6 +891,7 @@ class LayoutInterface:
             crossing.outstanding
             and crossing.driving
             and crossing.train not in self._taken
+            and crossing.train not in self._joining
         )
 
     def _gives(self, crossing: _Crossing) -> bool:
@@ -1055,7 +1063,11 @@ class LayoutInterface:
         if wanted != AUTOMATIC:
             return
         for train in {crossing.train for crossing in self._crossing.values()}:
-            if train not in self._taken and self._outstanding(train) is not None:
+            if (
+                train not in self._taken
+                and train not in self._joining
+                and self._outstanding(train) is not None
+            ):
                 self._take_up(train)
 
     def _on_settings_wanted(self, topic: str, payload: Payload) -> None:
@@ -1098,6 +1110,8 @@ class LayoutInterface:
             if throttle == wanted.throttle:
                 self._let_go(train)
         self._taken[wanted.train] = wanted.throttle
+        if wanted.train in self._joining:
+            self._momentum.shunt(wanted.train, True)
         self._end_wait(wanted.train)
         self._overdue.pop(wanted.train, None)
         self._publish_taken()
@@ -1154,7 +1168,7 @@ class LayoutInterface:
         self._momentum.shunt(train, False)
         self._publish_taken()
         self._unhold(train)
-        if self._driving != AUTOMATIC:
+        if self._driving != AUTOMATIC or train in self._joining:
             self._stop(train)
             return
         flight = self._outstanding(train)
@@ -1215,7 +1229,7 @@ class LayoutInterface:
         # Head first positive.
         speed = turned.speed if self._head_first(train, True) else -turned.speed
         # Before the refusals: a refused frame states `shunting` too.
-        self._momentum.shunt(train, turned.shunting)
+        self._momentum.shunt(train, turned.shunting or train in self._joining)
         if turned.at_once and speed == 0.0:
             self._end_wait(train)
             self._stop(train)
@@ -1438,6 +1452,7 @@ class LayoutInterface:
     def _forget(self, train: str) -> None:
         """Drop every move held for the train, with any withdrawal, unanswered."""
         self._driven.discard(train)
+        self._joining.discard(train)
         self._overdue.pop(train, None)
         self._withdrawing.pop(train, None)
         self._unwanted = {
@@ -1678,6 +1693,7 @@ class LayoutInterface:
             or crossing.standing
             or not (crossing.outstanding or crossing.arrived_centered)
             or crossing.train not in self._taken
+            or crossing.train in self._joining
         ):
             return
         self._force_stop(crossing.train, "far_sensor", block)
@@ -1761,6 +1777,7 @@ class LayoutInterface:
             crossing.standing
             or not crossing.outstanding
             or not (crossing.driving or held)
+            or crossing.train in self._joining
             or not occupied
         ):
             return
@@ -2045,8 +2062,10 @@ class LayoutInterface:
     def _arrival(self, block: str, crossing: _Crossing) -> _Crossing:
         """End the move, and stop the train where this app or a throttle drives it.
         One standing for the far sensor was stopped already."""
-        if not crossing.standing and (
-            crossing.driving or crossing.train in self._taken
+        if (
+            not crossing.standing
+            and (crossing.driving or crossing.train in self._taken)
+            and crossing.train not in self._joining
         ):
             self._force_stop(crossing.train, "far_sensor", block)
         crossing = replace(

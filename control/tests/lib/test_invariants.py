@@ -4820,3 +4820,43 @@ def test_a_setting_that_does_not_read_leaves_the_one_held() -> None:
         )
         == []
     )
+
+
+# -- the last move of a join (#2130) ------------------------------------------
+
+JOINS: tuple[str, Payload] = (MOVE, {**moved()[1], "join": True})
+"""The `move` of `TO_DN` as the last move of a join: a person drives it."""
+JOIN_DRIVEN: Messages = [TO_DN, ALIGNED, JOINS, wrote("3", 0.3), sensor("dn_e.A")]
+"""From `HELD`: a throttle drives `single` into dn_e on a join's last move."""
+
+
+def test_a_train_on_a_joins_move_owes_no_0_at_its_far_sensor() -> None:
+    driven: Messages = [*JOIN_DRIVEN, reported("dn_e.B"), sensor("dn_e.B")]
+    assert breaches_over(adr_0101_arrival_stops_the_train, BENCH, HELD, driven) == []
+
+
+def test_after_its_placement_a_train_owes_its_0_at_the_far_sensor_again() -> None:
+    placed_then_driven: Messages = [
+        *JOIN_DRIVEN,
+        placed("single", "up_w"),
+        TO_DN,
+        ALIGNED,
+        moved(),
+        wrote("3", 0.3),
+        sensor("dn_e.A"),
+        reported("dn_e.B"),
+        sensor("dn_e.B"),
+    ]
+    assert breaches_over(
+        adr_0101_arrival_stops_the_train, BENCH, HELD, placed_then_driven
+    ) == ["single reached its far sensor and ['3'] were never written 0"]
+
+
+def test_a_train_let_go_of_on_a_joins_move_is_owed_a_0() -> None:
+    """In `automatic` too: `layout` drives no train on a join's move."""
+    stopped: Messages = [*JOIN_DRIVEN, LET_GO, wrote("3", 0.0)]
+    assert breaches_over(adr_0101_release_in_automatic, BENCH, HELD, stopped) == []
+    left_running: Messages = [*JOIN_DRIVEN, LET_GO]
+    assert breaches_over(adr_0101_release_in_automatic, BENCH, HELD, left_running) == [
+        "single was released and ['3'] were never written 0"
+    ]
