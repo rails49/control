@@ -22,7 +22,7 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * most 30% of the table's width; a longer train name wraps in its cell and is
  * not cut short. A row the list scrolls to stops under the headings. A
  * refused request's "waits for" line is under its row, from the Train column
- * to the right edge. An entry's Time, To and Via are editable cells (#2148);
+ * to the right edge. An entry's Time, To and Via are editable cells;
  * To's cell follows the arrow and a request's start, and takes the rest of
  * the column. With no rows, "no requests" or "no entries" is under the
  * headings.

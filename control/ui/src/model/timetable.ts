@@ -31,16 +31,14 @@
  * scrolled to when the scheduler says a new row, and `rowOf` is its row.
  *
  * An entry's time, arrival ends and vias are cells of its row that a person
- * types in ([#2148](https://github.com/rails49/rails49/issues/2148)).
- * `entryTyped` is what typed words make of an entry: the entry as it should
- * read, nothing, or why they are refused. Under it, `edited` is the entry
- * with what a person typed in one of them, `outside` why a typed time is not
- * within the timetable's repeat, `misnamed` why typed arrival ends are
+ * types in. `entryTyped` is what typed words make of an entry: the entry as
+ * it should read, nothing, or why they are refused. Under it, `edited` is the
+ * entry with what a person typed in one of them, `outside` why a typed time
+ * is not within the timetable's repeat, `misnamed` why typed arrival ends are
  * refused, `misrouted` why typed vias are, and `same` is whether two entries
- * are equal as the scheduler compares them. The row
- * of the cell last clicked open is `Opened`: `asking` is what a change a row
- * asked for makes of it, and `followed` where it is when the scheduler says
- * new rows. Entries carry no id, so the open row is the first in the
+ * are equal as the scheduler compares them. The row of the cell last clicked
+ * open is `Opened`: `asking` is what a change a row asked for makes of it,
+ * and `followed` where it is when the scheduler says new rows. Entries carry no id, so the open row is the first in the
  * timetable whose entry reads the same (`placeOf`).
  *
  * `starts` is each train's start cell in the roster: the block the loaded
@@ -478,8 +476,7 @@ export function same(a: Entry, b: Entry): boolean {
 }
 
 /** The entry whose row is open in the list: the row of the cell last
- *  clicked open ([#2148](https://github.com/rails49/rails49/issues/2148)).
- *  One row is open at a time. */
+ *  clicked open. One row is open at a time. */
 export interface Opened {
   /** The entry as the scheduler's row lists it. */
   entry: Entry;

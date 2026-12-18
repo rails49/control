@@ -82,17 +82,10 @@ export class CellEditing {
     this.pressed = (event.target as Element).closest("look-edit-cell");
   }
 
-  /**
-   * A click on a row, heard before its cells hear it. On an editable cell of
-   * an entry's row that is not disabled it opens that cell. The cell is the
-   * one clicked, or the one pressed where the row captured the pointer.
-   *
-   * The cell opens in the open row, which keeps its elements: a click on a
-   * cell of another row makes that row the open one, and the cell is opened
-   * once it is drawn there. A click where the pointer is off the row opens
-   * nothing: a row that is picked up captures the pointer, and a browser may
-   * send it the click that ends a drag.
-   */
+  /** A click on a row, heard before its cells: opens the cell clicked, or
+   *  the one pressed where the row captured the pointer, in the open row. A
+   *  click off the row, as a browser may send at the end of a drag, opens
+   *  nothing. */
   async clicked(event: MouseEvent, entry: Entry | undefined, open: boolean): Promise<void> {
     const row = event.currentTarget as Element;
     const target = event.target as Element;
