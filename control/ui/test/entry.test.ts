@@ -2,7 +2,7 @@
 
 /**
  * An entry's row opened in the list under the roster: its time, its arrival
- * ends, its dwell, its description and a Delete
+ * ends, its vias and a Delete
  * ([#1345](https://github.com/rails49/control/issues/1345),
  * [#1358](https://github.com/rails49/control/issues/1358),
  * [#1386](https://github.com/rails49/control/issues/1386)).
@@ -433,7 +433,7 @@ function field(element: TcEntry, name: Field): HTMLInputElement | null {
 
 /** What each field of an open row shows, `null` for a field it has not. */
 function shown(element: TcEntry): (string | null)[] {
-  return (["at", "dwell", "description"] as const).map(
+  return (["at", "to", "via"] as const).map(
     (name) => field(element, name)?.value ?? null,
   );
 }
@@ -474,12 +474,17 @@ describe("tc-entry", () => {
     document.body.replaceChildren();
   });
 
-  it("shows the entry's time, dwell and description", async () => {
-    expect(shown(await opened(GOODS))).toEqual(["06:02", "2", "meets the express"]);
+  it("shows the entry's time, arrival ends and vias", async () => {
+    expect(shown(await opened(GOODS))).toEqual(["06:02", "b.A", ""]);
   });
 
-  it("shows a dwell of 0 and no description where the entry has neither", async () => {
-    expect(shown(await opened(BARE))).toEqual(["06:30", "0", ""]);
+  /** The document keeps both, and nothing in the UI edits them (#2147). */
+  it("has no Dwell or Description field", async () => {
+    const element = await opened(GOODS);
+    expect(field(element, "dwell")).toBeNull();
+    expect(field(element, "description")).toBeNull();
+    expect(named(element.renderRoot, "Dwell")).toBeUndefined();
+    expect(named(element.renderRoot, "Description")).toBeUndefined();
   });
 
   it("names each field for a screen reader", async () => {
@@ -488,21 +493,18 @@ describe("tc-entry", () => {
       ["at", "Time"],
       ["to", "To"],
       ["via", "Via"],
-      ["dwell", "Dwell"],
-      ["description", "Description"],
     ] as const) {
       expect(named(element.renderRoot, label)).toBe(field(element, name));
     }
   });
 
-  it("has no dwell field on a turn-round", async () => {
-    expect(shown(await opened(TURN))).toEqual(["06:10", null, ""]);
+  it("has no To or Via field on a turn-round", async () => {
+    expect(shown(await opened(TURN))).toEqual(["06:10", null, null]);
   });
 
   it.each([
     ["at", "06:10", { ...GOODS, at: "06:10" }],
-    ["dwell", "5", { ...GOODS, dwell: 5 }],
-    ["description", "meets the local", { ...GOODS, description: "meets the local" }],
+    ["to", "c.B", { ...GOODS, to: ["c.B"] }],
   ] as const)("asks for the entry with `%s` changed", async (name, words, now) => {
     const element = await opened(GOODS);
     const seen = asked(element);
@@ -513,14 +515,12 @@ describe("tc-entry", () => {
   it.each([
     ["at", "soon"],
     ["at", ""],
-    ["dwell", "-1"],
-    ["dwell", "1.5"],
   ] as const)("asks nothing for `%s` typed as %j, and shows what the entry has", async (name, words) => {
     const element = await opened(GOODS);
     const seen = asked(element);
     await typed(element, name, words);
     expect(seen).toEqual([]);
-    expect(shown(element)).toEqual(["06:02", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:02", "b.A", ""]);
   });
 
   it("asks for a time after midnight within the repeat", async () => {
@@ -542,7 +542,7 @@ describe("tc-entry", () => {
     await typed(element, "at", words);
     expect(seen).toEqual([]);
     expect(refusal(element)).toBe(why);
-    expect(shown(element)).toEqual(["06:02", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:02", "b.A", ""]);
   });
 
   it("asks for the first and the last minute of the repeat", async () => {
@@ -578,8 +578,7 @@ describe("tc-entry", () => {
     const element = await opened(GOODS);
     const seen = asked(element);
     await typed(element, "at", "06:02");
-    await typed(element, "dwell", "2");
-    await typed(element, "description", "meets the express");
+    await typed(element, "to", "b.A");
     expect(seen).toEqual([]);
   });
 
@@ -588,10 +587,10 @@ describe("tc-entry", () => {
   it("shows what the entry has after a change, until the entry is another", async () => {
     const element = await opened(GOODS);
     await typed(element, "at", "06:10");
-    expect(shown(element)).toEqual(["06:02", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:02", "b.A", ""]);
     element.entry = { ...GOODS, at: "06:10" };
     await element.updateComplete;
-    expect(shown(element)).toEqual(["06:10", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:10", "b.A", ""]);
   });
 
   /** The scheduler says its row at each change of any entry, and each row
@@ -599,23 +598,23 @@ describe("tc-entry", () => {
   it("keeps the words in a field in use when it is handed the entry again", async () => {
     const element = await opened(GOODS);
     const seen = asked(element);
-    const input = typing(element, "description", "meets the loc");
+    const input = typing(element, "to", "c.B, a");
     element.entry = { ...GOODS };
     await element.updateComplete;
-    expect(input.value).toBe("meets the loc");
+    expect(input.value).toBe("c.B, a");
     expect(seen).toEqual([]);
   });
 
   it("shows a change to another field while one is in use, and asks with it", async () => {
     const element = await opened(GOODS);
     const seen = asked(element);
-    const input = typing(element, "description", "meets the local");
+    const input = typing(element, "to", "c.B");
     const moved = { ...GOODS, at: "06:10" };
     element.entry = moved;
     await element.updateComplete;
-    expect(shown(element)).toEqual(["06:10", "2", "meets the local"]);
+    expect(shown(element)).toEqual(["06:10", "c.B", ""]);
     input.dispatchEvent(new Event("sl-change", { bubbles: true }));
-    expect(seen).toEqual([{ was: moved, now: { ...moved, description: "meets the local" } }]);
+    expect(seen).toEqual([{ was: moved, now: { ...moved, to: ["c.B"] } }]);
   });
 
   /** The browser says no `change` for words typed and taken out again. */
@@ -624,10 +623,10 @@ describe("tc-entry", () => {
     const input = typing(element, "at", "6:1");
     input.blur();
     await element.updateComplete;
-    expect(shown(element)).toEqual(["06:02", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:02", "b.A", ""]);
     element.entry = { ...GOODS, at: "06:10" };
     await element.updateComplete;
-    expect(shown(element)).toEqual(["06:10", "2", "meets the express"]);
+    expect(shown(element)).toEqual(["06:10", "b.A", ""]);
   });
 
   it("asks for the entry to be deleted, without asking the person first", async () => {
@@ -643,15 +642,9 @@ describe("tc-entry", () => {
       expect(field(await opened({ ...GOODS, to: ["b", "c.A"] }), "to")!.value).toBe("b, c.A");
     });
 
-    it("is drawn after the time and before the dwell", async () => {
+    it("is drawn after the time and before the vias", async () => {
       const inputs = (await opened(GOODS)).renderRoot.querySelectorAll("sl-input");
-      expect([...inputs].map((input) => input.className)).toEqual([
-        "at",
-        "to",
-        "via",
-        "dwell",
-        "description",
-      ]);
+      expect([...inputs].map((input) => input.className)).toEqual(["at", "to", "via"]);
     });
 
     it("is not drawn on a turn-round", async () => {
@@ -704,7 +697,7 @@ describe("tc-entry", () => {
     it("says nothing once the next field is changed", async () => {
       const element = await opened(GOODS);
       await typed(element, "to", "z");
-      await typed(element, "description", "meets the local");
+      await typed(element, "at", "06:10");
       expect(refusal(element)).toBeNull();
     });
 
@@ -796,7 +789,7 @@ describe("tc-entry", () => {
     it("says nothing once the next field is changed", async () => {
       const element = await routed(GOODS);
       await typed(element, "via", "z");
-      await typed(element, "description", "meets the local");
+      await typed(element, "at", "06:10");
       expect(refusal(element)).toBeNull();
     });
   });
@@ -893,7 +886,7 @@ describe("tc-requests with a row tapped", () => {
     const part = parts(element)[1]!;
     await part.updateComplete;
     expect(part.entry).toEqual(GOODS);
-    expect(shown(part)).toEqual(["06:02", "2", "meets the express"]);
+    expect(shown(part)).toEqual(["06:02", "b.A", ""]);
   });
 
   it.each([
@@ -1023,8 +1016,8 @@ describe("tc-requests with a row tapped", () => {
     const element = await list();
     const seen = asked(element);
     await tap(element, 4);
-    await typed(parts(element)[4]!, "description", "last train");
-    expect(seen).toEqual([{ was: LATER, now: { ...LATER, description: "last train" } }]);
+    await typed(parts(element)[4]!, "at", "06:40");
+    expect(seen).toEqual([{ was: LATER, now: { ...LATER, at: "06:40" } }]);
   });
 
   it("keeps the row open while the scheduler's row changes what became of the entry", async () => {
@@ -1036,7 +1029,7 @@ describe("tc-requests with a row tapped", () => {
   });
 
   /** The open part of the row at `at`, drawn, with `words` typed in its
-   *  description and the field not left. */
+   *  time and the field not left. */
   async function described(
     element: TcRequests,
     at: number,
@@ -1045,7 +1038,7 @@ describe("tc-requests with a row tapped", () => {
     await tap(element, at);
     const part = parts(element)[at]!;
     await part.updateComplete;
-    return { part, input: typing(part, "description", words) };
+    return { part, input: typing(part, "at", words) };
   }
 
   /** Whether `input` is the field a key would go to. */
@@ -1057,7 +1050,7 @@ describe("tc-requests with a row tapped", () => {
   it("keeps what a person is typing while the scheduler's row changes another entry", async () => {
     const element = await list();
     const seen = asked(element);
-    const { part, input } = await described(element, 4, "meets the exp");
+    const { part, input } = await described(element, 4, "06:40");
 
     // The express arrives.
     element.timetable = loaded(
@@ -1069,20 +1062,20 @@ describe("tc-requests with a row tapped", () => {
     await part.updateComplete;
     expect(open(element)).toEqual([4]);
     expect(parts(element)[4]).toBe(part);
-    expect(input.value).toBe("meets the exp");
+    expect(input.value).toBe("06:40");
     expect(focused(part, input)).toBe(true);
     expect(seen).toEqual([]);
 
     // The field is left: the change asks with the words typed.
     input.dispatchEvent(new Event("sl-change", { bubbles: true }));
-    expect(seen).toEqual([{ was: LATER, now: { ...LATER, description: "meets the exp" } }]);
+    expect(seen).toEqual([{ was: LATER, now: { ...LATER, at: "06:40" } }]);
   });
 
   /** An entry added before it in the timetable puts the open row one place
    *  down. */
   it("keeps the open row's fields and the words in them when an entry is added above it", async () => {
     const element = await list();
-    const { part, input } = await described(element, 4, "meets the exp");
+    const { part, input } = await described(element, 4, "06:40");
     element.timetable = loaded(
       ENTRIES[0]!,
       { entry: { at: "06:01", train: "express", to: ["c.A"] }, state: "later", round: 0 },
@@ -1092,14 +1085,14 @@ describe("tc-requests with a row tapped", () => {
     await part.updateComplete;
     expect(open(element)).toEqual([5]);
     expect(parts(element)[5]).toBe(part);
-    expect(input.value).toBe("meets the exp");
+    expect(input.value).toBe("06:40");
     expect(focused(part, input)).toBe(true);
   });
 
   /** The entry's row becomes its request's row. */
   it("keeps the open row's fields and the words in them when its entry goes out", async () => {
     const element = await list();
-    const { part, input } = await described(element, 4, "meets the exp");
+    const { part, input } = await described(element, 4, "06:40");
     element.timetable = loaded(...ENTRIES.slice(0, 4), {
       entry: LATER,
       state: "out",
@@ -1111,18 +1104,18 @@ describe("tc-requests with a row tapped", () => {
     expect(rows(element)[2]!.dataset.id).toBe("l1");
     expect(open(element)).toEqual([2]);
     expect(parts(element)[2]).toBe(part);
-    expect(input.value).toBe("meets the exp");
+    expect(input.value).toBe("06:40");
     expect(focused(part, input)).toBe(true);
   });
 
   /** A tap that does not take the focus from the field leaves it in use. */
   it("opens another row with its entry's values, whatever is typed in the row before", async () => {
     const element = await list();
-    await described(element, 4, "meets the exp");
+    await described(element, 4, "06:40");
     await tap(element, 3);
     const part = parts(element)[3]!;
     await part.updateComplete;
-    expect(shown(part)).toEqual(["06:10", null, ""]);
+    expect(shown(part)).toEqual(["06:10", null, null]);
   });
 
   /** Enter in the time field asks for the change and leaves the focus there. */
@@ -1153,7 +1146,7 @@ describe("tc-requests with a row tapped", () => {
     await typed(parts(element)[4]!, "at", "06:00");
     // Nothing has moved: the scheduler has not said so.
     expect(open(element)).toEqual([4]);
-    expect(shown(parts(element)[4]!)).toEqual(["06:30", "0", ""]);
+    expect(shown(parts(element)[4]!)).toEqual(["06:30", "c.B", ""]);
 
     const moved = { ...LATER, at: "06:00" };
     element.timetable = loaded({ entry: moved, state: "held", round: 0 }, ...ENTRIES.slice(0, 4));
@@ -1161,12 +1154,12 @@ describe("tc-requests with a row tapped", () => {
     expect(open(element)).toEqual([3]);
     const part = parts(element)[3]!;
     await part.updateComplete;
-    expect(shown(part)).toEqual(["06:00", "0", ""]);
+    expect(shown(part)).toEqual(["06:00", "c.B", ""]);
 
     // The next change names the entry as the row now lists it.
     const seen = asked(element);
-    await typed(part, "dwell", "3");
-    expect(seen).toEqual([{ was: moved, now: { ...moved, dwell: 3 } }]);
+    await typed(part, "at", "06:05");
+    expect(seen).toEqual([{ was: moved, now: { ...moved, at: "06:05" } }]);
   });
 
   it("closes the row at Delete", async () => {
@@ -1297,11 +1290,9 @@ describe("the run view's open row", () => {
    *  `ended`. */
   it.each([
     [1, "at", "06:10", GOODS, { ...GOODS, at: "06:10" }],
-    [1, "dwell", "5", GOODS, { ...GOODS, dwell: 5 }],
-    [1, "description", "meets the local", GOODS, { ...GOODS, description: "meets the local" }],
+    [1, "to", "a.B", GOODS, { ...GOODS, to: ["a.B"] }],
+    [1, "via", "a.A", GOODS, { ...GOODS, via: [["a.A"]] }],
     [5, "at", "06:03", ENDED, { ...ENDED, at: "06:03" }],
-    [5, "dwell", "1", ENDED, { ...ENDED, dwell: 1 }],
-    [3, "description", "runs round", TURN, { ...TURN, description: "runs round" }],
   ] as const)(
     "writes one entry_wanted for row %i with `%s` changed to %j",
     async (at, name, words, was, now) => {
@@ -1313,8 +1304,8 @@ describe("the run view's open row", () => {
 
   /** The scheduler drops a `was` that leaves out a via the entry has. */
   it.each([
-    ["dwell", "4", { dwell: 4 }],
-    ["description", "the loop", { description: "the loop" }],
+    ["at", "06:40", { at: "06:40" }],
+    ["to", "a.B", { to: ["a.B"] }],
   ] as const)("writes `was` and `now` with the entry's via for `%s` changed", async (name, words, change) => {
     const { shell, element } = await serving();
     const via = [["a"], ["b.A"]];
@@ -1344,8 +1335,6 @@ describe("the run view's open row", () => {
   it.each([
     ["at", "soon"],
     ["at", "25:00"],
-    ["dwell", "-1"],
-    ["dwell", "1.5"],
   ] as const)("writes nothing for `%s` typed as %j", async (name, words) => {
     const { element } = await serving();
     await typed(await part(element, 1), name, words);
@@ -1375,18 +1364,18 @@ describe("the run view's open row", () => {
   it("writes nothing for words being typed when the scheduler's row arrives, and the change when the field is left", async () => {
     const { shell, element } = await serving();
     const opened = await part(element, 4);
-    const input = typing(opened, "description", "last train");
+    const input = typing(opened, "at", "06:40");
     const [ended, express, ...rest] = RUNNING.entries;
     await said(shell, "tc49/schedule/state/timetable", {
       ...RUNNING,
       entries: [ended, { ...express, state: "ended", ended: 130 }, ...rest],
     });
     await opened.updateComplete;
-    expect(input.value).toBe("last train");
+    expect(input.value).toBe("06:40");
     expect(written()).toEqual([]);
     input.dispatchEvent(new Event("sl-change", { bubbles: true }));
     expect(written()).toEqual([
-      { topic: ENTRY_WANTED, payload: { was: LATER, now: { ...LATER, description: "last train" } } },
+      { topic: ENTRY_WANTED, payload: { was: LATER, now: { ...LATER, at: "06:40" } } },
     ]);
   });
 
