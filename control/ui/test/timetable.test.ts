@@ -223,7 +223,7 @@ describe("the start cells", () => {
   }
 
   it("name the block trains names in starting with no stop", () => {
-    const lies = new Map([["goods", { at: "a", facing: "A-to-B", leading: "head" }]]);
+    const lies = new Map<string, TrainStart>([["goods", { at: "a", facing: "A-to-B", leading: "head" }]]);
     const cells = starts(timetable("starting"), [{ train: "goods", block: "a" }], lies);
     expect([...cells]).toEqual([
       ["goods", { block: "a", state: "met" }],
@@ -247,13 +247,13 @@ describe("the start cells", () => {
     expect(starts(stopped, [], new Map()).get("goods")!.state).toBe("missed");
   });
 
-  it.each([
+  it.each<[string, string, TrainStart["leading"], string]>([
     ["as recorded", "B-to-A", "head", "met"],
     ["turned around, facing and leading end both opposite", "A-to-B", "rear", "met"],
     ["facing the other way led by the recorded end", "A-to-B", "head", "missed"],
     ["facing the recorded way led by the other end", "B-to-A", "rear", "missed"],
   ])("in the start block %s are %s", (_, facing, leading, state) => {
-    const lies = new Map([["goods", { at: "b", facing, leading }]]);
+    const lies = new Map<string, TrainStart>([["goods", { at: "b", facing, leading }]]);
     const cells = starts(timetable("stopped", STOP), [{ train: "goods", block: "b" }], lies);
     expect(cells.get("goods")!.state).toBe(state);
   });

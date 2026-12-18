@@ -2654,9 +2654,9 @@ def adr_0019_facing_turns_on_a_move(
       that block by its other end is outstanding (`Record.turns_out`). The
       grant still allows the facing change of the arrival. The grant of the
       move into the block allows no turn (#1518).
-    - In a timetable start block (#1509): the last
-      `tc49/schedule/state/timetable` row records the new facing for the
-      train at its start block. That is `stop.trains` where the row has
+    - In a timetable start block, when a request from Send to start blocks
+      completes (#2118): the last `tc49/schedule/state/timetable` row
+      records the new facing for the train at its start block. That is `stop.trains` where the row has
       `stop`, and the row's `trains` otherwise (`recorded_starts`, #1672).
     """
     if topic != FACING:

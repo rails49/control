@@ -128,15 +128,17 @@ It **loads** a timetable and **releases** its entries on the fast clock
   give it otherwise. A train `stop.trains` does not name has none while the
   row has `stop` (#1674). A train is in place when the allocation row names
   it in its start block, its `crossing` does not name it, and its facing
-  and leading end both match the record or are both the opposite (#2118).
+  and leading end both match the record or are both the opposite.
 - A person sends the trains to their start blocks on
   `tc49/schedule/timetable_to_start_wanted`, taken while a timetable is
   loaded and not `running`, once an allocation row was read. Each train on
   the layout that has a start block, is not in place and has no request in
   flight gets one request, composed as a drag is. Its `dest` is the one
-  arrival end that leaves the train pointing as recorded: where its leading
-  end is the recorded one, `<block>.A` for a recorded `A-to-B` and
-  `<block>.B` for `B-to-A`, and the other end where it is not. Nothing
+  arrival end that leaves the train pointing as recorded: where the end it
+  leads with as it leaves is the recorded one, `<block>.A` for a recorded
+  `A-to-B` and `<block>.B` for `B-to-A`, and the other end where it is not.
+  A train whose nose is at the buffer of a terminal block leaves led by its
+  other end, since it is turned as its move out is granted. Nothing
   follows a rejection or a cancellation. Where such a request completes and
   the train's leading end is not the recorded one, the train is turned as
   Turn around turns it, so its facing and leading end then match the
@@ -569,8 +571,8 @@ class Scheduler:
         where the store has no document of that name, and where the document
         does not read. What was loaded then stays loaded.
 
-        No train is sent or turned. The requests in flight are left alone,
-        and nothing follows those a Send to start blocks submitted.
+        The requests in flight are left alone, and nothing follows those a
+        Send to start blocks submitted.
         """
         if not release.loads(self._state):
             return
@@ -755,7 +757,7 @@ class Scheduler:
                 )
                 if sent and leaf == "request_completed" and train is not None:
                     self._publish_facing()  # the run carried, ahead of a turn
-                    self._led_as_recorded(train)
+                    self._turn_to_recorded_leading(train)
         self._publish_facing()
         self._settle()
 
@@ -1057,7 +1059,7 @@ class Scheduler:
         (`release.start_blocks`), is not in place (`release.in_place`) and
         has no request in flight is sent there by one request, composed as a
         drag is (`_drag`), to the end `_start_end` gives. The requests are
-        not entries. Where one completes, `_led_as_recorded` follows."""
+        not entries. Where one completes, `_turn_to_recorded_leading` follows."""
         if not wanted_to_start(payload) or not release.sends(self._state):
             return
         stands = self._stands()
@@ -1096,7 +1098,7 @@ class Scheduler:
         self._bus.publish(CLOCK_WANTED, {"time": self._state.clock})
         self._publish_timetable(self._store)
 
-    def _led_as_recorded(self, train: str) -> None:
+    def _turn_to_recorded_leading(self, train: str) -> None:
         """`train`, whose request from Send to start blocks completed,
         turned as `_turn` turns it where its leading end is not the one its
         start block records. Its facing and leading end then match the

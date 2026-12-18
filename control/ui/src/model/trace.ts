@@ -240,8 +240,7 @@ export function timetableStartWanted(): Frame {
 }
 
 /** A `timetable_to_start_wanted` frame: send each train of the loaded
- *  timetable that is not in place to its start block. It has no fields
- *  (#2118). */
+ *  timetable that is not in place to its start block. It has no fields. */
 export function timetableToStartWanted(): Frame {
   return { topic: TIMETABLE_TO_START_WANTED, payload: {} };
 }

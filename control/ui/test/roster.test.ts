@@ -306,7 +306,7 @@ describe("the Start column", () => {
 
   /** Send to start blocks sends such a train round (#2118). */
   it("is missed for a train in its start block pointing the other way", () => {
-    const lies = new Map([...LIES, ["mail", { at: "d", facing: "B-to-A", leading: "head" }]]);
+    const lies = new Map<string, TrainStart>([...LIES, ["mail", { at: "d", facing: "B-to-A", leading: "head" }]]);
     expect(starts(EVENING, PLACED, lies).get("mail")).toEqual({ block: "d", state: "missed" });
   });
 

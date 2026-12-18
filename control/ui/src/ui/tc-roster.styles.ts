@@ -20,7 +20,7 @@ import { columnHeading, dot, heading } from "./shared.styles.js";
  * tabular, being the one number. The start cell is in the hint colour where
  * the train is in place in its start block, and in red where it is not: off
  * the layout, in another block, crossing, or in its start block pointing the
- * other way (#2118). Rows are striped, with no rule between them.
+ * other way. Rows are striped, with no rule between them.
  *
  * A row is also something to pick up — a drag onto a block places the train
  * ([#170](https://github.com/rails49/control/issues/170)) — so it takes the

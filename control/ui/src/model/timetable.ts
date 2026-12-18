@@ -5,8 +5,9 @@
  *
  * No DOM. The scheduler says which timetable is loaded and what became of
  * each entry on `tc49/schedule/state/timetable` (BUS.md), and `timetableOf`
- * reads of that row what the page shows. An entry's `ended` is not read. Its `start`, its `repeat` and each entry's
- * `at` are in the time form `model/clock.ts` reads, `[<day>d]HH:MM`
+ * reads of that row what the page shows. An entry's `ended` is not read. Its
+ * `start`, its `repeat` and each entry's `at` are in the time form
+ * `model/clock.ts` reads, `[<day>d]HH:MM`
  * ([#1363](https://github.com/rails49/control/issues/1363)).
  *
  * `listRows` works out the list from that timetable and the dispatcher's
@@ -111,11 +112,11 @@ export interface Scheduled {
 }
 
 /** Where a train stands at a timetable's start: its block, its facing,
- *  `A-to-B` or `B-to-A`, and its leading end, `head` or `rear`. */
+ *  `A-to-B` or `B-to-A`, and its leading end. */
 export interface TrainStart {
   at: string;
   facing: string;
-  leading: string;
+  leading: "head" | "rear";
 }
 
 /** The loaded timetable, as `tc49/schedule/state/timetable` says it. */
@@ -508,8 +509,7 @@ export function followed(open: Opened | null, rows: readonly ListRow[]): Opened 
  *  it in, and whether it is in place there. `met`, it stands in that block
  *  with its facing and leading end both as recorded or both opposite, so it
  *  points the recorded way; `missed`, it is off the layout, in another block,
- *  crossing a transit, or in that block pointing the other way
- *  ([#2118](https://github.com/rails49/rails49/issues/2118)). */
+ *  crossing a transit, or in that block pointing the other way. */
 export interface Start {
   block: string;
   state: "met" | "missed";

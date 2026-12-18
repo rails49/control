@@ -2849,7 +2849,7 @@ def test_with_a_stop_the_row_s_trains_allow_no_turn(row: Payload) -> None:
 
 
 def test_an_unreachable_rejection_allows_no_turn_at_rest() -> None:
-    """The scheduler no longer turns a train after a rejection (#2118)."""
+    """A turn at rest after an `unreachable` rejection is reported."""
     said: Messages = [
         (REQUEST_SUBMITTED, {"id": "r1", "train": "t1", "dest": ["west_1.A"]}),
         (REQUEST_REJECTED, {"id": "r1", "reason": "unreachable"}),
