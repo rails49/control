@@ -3289,14 +3289,15 @@ def adr_0080_placed_into_a_free_block(
     `standing` names, or all of it before an allocation gives one
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
     Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
-    and the block it stands in (#1440)."""
+    and the block it stands in (#1440). Nor is another train's residue
+    (#2153)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
     train, block = placed.train, placed.block
     lines: list[str] = []
     holder = record.locks.get(block)
-    if holder is not None and holder != train:
+    if holder is not None and holder != train and block not in record.residue:
         lines.append(f"{train} placed into {block}, which {holder} holds")
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
