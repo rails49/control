@@ -14,11 +14,13 @@ from bus.bus import InProcessBus, Payload
 
 from tests.layout.railroad import (
     DEVICE_TRACK,
+    TAKEN,
     align,
     build,
     commanded,
     energised,
     faces,
+    heard,
     move,
     reads,
     removed,
@@ -99,8 +101,8 @@ def test_a_train_with_a_move_in_flight_is_stopped_and_its_move_forgotten() -> No
 
 def test_a_manual_train_is_stopped_the_same_way() -> None:
     """A train in a throttle is a person's to drive, but a train off the
-    layout is nobody's: the panel drops the throttle, and this writes the
-    zero the lever would otherwise have left standing."""
+    layout is nobody's: this writes the zero the lever would otherwise have
+    left standing."""
     bus, _app = build()
     energised(bus)
     stand(bus, "single", "up_w")
@@ -112,6 +114,25 @@ def test_a_manual_train_is_stopped_the_same_way() -> None:
     removed(bus, "single")
 
     assert speeds(written) == [("3", 0.0)]
+
+
+def test_the_throttle_holding_the_train_lets_go_of_it() -> None:
+    """`state/taken` goes out without the train, and the throttle's lever is
+    refused as for a train it does not hold, the train placed again too."""
+    bus, _app = build()
+    energised(bus)
+    stand(bus, "single", "up_w")
+    faces(bus, single="up_w.A-to-B")
+    takes(bus, "single")
+    said = heard(bus, TAKEN)
+
+    removed(bus, "single")
+    stand(bus, "single", "up_w")
+    written = told(bus)
+    turns(bus, "single", 100)
+
+    assert [payload["taken"] for _topic, payload in said][-1] == {}
+    assert speeds(written) == []
 
 
 def test_a_train_with_no_addressed_car_writes_nothing() -> None:

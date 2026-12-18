@@ -84,6 +84,7 @@ from tc49.lib.payload import (
     reported_sensor,
     shown_aspects,
     supply,
+    train_joined,
     wanted_driving,
     wanted_function,
     wanted_settings,
@@ -123,6 +124,7 @@ FUNCTION_WANTED = "tc49/layout/function_wanted"
 SETTINGS_WANTED = "tc49/layout/settings_wanted"
 PLACED = "tc49/dispatch/train_placed"
 REMOVED = "tc49/dispatch/train_removed"
+JOINED = "tc49/dispatch/train_joined"
 ASPECTS = "tc49/dispatch/state/aspects"
 MOVING = "tc49/dispatch/state/moving"
 ALLOCATION = "tc49/dispatch/state/allocation"
@@ -400,6 +402,7 @@ class LayoutInterface:
         self._subscribe(SETTINGS_WANTED, self._on_settings_wanted)
         self._subscribe(PLACED, self._on_placed)
         self._subscribe(REMOVED, self._on_removed)
+        self._subscribe(JOINED, self._on_joined)
         bus.publish(RAILROAD, {"name": layout.name, BUILT: built})
         # Before the device rows are subscribed: a supply row a bus that
         # outlived this app hands back then replaces this `off`.
@@ -1160,14 +1163,8 @@ class LayoutInterface:
         """The train's throttle lets go of it. In `automatic`, one running mid-move
         goes on at the speed last asked of it where that is not above its limit:
         given the limit it would lurch (ADR-0101, decision 6)."""
-        if self._taken.pop(train, None) is None:
+        if not self._release(train):
             return
-        self._levered.discard(train)
-        self._end_wait(train)
-        self._momentum.release_brake(train)
-        self._momentum.shunt(train, False)
-        self._publish_taken()
-        self._unhold(train)
         if self._driving != AUTOMATIC or train in self._joining:
             self._stop(train)
             return
@@ -1186,6 +1183,19 @@ class LayoutInterface:
             self._momentum.to_limit(train, limit)
             return
         self._take_up(train)
+
+    def _release(self, train: str) -> bool:
+        """The train's throttle lets go of it, no speed written. Whether one
+        held it."""
+        if self._taken.pop(train, None) is None:
+            return False
+        self._levered.discard(train)
+        self._end_wait(train)
+        self._momentum.release_brake(train)
+        self._momentum.shunt(train, False)
+        self._publish_taken()
+        self._unhold(train)
+        return True
 
     def _take_up(self, train: str) -> None:
         """Give the train the speed its move gives, or stop it. Over dead rails it
@@ -1438,16 +1448,33 @@ class LayoutInterface:
         self._publish_overdue()
 
     def _on_removed(self, topic: str, payload: Payload) -> None:
-        """The train is told `0.0` whatever the power and whoever holds it: its
-        decoder keeps the last speed it was told."""
+        """The train is told `0.0` whatever the power, and a throttle holding it
+        lets go: its decoder keeps the last speed it was told."""
         train = named_train(payload)
         if train is None:
             return
         self._position.pop(train, None)
         self._end_wait(train)
         self._forget(train)
+        self._release(train)
         self._stop(train)
         self._publish_overdue()
+
+    def _on_joined(self, topic: str, payload: Payload) -> None:
+        """The joining train's entry replaced by the roster read again, and the
+        train joined forgotten (#2136). A store that does not answer leaves the
+        roster as it was."""
+        joined = train_joined(payload)
+        if joined is None or self._reread is None:
+            return
+        read = self._reread()
+        if read is None:
+            return
+        trains = dict(self._roster.trains)
+        trains.pop(joined.joined, None)
+        if joined.train in read.trains:
+            trains[joined.train] = read.trains[joined.train]
+        self._roster = replace(self._roster, trains=trains)
 
     def _forget(self, train: str) -> None:
         """Drop every move held for the train, with any withdrawal, unanswered."""
