@@ -24,6 +24,16 @@ export interface LookGapMoveDetail {
   readonly y: number;
 }
 
+/**
+ * What `look-edit` carries: the words typed. A listener that refuses them
+ * calls `preventDefault()` and may set `reason`, which the cell shows under
+ * them.
+ */
+export interface LookEditDetail {
+  readonly words: string;
+  reason: string;
+}
+
 export function fire<T>(el: HTMLElement, type: string, detail: T) {
   el.dispatchEvent(new CustomEvent<T>(type, { detail, bubbles: true, composed: true }));
 }
@@ -37,6 +47,7 @@ interface LookEventMap {
   'look-view': CustomEvent<LookViewDetail>;
   'look-power': CustomEvent<LookPowerDetail>;
   'look-gap-move': CustomEvent<LookGapMoveDetail>;
+  'look-edit': CustomEvent<LookEditDetail>;
 }
 
 declare global {
