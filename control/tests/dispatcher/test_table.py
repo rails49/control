@@ -1125,9 +1125,8 @@ def test_placing_a_train_back_on_its_own_residue() -> None:
 
 
 def test_placing_another_train_on_residue_takes_its_lock() -> None:
-    """The residue is no claim (#2153): the placed train takes the block as
-    its standing lock, and the removed train gives up the block and T1, kept
-    for that block alone, after the placement."""
+    """`u` takes the block as its standing lock (#2153), and `t` gives up
+    the block and T1, kept for that block alone, after the placement."""
     table, _ = opening(reading(residue(), "dn_w.A", False)[0])
     assert table.free("yard_w", "u")
 

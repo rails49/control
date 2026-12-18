@@ -358,7 +358,8 @@ class Table:
         return None
 
     def free(self, block: str, train: str | None = None) -> bool:
-        """Whether nothing at all has a claim on `block`.
+        """Whether nothing has a claim on `block` that a placement there
+        must respect.
 
         Both claims a route carries, not just the stronger one: a resource is
         **committed** when it is on a route the dispatcher has chosen and not
@@ -378,10 +379,9 @@ class Table:
         claim: not its route, and not the block it stands in, where placing
         it ends its requests and leaves it standing (#1440). A block it still
         holds as residue of its own removal is free to it too (ADR-0069):
-        putting it back there is the person saying the loco never left, and so
-        is another train's residue: the person is saying what stands there
-        (#2153). What is left is another train's claim, which a placement may
-        not walk into.
+        putting it back there is the person saying the loco never left.
+        Another train's residue is free as well (#2153). What is left is
+        another train's claim, which a placement may not walk into.
         """
         holder = self.locks.get(block)
         if holder is not None and holder != train and block not in self.residue:
@@ -950,9 +950,9 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     block it still holds as residue of its own removal becomes its standing
     lock (ADR-0069), and a transit kept for that block alone opens after the
     placement, having nothing left to wait for. Another train's residue
-    becomes its standing lock as well, and that train gives up the block, and
-    a transit it kept for that block alone, in one `Opened` after the
-    placement (#2153). Whatever it was crossing, it
+    becomes its standing lock too: that train gives up the block and any
+    transit kept for it alone, in one `Opened` last (#2153). Whatever it was
+    crossing, it
     is not crossing it now. Placed in the block it stands in, it keeps that
     block's lock (#1440).
 
@@ -966,7 +966,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     )
     new = _copied(released)
     new.residue.discard(block)
-    taken = (
+    given_up = (
         []
         if holder is None or holder == train
         else _open(new, holder, [block, *_spent(new, holder)])
@@ -984,7 +984,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     )
     effects.append(Placed(train, block))
     effects += _open(new, train, _spent(new, train))
-    return new.table(), effects + taken
+    return new.table(), effects + given_up
 
 
 def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:

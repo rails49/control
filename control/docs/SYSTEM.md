@@ -1348,8 +1348,8 @@ lifting it off are the same act with a different destination. The train leaves
 `lock_released`, except each block a detector last read occupied: that stays
 held by the train until it reads clear, and the transit it was crossing stays
 until both its blocks have opened. That clear reading is explained and releases
-the block. The removed train, or any other, may be put into a block it
-still holds, and takes its lock
+the block. Any train may be put into a block a removed train still holds,
+and takes its lock
 ([#2153](https://github.com/rails49/rails49/issues/2153)). The scheduler drops its facing on it and the layout
 interface forgets it.
 
