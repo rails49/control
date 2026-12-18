@@ -37,6 +37,7 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/take_wanted`, `tc49/layout/throttle_alive`,
 `tc49/layout/throttle_wanted`, `tc49/layout/function_wanted`,
 `tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
+`tc49/dispatch/train_joined`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
 `tc49/dispatch/state/allocation`, read once as it starts,
 `tc49/schedule/state/facing`, `tc49/occupancy/state/block_lengths`,
@@ -995,7 +996,10 @@ and a decoder in a hand keeps the last speed it was told. So `train_removed`
 writes `0.0` to every addressed car of the train, held by a throttle or not and
 whatever the power, and forgets any move of that train in flight: its later
 readings write no speed for it, and the block behind reads clear on its own
-detectors like any other. The train leaves `state/overdue`.
+detectors like any other. The train leaves `state/overdue`. A throttle that
+holds the train lets go of it: `state/taken` no longer names it, and a later
+lever from that throttle is dropped as from one that does not hold it, the
+train placed again too.
 
 ### Placement
 
@@ -1033,6 +1037,24 @@ how every end of a join reaches this app. A throttle's `shunting` then works as
 it does for any train. A move with no `join`, or `join: false`, is handled as
 the rest of this page says.
 
+### Joined
+
+At "joined" (GLOSSARY.md, **Join**,
+[#2136](https://github.com/rails49/rails49/issues/2136)) the events reach this
+app in this order: `train_removed` for the train joined, then
+`tc49/dispatch/train_joined` `{train, joined, block}`, then `train_placed` for
+the joining train. The removal stops the train joined and lets go of it as
+*Removal* says.
+
+On `train_joined` this app reads the roster again, one attempt as at a
+placement, and replaces its copy of `train` with the one read. It forgets
+`joined`. This is the one case where it replaces a train it already has. From
+then on a traction write for the train goes to every addressed car of the
+joined list, each by its own orientation and speed curve, and the train's
+maximum speed and rates come from the joined list. A store that does not
+answer leaves the copy it had, and the app says so on its log. No other event
+reads the roster for a train this app has.
+
 ## Who drives, and a person's throttle
 
 The railroad has one **driving mode**, `manual` or `automatic`, and at most one
@@ -1069,7 +1091,8 @@ is dropped to the trace: the last take does not win. A take by a throttle
 already holding another train releases that train first, as `null` would
 ([ADR-0089](../adr/0089-a-throttle-holds-one-train.md)). `throttle: null` releases
 the train whoever holds it, which is also a panel's force release; a frame with
-no `throttle` at all is dropped. This app states who holds which on
+no `throttle` at all is dropped. `train_removed` releases the train too
+(*Removal* above). This app states who holds which on
 `tc49/layout/state/taken`, empty at startup. A throttle publishes
 `tc49/layout/throttle_alive` once a second while it holds a train, and this app
 releases every train of a throttle it has not heard for 5 s by default
@@ -1268,7 +1291,7 @@ not a wheel, and the row waits for the supply.
 
 Besides the build's writes below, nothing else writes a function row, with one
 exception: when this app lets go of a train (a release, `take_wanted` with
-`throttle: null`, a silent throttle), each of the train's **momentary**
+`throttle: null`, a silent throttle, `train_removed`), each of the train's **momentary**
 functions that `state/functions` says is on is written off, on each row a press
 of its name writes that is on ([#998](https://github.com/rails49/control/issues/998)).
 Nobody holds its button any more, so the off its throttle sends later is
