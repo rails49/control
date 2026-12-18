@@ -21,6 +21,7 @@ from tc49.layout.momentum import SHUNTING_SPEED_KMH
 from tc49.lib.layout import Layout
 from tests.layout.railroad import (
     ALIGN,
+    ALLOCATION,
     ASPECTS,
     BENCH_MAX_KMH,
     FORCED_STOPS,
@@ -111,6 +112,21 @@ class Rig:
         self.bus.publish(ALIGN, {"connection": "wx", "transit": "t", "points": []})
         self.bus.drain()
         move(self.bus, TRAIN, "wx", "t", "x", last=True, join=join)
+
+    def lists(self, granted: bool) -> None:
+        """`state/allocation` listing `single`'s join, its last move granted
+        where `granted`."""
+        request = {"id": "g1", "train": TRAIN, "join": "ore"}
+        self.bus.publish(
+            ALLOCATION,
+            {
+                "trains": {TRAIN: "w"},
+                "crossing": {},
+                "occupied": {},
+                "requests": [{**request, "join_granted": True} if granted else request],
+            },
+        )
+        self.bus.drain()
 
     def wrote(self) -> list[tuple[str, float]]:
         return speeds(self.written)
@@ -228,3 +244,36 @@ def test_after_the_train_is_placed_its_throttle_takes_it_out_of_shunting() -> No
     turns(rig.bus, TRAIN, 0.0, shunting=False)
 
     assert rig.row()["shunting"] is False
+
+
+@pytest.mark.parametrize("granted", [True, False])
+def test_the_join_lasts_while_the_allocation_says_its_last_move_is_granted(
+    granted: bool,
+) -> None:
+    """A join cancelled `no_join`, or revoked at a restart of the dispatcher,
+    ends with no placement."""
+    rig = Rig()
+    rig.crosses()
+    takes(rig.bus, TRAIN)
+    rig.lists(granted)
+    turns(rig.bus, TRAIN, 0.0, shunting=False)
+
+    assert rig.row()["shunting"] is granted
+
+
+def test_a_join_ended_with_no_placement_has_the_far_sensor_stop_a_held_train() -> None:
+    rig = Rig(MANUAL)
+    rig.crosses()
+    takes(rig.bus, TRAIN)
+    turns(rig.bus, TRAIN, BENCH_MAX_KMH)
+    rig.lists(False)
+    rig.runs(2.0)
+    reads(rig.bus, "x.A", "occupied")
+    rig.runs(2.0)
+    reads(rig.bus, "w.B", "clear")
+    rig.runs(2.0)
+    reads(rig.bus, "x.B", "occupied")
+    rig.runs(3.0)
+
+    assert rig.wrote()[-1] == ("3", 0.0)
+    assert rig.bus.last_values[FORCED_STOPS]["trains"] != []

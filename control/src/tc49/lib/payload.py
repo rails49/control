@@ -1899,6 +1899,26 @@ def listed_requests(payload: object) -> dict[str, str] | None:
     return listed
 
 
+def granted_joins(payload: object) -> frozenset[str] | None:
+    """The trains whose join's last move a `tc49/dispatch/state/allocation`
+    value says is granted (`join_granted`), or None where the value has no
+    `requests` list."""
+    if not isinstance(payload, dict):
+        return None
+    requests = cast(dict[str, object], payload).get("requests")
+    if not isinstance(requests, list):
+        return None
+    granted: set[str] = set()
+    for one in cast(list[object], requests):
+        train = named_train(one)
+        if (
+            train is not None
+            and cast(dict[str, object], one).get("join_granted") is True
+        ):
+            granted.add(train)
+    return frozenset(granted)
+
+
 def _occupying(stated: dict[object, object]) -> dict[str, tuple[str, ...]]:
     """What each train occupies, per train and per entry: an entry that is no
     string costs itself, and a train whose value is no list costs that train."""
