@@ -164,15 +164,13 @@ describe("tc-requests", () => {
 
   /** The list is a table (#1393): the same columns with a timetable or
    *  without, the action's unlabelled. */
-  it("heads its columns Time, Train, To, Dwell, Description and State", async () => {
+  it("heads its columns Time, Train, To and State", async () => {
     const element = await list(ROWS);
     const headings = [...element.renderRoot.querySelectorAll(".columns > *")];
     expect(headings.map((cell) => cell.textContent!.trim())).toEqual([
       "Time",
       "Train",
       "To",
-      "Dwell",
-      "Description",
       "State",
       "",
     ]);
@@ -187,8 +185,6 @@ describe("tc-requests", () => {
       "Time",
       "Train",
       "To",
-      "Dwell",
-      "Description",
       "State",
       "",
     ]);
@@ -197,12 +193,23 @@ describe("tc-requests", () => {
     expect(hint.previousElementSibling!.classList.contains("columns")).toBe(true);
   });
 
-  it("leaves Time, Dwell and Description empty on a request's row", async () => {
+  it("leaves Time empty on a request's row", async () => {
     const element = await list(ROWS);
     const row = element.renderRoot.querySelector("li")!;
-    expect(
-      [".time", ".dwell", ".description"].map((cell) => row.querySelector(cell)!.textContent!.trim()),
-    ).toEqual(["", "", ""]);
+    expect(row.querySelector(".time")!.textContent!.trim()).toBe("");
+  });
+
+  /** The document keeps both, and the list does not show them (#2147). */
+  it("draws no Dwell or Description cell, with a timetable or without", async () => {
+    const element = await list(ROWS);
+    expect(element.renderRoot.querySelectorAll(".dwell, .description")).toHaveLength(0);
+    element.timetable = {
+      name: "evening", phase: "running", record: false, start: 21_600, repeat: 86_400, trains: {},
+      entries: [{ entry: { at: "06:30", train: "local", to: ["c.B"], dwell: 2, description: "meets" },
+        state: "later", round: 0 }],
+    };
+    await element.updateComplete;
+    expect(element.renderRoot.querySelectorAll(".dwell, .description")).toHaveLength(0);
   });
 
   /** The headings stay in view at the top of what scrolls, over the rows

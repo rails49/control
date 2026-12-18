@@ -2,7 +2,7 @@
 
 /**
  * A row of the timetable list (`ui/requests-row.ts`, #1393): its cells,
- * Time, Train, To, Dwell, Description, State and the action, and the "waits
+ * Time, Train, To, State and the action, and the "waits
  * for" line under a refused request. Each test draws one row into a table row of
  * its own and reads what a person sees.
  */
@@ -60,14 +60,12 @@ afterEach(() => {
 });
 
 describe("a row's cells", () => {
-  it("are Time, Train, To, Dwell, Description, State and the action, in that order", () => {
+  it("are Time, Train, To, State and the action, in that order", () => {
     const element = drawn({ entry: MEETS, state: "later" });
     expect([...element.children].map((part) => part.className)).toEqual([
       "time",
       "train",
       "way",
-      "dwell",
-      "description",
       "state",
       "action",
     ]);
@@ -75,16 +73,9 @@ describe("a row's cells", () => {
       "06:05",
       "goods",
       "→ b.A, c.B",
-      "2 min",
-      "meets the express",
       "later",
       "",
     ]);
-  });
-
-  it("leave Dwell and Description empty for an entry with neither", () => {
-    const element = drawn({ entry: { at: "06:30", train: "local", to: ["c.B"] }, state: "held" });
-    expect([cell(element, "dwell"), cell(element, "description")]).toEqual(["", ""]);
   });
 
   it("read turn in To for a turn-round", () => {
@@ -92,9 +83,9 @@ describe("a row's cells", () => {
     expect(cell(element, "way")).toBe("turn");
   });
 
-  it("read from → to for a request, with Time, Dwell and Description empty", () => {
+  it("read from → to for a request, with Time empty", () => {
     const element = drawn({ request: GOODS });
-    expect(words(element).slice(0, 6)).toEqual(["", "goods", "a.B → b.A", "", "", "waiting"]);
+    expect(words(element).slice(0, 4)).toEqual(["", "goods", "a.B → b.A", "waiting"]);
   });
 
   it("join several ends with a comma", () => {
@@ -117,16 +108,9 @@ describe("a row's cells", () => {
     expect(cell(element, "way")).toBe("→ c.B");
   });
 
-  it("give an out entry's request the entry's time, dwell and description", () => {
+  it("give an out entry's request the entry's time", () => {
     const element = drawn({ entry: MEETS, state: "out", request: GOODS });
-    expect(words(element).slice(0, 6)).toEqual([
-      "06:05",
-      "goods",
-      "a.B → b.A",
-      "2 min",
-      "meets the express",
-      "waiting",
-    ]);
+    expect(words(element).slice(0, 4)).toEqual(["06:05", "goods", "a.B → b.A", "waiting"]);
   });
 
   /** So a person can match a row to its train's route (#1410). */
