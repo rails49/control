@@ -7,7 +7,9 @@ import { lookTheme } from './theme.ts';
 
 /**
  * A cell that shows `value` and, on a click, becomes an `sl-input` holding
- * it, with the focus. `disabled`, a click does not open it.
+ * it, with the focus. `disabled`, a click does not open it. `label` names the
+ * input for a screen reader and is not shown. The input's text is 16px:
+ * Safari zooms the page into a field with smaller text when it takes the focus.
  *
  * Enter, Tab and blur raise a cancelable `look-edit` with the typed words,
  * unless they equal `value`; then it closes and raises nothing. Escape closes
@@ -20,6 +22,7 @@ import { lookTheme } from './theme.ts';
 export class LookEditCell extends LitElement {
   @property() value = '';
   @property({ type: Boolean, reflect: true }) disabled = false;
+  @property() label = '';
 
   @state() private typed: string | undefined;
   @state() private reason = '';
@@ -42,6 +45,19 @@ export class LookEditCell extends LitElement {
 
       :host([disabled]) {
         cursor: default;
+      }
+
+      sl-input {
+        --sl-input-font-size-small: var(--sl-font-size-medium);
+      }
+
+      sl-input::part(form-control-label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
 
       .reason {
@@ -95,6 +111,7 @@ export class LookEditCell extends LitElement {
     if (this.typed === undefined) return html`${this.value}`;
     return html`<sl-input
         size="small"
+        label=${this.label}
         .value=${this.typed}
         @sl-input=${(e: Event) => (this.typed = (e.target as SlInput).value)}
         @sl-blur=${this.raise}

@@ -2,7 +2,9 @@ import { LitElement } from 'lit';
 import '@shoelace-style/shoelace/dist/components/input/input.js';
 /**
  * A cell that shows `value` and, on a click, becomes an `sl-input` holding
- * it, with the focus. `disabled`, a click does not open it.
+ * it, with the focus. `disabled`, a click does not open it. `label` names the
+ * input for a screen reader and is not shown. The input's text is 16px:
+ * Safari zooms the page into a field with smaller text when it takes the focus.
  *
  * Enter, Tab and blur raise a cancelable `look-edit` with the typed words,
  * unless they equal `value`; then it closes and raises nothing. Escape closes
@@ -14,6 +16,7 @@ import '@shoelace-style/shoelace/dist/components/input/input.js';
 export declare class LookEditCell extends LitElement {
     value: string;
     disabled: boolean;
+    label: string;
     private typed;
     private reason;
     private input?;

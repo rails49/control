@@ -10,7 +10,9 @@ import '@shoelace-style/shoelace/dist/components/input/input.js';
 import { lookTheme } from './theme.js';
 /**
  * A cell that shows `value` and, on a click, becomes an `sl-input` holding
- * it, with the focus. `disabled`, a click does not open it.
+ * it, with the focus. `disabled`, a click does not open it. `label` names the
+ * input for a screen reader and is not shown. The input's text is 16px:
+ * Safari zooms the page into a field with smaller text when it takes the focus.
  *
  * Enter, Tab and blur raise a cancelable `look-edit` with the typed words,
  * unless they equal `value`; then it closes and raises nothing. Escape closes
@@ -38,6 +40,19 @@ let LookEditCell = class LookEditCell extends LitElement {
         cursor: default;
       }
 
+      sl-input {
+        --sl-input-font-size-small: var(--sl-font-size-medium);
+      }
+
+      sl-input::part(form-control-label) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
       .reason {
         margin-top: var(--sl-spacing-2x-small);
         color: var(--sl-color-danger-700);
@@ -49,6 +64,7 @@ let LookEditCell = class LookEditCell extends LitElement {
         super();
         this.value = '';
         this.disabled = false;
+        this.label = '';
         this.reason = '';
         this.addEventListener('click', () => this.open());
     }
@@ -92,6 +108,7 @@ let LookEditCell = class LookEditCell extends LitElement {
             return html `${this.value}`;
         return html `<sl-input
         size="small"
+        label=${this.label}
         .value=${this.typed}
         @sl-input=${(e) => (this.typed = e.target.value)}
         @sl-blur=${this.raise}
@@ -106,6 +123,9 @@ __decorate([
 __decorate([
     property({ type: Boolean, reflect: true })
 ], LookEditCell.prototype, "disabled", void 0);
+__decorate([
+    property()
+], LookEditCell.prototype, "label", void 0);
 __decorate([
     state()
 ], LookEditCell.prototype, "typed", void 0);

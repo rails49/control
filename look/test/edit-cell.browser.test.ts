@@ -1,4 +1,4 @@
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../dist/look.css';
 import '../src/index.ts';
@@ -181,6 +181,19 @@ describe('look-edit-cell', () => {
     cell.value = '06:25';
     await cell.updateComplete;
     expect(cell.shadowRoot!.textContent).toContain('06:25');
+  });
+
+  it('types in 16px text, so Safari does not zoom the page into it', async () => {
+    const cell = await mount('06:15');
+    await open(cell);
+    expect(getComputedStyle(focused()!).fontSize).toBe('16px');
+  });
+
+  it('names its input with its label for a screen reader', async () => {
+    const cell = await mount('06:15');
+    cell.label = 'Time';
+    await open(cell);
+    expect(page.getByRole('textbox', { name: 'Time' }).element()).toBe(focused());
   });
 
   it('does not open on a click while disabled', async () => {
