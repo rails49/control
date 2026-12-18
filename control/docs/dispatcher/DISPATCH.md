@@ -250,7 +250,9 @@ need different information:
   This stage is also where the payload is **read**, rather than trusted:
   anything at all can be published on the inbound topic and after the relay
   is deleted nothing stands in front of the dispatcher, so a train the
-  session does not have is answered `unknown_train`, a departure or arrival
+  session does not have is answered `unknown_train`, a train that lists no
+  cars `no_cars` (it holds a block and cannot move, so no route is locked for
+  it; with sensors or without), a departure or arrival
   block the layout does not have `unknown_block`, and a payload carrying a
   readable id that is otherwise not a request `malformed`. A via counts as an
   arrival end does: a `via` that is not a list of non-empty lists of block

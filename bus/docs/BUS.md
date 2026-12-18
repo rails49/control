@@ -1807,13 +1807,15 @@ payload is read defensively, and one that fails the read is dropped.
   `tc49.lib.rejection`. An entry that came from a via also carries `via`: the
   via's index in the request's `via`, from 0.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
-  `unknown_train`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
+  `unknown_train`, `no_cars`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
   `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
   the UI's copy of it is generated. `crossing` names a train listed in
   `crossing` on `state/allocation` with no request of its own, as a restart or
   a change of `without_sensors` leaves it. It is sent only while the railroad
   runs by its sensors, until a placement or a removal ends the entry
-  ([#1326](https://github.com/rails49/control/issues/1326)).
+  ([#1326](https://github.com/rails49/control/issues/1326)). `no_cars` names
+  a train on the roster that lists no cars: it holds a block and gets no
+  request. It is checked right after `unknown_train`, on any railroad.
 - `tc49/dispatch/request_completed` — `id`. Published when the train
   arrives, and also after an `arrival_wanted` the dispatcher accepts.
 - `tc49/dispatch/request_cancelled` — `id`; `reason`: enum `revoked`,
