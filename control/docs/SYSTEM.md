@@ -1426,9 +1426,16 @@ train's split mark
 ([#2127](https://github.com/rails49/rails49/issues/2127),
 [DISPATCH.md](dispatcher/DISPATCH.md#the-split-mark)). It takes the mark for a
 placed train with no move granted out of its block and drops anything else
-like any other gesture it cannot act on. The mark is cleared wherever the
-train gives up the block it was marked in, and `state/allocation` lists the
-marked trains in `split`.
+like any other gesture it cannot act on. `state/allocation` lists the marked
+trains in `split`. Wherever a marked train gives up the block it was marked
+in, the block passes to a new train with no cars, `<train> cars`, and the
+mark is cleared ([#2128](https://github.com/rails49/rails49/issues/2128),
+[DISPATCH.md](dispatcher/DISPATCH.md#the-split)). No `lock_released` names
+the block. `train_placed` names the new train and the block, and the
+scheduler and the layout interface read it as for a placement. The
+dispatcher asks the store to add the train with the call `python -m
+tc49.dispatcher` hands it, on a thread of its own, and the bench hands it
+none.
 
 **At every power value it publishes what the detectors dispute**
 ([#1154](https://github.com/rails49/control/issues/1154)), on `state/disputed`:
