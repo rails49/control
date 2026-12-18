@@ -71,6 +71,7 @@ from tc49.lib.payload import (
     command,
     desired_function,
     detected,
+    granted_joins,
     kept_allocation,
     kept_facing,
     kept_leading,
@@ -352,7 +353,8 @@ class LayoutInterface:
         # The trains driven since their last move was acted on, one running
         # then included.
         self._driven: set[str] = set()
-        # The trains on the last move of a join, until placed or removed.
+        # The trains on the last move of a join, until placed, removed, or no
+        # longer granted it on `state/allocation`.
         self._joining: set[str] = set()
         # The transit and block of each train's move taken back before it came.
         self._withdrawing: dict[str, tuple[str, str]] = {}
@@ -403,6 +405,7 @@ class LayoutInterface:
         self._subscribe(PLACED, self._on_placed)
         self._subscribe(REMOVED, self._on_removed)
         self._subscribe(JOINED, self._on_joined)
+        self._subscribe(ALLOCATION, self._on_allocation)
         bus.publish(RAILROAD, {"name": layout.name, BUILT: built})
         # Before the device rows are subscribed: a supply row a bus that
         # outlived this app hands back then replaces this `off`.
@@ -1475,6 +1478,15 @@ class LayoutInterface:
         if joined.train in read.trains:
             trains[joined.train] = read.trains[joined.train]
         self._roster = replace(self._roster, trains=trains)
+
+    def _on_allocation(self, topic: str, payload: Payload) -> None:
+        """A join that ended with no placement, cancelled or revoked, ends the
+        last move's treatment of its train."""
+        if not self._ordering.accepts(topic, payload):
+            return
+        granted = granted_joins(payload)
+        if granted is not None:
+            self._joining &= granted
 
     def _forget(self, train: str) -> None:
         """Drop every move held for the train, with any withdrawal, unanswered."""

@@ -39,7 +39,8 @@ this app throws what it is told and holds no table of its own.
 `tc49/layout/cv_wanted`, `tc49/dispatch/train_placed`, `tc49/dispatch/train_removed`,
 `tc49/dispatch/train_joined`,
 `tc49/dispatch/state/aspects`, `tc49/dispatch/state/moving`,
-`tc49/dispatch/state/allocation`, read once as it starts,
+`tc49/dispatch/state/allocation`, for where the trains stand as it starts
+and for which joins' last moves are granted,
 `tc49/schedule/state/facing`, `tc49/occupancy/state/block_lengths`,
 `tc49/curves/state/curve/<addr>`,
 `tc49/layout/sensor`, `tc49/layout/state/device/#`,
@@ -1032,9 +1033,11 @@ itself. The move waits for its points and is recorded like any other. Then:
 - A throttle that lets go leaves the train standing: `0.0` is written, in
   either mode.
 
-This lasts until `train_placed` or `train_removed` names the train, which is
-how every end of a join reaches this app. A throttle's `shunting` then works as
-it does for any train. A move with no `join`, or `join: false`, is handled as
+This lasts until `train_placed` or `train_removed` names the train, or until
+`state/allocation` lists no request for the train with `join_granted`: a join
+cancelled or revoked ends with no placement. A throttle's `shunting` then works
+as it does for any train, and the block's sensors stop the train as for any
+move this app does not drive. A move with no `join`, or `join: false`, is handled as
 the rest of this page says.
 
 ### Joined
