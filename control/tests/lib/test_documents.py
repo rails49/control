@@ -123,6 +123,17 @@ def test_the_decoders_are_what_the_measurements_wrote(url: str) -> None:
     assert documents.decoders() == {"11": written}
 
 
+def test_a_train_added_is_on_the_roster_once_the_call_returns(
+    url: str, root: Path
+) -> None:
+    """The dispatcher's call at a split (#2124): returned once the store
+    has written the train."""
+    client(url).add_train(RAILROAD, "ore cars")
+
+    added = AssetStore(root).roster(RAILROAD).trains["ore cars"]
+    assert added.cars == ()
+
+
 ONE = Measurement(
     "2026-12-02T20:14:05Z", 0.3, "forward", 707.7, "up_w", "up_w.A", 2.402, 1700, 4
 )
