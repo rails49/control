@@ -19,10 +19,11 @@ from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 
 from tc49.bench.runner import DEFAULT_K, Assembly, assemble_live, placement
-from tc49.dispatcher import Dispatcher, FullRoute
+from tc49.dispatcher import Dispatcher, FullRoute, Incremental
 from tc49.lib.layout import Layout
+from tc49.lib.roster import Colour, Roster, Train
 from tc49.lib.scenario import Scenario, TrainSpec
-from tests.harness import events, load, press, stock
+from tests.harness import events, load, press, stock, train
 
 REQUESTS = "tc49/dispatch/request_submitted"
 PLACEMENT_WANTED = "tc49/dispatch/placement_wanted"
@@ -462,3 +463,99 @@ def test_a_request_for_a_train_a_restart_left_crossing_is_answered() -> None:
 
     assert events(assembly.trace, "request_rejected", rid="freight_1-2") == []
     assert events(assembly.trace, "move_granted", rid="freight_1-2")
+
+
+def carless(**stood: TrainSpec) -> Assembly:
+    """`crossover-yard` with `freight_1` and `ore`, a train that lists no
+    cars, standing where `stood` puts them."""
+    layout, _roster, _ = load("crossover-yard/meet")
+    return assemble_live(layout, with_ore(), stood)
+
+
+def with_ore() -> Roster:
+    """`freight_1`, 1100 long, and `ore`, which lists no cars."""
+    return Roster(
+        "test", {"freight_1": train(1100), "ore": Train((), colour=Colour.ORANGE)}
+    )
+
+
+ORE: Payload = {
+    "id": "ore-1",
+    "train": "ore",
+    "depart": "yard_w.B",
+    "dest": ["yard_e.A"],
+}
+
+
+def listed(assembly: Assembly) -> list[object]:
+    picture = assembly.bus.last_values["tc49/dispatch/state/allocation"]
+    return [request["train"] for request in picture["requests"]]
+
+
+def test_a_request_for_a_train_with_no_cars_is_answered() -> None:
+    """A train that lists no cars holds a block and cannot move, so its
+    request is rejected `no_cars` and the list holds none for it (#2126)."""
+    assembly = carless(ore=TrainSpec("yard_w", "A-to-B"))
+
+    submit(assembly, ORE)
+
+    assert reason(assembly, "ore-1") == "no_cars"
+    assert listed(assembly) == []
+
+
+def test_no_cars_is_answered_while_the_railroad_runs_without_sensors() -> None:
+    assembly = carless(ore=TrainSpec("yard_w", "A-to-B"))
+    press(assembly, SETTINGS_WANTED, {"without_sensors": True})
+
+    submit(assembly, ORE)
+
+    assert reason(assembly, "ore-1") == "no_cars"
+    assert listed(assembly) == []
+
+
+def test_a_request_chained_after_a_no_cars_rejection_ends() -> None:
+    """The request chained after it names the same train, so admission
+    answers it `no_cars` too before it reads `after`: nothing waits."""
+    assembly = carless(ore=TrainSpec("yard_w", "A-to-B"))
+
+    submit(assembly, ORE)
+    submit(
+        assembly,
+        {"id": "ore-2", "train": "ore", "after": "ore-1", "dest": ["dn_w.A"]},
+    )
+
+    assert reason(assembly, "ore-2") == "no_cars"
+    assert listed(assembly) == []
+
+
+def test_no_cars_is_answered_for_a_train_learned_from_the_store() -> None:
+    """`ore` was made after the build: its placement reads the store's
+    roster, and its request is answered as for a train built with it."""
+    layout, _roster, _ = load("crossover-yard/meet")
+    built = stock(freight_1=1100)
+    store = with_ore()
+    bus = InProcessBus(Clock())
+    rejected: list[Payload] = []
+    bus.subscribe(
+        "tc49/dispatch/request_rejected", lambda _, payload: rejected.append(payload)
+    )
+    Dispatcher(
+        bus, layout, built, {}, Incremental(layout, DEFAULT_K), reread=lambda: store
+    )
+    bus.publish(PLACEMENT_WANTED, {"train": "ore", "block": "yard_w"})
+    bus.publish(REQUESTS, ORE)
+    bus.drain()
+
+    assert rejected == [{"id": "ore-1", "reason": "no_cars"}]
+    picture = bus.last_values["tc49/dispatch/state/allocation"]
+    assert picture["requests"] == []
+
+
+def test_a_train_with_cars_and_no_address_is_admitted() -> None:
+    """`freight_1`'s one car is hauled stock with no decoder: it is admitted
+    as before (#2126)."""
+    assembly = carless(freight_1=TrainSpec("yard_w", "A-to-B"))
+
+    submit(assembly, GOOD)
+
+    assert events(assembly.trace, "request_admitted", rid="freight_1-1")

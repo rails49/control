@@ -825,6 +825,11 @@ class Dispatcher:
         self._priority = {
             name: train.priority_key for name, train in roster.trains.items()
         }
+        # The trains that list no cars: each holds a block and gets no
+        # request (#2126).
+        self._carless = {
+            name for name, train in roster.trains.items() if not train.cars
+        }
         self._state = State(
             layout,
             roster.lengths(),
@@ -1003,6 +1008,9 @@ class Dispatcher:
             return
         if request.train not in self._state.roster:
             self._reject(rid, Reason.UNKNOWN_TRAIN)
+            return
+        if request.train in self._carless:
+            self._reject(rid, Reason.NO_CARS, request.train)
             return
         if request.after is not None and not self._follows_own(request):
             self._reject(rid, Reason.MALFORMED)
@@ -1440,6 +1448,8 @@ class Dispatcher:
             if name not in self._state.roster:
                 self._state.roster[name] = train.length
                 self._priority[name] = train.priority_key
+                if not train.cars:
+                    self._carless.add(name)
 
     def _judged(self, train: str, block: str) -> PlacementRefusal | None:
         """Why the train may not be put in the block, or None where it may:
