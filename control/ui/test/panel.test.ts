@@ -702,6 +702,23 @@ describe("request layers", () => {
     }
   });
 
+  it("says a train with no cars has none (#2126)", () => {
+    const model = panel();
+    placed(model);
+    feed(model, submitted, {
+      event: "request_rejected",
+      id: "t1-1",
+      reason: "no_cars",
+    });
+    expect(model.markers()[0]).toEqual({
+      id: "t1-1",
+      train: "t1",
+      at: "a.B",
+      role: "rejected",
+      note: "the train has no cars",
+    });
+  });
+
   it("clears a rejection when the train asks again", () => {
     const model = panel();
     placed(model);
