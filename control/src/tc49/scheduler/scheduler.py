@@ -414,12 +414,14 @@ class Scheduler:
     def _compose(self, payload: Payload) -> None:
         """A `request_wanted` gesture: the drag it names, composed and
         submitted (`_drag`), and told to the release rule, which adds it to
-        the loaded timetable as an entry where that records (#1352)."""
+        the loaded timetable as an entry where that records (#1352). A
+        gesture that names a train to join is not told: a timetable records
+        no join (#2133)."""
         wanted = gesture(payload)
         if wanted is None:
             return
-        request = self._drag(wanted.train, wanted.arrivals, wanted.vias)
-        if request is not None:
+        request = self._drag(wanted.train, wanted.arrivals, wanted.vias, wanted.join)
+        if request is not None and wanted.join is None:
             self._state = release.dragged(
                 self._state, wanted.train, wanted.arrivals, request, wanted.vias
             )
@@ -429,6 +431,7 @@ class Scheduler:
         train: str,
         arrivals: tuple[str, ...],
         vias: tuple[tuple[str, ...], ...] = (),
+        join: str | None = None,
     ) -> str | None:
         """A drag of `train` to `arrivals`, composed into the request it asks
         for and submitted. The id it was given, or None where the scheduler
@@ -446,6 +449,7 @@ class Scheduler:
         an entry's `to` write them, and so is each of `vias`. The request's
         `dest` and each of its `via` are block ends only, so a bare block is
         submitted as both of its ends (`_expand`). No `vias`, no `via`.
+        `join`, the train to join, is submitted unchanged; None, no `join`.
 
         The id carries this process's nonce, `<train>-<nonce>-<n>`, where the
         id of one of the scenario's requests is `<train>-<n>`: nothing a person
@@ -479,6 +483,8 @@ class Scheduler:
         event["dest"] = _expand(arrivals)
         if vias:
             event["via"] = [_expand(via) for via in vias]
+        if join is not None:
+            event["join"] = join
         if latest is not None:
             event["after"] = latest
         self._submit(event)

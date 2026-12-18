@@ -522,6 +522,47 @@ def test_an_entry_for_a_train_off_the_layout_is_skipped() -> None:
     assert [payload["train"] for payload in payloads(seen)] == ["freight_1"]
 
 
+def test_an_entry_for_a_train_since_removed_is_skipped() -> None:
+    """`express_2` was removed after the load, as a join removes the train it
+    picks up. The scheduler reads no roster (#2133)."""
+    first = Entry(at("06:02"), "express_2", ("dn_w",))
+    second = Entry(at("06:02"), "freight_1", ("dn_e",))
+    bus = running(Store(evening(first, second, trains=IN_PLACE)))
+    say(bus, "tc49/dispatch/train_removed", {"train": "express_2"})
+    allocation(bus, {"freight_1": "yard_w"})
+    seen = collect(bus, SUBMITTED)
+
+    clock(bus, "06:02")
+
+    assert states(bus) == ["skipped", "out"]
+    assert [payload["train"] for payload in payloads(seen)] == ["freight_1"]
+
+
+def test_with_record_on_a_join_is_submitted_and_adds_no_entry() -> None:
+    """A replay does not repeat a move the app cannot drive (#2133)."""
+    entry = Entry(at("06:02"), "freight_1", ("dn_e",))
+    store = Store(evening(entry, trains=IN_PLACE))
+    bus = running(store)
+    say(bus, RECORD_WANTED, {"record": True})
+    clock(bus, "06:01")
+    seen = collect(bus, SUBMITTED)
+
+    say(
+        bus,
+        "tc49/schedule/request_wanted",
+        {"train": "freight_1", "dest": ["up_e"], "join": "express_2"},
+    )
+
+    assert [(one["train"], one.get("join")) for one in payloads(seen)] == [
+        ("freight_1", "express_2")
+    ]
+    assert row(bus)["record"] is True
+    assert [one["train"] for one in entries(bus)] == ["freight_1"]
+    held = store.document("evening")
+    assert held is not None
+    assert held["entries"] == [{"at": "06:02", "train": "freight_1", "to": ["dn_e"]}]
+
+
 def test_with_record_off_a_persons_drag_during_a_run_adds_no_entry() -> None:
     """A load leaves Record off. Switched on, the drag is added and the
     document written."""

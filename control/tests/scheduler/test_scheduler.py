@@ -869,6 +869,52 @@ def test_a_gestures_vias_reach_the_request_each_a_list_of_ends() -> None:
     assert [p["via"] for _, p in seen] == [[["b.A", "b.B"], ["c.A", "d.A", "d.B"]]]
 
 
+def test_a_gestures_join_reaches_the_request_unchanged() -> None:
+    """`dest` names the block the train to join stands in, and a bare block
+    names both of its ends, as for any `dest` (#2133)."""
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+
+    gesture(bus, {"train": "freight_1", "dest": ["up_e"], "join": "express_2"})
+    gesture(bus, {"train": "express_2", "dest": ["dn_e"]})
+
+    assert [(p["dest"], p.get("join")) for _, p in seen] == [
+        (["up_e.A", "up_e.B"], "express_2"),
+        (["dn_e.A", "dn_e.B"], None),
+    ]
+    assert "join" not in seen[1][1]
+
+
+def test_a_gesture_whose_join_is_not_a_train_name_is_dropped() -> None:
+    bus = InProcessBus(Clock())
+    seen = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+
+    unreadable: list[object] = ["", 7, ["express_2"]]
+    for join in unreadable:
+        gesture(bus, {"train": "freight_1", "dest": ["up_e"], "join": join})
+    assert seen == []
+
+
+def test_a_join_cancelled_no_join_leaves_nothing_in_flight() -> None:
+    """The next gesture for the train is submitted with no `after` (#2133)."""
+    bus = InProcessBus(Clock())
+    submitted = collect(bus, "tc49/dispatch/request_submitted")
+    Scheduler(bus, yard(), seeded(), nonce=NONCE)
+    gesture(bus, {"train": "freight_1", "dest": ["up_e"], "join": "express_2"})
+
+    announce(
+        bus,
+        "request_cancelled",
+        {"id": submitted[-1][1]["id"], "reason": "no_join"},
+    )
+    gesture(bus, {"train": "freight_1", "dest": ["dn_e"]})
+
+    assert "after" not in submitted[-1][1]
+    assert submitted[-1][1]["depart"] is not None
+
+
 def test_a_gesture_with_no_via_or_an_empty_one_submits_no_via() -> None:
     bus = InProcessBus(Clock())
     seen = collect(bus, "tc49/dispatch/request_submitted")
