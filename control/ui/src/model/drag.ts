@@ -42,12 +42,15 @@ const TOUCH_REACH = 1;
 /** What a drop asks for: one block, and the ends the train may enter through
  *  — one for an outer third, both for the middle. `via` lists the vias marked
  *  on the way, in the order marked, each a block end or a bare block for
- *  either end; it is absent where none was marked. */
+ *  either end; it is absent where none was marked. `join` is the other train
+ *  standing in the block, where one is: the drop asks for both ends wherever
+ *  in the block it lands. */
 export interface Drop {
   train: string;
   block: string;
   dest: EndRef[];
   via?: string[];
+  join?: string;
 }
 
 interface Held {
@@ -121,12 +124,18 @@ export class Drag {
   }
 
   /** The pointer moved: `true` where what a drop would ask for has changed,
-   *  which is when the canvas has something new to draw. */
-  moved(drawing: Drawing, review: Review, point: Point): boolean {
+   *  which is when the canvas has something new to draw. `stood` is block →
+   *  the train standing there, as `state/allocation`'s `trains` says. */
+  moved(
+    drawing: Drawing,
+    review: Review,
+    point: Point,
+    stood: ReadonlyMap<string, string> = new Map(),
+  ): boolean {
     if (this.held === null) return false;
     this.held = { ...this.held, to: point };
     const was = this.proposal;
-    this.proposal = this.proposed(drawing, review, point);
+    this.proposal = this.proposed(drawing, review, point, stood);
     return (
       was?.block !== this.proposal?.block ||
       was?.dest.join() !== this.proposal?.dest.join()
@@ -135,9 +144,14 @@ export class Drag {
 
   /** The release: the request to submit, or `null` for a cancel. Either way
    *  the gesture is over. */
-  up(drawing: Drawing, review: Review, point: Point): Drop | null {
+  up(
+    drawing: Drawing,
+    review: Review,
+    point: Point,
+    stood: ReadonlyMap<string, string> = new Map(),
+  ): Drop | null {
     if (this.held === null) return null;
-    const drop = this.proposed(drawing, review, point);
+    const drop = this.proposed(drawing, review, point, stood);
     this.cancel();
     return drop;
   }
@@ -152,24 +166,29 @@ export class Drag {
 
   /** What a drop at `point` asks for: the block under it in thirds, or
    *  nothing on bare paper, or on one of the train's own blocks while no via
-   *  is marked. A mark on the block dropped on is left out. */
+   *  is marked. A mark on the block dropped on is left out. A block another
+   *  train stands in, as `stood` says, is asked for whole and names that
+   *  train to join. */
   private proposed(
     drawing: Drawing,
     review: Review,
     point: Point,
+    stood: ReadonlyMap<string, string>,
   ): Drop | null {
     if (this.held === null) return null;
     const block = blockAt(drawing, review, point);
     if (block === null) return null;
-    const dest = endsOf(drawing, block, point);
+    const other = stood.get(block);
+    const join = other === undefined || other === this.held.train ? {} : { join: other };
+    const dest = "join" in join ? [`${block}.A`, `${block}.B`] : endsOf(drawing, block, point);
     const via = this.marked
       .filter((marked) => marked.block !== block)
       .map(({ block, ends }) => (ends.length === 1 ? ends[0]! : block));
     if (via.length === 0) {
       if (this.held.own.includes(block)) return null;
-      return { train: this.held.train, block, dest };
+      return { train: this.held.train, block, dest, ...join };
     }
-    return { train: this.held.train, block, dest, via };
+    return { train: this.held.train, block, dest, via, ...join };
   }
 }
 
@@ -185,6 +204,9 @@ export interface Painted {
   drawing: Drawing;
   review: Review;
   blocks: Map<string, BlockView>;
+  /** block → the train standing there, as `state/allocation`'s `trains`
+   *  says. */
+  stood: ReadonlyMap<string, string>;
   /** symbol → what a click on it asks for, the points the panel offers a
    *  throw on (`scene.pointsOffered`). */
   offered: ReadonlyMap<string, PointWanted>;
@@ -320,7 +342,7 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
       if (tapped === null && (rest === null || strayed({ screen: rest.screen, touch: true }, screen))) {
         rest = { point, screen, since: view.now(), done: false };
       }
-      drag.moved(now.drawing, now.review, point);
+      drag.moved(now.drawing, now.review, point, now.stood);
       return "render";
     },
     up: (point, screen) => {
@@ -362,7 +384,7 @@ export function schedulingMachine(drag: Drag, view: Gestures): Machine {
         view.showName(tap.block);
         return "render";
       }
-      const drop = drag.up(now.drawing, now.review, point);
+      const drop = drag.up(now.drawing, now.review, point, now.stood);
       if (drop !== null) view.submit(drop);
       return "render";
     },

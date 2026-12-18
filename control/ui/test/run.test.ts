@@ -328,6 +328,24 @@ describe("reading a roster the store would not answer for", () => {
  * drag on the sheet reaches the session.
  */
 describe("the picture on the shared canvas", () => {
+  /** A drag on the sheet from the middle of `a` to the middle of `b`. */
+  function drag(shell: TcApp): void {
+    const drawing = stored("toy");
+    const from = centreOf(drawing.symbols.a!);
+    const to = centreOf(drawing.symbols.b!);
+    const surface = sheet(shell).querySelector("svg")!;
+    for (const [name, at] of [
+      ["pointerdown", from],
+      ["pointermove", { x: to.x, y: to.y + 10 }],
+      ["pointermove", to],
+      ["pointerup", to],
+    ] as const) {
+      surface.dispatchEvent(
+        new PointerEvent(name, { bubbles: true, clientX: at.x, clientY: at.y }),
+      );
+    }
+  }
+
   /** The drawing surface the run view is rendering through. */
   function sheet(shell: TcApp): ParentNode {
     return running(shell).renderRoot.querySelector("tc-canvas")!.renderRoot;
@@ -375,20 +393,7 @@ describe("the picture on the shared canvas", () => {
       requests: [],
     });
 
-    const drawing = stored("toy");
-    const from = centreOf(drawing.symbols.a!);
-    const to = centreOf(drawing.symbols.b!);
-    const surface = sheet(shell).querySelector("svg")!;
-    for (const [name, at] of [
-      ["pointerdown", from],
-      ["pointermove", { x: to.x, y: to.y + 10 }],
-      ["pointermove", to],
-      ["pointerup", to],
-    ] as const) {
-      surface.dispatchEvent(
-        new PointerEvent(name, { bubbles: true, clientX: at.x, clientY: at.y }),
-      );
-    }
+    drag(shell);
     await settled(shell);
 
     expect(written()).toEqual([
@@ -396,6 +401,48 @@ describe("the picture on the shared canvas", () => {
         topic: "tc49/schedule/request_wanted",
         payload: { train: "goods", dest: ["b"] },
       },
+    ]);
+  });
+
+  /** A drop on a block another train stands in names that train to join.
+   *  Nothing asks for confirmation. */
+  it("submits a drop on a block another train stands in as a join", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a", ore: "b" },
+      occupied: { goods: ["a"], ore: ["b"] },
+      locks: { a: "goods", b: "ore" },
+      requests: [],
+    });
+
+    drag(shell);
+    await settled(shell);
+
+    expect(written()).toEqual([
+      {
+        topic: "tc49/schedule/request_wanted",
+        payload: { train: "goods", dest: ["b"], join: "ore" },
+      },
+    ]);
+    expect(document.querySelector("sl-dialog[open]")).toBeNull();
+  });
+
+  /** A lock held by a train standing elsewhere or nowhere is no train
+   *  standing: the drop names no train to join. */
+  it("submits a drop on a block another train's route holds with no join", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a" },
+      occupied: { goods: ["a"] },
+      locks: { a: "goods", b: "ore" },
+      requests: [],
+    });
+
+    drag(shell);
+    await settled(shell);
+
+    expect(written()).toEqual([
+      { topic: "tc49/schedule/request_wanted", payload: { train: "goods", dest: ["b"] } },
     ]);
   });
 

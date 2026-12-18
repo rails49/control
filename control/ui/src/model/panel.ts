@@ -782,8 +782,19 @@ export class Panel {
    * drop this can refuse — the panel judging a request is the one thing it
    * must never do (#67).
    */
-  compose(train: string, dest: EndRef[], via?: string[]): Gesture {
-    return via === undefined ? { train, dest } : { train, dest, via };
+  compose(train: string, dest: EndRef[], via?: string[], join?: string): Gesture {
+    return {
+      train,
+      dest,
+      ...(via === undefined ? {} : { via }),
+      ...(join === undefined ? {} : { join }),
+    };
+  }
+
+  /** block → the train standing there, as `state/allocation`'s `trains`
+   *  says: a crossing train in the block it last stood in. */
+  standingIn(): Map<string, string> {
+    return new Map([...this.stood].map(([train, block]) => [block, train]));
   }
 
   apply(event: TraceEvent): void {

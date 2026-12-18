@@ -175,6 +175,8 @@ export interface Gesture {
   /** The vias in route order, each a block end or a bare block; absent for
    *  none. */
   via?: string[];
+  /** The train standing in the block to join; absent for none. */
+  join?: string;
 }
 
 export function gesture(wanted: Gesture): Frame {

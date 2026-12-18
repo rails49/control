@@ -206,18 +206,37 @@ describe("dropping", () => {
     expect(drag.drop).toBeNull();
   });
 
-  it("submits a drop on an occupied block: the dispatcher decides, not this", () => {
+  it("names the train standing in the block dropped on, and asks for the whole block", () => {
     const busy = new Map(BLOCKS).set("b", {
       state: "occupied",
       train: "t2",
       named: "t2",
     } as BlockView);
+    const stood = new Map([
+      ["a", "t1"],
+      ["b", "t2"],
+    ]);
     const drag = new Drag();
     drag.down(DRAWING, REVIEW, busy, on("a", 0.5));
-    expect(drag.up(DRAWING, REVIEW, on("b", 0.5))?.dest).toEqual([
-      "b.A",
-      "b.B",
-    ]);
+    drag.moved(DRAWING, REVIEW, on("b", 0.1), stood);
+    expect(drag.drop).toEqual({ train: "t1", block: "b", dest: ["b.A", "b.B"], join: "t2" });
+    expect(drag.up(DRAWING, REVIEW, on("b", 0.1), stood)).toEqual({
+      train: "t1",
+      block: "b",
+      dest: ["b.A", "b.B"],
+      join: "t2",
+    });
+  });
+
+  it("names no train in a block another train holds and stands in none of", () => {
+    const locked = new Map(BLOCKS).set("b", { state: "locked", train: "t2" } as BlockView);
+    const drag = new Drag();
+    drag.down(DRAWING, REVIEW, locked, on("a", 0.5));
+    expect(drag.up(DRAWING, REVIEW, on("b", 0.9), new Map([["a", "t1"]]))).toEqual({
+      train: "t1",
+      block: "b",
+      dest: ["b.B"],
+    });
   });
 });
 
@@ -248,6 +267,7 @@ describe("the run view's machine", () => {
     drawing: DRAWING,
     review: REVIEW,
     blocks: BLOCKS,
+    stood: new Map([["a", "t1"]]),
     offered: new Map(),
   };
 
@@ -764,13 +784,14 @@ describe("the run view's machine", () => {
     const onC = (along: number) => ({ x: along * 6, y: 4.5 });
     const onD = (along: number) => ({ x: along * 6, y: 6.5 });
 
-    /** A machine over four blocks, its clock at `clock.now`, with a drag
-     *  from `t1` already carried off its block. */
-    function dragging(touch = false) {
+    /** A machine over four blocks, its clock at `clock.now`, the trains
+     *  standing as `stood` says, with a drag from `t1` already carried off
+     *  its block. */
+    function dragging(touch = false, stood: ReadonlyMap<string, string> = FOUR.stood) {
       const clock = { now: 0 };
       const sent: Drop[] = [];
       const it = schedulingMachine(new Drag(), {
-        painted: () => FOUR,
+        painted: () => ({ ...FOUR, stood }),
         submit: (drop) => {
           sent.push(drop);
         },
@@ -911,6 +932,18 @@ describe("the run view's machine", () => {
       expect(it.marks?.via).toEqual({ train: "t1", at: ["b.B"] });
       it.up(on("b", 0.9), { x: 100, y: 0 });
       expect(sent).toEqual([{ train: "t1", block: "b", dest: ["b.B"] }]);
+    });
+
+    it("drops on a block another train stands in with the vias marked", () => {
+      const { it, sent, move, tick } = dragging(false, new Map([["d", "t2"]]));
+      move(onC(0.1), 100, 0);
+      tick(500);
+      move(onD(0.9), 200, 1000);
+      expect(it.marks?.target).toEqual({ block: "d", ends: ["A", "B"] });
+      it.up(onD(0.9), { x: 200, y: 0 });
+      expect(sent).toEqual([
+        { train: "t1", block: "d", dest: ["d.A", "d.B"], via: ["c.A"], join: "t2" },
+      ]);
     });
 
     it("sends the other marks of a drop on a block held over", () => {
