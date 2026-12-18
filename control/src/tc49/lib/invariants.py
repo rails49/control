@@ -265,8 +265,8 @@ class _Request:
     route: tuple[str, ...] | None  # interleaved block, transit, block, ...
     standing: int | None  # index in `route` of the block its train is in
     refused: bool  # carries a `refused`, so it was refused since its last grant
-    join: str | None = None  # the train a join names (#2132)
-    join_granted: bool = False  # a join's last move is granted (#2134)
+    join: str | None = None  # the train a join names
+    join_granted: bool = False  # a join's last move is granted
 
 
 def _fields(payload: object) -> dict[str, object]:
@@ -383,7 +383,7 @@ class _Journey:
     transits: tuple[str, ...]
     standing: int  # index into `blocks` of the block the train is recorded in
     refused: bool  # its request was refused since its last grant
-    join_granted: bool = False  # a join's last move is granted (#2134)
+    join_granted: bool = False  # a join's last move is granted
 
     def ahead(self) -> list[int]:
         """The indices into `blocks` past `standing`, each block at the first
@@ -715,7 +715,7 @@ def adr_0062_moving_while_crossing(view: View) -> list[str]:
     as narrowed by #844, #1152, #1171, #1191 and #1187). A train a throttle
     holds runs on between two unknown sensors, so it counts. A train whose
     request's row carries `join_granted` does not: a person drives a join's
-    last move (#2134). The other direction needs the readings:
+    last move. The other direction needs the readings:
     `adr_0062_moving_to_the_tail`.
 
     On a railroad run without sensors the dispatcher follows no move, so
@@ -1368,7 +1368,7 @@ class Record:
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
-        self.joins: dict[str, str] = {}  # id -> the train a join names (#2132)
+        self.joins: dict[str, str] = {}  # id -> the train a join names
         self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
         # id -> the index in its route of the block its train is recorded in,
         # as the last allocation gave it
@@ -2129,7 +2129,7 @@ class Record:
         move = self._followed(rid, granted, ends)
         if self.last_of_join(rid, granted.into):
             # A person drives it, and no reading ends it or any earlier move
-            # of the train (#2134).
+            # of the train.
             self.moves.pop(granted.train, None)
         else:
             self.moves[granted.train] = [*moves, move]
@@ -2263,7 +2263,7 @@ class Record:
     def _arrived(self, rid: str | None) -> None:
         """A request completed without sensors, or a join ended by "joined":
         a person said its train is in its route's last block, where
-        `train_placed` stands it next (#1314, #2135)."""
+        `train_placed` stands it next (#1314)."""
         train = None if rid is None else self.requests.get(rid)
         route = None if rid is None else self.routes.get(rid)
         if train is not None and route:
@@ -2938,7 +2938,7 @@ def adr_0049_placed_has_no_request(
     it is still listed and not started, and so does "joined" on any railroad.
     So a `train_placed` naming the train and block of a `request_completed`
     since the last allocation leaves out that train's requests with no route
-    (#1314, #2135)."""
+    (#1314)."""
     if topic not in (TRAIN_PLACED, TRAIN_REMOVED):
         return []
     train = named_train(payload)
@@ -3138,7 +3138,6 @@ def adr_0077_not_into_occupied(
     """No move is granted into, and no lock taken on, a block with a sensor heard
     reading occupied, whoever holds it, unless the train occupies it or the
     move is a join's last move into the block of the train the join names
-    (#2134)
     ([ADR-0077](../../../docs/adr/0077-a-train-is-not-sent-into-a-block-that-reads-occupied-and-a-move-ends-on-both-readings.md),
     #1171).
 
@@ -3333,8 +3332,8 @@ def adr_0079_removal_releases(
     """A throttle holding a train at its `train_removed` lets go of it: the
     next `state/taken` leaves the train out, and the bus does not go quiet
     before it
-    ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
-    #2136)."""
+    ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+    """
     if topic == TAKEN:
         still = record.unreleased & taken(payload).keys()
         return [f"{train} is still held after its removal" for train in sorted(still)]
@@ -3383,11 +3382,11 @@ def adr_0080_placed_into_a_free_block(
     Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
     and the block it stands in (#1440). Nor is another train's residue
     (#2153), nor the lock or the route of a train marked split in that
-    block: the block passes to the new train (#2128). Nor is the block a
-    join's route ends in a claim: the train the join names holds it (#2132),
-    and another train is placed there only as that train leaves it, which
-    ends the join (#2140). Nor is the block of a train joined:
-    `train_joined` passes it to the joining train (#2135)."""
+    block: the block passes to the new train. Nor is the block a join's
+    route ends in a claim: the train the join names holds it, and another
+    train is placed there only as that train leaves it, which ends the
+    join. Nor is the block of a train joined: `train_joined` passes it to
+    the joining train."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
@@ -3428,8 +3427,7 @@ def adr_0101_arrival_stops_the_train(
     drove on after such a 0 is owed none either: the train is stopped once
     for its far sensor (rails49/.github#88). A further `move` heard for the
     train ends what is owed (rails49/.github#90). A train on the last move of
-    a join is owed nothing, until `train_placed` or `train_removed` names it
-    (#2130)."""
+    a join is owed nothing, until `train_placed` or `train_removed` names it."""
     written = _written(topic, payload)
     if written is not None and written[1] != 0.0 and written[0] in record.arrived:
         train = record.arrived[written[0]]
@@ -3506,7 +3504,7 @@ def adr_0101_release_in_automatic(
     (`Record.backing`, #1909).
 
     A train let go of on the last move of a join gets 0 with its move
-    outstanding, until `train_placed` or `train_removed` names it (#2130)."""
+    outstanding, until `train_placed` or `train_removed` names it."""
     overdue_trains = overdue(record.rows.get(OVERDUE)) or frozenset()
     written = _written(topic, payload)
     if written is not None:
@@ -3570,7 +3568,7 @@ def adr_0093_aspects_along_the_locks(
     disputed (#1496); a train refused its next move lights nothing (#1160);
     the exit of the block before shows `caution` while a join's last move is
     granted and `state/set` lists its transit, and nothing else of that
-    train's route is lit (#2134, #2140);
+    train's route is lit;
     every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and

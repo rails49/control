@@ -431,8 +431,7 @@ def state_view(
     is frozen where it stands, with what it holds: its route ahead may be free,
     and it goes nowhere until its sensor returns or reads clear (#1152, #1496),
     so it is no train a finishing order can count on. So is an active train a
-    listed join names, which is granted no move until the join ends
-    (#2132)."""
+    listed join names, which is granted no move until the join ends."""
     cur: dict[str, str] = {}
     rem: dict[str, list[str]] = {}
     held: dict[str, list[str]] = {}

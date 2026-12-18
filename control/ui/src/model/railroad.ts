@@ -81,7 +81,7 @@ const live: StockStore = {
 };
 
 /** The waits, in ms, before each read of the trains after the first that
- *  `lacking` makes while a train is still missing (#2129). */
+ *  `lacking` makes while a train is still missing. */
 const CHASE_MS = [1000, 2000, 4000, 8000];
 
 /** The three reads a railroad arriving makes, each landing on its own. */
@@ -251,7 +251,7 @@ export class Railroad {
   /**
    * The run placed `trains`: where one is not among the trains held, they are
    * read again, and four more times while one is still missing, 1 s, 2 s,
-   * 4 s and 8 s after the read before (#2129). A split's train reaches the
+   * 4 s and 8 s after the read before. A split's train reaches the
    * store after the dispatcher places it, so the first read can come too
    * early. Nothing is read before the first read of the trains has landed,
    * which brings them, or while a read of this kind is under way.

@@ -179,11 +179,11 @@ export interface Hooks {
    *  the same name (BUS.md, #1593). The app reads its trains again. */
   rebuilt(railroad: string): void;
   /** A `state/allocation` row named these trains as placed. The app reads
-   *  the trains again where it lacks one (#2129). */
+   *  the trains again where it lacks one. */
   allocated(trains: string[]): void;
   /** `train_joined` said a join has ended: the train joined is gone from the
    *  roster and the joining train holds its cars. The app reads the trains
-   *  again (#2138). */
+   *  again. */
   joined(): void;
 }
 

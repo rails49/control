@@ -249,7 +249,7 @@ class Table:
         default_factory=dict[str, Sequence[ByMove]]
     )
     # train -> the held block its join's last move enters, from the grant of
-    # that move (`joining`) until the train's request ends (#2134). The train
+    # that move (`joining`) until the train's request ends. The train
     # stays recorded in the block before and crossing the last transit, and
     # nothing it holds is released.
     joining: Mapping[str, str] = field(default_factory=dict[str, str])
@@ -447,7 +447,7 @@ class Table:
 
         Nothing is moving while the railroad runs without sensors: no move is
         followed, so a drain ends at once (#1314). Nor is a train on a join's
-        last move (`joining`): a person drives it (#2134).
+        last move (`joining`): a person drives it.
         """
         if self.without_sensors:
             return False
@@ -1023,7 +1023,7 @@ def removing(
     the block. A train already off the layout is left alone, and the table
     comes back as given. The table given is left unchanged.
 
-    `given` is the block of a train joined at "joined" (#2135), which passes
+    `given` is the block of a train joined at "joined", which passes
     to the joining train: it stays locked to `train`, neither released nor
     residue, for the placement that follows, and a transit kept for it alone
     is released."""
@@ -1216,7 +1216,7 @@ def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]
 def granting_last(
     table: Table, train: str, transit: str, held: str
 ) -> tuple[Table, list[Effect]]:
-    """A join's last move granted (#2134): the train, standing in the block
+    """A join's last move granted: the train, standing in the block
     before with no move outstanding, crosses `transit` into `held`, whose lock
     stays with the train it holds. `transit` is locked to the train, in one
     `Granted` where it was not already, and goes to the head of what the

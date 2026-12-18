@@ -44,5 +44,4 @@ class Reason(StrEnum):
     REMOVED = "removed"
     DISPLACED = "displaced"
     NO_JOIN = "no_join"
-    """The train a join names was placed in another block or removed
-    (#2132)."""
+    """The train a join names was placed in another block or removed."""

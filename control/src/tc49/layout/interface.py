@@ -1465,7 +1465,7 @@ class LayoutInterface:
 
     def _on_joined(self, topic: str, payload: Payload) -> None:
         """The joining train's entry replaced by the roster read again, and the
-        train joined forgotten (#2136). A store that does not answer leaves the
+        train joined forgotten. A store that does not answer leaves the
         roster as it was."""
         joined = train_joined(payload)
         if joined is None or self._reread is None:
