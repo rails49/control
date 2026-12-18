@@ -31,7 +31,8 @@ from a scenario, those being the harness's (ADR-0036).
 
 It is also handed the store, for the railroad's timetables (#1352): the
 `Documents` this app reads the layout through, with the writes done on a
-thread of their own (`tc49.scheduler.keeping.Kept`).
+thread of their own (`tc49.scheduler.keeping.Kept`), and a read of the
+roster (`reread_roster`).
 """
 
 import contextlib
@@ -42,7 +43,7 @@ from collections.abc import Callable
 
 from bus.mqtt import MqttBus, address
 
-from tc49.lib.documents import Documents
+from tc49.lib.documents import Documents, reread_roster
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
 from tc49.lib.startup import (
     PERIOD_S,
@@ -122,7 +123,12 @@ def serve(
     while not stop.is_set():
         retained(bus, FACING, stop, retained_s)
         retained(bus, TIMETABLE, stop, retained_s)
-        Scheduler(bus, layout, store=timetables)
+        Scheduler(
+            bus,
+            layout,
+            store=timetables,
+            reread=reread_roster(documents, loaded.name, log),
+        )
         # After the app is built and not before: the row is retained, so
         # subscribing here is handed whatever it holds, and nothing this app
         # does on the way up moves — a gesture published in the instant

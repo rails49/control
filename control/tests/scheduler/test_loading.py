@@ -14,12 +14,16 @@ and `express_2` in `up_e` facing `B-to-A`. The timetable `evening` starts at
 and `local_3`, which is off the layout, in `yard_e`.
 """
 
+from collections.abc import Callable
+from dataclasses import replace
+
 import pytest
 from bus.bus import InProcessBus, Payload
 from bus.clock import Clock
 
 from tc49.lib.fast_clock import DAY_S
 from tc49.lib.invariants import HISTORY_INVARIANTS, Record, View
+from tc49.lib.roster import Roster
 from tc49.lib.timetable import Entry, Timetable, TrainStart
 from tc49.scheduler import Scheduler
 from tests.harness import load as railroad
@@ -76,11 +80,13 @@ def evening(*entries: Entry, trains: dict[str, TrainStart] | None = None) -> Tim
     )
 
 
-def standing(store: Store) -> InProcessBus:
+def standing(
+    store: Store, reread: Callable[[], Roster | None] | None = None
+) -> InProcessBus:
     """A scheduler with both trains placed, power off and the clock standing
-    at 05:40: nothing is loaded."""
+    at 05:40: nothing is loaded. `reread` reads the roster."""
     bus = InProcessBus(Clock())
-    Scheduler(bus, yard(), seeded(), nonce=NONCE, store=store)
+    Scheduler(bus, yard(), seeded(), nonce=NONCE, store=store, reread=reread)
     allocation(bus)
     clock(bus, "05:40")
     power(bus, "off")
@@ -524,7 +530,7 @@ def test_an_entry_for_a_train_off_the_layout_is_skipped() -> None:
 
 def test_an_entry_for_a_train_since_removed_is_skipped() -> None:
     """`express_2` was removed after the load, as a join removes the train it
-    picks up. The scheduler reads no roster (#2133)."""
+    picks up. An entry is not checked against the roster (#2133)."""
     first = Entry(at("06:02"), "express_2", ("dn_w",))
     second = Entry(at("06:02"), "freight_1", ("dn_e",))
     bus = running(Store(evening(first, second, trains=IN_PLACE)))
@@ -795,6 +801,38 @@ def test_no_request_goes_for_a_train_in_place_off_the_layout_or_under_way() -> N
     send(bus)
 
     assert seen == []
+
+
+@pytest.mark.parametrize("stock", ["no cars", "not on the roster"])
+def test_no_request_goes_for_a_train_with_no_cars_or_not_on_the_roster(
+    stock: str,
+) -> None:
+    """`express_2`, out of place, lists no cars, or was joined into another
+    train and is gone from the roster."""
+    _, roster, _ = railroad("crossover-yard/meet")
+    trains = dict(roster.trains)
+    if stock == "no cars":
+        trains["express_2"] = replace(trains["express_2"], cars=())
+    else:
+        del trains["express_2"]
+    read = replace(roster, trains=trains)
+    bus = standing(Store(evening()), lambda: read)
+    load(bus)
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert seen == []
+
+
+def test_a_roster_that_cannot_be_read_leaves_no_train_out() -> None:
+    bus = standing(Store(evening()), lambda: None)
+    load(bus)
+    seen = collect(bus, SUBMITTED)
+
+    send(bus)
+
+    assert [one["train"] for one in payloads(seen)] == ["express_2"]
 
 
 def test_a_train_crossing_out_of_its_start_block_is_sent() -> None:

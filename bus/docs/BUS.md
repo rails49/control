@@ -1990,7 +1990,7 @@ payload is read defensively, and one that fails the read is dropped.
   its copy of `train`, and forgets `joined`: the one case where an app
   replaces a train it already has. The dispatcher does so with one attempt,
   and a store that does not answer leaves the copy it had. The scheduler
-  reads no roster and does nothing on it
+  does nothing on it
   ([#2135](https://github.com/rails49/rails49/issues/2135)).
 - `tc49/dispatch/state/moving` — `moving`: boolean, true from the grant of a move
   until its entry sensor clears or its far sensor reads occupied, and while a

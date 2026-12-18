@@ -190,7 +190,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
 
 import secrets
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from bus.bus import Bus, Payload
 
@@ -230,6 +230,7 @@ from tc49.lib.payload import (
     wanted_timetable,
     wanted_to_start,
 )
+from tc49.lib.roster import Roster
 from tc49.lib.scenario import RequestSpec
 from tc49.lib.timetable import Timetable, TrainStart
 from tc49.scheduler import release
@@ -252,6 +253,7 @@ class Scheduler:
         requests: Sequence[RequestSpec] = (),
         nonce: str | None = None,
         store: Timetables | None = None,
+        reread: Callable[[], Roster | None] | None = None,
     ) -> None:
         """`facing` is where a run built from a document says its trains point,
         train to the run it would make across its block, and `requests` is
@@ -263,6 +265,9 @@ class Scheduler:
         `store` is where timetables are kept. Given none, as by the harness
         and the bench, the scheduler makes and loads no timetable, publishes
         no timetable row and does not subscribe the clock or the power.
+
+        `reread` reads the store's roster, one attempt, None where it cannot
+        be read. Send to start blocks reads it.
         """
         self._bus = bus
         self._layout = layout
@@ -311,6 +316,7 @@ class Scheduler:
         self._nonce = secrets.token_hex(4) if nonce is None else nonce
         self._published: Payload = {}  # the row last sent, so only changes go
         self._store = store
+        self._reread = reread
         # Train -> the block it stands in, as the last allocation row read
         # names it. None until one was read.
         self._standing: dict[str, str] | None = None
@@ -1069,15 +1075,20 @@ class Scheduler:
         takes it: each train on the layout that has a start block
         (`release.start_blocks`), is not in place (`release.in_place`) and
         has no request in flight is sent there by one request, composed as a
-        drag is (`_drag`), to the end `_start_end` gives. The requests are
-        not entries. Where one completes, `_turn_to_recorded_leading` follows."""
+        drag is (`_drag`), to the end `_start_end` gives. A train the roster
+        does not list, or lists with no cars, is left out; a roster that
+        cannot be read leaves none out. The requests are not entries. Where
+        one completes, `_turn_to_recorded_leading` follows."""
         if not wanted_to_start(payload) or not release.sends(self._state):
             return
         stands = self._stands()
+        roster = None if self._reread is None else self._reread()
         for train, start in release.start_blocks(self._state).items():
             here = stands.get(train)
+            stock = None if roster is None else roster.trains.get(train)
             if (
                 here is None
+                or (roster is not None and (stock is None or not stock.cars))
                 or release.in_place(start, None if train in self._crossers else here)
                 or self._latest_in_flight(train) is not None
             ):
