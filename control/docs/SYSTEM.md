@@ -779,7 +779,9 @@ the arrival ends, `to: [yard_e]` becoming `yard_e.A, yard_e.B`, which is
 **gesture** it supplies the two fields the gesture leaves out, the id and the
 departure end, and expands a bare block in its `dest` and in each of its `via`
 the same way. A via given as one block or end becomes a list of its ends, and
-a request with no via carries none. It makes each request's
+a request with no via carries none. A gesture's `join`, the train to join, is
+put on the request unchanged, and a gesture with none composes a request with
+none ([#2133](https://github.com/rails49/rails49/issues/2133)). It makes each request's
 **id** from a single counter, in the order of the scenario's requests
 (`<train>-1`, `<train>-2`), which is what a document's own order requires.
 The id means nothing to a consumer and only has to be unique
@@ -972,7 +974,10 @@ is `out` follows its request: `ended` with the clock's time at
 `request_completed`, `rejected` at `request_rejected`, `cancelled` at
 `request_cancelled`. A cancel leaves the entry in the document. With Record
 off, or before the timetable has started, a drag is a request with no
-entry. `tc49/schedule/timetable_record_wanted`
+entry. A drag that names a train to join is a request with no entry whatever
+Record reads, and the scheduler reads neither `tc49/dispatch/split_wanted`
+nor `tc49/dispatch/arrival_wanted`, so a split mark and "joined" add nothing
+either ([#2133](https://github.com/rails49/rails49/issues/2133)). `tc49/schedule/timetable_record_wanted`
 switches Record. A placement, a removal or a move of a train already in
 `trains` leaves its line as it was. Reordering of the request list adds
 nothing, and a placement adds the train to `trains` and nothing else.
@@ -1106,7 +1111,9 @@ It **loads** a timetable and **releases** its entries on the fast clock
   the reversal a person's gesture makes, and
   waits while its train has a request in flight. An entry for a train off
   the layout is `skipped` in that round only, and runs in the next round
-  once the train is placed. A rejected or cancelled entry is not released
+  once the train is placed. A train removed for good, as a join removes the
+  train it picks up, is off the layout, so its entries are skipped each
+  round. The scheduler reads no roster. A rejected or cancelled entry is not released
   again in its round.
 - A person's own drag during a run is composed at once, whatever dwell an
   entry stated. With Record off, as a load leaves it, it adds no entry.
