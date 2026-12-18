@@ -554,7 +554,12 @@ shows, read from the same `GET /rosters/<railroad>/trains`
 ([#1018](https://github.com/rails49/control/issues/1018)). It is centred and
 fitted whole inside the rectangle and turns with the block as the name does.
 A train the roster does not have, or one whose photo does not load, shows the
-name as before. A tap on the block shows the name for 3 s: a press released
+name as before. A train the allocation's `split` lists shows the word
+"split" in small type on the block `trains` names for it: beside its name, or
+under its photo. The word wears the train's colour, or `--hint` for a train
+the roster does not have, and takes its size and font from the theme's type
+scale. A train not listed shows no word, so the word goes with the allocation
+row that stops listing it. A tap on the block shows the name for 3 s: a press released
 before it moves further than a click or a tap on a point may, which picks
 nothing up. A press that moves further picks the
 train up, as a press on the name does.
@@ -1049,8 +1054,9 @@ throttle and turning it are a person's actions on a UI like any other, and
 app's session (`ui/src/model/session.ts`): there is one connection per page,
 so the throttle asks, the app carries and the session publishes.
 
-**Right-clicking** the block a train stands in opens a menu with three items,
-in this order: **Turn around**, **Front at other end** and **Cancel request**.
+**Right-clicking** the block a train stands in opens a menu with four items,
+in this order: **Turn around**, **Front at other end**, **Split** and **Cancel
+request**.
 **Turn around** publishes `tc49/schedule/reversal_wanted` (`{train}`). The
 scheduler flips that train's **facing** to the other run across the block —
 `A-to-B` becomes `B-to-A` — and its **leading end** to the other value, in one
@@ -1073,6 +1079,14 @@ and leaves its facing. The dot moves to the block's other end, and the arrow
 stays. It is for a train put on the track the other way round than the dot
 shows: after it, the train runs the way the arrow points. It is not recorded
 in a timetable.
+
+**Split** is a checkable item, checked where the `split` of
+`tc49/dispatch/state/allocation` lists the train. Choosing it publishes
+`tc49/dispatch/split_wanted` (`{train, split}`) with the opposite of what the
+allocation says: `split: true` for a train not listed, `split: false` for one
+listed. The check follows the next allocation row. It is greyed while a move
+out of the train's block is granted, that is while the allocation's
+`crossing` names the train. A train with a waiting request is not greyed.
 
 A gesture of its own rather than a departure end named inside the drag. The
 press location is the panel's last free motion, and a drag cannot say "turn
