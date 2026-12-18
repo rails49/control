@@ -89,7 +89,7 @@ class ReadOnlyState(Protocol):
     def without_sensors(self) -> bool: ...
 
     @property
-    def joined(self) -> AbstractSet[str]: ...
+    def named_by_join(self) -> AbstractSet[str]: ...
 
     def reads_occupied(self, block: str) -> bool: ...
 
@@ -444,7 +444,7 @@ def state_view(
             if (
                 at in state.out_of_use
                 or at in state.disputed_blocks
-                or train in state.joined
+                or train in state.named_by_join
             ):
                 frozen += [at, *holding]
             else:

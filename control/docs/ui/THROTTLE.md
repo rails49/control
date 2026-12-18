@@ -676,7 +676,7 @@ which the app sends as `arrival_wanted`. Neither works anything out: every train
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
 end each points at, the aspects at both ends of its block, the road ahead, the
 functions, whether it shunts and the shunting speed, its forced stop, the id
-of its request whose join's last move is granted (`Cab.joined`), its
+of its request whose join's last move is granted (`Cab.joinRequest`), its
 photo's model, whether it has a locomotive, and the slider's top and whether its
 speed curve is assumed arrive as `Cab`s from
 `ui/src/model/throttle.ts`, which is a pure function over the apps' answers,

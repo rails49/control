@@ -548,7 +548,7 @@ export class TcDriving extends LitElement {
   private functions(cab: Cab) {
     const buttons = [
       this.shunting(cab),
-      ...(cab.joined === null ? [] : [this.joined(cab.joined)]),
+      ...(cab.joinRequest === null ? [] : [this.joined(cab.joinRequest)]),
       ...cab.functions.map((one) => this.function(cab, one)),
     ];
     const half = Math.ceil(buttons.length / 2);
@@ -871,7 +871,7 @@ export class TcDriving extends LitElement {
   private shuntable(cab: Cab): boolean {
     return (
       this.live &&
-      cab.joined === null &&
+      cab.joinRequest === null &&
       (cab.shunting || cab.shuntingSpeed === null || cab.speed <= cab.shuntingSpeed)
     );
   }

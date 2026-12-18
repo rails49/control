@@ -111,7 +111,7 @@ export class Railroad {
   private due = new Set<Read>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** Whether the trains have been read for the railroad last named. */
-  private got = false;
+  private trainsRead = false;
   /** Whether `lacking` is reading the trains or waiting to read them again. */
   private chasing = false;
   private chaseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -209,7 +209,7 @@ export class Railroad {
     if (this.chaseTimer !== null) clearTimeout(this.chaseTimer);
     this.chaseTimer = null;
     this.chasing = false;
-    this.got = false;
+    this.trainsRead = false;
     this.due.clear();
     this.held = null;
     this.owned = {};
@@ -239,7 +239,7 @@ export class Railroad {
       const trains = await this.store.readTrains(railroad);
       if (turn !== this.turn) return;
       this.owned = trains.trains;
-      this.got = true;
+      this.trainsRead = true;
       this.wrong = null;
       this.due.delete("trains");
     } catch {
@@ -257,7 +257,7 @@ export class Railroad {
    * which brings them, or while a read of this kind is under way.
    */
   lacking(trains: readonly string[]): void {
-    if (!this.got || this.chasing || !this.misses(trains)) return;
+    if (!this.trainsRead || this.chasing || !this.misses(trains)) return;
     this.chasing = true;
     void this.chase(trains, 0);
   }
@@ -468,7 +468,7 @@ export class Railroad {
         const trains = await this.store.readTrains(railroad);
         if (turn !== this.turn) return;
         this.owned = trains.trains;
-        this.got = true;
+        this.trainsRead = true;
         this.wrong = null;
       }
     } catch (failure) {

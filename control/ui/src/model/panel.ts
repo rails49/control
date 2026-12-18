@@ -605,7 +605,7 @@ export class Panel {
    *  is not. */
   private stood = new Map<string, string>();
   /** The trains `state/allocation`'s `split` lists. */
-  private marked = new Set<string>();
+  private splitMarked = new Set<string>();
   /** train → the block it faces out of, the end its facing runs to and the
    *  end its head stands at, as the scheduler last said. Read, never
    *  derived: facing is scheduler state (ADR-0019), and the topic carries it
@@ -758,7 +758,7 @@ export class Panel {
     this.crossing.clear();
     this.occupied.clear();
     this.stood.clear();
-    this.marked.clear();
+    this.splitMarked.clear();
     this.heading.clear();
     this.timetableRow = null;
     this.disputed = new Set();
@@ -903,7 +903,7 @@ export class Panel {
         this.crossing = new Map(Object.entries(crossing ?? {}));
         this.occupied = new Map(Object.entries(occupied));
         this.stood = new Map(Object.entries(trains));
-        this.marked = new Set(split ?? []);
+        this.splitMarked = new Set(split ?? []);
         this.standing = new Map(
           Object.entries(trains)
             .filter(([train]) => !this.crossing.has(train))
@@ -1393,7 +1393,7 @@ export class Panel {
     const unknown = this.unknownBlocks();
     const overdue = new Set(this.overdueRows.map(({ train }) => train));
     const splitting = new Set(
-      [...this.marked].flatMap((train) => {
+      [...this.splitMarked].flatMap((train) => {
         const block = this.stood.get(train);
         return block === undefined ? [] : [block];
       }),
@@ -1845,7 +1845,7 @@ export class Panel {
 
   /** Whether `state/allocation`'s `split` lists the train. */
   split(train: string): boolean {
-    return this.marked.has(train);
+    return this.splitMarked.has(train);
   }
 
   /** Whether `state/allocation`'s `crossing` names the train: a move out of
