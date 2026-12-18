@@ -1015,6 +1015,27 @@ def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     return new.table(), [*effects, Removed(train)]
 
 
+def passing(table: Table, block: str, train: str) -> tuple[Table, list[Effect]]:
+    """A split: `block`, which its marked train has given up or holds as
+    residue of its removal, passes to `train`, a train new to the table. It
+    stands there as placed (`Table.by_move`), and the block's sensors leave
+    `unexplained`. A transit the marked train kept for that block alone opens
+    after the `Placed`. The table given is left unchanged."""
+    new = _copied(table)
+    marked = new.locks.get(block)
+    new.residue.discard(block)
+    new.locks[block] = train
+    new.block_of[train] = block
+    new.occupied[train] = [block]
+    new.unexplained = frozenset(
+        sensor for sensor in new.unexplained if block_of(sensor) != block
+    )
+    effects: list[Effect] = [Placed(train, block)]
+    if marked is not None:
+        effects += _open(new, marked, _spent(new, marked))
+    return new.table(), effects
+
+
 def opening(table: Table) -> tuple[Table, list[Effect]]:
     """A block a removed train still holds opens when neither of its sensors
     reads occupied and neither is listed: the hand has lifted the loco
