@@ -28,6 +28,8 @@
  * km/h into each locomotive's own fraction through its speed curve.
  */
 
+import "@shoelace-style/shoelace/dist/components/button/button.js";
+
 import { LitElement, html, nothing, svg } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 
@@ -578,14 +580,13 @@ export class TcDriving extends LitElement {
    *  `arrival_wanted`. */
   private joined(id: string) {
     return html`
-      <!-- // own control: the end of a join -->
-      <button
-        class="function joined"
+      <sl-button
+        class="joined"
         ?disabled=${!this.live}
         @click=${() => this.live && this.say<string>("joined-wanted", id)}
       >
         Joined
-      </button>
+      </sl-button>
     `;
   }
 

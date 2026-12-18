@@ -3068,8 +3068,8 @@ describe("a join's last move", () => {
     return { shell, before: written().length };
   }
 
-  function joinedButton(shell: TcApp): HTMLButtonElement | null {
-    return part<HTMLButtonElement>(shell, "button.joined");
+  function joinedButton(shell: TcApp): HTMLElement | null {
+    return part<HTMLElement>(shell, "sl-button.joined");
   }
 
   function shunting(shell: TcApp): HTMLButtonElement {
@@ -3079,7 +3079,7 @@ describe("a join's last move", () => {
   it("shows Joined, and a press says arrival_wanted with the request's id", async () => {
     const { shell, before } = await ready({ join_granted: true });
     expect(joinedButton(shell)!.textContent!.trim()).toBe("Joined");
-    await pressed(shell, "button.joined");
+    await pressed(shell, "sl-button.joined");
     expect(written().slice(before)).toEqual([
       { topic: "tc49/dispatch/arrival_wanted", payload: { id: "goods-7" } },
     ]);
