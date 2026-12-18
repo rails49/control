@@ -243,6 +243,8 @@ export interface BlockView {
   /** Set where a throttle holds the train named here, as `state/taken` last
    *  said (#1442). */
   taken?: true;
+  /** Set on the block `trains` names for a train `split` lists. */
+  split?: true;
 }
 
 /** One sensor `state/unknown_sensors` lists (BUS.md). */
@@ -595,6 +597,8 @@ export class Panel {
    *  the run has placed is here, crossing or not, and a train it has taken off
    *  is not. */
   private stood = new Map<string, string>();
+  /** The trains `state/allocation`'s `split` lists. */
+  private marked = new Set<string>();
   /** train → the block it faces out of, the end its facing runs to and the
    *  end its head stands at, as the scheduler last said. Read, never
    *  derived: facing is scheduler state (ADR-0019), and the topic carries it
@@ -747,6 +751,7 @@ export class Panel {
     this.crossing.clear();
     this.occupied.clear();
     this.stood.clear();
+    this.marked.clear();
     this.heading.clear();
     this.timetableRow = null;
     this.disputed = new Set();
@@ -851,9 +856,10 @@ export class Panel {
         // facing is not in it and stays where the scheduler's own topic put
         // it — facing is scheduler state and on no dispatcher topic at all
         // (ADR-0019).
-        const { trains, crossing, occupied, locks, requests } = event as unknown as {
+        const { trains, crossing, occupied, locks, requests, split } = event as unknown as {
           trains: Record<string, string>;
           crossing?: Record<string, string>;
+          split?: string[];
           occupied: Record<string, string[]>;
           locks: Record<string, string>;
           requests: {
@@ -877,6 +883,7 @@ export class Panel {
         this.crossing = new Map(Object.entries(crossing ?? {}));
         this.occupied = new Map(Object.entries(occupied));
         this.stood = new Map(Object.entries(trains));
+        this.marked = new Set(split ?? []);
         this.standing = new Map(
           Object.entries(trains)
             .filter(([train]) => !this.crossing.has(train))
@@ -1365,6 +1372,12 @@ export class Panel {
     const names = this.names();
     const unknown = this.unknownBlocks();
     const overdue = new Set(this.overdueRows.map(({ train }) => train));
+    const splitting = new Set(
+      [...this.marked].flatMap((train) => {
+        const block = this.stood.get(train);
+        return block === undefined ? [] : [block];
+      }),
+    );
     const views = new Map<string, BlockView>();
     for (const block of Object.keys(this.layout.blocks)) {
       const train = occupying.get(block);
@@ -1387,12 +1400,13 @@ export class Panel {
         : {};
       const marks: Pick<
         BlockView,
-        "dispute" | "unknownSensor" | "overdue" | "taken"
+        "dispute" | "unknownSensor" | "overdue" | "taken" | "split"
       > = {
         ...dispute,
         ...(unknown.has(block) ? { unknownSensor: true } : {}),
         ...(named !== undefined && overdue.has(named) ? { overdue: true } : {}),
         ...(named !== undefined && this.holders.has(named) ? { taken: true } : {}),
+        ...(splitting.has(block) ? { split: true } : {}),
       };
       if (train !== undefined) {
         const heading = this.heading.get(train);
@@ -1807,6 +1821,17 @@ export class Panel {
       if (request.train === train && request.phase !== "rejected") return true;
     }
     return false;
+  }
+
+  /** Whether `state/allocation`'s `split` lists the train. */
+  split(train: string): boolean {
+    return this.marked.has(train);
+  }
+
+  /** Whether `state/allocation`'s `crossing` names the train: a move out of
+   *  its block is granted. */
+  crosses(train: string): boolean {
+    return this.crossing.has(train);
   }
 
   /** The id a Cancel request on this train names: its first request in

@@ -2210,6 +2210,68 @@ describe("where a train is named", () => {
   });
 });
 
+/** The trains `state/allocation`'s `split` lists: the menu's check and the
+ *  word on the block `trains` names (#2141). */
+describe("the trains marked split", () => {
+  const marked = (model: Panel) =>
+    [...model.blocks()].flatMap(([block, view]) => (view.split === true ? [block] : []));
+
+  it("marks the block trains names for a listed train", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a", t2: "b" },
+      occupied: { t1: ["a"], t2: ["b"] },
+      locks: { a: "t1", b: "t2" },
+      requests: [],
+      split: ["t1"],
+    });
+    expect(marked(model)).toEqual(["a"]);
+    expect(model.split("t1")).toBe(true);
+    expect(model.split("t2")).toBe(false);
+  });
+
+  it("marks no block after a row whose split is empty", () => {
+    const model = panel();
+    feed(
+      model,
+      {
+        event: "allocation",
+        trains: { t1: "a" },
+        occupied: { t1: ["a"] },
+        locks: { a: "t1" },
+        requests: [],
+        split: ["t1"],
+      },
+      {
+        event: "allocation",
+        trains: { t1: "a" },
+        occupied: { t1: ["a"] },
+        locks: { a: "t1" },
+        requests: [],
+        split: [],
+      },
+    );
+    expect(marked(model)).toEqual([]);
+    expect(model.split("t1")).toBe(false);
+  });
+
+  it("says a train is crossing while crossing names it", () => {
+    const model = panel();
+    placed(model);
+    expect(model.crosses("t1")).toBe(false);
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      crossing: { t1: "sw.main" },
+      occupied: { t1: ["sw.main"] },
+      locks: { a: "t1", "sw.main": "t1", b: "t1" },
+      requests: [],
+    });
+    expect(model.crosses("t1")).toBe(true);
+  });
+});
+
 /**
  * What the detectors dispute (#153). At every power value the dispatcher
  * compares its placement against the occupancy the layout has reported and
