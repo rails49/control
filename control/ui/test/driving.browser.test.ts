@@ -46,6 +46,7 @@ const CAB: Cab = {
   limit: null,
   shunting: false,
   shuntingSpeed: null,
+  joined: null,
   stopped: null,
 };
 

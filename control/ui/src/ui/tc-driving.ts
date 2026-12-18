@@ -546,6 +546,7 @@ export class TcDriving extends LitElement {
   private functions(cab: Cab) {
     const buttons = [
       this.shunting(cab),
+      ...(cab.joined === null ? [] : [this.joined(cab.joined)]),
       ...cab.functions.map((one) => this.function(cab, one)),
     ];
     const half = Math.ceil(buttons.length / 2);
@@ -568,6 +569,22 @@ export class TcDriving extends LitElement {
         @click=${() => this.shunt(cab)}
       >
         Shunting
+      </button>
+    `;
+  }
+
+  /** "Joined", on a train whose join's last move is granted: a press says
+   *  `joined-wanted` with the request's id, which the app sends as
+   *  `arrival_wanted`. */
+  private joined(id: string) {
+    return html`
+      <!-- // own control: the end of a join -->
+      <button
+        class="function joined"
+        ?disabled=${!this.live}
+        @click=${() => this.live && this.say<string>("joined-wanted", id)}
+      >
+        Joined
       </button>
     `;
   }
@@ -848,10 +865,12 @@ export class TcDriving extends LitElement {
   }
 
   /** Whether shunting can be pressed: off at any speed, on only at or below
-   *  the shunting speed. */
+   *  the shunting speed, and never on a join's last move, where `layout`
+   *  holds the train in shunting. */
   private shuntable(cab: Cab): boolean {
     return (
       this.live &&
+      cab.joined === null &&
       (cab.shunting || cab.shuntingSpeed === null || cab.speed <= cab.shuntingSpeed)
     );
   }

@@ -26,7 +26,8 @@
  * `tc49/layout/throttle_wanted` and `tc49/layout/function_wanted`, each
  * naming the panel's throttle id, which the session mints per panel slot
  * (`throttleFor`) and keeps alive on `tc49/layout/throttle_alive`
- * ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)).
+ * ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md)),
+ * and `tc49/dispatch/arrival_wanted` for *Joined*, naming the request.
  * It reaches no command station, shows no
  * decoder step and writes no hardware address — it shows a train's addresses
  * for a person to copy onto another throttle (#1033): the UI reaches the bus

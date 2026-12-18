@@ -119,6 +119,10 @@ export interface Cab {
   shuntingSpeed: number | null;
   /** Its forced stop, `null` where `state/forced_stops` does not list it. */
   stopped: ForcedStop | null;
+  /** The id of its request whose join's last move is granted, as
+   *  `state/allocation` says (`join_granted`), `null` where it has none.
+   *  The throttle ends the join with it. */
+  joined: string | null;
 }
 
 /** What the throttle is worked out from: the run's picture, which throttle
@@ -142,6 +146,9 @@ export interface Driving {
   speeds: ReadonlyMap<string, Speeds>;
   /** train → its forced stop (`state/forced_stops`). */
   stops: ReadonlyMap<string, ForcedStop>;
+  /** train → the id of its request whose join's last move is granted
+   *  (`state/allocation`). */
+  joins: ReadonlyMap<string, string>;
   /** address → its locomotive's top speed in mm/s (`tc49/curves/state/curve`). */
   tops: ReadonlyMap<string, number>;
   /** address → the highest speed in mm/s its curve row says was measured,
@@ -175,6 +182,7 @@ export function cabs(driving: Driving): Cab[] {
     ahead,
     speeds,
     stops,
+    joins,
     stock,
     tops,
     measured,
@@ -208,6 +216,7 @@ export function cabs(driving: Driving): Cab[] {
         shunting: row?.shunting ?? false,
         shuntingSpeed: row?.shunting_speed ?? null,
         stopped: stops.get(train) ?? null,
+        joined: joins.get(train) ?? null,
       };
     });
 }
