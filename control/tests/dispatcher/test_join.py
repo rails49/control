@@ -1,4 +1,5 @@
-"""A request that names a train to join (#2132), and its last move (#2134).
+"""A request that names a train to join (#2132), its last move (#2134), and
+"joined" (#2135).
 
 A request may carry `join`, the train it is to join, with `dest` the ends of
 the one block that train stands in. The dispatcher admits it where that train
@@ -6,7 +7,9 @@ stands there with no move outstanding and is not crossing, and routes the
 joining train as far as the block before. Once the move that brought it there
 has ended, the move into the held block is granted at `caution`, and a person
 drives it: nothing is released behind the train and it does not count as
-moving until a placement or a removal ends the request.
+moving until "joined", a placement or a removal ends the request. "Joined"
+asks the store to join the two trains, and on its answer the joining train
+takes the held block and the other train is gone.
 
 Driven at the bus on `crossover-yard`, with the invariants checked: `ore`
 stands in the terminal block `yard_w`, the siding, and `goods` in `up_e`, two
@@ -14,6 +17,7 @@ blocks away. Its route runs by `dn_w`, the block before, and `yard_w` is
 entered by its B end alone.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -23,6 +27,7 @@ from tc49.bench.runner import Assembly, assemble_live
 from tc49.dispatcher import FullRoute, Incremental
 from tc49.dispatcher.locking import state_view
 from tc49.dispatcher.safety import safe
+from tc49.lib.roster import Roster
 from tc49.lib.scenario import TrainSpec
 from tests.harness import (
     POWER,
@@ -33,6 +38,7 @@ from tests.harness import (
     settled,
     stock,
     ticks,
+    train,
 )
 from tests.invariants import check
 
@@ -46,6 +52,8 @@ ASPECTS = "tc49/dispatch/state/aspects"
 MOVING = "tc49/dispatch/state/moving"
 DISPUTED = "tc49/dispatch/state/disputed"
 UNKNOWN_SENSORS = "tc49/layout/state/unknown_sensors"
+SPLIT_WANTED = "tc49/dispatch/split_wanted"
+LEADING_END_WANTED = "tc49/schedule/leading_end_wanted"
 
 SIDING = ["yard_w.A", "yard_w.B"]
 JOIN: Payload = {
@@ -526,14 +534,338 @@ def test_without_sensors_the_launch_locks_all_but_the_held_block(
     assert not events(assembly.trace, "move_granted")
 
 
-def test_without_sensors_arrived_does_not_end_a_join() -> None:
-    """The move into the held block is not granted, so "arrived" for the
-    join is dropped: the request stays under way."""
-    assembly = railroad()
+# -- "joined" ------------------------------------------------------------
+
+STOCK = stock(ore=600, goods=600)
+NOSE_FIRST = TrainSpec("up_e", "B-to-A")
+ENDED = (
+    "lock_released",
+    "request_completed",
+    "request_cancelled",
+    "train_removed",
+    "train_joined",
+    "train_placed",
+)
+
+
+class Store:
+    """The dispatcher's calls to a store: the join, answered `answers`, each
+    one asked kept in `asked`; the roster read again, `roster`; and the add
+    of a split's train, kept in `adds` with what says it is still wanted."""
+
+    def __init__(self, answers: bool = True, roster: Roster | None = None) -> None:
+        self.answers = answers
+        self.roster = roster
+        self.asked: list[tuple[str, str, str, str]] = []
+        self.adds: dict[str, Callable[[], bool]] = {}
+
+    def join(self, train: str, joined: str, end: str, joined_end: str) -> bool:
+        self.asked.append((train, joined, end, joined_end))
+        return self.answers
+
+    def reread(self) -> Roster | None:
+        return self.roster
+
+    def add_train(self, name: str, wanted: Callable[[], bool]) -> None:
+        self.adds[name] = wanted
+
+
+def stored(
+    store: Store,
+    ore: str = "B-to-A",
+    goods: TrainSpec = NOSE_FIRST,
+) -> Assembly:
+    """`ore` in `yard_w` facing `ore`, its nose away from the end `goods`
+    comes in by unless `ore` says otherwise, and `goods` standing as `goods`
+    says, with a store; the invariants checked."""
+    layout, _, _ = load("crossover-yard/meet")
+    assembly = assemble_live(
+        layout,
+        STOCK,
+        {"ore": TrainSpec("yard_w", ore), "goods": goods},
+        reread=store.reread,
+        add_train=store.add_train,
+        join=store.join,
+    )
+    check(assembly)
+    return assembly
+
+
+def granted_last(store: Store) -> Assembly:
+    """`goods` on its join's last move into `yard_w`, with a store."""
+    assembly = stored(store)
+    submit(assembly, JOIN)
+    ticks(assembly, 20)
+    assert granted(assembly)[-1] == "yard_w"
+    return assembly
+
+
+def say_joined(assembly: Assembly) -> list[dict[str, Any]]:
+    """`arrival_wanted` for the join, and the trace lines it brought."""
+    before = len(events(assembly.trace))
+    press(assembly, ARRIVAL_WANTED, {"id": "goods-1"})
+    return events(assembly.trace)[before:]
+
+
+def ending(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The lines of `said` that end a join."""
+    return [line for line in said if line["event"] in ENDED]
+
+
+def test_joined_asks_the_store_once_and_publishes_the_end_in_order() -> None:
+    store = Store()
+    assembly = granted_last(store)
+
+    said = ending(say_joined(assembly))
+
+    assert len(store.asked) == 1
+    assert [line["event"] for line in said] == [
+        "lock_released",
+        "request_completed",
+        "train_removed",
+        "train_joined",
+        "train_placed",
+    ]
+    released, completed, removed, joined, placed = said
+    assert (released["train"], released["resources"]) == ("goods", ["dn_w", LAST])
+    assert completed["id"] == "goods-1"
+    assert removed["train"] == "ore"
+    assert (joined["train"], joined["joined"], joined["block"]) == (
+        "goods",
+        "ore",
+        "yard_w",
+    )
+    assert (placed["train"], placed["block"]) == ("goods", "yard_w")
+
+
+def test_after_joined_goods_alone_stands_in_the_held_block() -> None:
+    assembly = granted_last(Store())
+
+    say_joined(assembly)
+
+    row = picture(assembly)
+    assert row["trains"] == {"goods": "yard_w"}
+    assert row["locks"] == {"yard_w": "goods"}
+    assert row["occupied"] == {"goods": ["yard_w"]}
+    assert row["crossing"] == {}
+    assert row["requests"] == []
+    assert aspect(assembly, "dn_w.A") == "stop"
+
+
+@pytest.mark.parametrize(
+    ("goods", "turned", "ore", "ends"),
+    [
+        (NOSE_FIRST, (), "B-to-A", ("head", "rear")),
+        (NOSE_FIRST, (), "A-to-B", ("head", "head")),
+        (NOSE_FIRST, ("goods",), "B-to-A", ("rear", "rear")),
+        (NOSE_FIRST, ("goods", "ore"), "B-to-A", ("rear", "head")),
+        (TrainSpec("up_e", "A-to-B"), (), "B-to-A", ("rear", "rear")),
+    ],
+    ids=["head-rear", "head-head", "rear-rear", "rear-head", "propelled"],
+)
+def test_the_store_is_told_the_end_of_each_train_that_met_the_other(
+    goods: TrainSpec, turned: tuple[str, ...], ore: str, ends: tuple[str, str]
+) -> None:
+    """`goods` nose-first out of `up_e`, or propelled, and `ore` with its
+    nose away from `yard_w.B` or at it; `turned` gets the other leading end
+    first."""
+    store = Store()
+    assembly = stored(store, ore, goods)
+    for name in turned:
+        press(assembly, LEADING_END_WANTED, {"train": name})
+    submit(assembly, JOIN)
+    ticks(assembly, 20)
+    assert granted(assembly)[-1] == "yard_w"
+
+    say_joined(assembly)
+
+    assert store.asked == [("goods", "ore", *ends)]
+
+
+def test_a_store_that_does_not_join_changes_nothing_and_joined_is_said_again() -> None:
+    """`join` answers false for a store that does not answer and for one
+    that refuses (`joining_trains`). The request stays under way; said again
+    with the store answering, the join ends."""
+    store = Store(answers=False)
+    assembly = granted_last(store)
+    before = picture(assembly)
+
+    said = say_joined(assembly)
+
+    assert [line["event"] for line in said] == ["arrival_wanted"]
+    assert picture(assembly) == before
+    store.answers = True
+
+    said = say_joined(assembly)
+
+    assert len(store.asked) == 2
+    assert [line["event"] for line in ending(said)][-1] == "train_placed"
+    assert picture(assembly)["trains"] == {"goods": "yard_w"}
+
+
+def test_a_train_with_no_facing_row_is_not_joined() -> None:
+    """A `state/facing` row that names `goods` and not `ore`: the store is
+    not asked and nothing is published."""
+    store = Store()
+    assembly = granted_last(store)
+    press(
+        assembly,
+        "tc49/schedule/state/facing",
+        {"facing": {"goods": "dn_w.B-to-A"}, "leading": {"goods": "head"}},
+    )
+
+    said = say_joined(assembly)
+
+    assert store.asked == []
+    assert [line["event"] for line in said] == ["arrival_wanted"]
+
+
+def test_joined_before_the_last_move_is_granted_is_dropped() -> None:
+    """The move into `dn_w` outstanding: nothing is asked or published."""
+    store = Store()
+    assembly = stored(store)
+    submit(assembly, JOIN)
+    before = picture(assembly)
+
+    said = say_joined(assembly)
+
+    assert store.asked == []
+    assert [line["event"] for line in said] == ["arrival_wanted"]
+    assert picture(assembly) == before
+
+
+def test_without_sensors_joined_ends_a_join_under_way() -> None:
+    """Every block of the route but `yard_w`, and the last transit, are
+    released, and `goods` stands in `yard_w`."""
+    store = Store()
+    assembly = stored(store)
     press(assembly, SETTINGS_WANTED, {"without_sensors": True})
     submit(assembly, JOIN)
-    press(assembly, ARRIVAL_WANTED, {"id": "goods-1"})
 
-    assert not events(assembly.trace, "request_completed")
-    [row] = picture(assembly)["requests"]
-    assert row["route"] == ROUTE
+    said = ending(say_joined(assembly))
+
+    assert store.asked == [("goods", "ore", "head", "rear")]
+    released = said[0]
+    assert sorted(released["resources"]) == sorted(ROUTE[:-1])
+    assert [line["event"] for line in said][1:] == [
+        "request_completed",
+        "train_removed",
+        "train_joined",
+        "train_placed",
+    ]
+    assert picture(assembly)["locks"] == {"yard_w": "goods"}
+
+
+def test_a_request_of_the_train_joined_is_cancelled_removed_before_it_goes() -> None:
+    store = Store()
+    assembly = stored(store)
+    submit(assembly, JOIN)
+    submit(assembly, ORE)
+    ticks(assembly, 20)
+
+    said = ending(say_joined(assembly))
+
+    events_said = [line["event"] for line in said]
+    assert events_said.index("request_cancelled") < events_said.index("train_removed")
+    [cancelled] = [line for line in said if line["event"] == "request_cancelled"]
+    assert (cancelled["id"], cancelled["reason"]) == ("ore-1", "removed")
+
+
+def standing_before(store: Store) -> Assembly:
+    """`goods` standing in `dn_w`, the block before, with a store."""
+    return stored(store, goods=TrainSpec("dn_w", "B-to-A"))
+
+
+def test_a_joining_train_marked_split_leaves_its_cars_in_the_block_before() -> None:
+    assembly = standing_before(Store())
+    press(assembly, SPLIT_WANTED, {"train": "goods", "split": True})
+    submit(assembly, {**JOIN, "depart": "dn_w.A"})
+    assert granted(assembly) == ["yard_w"]
+
+    said = ending(say_joined(assembly))
+
+    placed = [line for line in said if line["event"] == "train_placed"]
+    assert [(line["train"], line["block"]) for line in placed] == [
+        ("goods cars", "dn_w"),
+        ("goods", "yard_w"),
+    ]
+    assert picture(assembly)["trains"] == {"goods": "yard_w", "goods cars": "dn_w"}
+    assert picture(assembly)["split"] == []
+
+
+def test_a_train_joined_marked_split_leaves_no_train() -> None:
+    assembly = stored(Store())
+    press(assembly, SPLIT_WANTED, {"train": "ore", "split": True})
+    assert picture(assembly)["split"] == ["ore"]
+    submit(assembly, JOIN)
+    ticks(assembly, 20)
+
+    said = ending(say_joined(assembly))
+
+    placed = [line for line in said if line["event"] == "train_placed"]
+    assert [(line["train"], line["block"]) for line in placed] == [("goods", "yard_w")]
+    assert picture(assembly)["split"] == []
+    assert picture(assembly)["trains"] == {"goods": "yard_w"}
+
+
+def test_the_store_add_of_a_train_joined_is_no_longer_wanted() -> None:
+    """`ore` marked and placed in `up_w` leaves `ore cars` in `yard_w`, whose
+    add the store has not answered. `goods` joins `ore cars`."""
+    store = Store()
+    assembly = stored(store)
+    press(assembly, SPLIT_WANTED, {"train": "ore", "split": True})
+    press(assembly, PLACEMENT_WANTED, {"train": "ore", "block": "up_w"})
+    wanted = store.adds["ore cars"]
+    assert wanted()
+    submit(assembly, {**JOIN, "join": "ore cars"})
+    ticks(assembly, 20)
+    assert granted(assembly)[-1] == "yard_w"
+
+    said = ending(say_joined(assembly))
+
+    assert said[-1]["train"] == "goods"
+    assert not wanted()
+
+
+def test_a_request_chained_after_the_join_is_launched_from_the_held_block() -> None:
+    assembly = granted_last(Store())
+    submit(
+        assembly,
+        {
+            "id": "goods-2",
+            "train": "goods",
+            "depart": None,
+            "dest": ["dn_w.A", "dn_w.B"],
+            "after": "goods-1",
+        },
+    )
+
+    say_joined(assembly)
+
+    [chosen] = events(assembly.trace, "route_chosen", rid="goods-2")
+    assert chosen["route"][0] == "yard_w"
+
+
+@pytest.mark.parametrize(("length", "reason"), [(1600, "no_fit"), (None, None)])
+def test_after_joined_a_request_is_planned_with_the_joined_length(
+    length: int | None, reason: str | None
+) -> None:
+    """The store's roster read again gives `goods` 1600 mm, longer than
+    `yard_e`: a request for it there is rejected `no_fit`. With no roster
+    read again, the length it had is kept and the request is admitted. A
+    request for `ore`, which is gone, names a train the dispatcher does not
+    know."""
+    joined = None if length is None else Roster("test", {"goods": train(length)})
+    assembly = granted_last(Store(roster=joined))
+    say_joined(assembly)
+
+    submit(
+        assembly,
+        {"id": "goods-2", "train": "goods", "depart": "yard_w.B", "dest": ["yard_e.A"]},
+    )
+    submit(assembly, {**ORE, "id": "ore-2"})
+
+    rejected = events(assembly.trace, "request_rejected", rid="goods-2")
+    assert [line["reason"] for line in rejected] == ([reason] if reason else [])
+    [unknown_ore] = events(assembly.trace, "request_rejected", rid="ore-2")
+    assert unknown_ore["reason"] == "unknown_train"

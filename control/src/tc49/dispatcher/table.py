@@ -1006,7 +1006,9 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     return new.table(), effects + given_up
 
 
-def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
+def removing(
+    table: Table, train: str, given: str | None = None
+) -> tuple[Table, list[Effect]]:
     """A train taken off the layout: lifted out of its block by hand. It
     stays on the roster and can be placed again; what it loses is its place
     on the rails (ADR-0039).
@@ -1019,11 +1021,26 @@ def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     a crossing hint goes with the placement it belonged to. What it left
     unexplained stays so until the sensor reads clear or a train is placed in
     the block. A train already off the layout is left alone, and the table
-    comes back as given. The table given is left unchanged."""
+    comes back as given. The table given is left unchanged.
+
+    `given` is the block of a train joined at "joined" (#2135), which passes
+    to the joining train: it stays locked to `train`, neither released nor
+    residue, for the placement that follows, and a transit kept for it alone
+    is released."""
     if train not in table.block_of and train not in table.crossing:
         return table, []
     kept = table.kept(train)
-    released, effects = releasing(table, train, kept)
+    held = set(kept)
+    if given is not None:
+        kept.discard(given)
+        kept -= {
+            transit
+            for transit in held
+            if transit not in table.layout.blocks
+            and not kept & transit_blocks(table.layout, transit)
+        }
+        held = kept | {given}
+    released, effects = releasing(table, train, held)
     new = _copied(released)
     new.residue |= kept
     new.block_of.pop(train, None)

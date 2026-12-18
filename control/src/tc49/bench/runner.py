@@ -205,6 +205,9 @@ def assemble_live(
     retained: dict[str, Payload] | None = None,
     *,
     make_bus: Callable[[Clock], InProcessBus] = InProcessBus,
+    reread: Callable[[], Roster | None] | None = None,
+    add_train: Callable[[str, Callable[[], bool]], None] | None = None,
+    join: Callable[[str, str, str, str], bool] | None = None,
 ) -> Assembly:
     """The live wiring (#71): **a railroad and its roster**, and no requests
     from a scenario. That is the whole of what a run an operator drives is
@@ -240,7 +243,9 @@ def assemble_live(
     those two as processes of their own on a broker, with the typed readings a
     third (`tc49 readings`), and `bench` assembles none of it.
 
-    `make_bus` is as `assemble` has it.
+    `make_bus` is as `assemble` has it. `reread`, `add_train` and `join`
+    are the dispatcher's calls to a store (`Dispatcher`), for a test that
+    runs a split or a join; a run is given none.
     """
     document = trains or {}
     stood = placement(document)
@@ -257,7 +262,9 @@ def assemble_live(
     TraceTap(bus, out, clock)
     simulator = powered(bus, Simulator(bus, layout, clock, stood))
     Scheduler(bus, layout, facing(document), nonce=NONCE)
-    dispatcher = Dispatcher(bus, layout, roster, stood, make_strategy(layout, k))
+    dispatcher = Dispatcher(
+        bus, layout, roster, stood, make_strategy(layout, k), reread, add_train, join
+    )
     return Assembly(bus, dispatcher, simulator, layout, roster, k, out, clock)
 
 
