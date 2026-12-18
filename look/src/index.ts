@@ -16,9 +16,11 @@ export { LookCommand } from './look-command.ts';
 export { LookDialog } from './look-dialog.ts';
 export { LookTextDialog } from './look-text-dialog.ts';
 export { LookGap } from './look-gap.ts';
+export { LookEditCell } from './look-edit-cell.ts';
 export { lookTheme } from './theme.ts';
 export { GAP_PX, NARROW_WIDTH_PX, TOKENS, TURN_HEIGHT_PX } from './tokens.ts';
 export type {
+  LookEditDetail,
   LookGapMoveDetail,
   LookPressDetail,
   LookPowerDetail,
