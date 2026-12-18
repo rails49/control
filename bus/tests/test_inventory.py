@@ -26,6 +26,7 @@ TIMETABLE_REPEAT_WANTED = "tc49/schedule/timetable_repeat_wanted"
 ENTRY_WANTED = "tc49/schedule/entry_wanted"
 TIMETABLE_START_WANTED = "tc49/schedule/timetable_start_wanted"
 TIMETABLE_STOP_WANTED = "tc49/schedule/timetable_stop_wanted"
+TIMETABLE_TO_START_WANTED = "tc49/schedule/timetable_to_start_wanted"
 TIMETABLE = "tc49/schedule/state/timetable"
 FACING = "tc49/schedule/state/facing"
 RUN_WANTED = "tc49/dispatch/run_wanted"
@@ -310,6 +311,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         ENTRY_WANTED,
         TIMETABLE_START_WANTED,
         TIMETABLE_STOP_WANTED,
+        TIMETABLE_TO_START_WANTED,
         PLACEMENT_WANTED,
         CANCEL_WANTED,
         ARRIVAL_WANTED,
@@ -513,7 +515,6 @@ def test_the_loaded_timetable_is_the_schedulers_state_and_two_gestures_ask() -> 
         "start",
         "repeat",
         "trains",
-        "positioning",
         "entries",
         "stop",
     )
@@ -542,6 +543,12 @@ def test_a_person_stops_a_running_timetable_from_any_page() -> None:
     assert TOPICS[TIMETABLE_STOP_WANTED].fields == ()
     assert TIMETABLE_STOP_WANTED in INBOUND
     assert not is_state_topic(TIMETABLE_STOP_WANTED)
+
+
+def test_a_person_sends_the_trains_to_their_start_blocks_from_any_page() -> None:
+    assert TOPICS[TIMETABLE_TO_START_WANTED].fields == ()
+    assert TIMETABLE_TO_START_WANTED in INBOUND
+    assert not is_state_topic(TIMETABLE_TO_START_WANTED)
 
 
 def test_a_speed_curve_is_a_state_row_addressed_by_the_decoder() -> None:
