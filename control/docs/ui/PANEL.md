@@ -227,7 +227,9 @@ shaded with it.
 
 - **To** is `→ A1.A, A1.B` for an entry, its arrival ends, *turn* for a
   turn-round, and `from → to` for a request. A request chained `after` an
-  earlier one whose earlier one is no longer listed reads `→ to`.
+  earlier one whose earlier one is no longer listed reads `→ to`. A request
+  whose row in `state/allocation` carries `join` reads `from → <block>
+  joining <train>`, the block it ends in and the train standing there.
 - **Via** is the entry's or the request's vias, in route order, in the entry
   editor's words: the ends of one via separated by commas and vias by `>`,
   as in `B1.A, B2.A > D1.A`
@@ -891,6 +893,7 @@ where it stands.
 | a roster row | a block | place the train there, or move it there by hand |
 | a train's marker | the roster pane | take the train off the layout |
 | a train's marker | another block | a request for that train |
+| a train's marker | a block another train stands in | a request for that train to join the other |
 | a train's marker | its own block, a via marked | a loop request back to that block |
 | a train's marker | its own block, no via marked | nothing: the cancel gesture |
 
@@ -933,6 +936,15 @@ finger the hold marks a via and opens no menu: the long press that opens the
 menu ends when the finger leaves the press, and the hold begins only then.
 A mark on the block dropped on is not sent, so a pause over the drop block
 before the release makes the request a drag with no hold makes.
+
+**Dropping on a block another train stands in asks to join it**: where
+`state/allocation`'s `trains` names another train in the block dropped on,
+`request_wanted` is `{train, dest: [<block>], join: <the other train>}`.
+The third the drop lands in names no end, and the whole block is shaded while
+the drag is over it. Nothing asks for confirmation. Vias marked during the
+drag are sent as for any drop. A block another train holds a lock on and does
+not stand in is no join: the drop sends `{train, dest}` as for any block. A
+roster row let go over a block a train stands in still writes nothing (below).
 
 The departure end is never part
 of the gesture: it is the train's **facing** end, which the scheduler holds
