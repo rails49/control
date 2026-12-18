@@ -1950,6 +1950,10 @@ train has started, the far end of Y reads occupied. It publishes these on
 events
 ([#1170](https://github.com/rails49/control/issues/1170)), and it has no train
 lengths and no notion of where a train is inside a block.
+A `move` with `join: true`, the last move of a join, it does not drive: on the
+physical railroad a person drives that move with a throttle. It schedules no
+reading for it, at once or when a supply that was off comes on, and the train
+stays in the block it stood in.
 It says the fast clock as `layout` does, when it is given one, read off its
 run clock once a second of it, and the clock is no event. A batch run
 (`bench`) gives it none, so it publishes no clock and stops without waiting on
