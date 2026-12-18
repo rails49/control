@@ -149,6 +149,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/train_placed": Topic(("train", "block")),
     "tc49/dispatch/placement_refused": Topic(("train", "block", "reason")),
     "tc49/dispatch/train_removed": Topic(("train",)),
+    "tc49/dispatch/train_joined": Topic(("train", "joined", "block")),
     "tc49/dispatch/state/moving": Topic((AT, "moving")),
     "tc49/dispatch/state/aspects": Topic((AT, "aspects")),
     "tc49/dispatch/state/disputed": Topic((AT, "blocks")),

@@ -39,6 +39,7 @@ POINT_WANTED = "tc49/dispatch/point_wanted"
 REORDER_WANTED = "tc49/dispatch/reorder_wanted"
 ALLOCATION = "tc49/dispatch/state/allocation"
 SPLIT_WANTED = "tc49/dispatch/split_wanted"
+TRAIN_JOINED = "tc49/dispatch/train_joined"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 POINT = "tc49/layout/state/wanted/point"
 TRACK = "tc49/layout/state/wanted/track"
@@ -285,6 +286,11 @@ def test_a_person_marks_a_train_split_and_the_allocation_lists_the_marks() -> No
 def test_a_person_says_a_request_has_arrived_by_its_id() -> None:
     assert ARRIVAL_WANTED in INBOUND
     assert TOPICS[ARRIVAL_WANTED].fields == ("id",)
+
+
+def test_the_dispatcher_says_which_train_a_join_took_into_which_block() -> None:
+    assert TRAIN_JOINED not in INBOUND
+    assert TOPICS[TRAIN_JOINED].fields == ("train", "joined", "block")
 
 
 def test_a_request_may_name_vias_follow_an_earlier_one_and_name_a_train_to_join() -> (
