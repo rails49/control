@@ -287,7 +287,9 @@ def test_a_person_says_a_request_has_arrived_by_its_id() -> None:
     assert TOPICS[ARRIVAL_WANTED].fields == ("id",)
 
 
-def test_a_request_may_name_vias_and_follow_an_earlier_one_of_its_train() -> None:
+def test_a_request_may_name_vias_follow_an_earlier_one_and_name_a_train_to_join() -> (
+    None
+):
     assert TOPICS[REQUEST_SUBMITTED].fields == (
         "id",
         "train",
@@ -295,6 +297,7 @@ def test_a_request_may_name_vias_and_follow_an_earlier_one_of_its_train() -> Non
         "dest",
         "via",
         "after",
+        "join",
     )
     assert REQUEST_SUBMITTED not in INBOUND
 
