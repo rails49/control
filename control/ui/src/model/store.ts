@@ -338,8 +338,8 @@ export interface CarDoc {
  *  and its kind are derived from those cars and are never written down, which
  *  is what `/rosters/<railroad>/trains` answers with. */
 export interface RosterTrain {
-  /** Absent from a hand-edited file that leaves it out, which the store
-   *  refuses on a save as a train with nothing in it (#447). */
+  /** Absent from a hand-edited file that leaves it out: a train with
+   *  nothing in it, as an empty list is. */
   cars?: Coupled[];
   /** Lowest number highest, and absent is lowest of all. No default number is
    *  written into a document. */

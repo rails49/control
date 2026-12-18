@@ -661,26 +661,26 @@ describe("the roster's save", () => {
     expect(railroad.stranded(null, false)).toBe(true);
   });
 
-  it("writes nothing with a train that has nothing in it, and says why", async () => {
+  it("writes nothing with a function that has no name, and says why", async () => {
     const { railroad, store } = made();
     railroad.named("toy");
     await flushed();
-    railroad.stock!.addTrain("empty");
+    railroad.stock!.addFunction("hopper");
 
     expect(await railroad.save("off")).toBeNull();
 
     expect(store.saved).toEqual([]);
-    expect(railroad.stockTrouble).toContain("train 'empty' has nothing in it");
+    expect(railroad.stockTrouble).toContain("needs a name");
     expect(railroad.stranded("off", true)).toBe(true);
   });
 
-  /** An edit elsewhere takes the refusal's words down, and the train still
-   *  stops every save, so the band keeps the mark. */
-  it("stays stranded over an empty train after an unrelated edit", async () => {
+  /** An edit elsewhere takes the refusal's words down, and the function
+   *  still stops every save, so the band keeps the mark. */
+  it("stays stranded over a function with no name after an unrelated edit", async () => {
     const { railroad } = made();
     railroad.named("toy");
     await flushed();
-    railroad.stock!.addTrain("empty");
+    railroad.stock!.addFunction("hopper");
     await railroad.save("off");
 
     railroad.stock!.carAddress("hopper-1", "7");
@@ -851,7 +851,7 @@ describe("what ON saves first", () => {
 
   it("answers null where the roster is refused, the drawing landing", async () => {
     const { railroad, filing, editor } = await loaded();
-    railroad.stock!.addTrain("empty");
+    railroad.stock!.addFunction("hopper");
     await filing.edited(editor);
 
     expect(await railroad.beforeOn("off", true, true)).toBeNull();
