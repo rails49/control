@@ -504,9 +504,11 @@ LAN is still the trust boundary and a browser is not on it
   `built: false`, a railroad named whose drawing is not a valid drawing
   ([ADR-0085](adr/0085-the-editor-saves-when-it-is-left-and-a-railroad-can-be-named-without-being-built.md)).
   The one read between builds is of the roster: the dispatcher's, for a
-  placement naming a train it has not got, and `layout`'s, for an accepted
-  placement or a take naming one. Each is one attempt, adding the trains the app lacks and changing none
-  it has
+  placement naming a train it has not got, `layout`'s, for an accepted
+  placement or a take naming one, and `curves`'s, for a decoder action or a
+  timed pass at an address that is no locomotive it has (#2150). Each is
+  one attempt, adding the trains or locomotives the app lacks and changing
+  none it has
   ([ADR-0092](adr/0092-an-app-reads-the-roster-again-for-a-train-it-has-not-got.md)).
 - **The store validates and consumers derive** — `get` never returns an
   invalid document. The store checks the schema, and the references a document
@@ -1507,7 +1509,8 @@ the utilization metric cannot see idle trains.
 ### Curves
 
 *Reads* `GET /decoders`, the roster and the decoder make files shipped with
-control at each build. *Writes* `POST /decoders/<addr>/measurements` and
+control at each build, and the roster again for an address that is no
+locomotive it has. *Writes* `POST /decoders/<addr>/measurements` and
 `PUT /decoders/<addr>`. *Subscribes* `tc49/layout/pass_timed`,
 `tc49/layout/state/settings`, `tc49/curves/decoder_wanted` and
 `tc49/layout/cv_answered`. *Publishes* `tc49/curves/state/curve/<addr>`,
@@ -1545,8 +1548,13 @@ rows before the next build publishes them.
 `tc49/curves/decoder_wanted` starts an action on the decoder at one address,
 and `tc49/curves/state/setup/<addr>` says how it stands: `running`, then
 `done` or `failed` with the step it ended at. `curves` runs one action at a
-time. It drops a request that arrives while one runs, and one for an address
-that is not a locomotive car of the railroad. It asks one CV at a time
+time. It drops a request that arrives while one runs. A request or a timed
+pass at an address that is no locomotive of the build reads the roster once
+more, one attempt and no retry, and the locomotives it adds get their curve
+rows; one the build has keeps what it was built with until the next build. A
+request at an address that is still no locomotive car ends `failed`, *no
+locomotive at address 3 in the roster*, and so does one the store gives no
+roster for, with the store's words. A pass is added whatever the read finds. It asks one CV at a time
 through `tc49/layout/cv_wanted`, as the stock view does, and waits for the
 answer on `tc49/layout/cv_answered`. An answer that says `failed`, or none
 within 15 s, ends the action and leaves the decoder's record as it was.

@@ -239,8 +239,7 @@ def test_two_makes_that_match_fail_and_write_nothing() -> None:
     setting.wants("setup")
 
     assert setting.rows[-1].detail == (
-        "more than one make matches CV 8 = 99, CV 7 = 96:"
-        " lenz-silver-plus-mini, other"
+        "more than one make matches CV 8 = 99, CV 7 = 96: lenz-silver-plus-mini, other"
     )
     assert all(value is None for _cv, value in setting.asks())
     assert setting.decoder.cvs == LENZ
@@ -388,21 +387,21 @@ def test_a_request_while_an_action_runs_is_dropped() -> None:
     assert len(setting.decoder.asked) == 1
 
 
-@pytest.mark.parametrize(
-    "wanted",
-    [
-        {"addr": "12", "action": "setup"},
-        {"addr": "7", "action": "setup"},
-        {"addr": "11", "action": "reset"},
-    ],
-    ids=["a freight car", "no car", "no such action"],
-)
-def test_a_request_for_no_locomotive_or_no_action_is_dropped(
-    wanted: Payload,
-) -> None:
+@pytest.mark.parametrize("addr", ["12", "7"], ids=["a freight car", "no car"])
+def test_a_request_for_no_locomotive_ends_failed(addr: str) -> None:
     setting = WithDecoder(LENZ)
 
-    setting.running.say(DECODER_WANTED, wanted)
+    setting.running.say(DECODER_WANTED, {"addr": addr, "action": "setup"})
+
+    detail = f"no locomotive at address {addr} in the roster"
+    assert setting.rows == [SetupRow(addr, SETUP, FAILED, detail)]
+    assert setting.decoder.asked == []
+
+
+def test_a_request_for_no_such_action_is_dropped() -> None:
+    setting = WithDecoder(LENZ)
+
+    setting.running.say(DECODER_WANTED, {"addr": "11", "action": "reset"})
 
     assert setting.rows == []
     assert setting.decoder.asked == []

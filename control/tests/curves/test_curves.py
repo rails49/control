@@ -38,13 +38,25 @@ SETTINGS = "tc49/layout/state/settings"
 class Store:
     """The store client a test hands the app: the records it holds, by
     address, every measurement it was handed and every record it was put.
-    `refusing` is raised in place of a write."""
+    `refusing` is raised in place of a write. `stock` is the roster it
+    answers, `roster()` unless a test changes it, `unread` is raised in place
+    of that answer, and `reads` counts the roster reads."""
 
     def __init__(self, *held: Decoder) -> None:
         self.held = {one.addr: one for one in held}
         self.added: list[tuple[str, Measurement]] = []
         self.put: list[Decoder] = []
         self.refusing: Exception | None = None
+        self.stock = roster()
+        self.unread: Exception | None = None
+        self.reads = 0
+
+    def roster(self, name: str, *, once: bool = False) -> Roster:
+        assert (name, once) == (self.stock.railroad, True)
+        self.reads += 1
+        if self.unread is not None:
+            raise self.unread
+        return self.stock
 
     def add_measurement(self, addr: str, one: Measurement) -> Decoder:
         if self.refusing is not None:
