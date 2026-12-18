@@ -193,6 +193,18 @@ export const RING = {
  *  the ring on an arrival end so the two tell apart. */
 export const DIAMOND = 0.38;
 
+/**
+ * Grid squares per CSS pixel, for type the drawing sets from the theme's type
+ * scale (look's LOOK.md, "Theme"): Shoelace's x-small, 12 px, is a quarter of
+ * a square at this scale.
+ */
+export const TYPE = 1 / 48;
+
+/** The word "split" on a marked train's block, in squares: the width it takes
+ *  beside the name, the gap before it, and the height it takes under the
+ *  photo. */
+export const SPLIT = { word: 0.7, gap: 0.1, line: 0.3 };
+
 /** A note beside a marker on a run. It is not text on a symbol and has no
  *  rectangle to fit, so it keeps a size of its own rather than following the
  *  label's. */

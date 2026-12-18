@@ -1252,6 +1252,72 @@ describe("a train's photo in its block", () => {
     expect(shown("west")).toEqual({ photo: null, text: "goods" });
   });
 
+  /** A train `split` lists (#2141): the word "split" on its block. */
+  describe("the split mark", () => {
+    const SPLIT: Overlay = {
+      ...LIVE,
+      blocks: new Map([
+        ["west", { state: "occupied", train: "goods", named: "goods", split: true }],
+        ["east", { state: "free" }],
+      ]),
+      colours: new Map([["goods", "orange"]]),
+    };
+
+    /** Where the word is placed, read off its group's translate, and the
+     *  colour the group gives it. */
+    function mark(): { x: number; y: number; style: string | null } | null {
+      const word = canvas.renderRoot.querySelector("text.split");
+      if (word === null) return null;
+      expect(word.textContent!.trim()).toBe("split");
+      expect(word.closest("[data-symbol]")!.getAttribute("data-symbol")).toBe("west");
+      const group = word.parentElement!;
+      const [, x, y] = group.getAttribute("transform")!.match(/translate\(([-\d.]+) ([-\d.]+)\)/)!;
+      return { x: Number(x), y: Number(y), style: group.getAttribute("style") };
+    }
+
+    it("shows the word beside the name, in the train's colour", async () => {
+      await running({ ...SPLIT, photos: new Map() });
+      const name = canvas.renderRoot.querySelector("text.name")!;
+      const nameX = Number(name.getAttribute("x"));
+      const at = mark()!;
+      expect(at.x).toBeGreaterThan(nameX);
+      expect(at.y).toBeCloseTo(Number(name.getAttribute("y")));
+      expect(at.x).toBeLessThan(3 + BLOCK.body.w / 2);
+      expect(at.style).toBe("--train: var(--train-orange)");
+    });
+
+    it("shows the word under the photo", async () => {
+      await running(SPLIT);
+      const photo = canvas.renderRoot.querySelector("image.photo")!;
+      const bottom = Number(photo.getAttribute("y")) + Number(photo.getAttribute("height"));
+      const at = mark()!;
+      expect(at.x).toBeCloseTo(3);
+      expect(at.y).toBeGreaterThan(bottom);
+      expect(at.y).toBeLessThan(0.5 + BLOCK.body.h / 2);
+    });
+
+    it("wears --hint for a train the roster lacks", async () => {
+      await running({ ...SPLIT, photos: new Map(), colours: new Map() });
+      expect(mark()!.style).toBe("--train: var(--hint)");
+    });
+
+    it("shows no word for a train that is not marked", async () => {
+      await running({ ...LIVE, photos: new Map() });
+      expect(mark()).toBeNull();
+      canvas.remove();
+      await running();
+      expect(mark()).toBeNull();
+    });
+
+    it("takes its size and font from look's tokens and states no literal", () => {
+      const rule = canvasStyles.cssText.match(/\.split\s*\{([^}]*)\}/)![1]!;
+      expect(rule).toMatch(/font-size:\s*var\(--sl-font-size-[a-z-]+\);/);
+      expect(rule).toMatch(/font-family:\s*var\(--sl-font-sans\);/);
+      expect(rule).toMatch(/fill:\s*var\(--train\);/);
+      expect(rule).not.toMatch(/\d(px|rem|em)|#[0-9a-f]{3}/i);
+    });
+  });
+
   /** #1442. */
   it("fades the photo or the name of a train a throttle holds", async () => {
     const taken = new Map<string, BlockView>([
