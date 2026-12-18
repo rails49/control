@@ -181,7 +181,7 @@ export class TcRequests extends LitElement {
           : html`
               <ul>
                 ${before.map((row) => this.row(row, false))}
-                ${open === undefined ? nothing : keyed(this.editor.opens, this.row(open, true))}
+                ${open === undefined ? nothing : keyed(this.editor.rowsOpened, this.row(open, true))}
                 ${after.map((row) => this.row(row, false))}
               </ul>
             `}
