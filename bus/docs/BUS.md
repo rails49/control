@@ -1748,8 +1748,27 @@ payload is read defensively, and one that fails the read is dropped.
   ends are checked for entry as any request's. The route ends in that block,
   which stays locked to the train named, and `route_chosen` carries it
   whole. The train is routed, locked and granted its moves as far as the
-  block before, and stands there with that block's far signal at `stop`: the
-  last transit is not locked and no move is granted into the held block.
+  block before; a train already standing there that leaves by `depart` into
+  the held block is admitted, and its route is that block, the last transit
+  and the held block. Until the train stands in the block before, the move
+  that brought it there ended, that block's far signal shows `stop` to it.
+  Then the last transit is locked to it and aligned, and once that transit
+  is on `state/set` the move into the held block is granted at `caution`:
+  the one move granted into a block another train holds or that reads
+  occupied. A held block on `state/disputed` or out of use, a block before
+  that is, a last transit another train holds or that conflicts with one it
+  holds, and power not `on` get no grant. From the grant until the request
+  ends the move explains readings on both sensors of the held block and none
+  of them disputes it, nothing the train holds is released whatever its
+  sensors read, `trains` keeps it in the block before, `crossing` on the
+  last transit and `occupied` as at the grant, `state/moving` does not count
+  it, it asks for no second block, `cancel_wanted` for the request is
+  dropped and the request's row carries `join_granted`. A placement of the
+  joining train, its own block included, or its removal ends the request as
+  it ends any request and releases the last transit. A restart cancels it
+  `revoked` as any request, and the train comes up in the block before,
+  crossing the last transit
+  ([#2134](https://github.com/rails49/rails49/issues/2134)).
   While the railroad runs without sensors the launch locks the whole route
   but the held block, the last transit included, and `arrival_wanted` for a
   join is dropped. From the join's admission to its end the train named is
@@ -1806,7 +1825,9 @@ payload is read defensively, and one that fails the read is dropped.
   block the train stops in, as after an arrival
   ([#836](https://github.com/rails49/control/issues/836)). An id the
   dispatcher does not hold is dropped like any other gesture it cannot act on
-  ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+  ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
+  and so is a join whose last move is granted
+  ([#2134](https://github.com/rails49/rails49/issues/2134)).
 - `tc49/dispatch/arrival_wanted` — browser-writable — `id`: the request whose
   train is in its destination block, said by a person on a railroad run
   without sensors. The dispatcher accepts it for a request that is underway
@@ -1891,7 +1912,10 @@ payload is read defensively, and one that fails the read is dropped.
   ([control's control's ADR-0025](../../control/docs/adr/0025-a-signal-is-what-the-dispatcher-tells-the-driver.md)).
   The dispatcher publishes `tc49/layout/move` right after each grant at
   `caution` or `clear`
-  ([#1664](https://github.com/rails49/control/issues/1664)).
+  ([#1664](https://github.com/rails49/control/issues/1664)). A join's last
+  move is granted into the held block, which another train holds, at
+  `caution`, and its `move` says `join: true` and `last: true`
+  ([#2134](https://github.com/rails49/rails49/issues/2134)).
 - `tc49/dispatch/grant_refused` — `id`; `reason`: enum `unsafe`, `held` or
   `transit_conflict`, the set `bus.inventory.Refusal`; `obstacles`: list
   of `{resource, holder}` — the block or transit that blocked a candidate, and
@@ -1946,13 +1970,17 @@ payload is read defensively, and one that fails the read is dropped.
   it stands until it arrives, a throttle takes it, or it is placed or removed
   ([#1191](https://github.com/rails49/control/issues/1191)). While
   `without_sensors` is `true` it reads `false`: no move is granted or followed
-  ([#1319](https://github.com/rails49/control/issues/1319)).
+  ([#1319](https://github.com/rails49/control/issues/1319)). A train on a
+  join's last move does not count: a person drives it
+  ([#2134](https://github.com/rails49/rails49/issues/2134)).
   Republished when it changes. A
   reader takes an unreadable value as `true`
   ([Payload schemas](#payload-schemas)). `layout` reads it to end a drain
   ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 - `tc49/dispatch/state/aspects` — `aspects`: map of signalled block end to
-  aspect. An end nothing ever leaves does not appear.
+  aspect. An end nothing ever leaves does not appear. The exit of the block
+  before shows `caution` while a join's last move is granted
+  ([#2134](https://github.com/rails49/rails49/issues/2134)).
 - `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks with a
   sensor whose `occupied` reading no train explained when it came, computed at
   every power value
@@ -1999,13 +2027,16 @@ payload is read defensively, and one that fails the read is dropped.
   running a route occupies all of it, origin first, after what it held before
   off the route, and is recorded in its origin and not crossing
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
-  `{id, train, depart, dest, via, after, join, route, standing, refused, cancelling}` in **list order**, the order the
+  `{id, train, depart, dest, via, after, join, join_granted, route, standing, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   `via` as `request_admitted` carries it;
   `after` *optional* — present where the request follows an earlier one,
   as on `request_submitted`; `join` *optional* — present on a join, the
-  train it names, as on `request_submitted`; `route` *optional* — present
+  train it names, as on `request_submitted`; `join_granted` *optional* —
+  `true` on a join from the grant of its last move, absent before it and on
+  every other request
+  ([#2134](https://github.com/rails49/rails49/issues/2134)); `route` *optional* — present
   once the route is committed, a join's whole as `route_chosen` carries it, which is when the request has started; `standing` *optional* —
   present where `route` is and absent where it is not: the index in `route`
   of the block the request's train is recorded in, the block `trains` names
@@ -2023,7 +2054,7 @@ payload is read defensively, and one that fails the read is dropped.
   request leaves the list. Both are here so a page that connects after the
   event shows what one open at the time did
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
-  reader ignores them and `standing`; `split`: the trains marked split
+  reader ignores them, `standing` and `join_granted`; `split`: the trains marked split
   (`split_wanted`), a sorted list of names, `[]` where none is marked. A
   restart keeps a mark for a train that comes up in the block the row stood it
   in, and drops it for any other
