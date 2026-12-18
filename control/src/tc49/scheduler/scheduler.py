@@ -770,7 +770,10 @@ class Scheduler:
     def _ran(self, train: str, route: tuple[str, ...]) -> None:
         """Facing after a request completed whose moves no grant described:
         `_across` applied to each transit of the route in turn, from the
-        facing held (#1317).
+        facing held (#1317), and from the block of the route it names. A
+        join's moves are granted and taken up as far as the block before, so
+        its facing names that block, and only its last transit is carried
+        (#2135).
 
         Only where that facing does not already name the route's last block.
         Where it does, the moves were granted and taken up one by one, and
@@ -780,7 +783,9 @@ class Scheduler:
         facing = self._facing.get(train)
         if facing is None or block_of(facing) == route[-1]:
             return
-        for transit, into in zip(route[1::2], route[2::2]):
+        blocks = route[::2]
+        start = blocks.index(block_of(facing)) if block_of(facing) in blocks else 0
+        for transit, into in zip(route[1::2][start:], route[2::2][start:]):
             ends = transit_ends(self._layout, into, transit)
             if ends is None:
                 return
