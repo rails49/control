@@ -18,6 +18,7 @@ entered by its B end alone.
 """
 
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 import pytest
@@ -574,10 +575,11 @@ def stored(
     store: Store,
     ore: str = "B-to-A",
     goods: TrainSpec = NOSE_FIRST,
+    without: AbstractSet[str] = frozenset(),
 ) -> Assembly:
     """`ore` in `yard_w` facing `ore`, its nose away from the end `goods`
     comes in by unless `ore` says otherwise, and `goods` standing as `goods`
-    says, with a store; the invariants checked."""
+    says, with a store; the invariants checked but those `without` names."""
     layout, _, _ = load("crossover-yard/meet")
     assembly = assemble_live(
         layout,
@@ -587,13 +589,13 @@ def stored(
         add_train=store.add_train,
         join=store.join,
     )
-    check(assembly)
+    check(assembly, without=without)
     return assembly
 
 
-def granted_last(store: Store) -> Assembly:
+def granted_last(store: Store, without: AbstractSet[str] = frozenset()) -> Assembly:
     """`goods` on its join's last move into `yard_w`, with a store."""
-    assembly = stored(store)
+    assembly = stored(store, without=without)
     submit(assembly, JOIN)
     ticks(assembly, 20)
     assert granted(assembly)[-1] == "yard_w"
@@ -712,6 +714,31 @@ def test_a_train_with_no_facing_row_is_not_joined() -> None:
         assembly,
         "tc49/schedule/state/facing",
         {"facing": {"goods": "dn_w.B-to-A"}, "leading": {"goods": "head"}},
+    )
+
+    said = say_joined(assembly)
+
+    assert store.asked == []
+    assert [line["event"] for line in said] == ["arrival_wanted"]
+
+
+@pytest.mark.parametrize("unled", ["goods", "ore"])
+def test_a_train_with_no_leading_end_is_not_joined(unled: str) -> None:
+    """A `state/facing` row that faces both trains and gives `unled` no
+    leading end: the store is not asked and nothing is published."""
+    store = Store()
+    assembly = granted_last(
+        store, without={"adr_0019_facing_and_leading_name_the_same_trains"}
+    )
+    leading = {"goods": "head", "ore": "head"}
+    del leading[unled]
+    press(
+        assembly,
+        "tc49/schedule/state/facing",
+        {
+            "facing": {"goods": "dn_w.B-to-A", "ore": "yard_w.B-to-A"},
+            "leading": leading,
+        },
     )
 
     said = say_joined(assembly)
