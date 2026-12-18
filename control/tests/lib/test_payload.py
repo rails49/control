@@ -33,6 +33,7 @@ from tc49.lib.payload import (
     Throttle,
     TimedPass,
     TimetableWanted,
+    TrainJoined,
     alignment,
     alive_throttle,
     awaited_turns,
@@ -76,6 +77,7 @@ from tc49.lib.payload import (
     supply,
     taken,
     timed_pass,
+    train_joined,
     unknown_sensors,
     wanted_clock,
     wanted_driving,
@@ -1052,6 +1054,25 @@ def test_a_payload_naming_no_split_mark_reads_as_none() -> None:
     ]
     for payload in refused:
         assert split_wanted(payload) is None, payload
+
+
+def test_a_join_reads_as_the_two_trains_and_the_block() -> None:
+    assert train_joined(
+        {"train": "goods", "joined": "ore", "block": "yard_w"}
+    ) == TrainJoined("goods", "ore", "yard_w")
+
+
+def test_a_payload_naming_no_join_reads_as_none() -> None:
+    refused: list[object] = [
+        None,
+        ["goods", "ore", "yard_w"],
+        {"joined": "ore", "block": "yard_w"},
+        {"train": "goods", "block": "yard_w"},
+        {"train": "goods", "joined": "ore"},
+        {"train": "goods", "joined": 7, "block": "yard_w"},
+    ]
+    for payload in refused:
+        assert train_joined(payload) is None, payload
 
 
 PASS: dict[str, object] = {
