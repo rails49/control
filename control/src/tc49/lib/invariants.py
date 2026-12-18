@@ -1668,8 +1668,11 @@ class Record:
             if rid is not None and train is not None:
                 self.submitted[rid] = train
         elif topic in ENDED:
-            if topic == REQUEST_COMPLETED and self.without_sensors:
-                self._arrived(readable_id(payload))
+            rid = readable_id(payload)
+            if topic == REQUEST_COMPLETED and (
+                self.without_sensors or rid in self.joins
+            ):
+                self._arrived(rid)
             self._ended(readable_id(payload))
         elif topic == WITHDRAW_WANTED:
             # The dispatcher asks `layout` to take back the train's newest
@@ -2247,8 +2250,9 @@ class Record:
         self.turns[train] += 1
 
     def _arrived(self, rid: str | None) -> None:
-        """A request completed without sensors: a person said its train is in
-        its route's last block, where `train_placed` stands it next (#1314)."""
+        """A request completed without sensors, or a join ended by "joined":
+        a person said its train is in its route's last block, where
+        `train_placed` stands it next (#1314, #2135)."""
         train = None if rid is None else self.requests.get(rid)
         route = None if rid is None else self.routes.get(rid)
         if train is not None and route:
@@ -2920,9 +2924,10 @@ def adr_0049_placed_has_no_request(
 
     On a railroad run without sensors, "arrived" completes a request and then
     places its train in the route's last block, while a request chained after
-    it is still listed and not started. So a `train_placed` naming the train
-    and block of a `request_completed` since the last allocation leaves out
-    that train's requests with no route (#1314)."""
+    it is still listed and not started, and so does "joined" on any railroad.
+    So a `train_placed` naming the train and block of a `request_completed`
+    since the last allocation leaves out that train's requests with no route
+    (#1314, #2135)."""
     if topic not in (TRAIN_PLACED, TRAIN_REMOVED):
         return []
     train = named_train(payload)
@@ -3709,9 +3714,9 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
     HistoryInvariant(
         "0049",
         "When `train_placed` or `train_removed` is published, the train has no"
-        " request left in the allocation; on a railroad run without sensors, a"
-        " `train_placed` into the last block of the route it has just completed"
-        " leaves out its requests with no route.",
+        " request left in the allocation; on a railroad run without sensors, or"
+        ' at "joined", a `train_placed` into the last block of the route it has'
+        " just completed leaves out its requests with no route.",
         (TRAIN_PLACED, TRAIN_REMOVED, ALLOCATION, ROUTE_CHOSEN, *ENDED, SETTINGS),
         adr_0049_placed_has_no_request,
     ),
