@@ -74,6 +74,7 @@ import logging
 import math
 import re
 import shutil
+from collections import Counter
 from pathlib import Path
 from typing import Any, cast
 
@@ -91,7 +92,7 @@ from tc49.lib.fast_clock import kept_clock
 from tc49.lib.layout import (
     Layout,
 )
-from tc49.lib.roster import Model, Roster
+from tc49.lib.roster import Colour, Model, Roster
 from tc49.lib.scenario import Scenario, named, validate_scenario
 from tc49.lib.settings import kept_installation, kept_settings
 from tc49.lib.timetable import read_timetable, segment
@@ -301,6 +302,22 @@ class AssetStore:
         doc = cast(dict[str, Any], self._read(path))
         self._roster(doc, name)
         return doc
+
+    def add_train(self, railroad: str, train: str) -> dict[str, Any]:
+        """Add a train named `train` with no cars to `railroad`'s roster,
+        wearing the colour the fewest of its trains wear, the first in
+        `Colour`'s order of those. Written as `put_roster` writes, and the
+        roster document answered. Where a train of that name exists, nothing
+        is written."""
+        doc = self.roster_document(railroad)
+        trains = cast(dict[str, Any], doc["trains"])
+        if train in trains:
+            return doc
+        worn = Counter(str(each["colour"]) for each in trains.values())
+        colour = min(Colour, key=lambda c: worn[c])
+        empty: dict[str, Any] = {"cars": [], "colour": str(colour)}
+        self.put_roster({**doc, "trains": {**trains, train: empty}}, railroad)
+        return self.roster_document(railroad)
 
     def put_roster(self, doc: dict[str, Any], name: str) -> None:
         """Create or replace one railroad's roster, validated before anything
