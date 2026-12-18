@@ -45,7 +45,9 @@ TOPICS: dict[str, Topic] = {
     "tc49/layout/power_wanted": Topic(("power",), browser=True),
     "tc49/layout/state/power": Topic((AT, "power")),
     "tc49/layout/align": Topic(("connection", "transit", "points")),
-    "tc49/layout/move": Topic(("train", "connection", "transit", "into", "last")),
+    "tc49/layout/move": Topic(
+        ("train", "connection", "transit", "into", "last", "join")
+    ),
     "tc49/layout/withdraw_wanted": Topic(("train", "transit", "into")),
     "tc49/layout/move_withdrawn": Topic(("train", "transit", "into")),
     "tc49/layout/pass_timed": Topic(

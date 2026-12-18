@@ -350,7 +350,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/layout/power_wanted` | event | any (browser) | give the track power, drain the railroad, or remove the supply at once ([control's control's ADR-0051](../../control/docs/adr/0051-the-panel-commands-track-power-and-the-operator-is-the-backstop.md), [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/state/power` | state | layout | on, draining or off: whether a train may move at all ([control's control's ADR-0041](../../control/docs/adr/0041-the-layout-says-whether-a-train-may-move-and-the-run-holds-when-it-may-not.md), [control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)) |
 | `tc49/layout/align` | command | any | throw these points, and authorise the transit it names, if any |
-| `tc49/layout/move` | command | dispatcher | take the train across, right after its grant at `caution` or `clear` ([#1664](https://github.com/rails49/control/issues/1664)) |
+| `tc49/layout/move` | command | dispatcher | take the train across, right after its grant at `caution` or `clear`; on a join's last move a person drives it ([#1664](https://github.com/rails49/control/issues/1664), [#2130](https://github.com/rails49/rails49/issues/2130)) |
 | `tc49/layout/withdraw_wanted` | event | dispatcher | take back this move where the train is still in its block: nothing has driven it since the move was acted on, or it runs short of its own block's far sensor ([#1068](https://github.com/rails49/control/issues/1068), [#1076](https://github.com/rails49/control/issues/1076), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/move_withdrawn` | event | layout | the move was taken back: the train is still in its block ([#1068](https://github.com/rails49/control/issues/1068), [#1495](https://github.com/rails49/control/issues/1495)) |
 | `tc49/layout/pass_timed` | event | layout | a train with one locomotive passed through a block at one steady speed, and how long its nose took ([rails49/.github#90](https://github.com/rails49/.github/issues/90)) |
@@ -871,8 +871,10 @@ what a drop would cost:
   grant's qualified transit split at the first `.`; `into`: the block
   entered; `last`: boolean, whether `into` is the last block of the route of
   the train's request, so that the request ends with this move
-  ([#1681](https://github.com/rails49/control/issues/1681)). No speed. A frame
-  whose `last` is not a boolean is unreadable and dropped whole, as a frame
+  ([#1681](https://github.com/rails49/control/issues/1681)); `join`:
+  *optional*, boolean, `false` where absent, whether the move is the last move
+  of a join. No speed. A frame whose `last` is not a boolean, or whose `join`
+  is there and not a boolean, is unreadable and dropped whole, as a frame
   with no `into` is. The dispatcher publishes one right after each
   `move_granted` whose `aspect` is `caution` or `clear`, with that grant's
   `train` and `into`; a grant made again after `move_withdrawn` gets
@@ -896,6 +898,14 @@ what a drop would cost:
   ([#1169](https://github.com/rails49/control/issues/1169),
   [rails49/.github#90](https://github.com/rails49/.github/issues/90),
   [#1663](https://github.com/rails49/control/issues/1663)).
+  On a move with `join: true` a person drives the train with a throttle up to
+  the standing cars. `layout` writes no speed for it in either driving mode,
+  runs no arrival allowance on it and makes no stop from the sensors of the
+  block it enters. A throttle that holds the train is held to the shunting
+  speed with shunting on, whatever its `shunting` says, and `state/speeds`
+  says `shunting: true`. A throttle that lets go leaves the train standing.
+  This lasts until `train_placed` or `train_removed` names the train
+  ([#2130](https://github.com/rails49/rails49/issues/2130)).
 - `tc49/layout/withdraw_wanted` — `train`; `transit`: qualified,
   `<connection>.<transit>`, the transit the train's outstanding move crosses;
   `into`: the block that move enters, as `move` names it. A transit names the
