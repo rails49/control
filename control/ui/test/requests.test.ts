@@ -62,6 +62,15 @@ describe("the rows", () => {
     expect(through!.via).toEqual([["b.A", "b.B"], ["c.A"]]);
   });
 
+  it("carry the train a request joins, and none on a request that joins none", () => {
+    const [plain, joining] = requestRows([
+      { id: "g1", train: "goods", depart: "a.B", dest: ["b.A"] },
+      { id: "g2", train: "goods", depart: "a.B", dest: ["siding.A", "siding.B"], join: "ore" },
+    ]);
+    expect(plain).not.toHaveProperty("join");
+    expect(joining!.join).toBe("ore");
+  });
+
   /** A chained request starts where the one it follows ends, and that one
    *  is in the list for as long as it has not. */
   it("gives a chained request whose earlier one is gone no start", () => {

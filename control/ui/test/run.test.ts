@@ -446,6 +446,23 @@ describe("the picture on the shared canvas", () => {
     ]);
   });
 
+  it("names the train a request joins in its row", async () => {
+    const shell = await joined();
+    await said(shell, "tc49/dispatch/state/allocation", {
+      trains: { goods: "a", ore: "b" },
+      occupied: { goods: ["a"], ore: ["b"] },
+      locks: { a: "goods", b: "ore" },
+      requests: [
+        { id: "g1", train: "goods", depart: "a.B", dest: ["b.A", "b.B"], join: "ore" },
+      ],
+    });
+
+    const way = running(shell)
+      .renderRoot.querySelector("tc-requests")!
+      .renderRoot.querySelector("li .way")!;
+    expect(way.textContent!.trim().replace(/\s+/g, " ")).toBe("a.B → b joining ore");
+  });
+
   it("lists the requests of the session's picture", async () => {
     const shell = await joined();
     await said(shell, "tc49/dispatch/state/allocation", {

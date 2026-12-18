@@ -42,6 +42,9 @@ export interface Listed {
   /** The block the outstanding move enters, while a cancel of the request
    *  is held for that move. */
   cancelling?: string;
+  /** The train standing in the block it ends in, on a request that joins
+   *  one. */
+  join?: string;
 }
 
 /** Why a request waits, as `grant_refused` said it (BUS.md): the reason, and
@@ -73,6 +76,8 @@ export interface RequestRow {
   cancelling?: string;
   /** Set where a throttle holds the train (`Panel.requestList`, #1442). */
   taken?: true;
+  /** The train the request joins, on a request that joins one. */
+  join?: string;
 }
 
 /** The rows, one per request in list order. `standsIn` is the block a train
@@ -86,7 +91,7 @@ export function requestRows(
 ): RequestRow[] {
   const byId = new Map(requests.map((request) => [request.id, request]));
   const listed = new Set(requests.map((request) => request.train));
-  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling }) => ({
+  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling, join }) => ({
     id,
     train,
     from:
@@ -103,6 +108,7 @@ export function requestRows(
       ? {}
       : { note: waitsFor(refused, listed, standsIn, outOfUse) }),
     ...(cancelling === undefined ? {} : { cancelling }),
+    ...(join === undefined ? {} : { join }),
   }));
 }
 

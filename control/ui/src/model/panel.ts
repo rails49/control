@@ -453,6 +453,9 @@ interface Request {
   /** The block the outstanding move enters, while the picture says a cancel
    *  is held for that move (#1117). */
   cancelling?: string;
+  /** The train standing in the block it ends in, on a request that joins
+   *  one. */
+  join?: string;
 }
 
 /** A rejection reason spelled out, as the spec words them (#67). The last
@@ -885,6 +888,7 @@ export class Panel {
             standing?: number;
             refused?: unknown;
             cancelling?: unknown;
+            join?: string;
           }[];
         };
         this.locks = new Map(Object.entries(locks));

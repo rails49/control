@@ -22,7 +22,8 @@
  *   `<from> → <to>` for a request, and `→ <to>` for a chained request whose
  *   earlier one is no longer listed. Ends are joined with `, `. On a
  *   request an entry went out as, `<to>` is the entry's arrival ends. Only
- *   the ends, or `turn`, are the editable cell.
+ *   the ends, or `turn`, are the editable cell. A request that joins a train
+ *   reads `<from> → <block> joining <train>`.
  * - **Via**: the entry's or the request's vias in the entry editor's words:
  *   the ends of one via joined with `, `, and vias with ` > `. Empty where
  *   there are none.
@@ -49,6 +50,7 @@ import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden
 import { html, nothing, type TemplateResult } from "lit";
 
 import type { TrainColour } from "../colour.generated.js";
+import { blockOf } from "../model/panel.js";
 import { viaWords, type Entry, type Field, type ListRow } from "../model/timetable.js";
 import { dot } from "./train-dot.js";
 
@@ -99,10 +101,14 @@ export function cells(
           @look-edit=${(event: CustomEvent<LookEditDetail>) => actions.edit(event, entry, field)}
         ></look-edit-cell>`;
   const turn = entry?.turn === true;
+  const way =
+    request?.join === undefined
+      ? cell("to", to === undefined ? "turn" : ends(to), turn)
+      : `${blockOf(request.to[0]!)} joining ${request.join}`;
   return html`
     <span class="time">${entry === undefined ? nothing : cell("at", entry.at)}</span>
     <span class="train">${dot(colour)}${request?.train ?? entry?.train}</span>
-    <span class="way">${before}${cell("to", to === undefined ? "turn" : ends(to), turn)}</span>
+    <span class="way">${before}${way}</span>
     <span class="via">${cell("via", viaWords((entry ?? request)?.via ?? []), turn)}</span>
     <span class="state">${said}</span>
     <span class="action">${buttons(entry, request, actions)}</span>
