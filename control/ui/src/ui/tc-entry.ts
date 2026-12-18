@@ -1,6 +1,6 @@
 /**
  * An entry's open row in the list under the roster: its time, its arrival
- * ends, its vias, its dwell, its description and a Delete
+ * ends, its vias and a Delete
  * ([#1345](https://github.com/rails49/control/issues/1345),
  * [#1358](https://github.com/rails49/control/issues/1358),
  * [#1386](https://github.com/rails49/control/issues/1386)).
@@ -9,8 +9,9 @@
  * time form `[<day>d]HH:MM` (`model/clock.ts`), the arrival ends, To, the
  * document's ends joined by `, ` (`dn_e, up_e.B`), the vias, Via, in route
  * order with the ends of each joined by `, ` and vias by ` > `
- * (`b_1, b_2 > c_1`), the dwell whole fast-clock minutes and the description
- * text. A turn-round has no To field, no Via field and no dwell field.
+ * (`b_1, b_2 > c_1`). A turn-round has no To field and no Via field. The
+ * entry's dwell and description have no field, and a change keeps them
+ * (#2147).
  *
  * A field changed and then left, or Enter pressed in it, raises
  * `entry-changed` with the entry as it reads and as it should read
@@ -41,7 +42,6 @@ import "@shoelace-style/shoelace/dist/components/input/input.js";
 import type SlInput from "@shoelace-style/shoelace/dist/components/input/input.js";
 import { LitElement, html, noChange, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
 
 import {
@@ -97,9 +97,7 @@ export class TcEntry extends LitElement {
             ${this.why("to")}
             ${this.field(entry, "via", viaWords(entry.via ?? []), "Via")}
             ${this.why("via")}
-            ${this.field(entry, "dwell", String(entry.dwell ?? 0), "Dwell", "numeric", "min")}
           `}
-      ${this.field(entry, "description", entry.description ?? "", "Description")}
       <sl-button class="delete" size="small" @click=${() => this.ask(entry, null)}>
         Delete
       </sl-button>
@@ -113,20 +111,11 @@ export class TcEntry extends LitElement {
       : nothing;
   }
 
-  /** One field named `label`, showing `words`, what the entry has, with
-   *  `unit` after it where it has one. The field in use is left as the
-   *  person has it. */
-  private field(
-    entry: Entry,
-    name: Field,
-    words: string,
-    label: string,
-    inputmode?: "numeric",
-    unit?: string,
-  ) {
+  /** One field named `label`, showing `words`, what the entry has. The
+   *  field in use is left as the person has it. */
+  private field(entry: Entry, name: Field, words: string, label: string) {
     return html`<sl-input
       class=${name}
-      inputmode=${ifDefined(inputmode)}
       .value=${this.typing === name ? noChange : live(words)}
       @sl-input=${() => {
         this.typing = name;
@@ -135,7 +124,6 @@ export class TcEntry extends LitElement {
       @sl-blur=${this.left}
     >
       <span slot="label">${label}</span>
-      ${unit === undefined ? nothing : html`<span slot="suffix">${unit}</span>`}
     </sl-input>`;
   }
 
