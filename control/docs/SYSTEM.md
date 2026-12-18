@@ -1190,7 +1190,10 @@ ahead is not rebuilt, no move is followed, and the queue comes back empty.
 Each request the value lists is cancelled `revoked`, in the list's order,
 so whoever submitted it stops waiting on it; one submitted while the
 dispatcher was down was never listed and is not
-([#1528](https://github.com/rails49/control/issues/1528)).
+([#1528](https://github.com/rails49/control/issues/1528)). A train the value
+lists in `split` keeps its split mark where it comes up in the block the value
+stood it in, and loses it otherwise
+([#2127](https://github.com/rails49/rails49/issues/2127)).
 
 That value is **read** like any other payload: rule 4 does not exempt the
 moment a retained one is read, and a value that states no picture at all
@@ -1206,9 +1209,9 @@ else to stand. The other falls back to its own starting block. Where that is
 taken too, it comes up placed nowhere at all and is shown as a train with no
 block ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)).
 
-*Subscribes* `tc49/layout/#` and `tc49/dispatch/#` — the request and the five
+*Subscribes* `tc49/layout/#` and `tc49/dispatch/#` — the request and the six
 gestures it responds to (`placement_wanted`, `cancel_wanted`,
-`arrival_wanted`, `reorder_wanted` and `point_wanted`) sit under its own name, its own announcements come
+`arrival_wanted`, `split_wanted`, `reorder_wanted` and `point_wanted`) sit under its own name, its own announcements come
 back past it ignored, and the two commands on the layout filter pass by
 unread. The layout filter carries `tc49/layout/state/unknown_sensors`,
 `tc49/layout/state/overdue`, `tc49/layout/state/taken`,
@@ -1413,6 +1416,15 @@ route's last block is released as one `lock_released`, `request_completed`
 follows, then `train_placed` naming the train and that block, which the
 scheduler and the layout interface read as for a placement. A request chained
 after it departs from there at the sweep that follows.
+
+**It alone reads `tc49/dispatch/split_wanted`**, a person setting or clearing a
+train's split mark
+([#2127](https://github.com/rails49/rails49/issues/2127),
+[DISPATCH.md](dispatcher/DISPATCH.md#the-split-mark)). It takes the mark for a
+placed train with no move granted out of its block and drops anything else
+like any other gesture it cannot act on. The mark is cleared wherever the
+train gives up the block it was marked in, and `state/allocation` lists the
+marked trains in `split`.
 
 **At every power value it publishes what the detectors dispute**
 ([#1154](https://github.com/rails49/control/issues/1154)), on `state/disputed`:
