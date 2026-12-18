@@ -10,7 +10,8 @@
  *
  * Where a press means anything, Time, To and Via of a row with an entry are
  * look's editable cell (`look-edit-cell`, #2148) holding the entry's words,
- * and To and Via are disabled on a turn-round. Words raised in one go to the
+ * its input named for a screen reader by the column's heading, and To and
+ * Via are disabled on a turn-round. Words raised in one go to the
  * list's `edit` with the entry and the field. Every other cell is plain.
  *
  * - **Time**: the entry's, on an entry's row and on a request an entry went
@@ -54,6 +55,9 @@ import { dot } from "./train-dot.js";
 /** The fields of an entry its row's cells edit. */
 export type CellField = "at" | "to" | "via";
 
+/** Each cell's column heading, which names its input for a screen reader. */
+const HEADINGS: Record<CellField, string> = { at: "Time", to: "To", via: "Via" };
+
 /** What a row's cells and buttons need from the list. */
 export interface RowActions {
   /** Whether a press means anything: only a joined session has a dispatcher
@@ -90,6 +94,7 @@ export function cells(
       : html`<look-edit-cell
           class="edit"
           .value=${words}
+          label=${HEADINGS[field]}
           ?disabled=${disabled}
           @look-edit=${(event: CustomEvent<LookEditDetail>) => actions.edit(event, entry, field)}
         ></look-edit-cell>`;
