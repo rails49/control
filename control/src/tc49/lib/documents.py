@@ -32,9 +32,10 @@ sets it (`put_clock`, ADR-0090 decision 3), the railroad's settings when
 a person sets them (`put_settings`, #1126), and the installation's when a
 person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
-`delete_timetable`, #1345). The `curves` app reads every decoder, adds
-a measurement at each timed pass and puts a decoder's whole record at
-decoder setup (`decoders`, `add_measurement`, `put_decoder`, #1476,
+`delete_timetable`, #1345). The dispatcher adds a train with no cars to a
+railroad's roster at a split (`add_train`, #2124). The `curves` app reads
+every decoder, adds a measurement at each timed pass and puts a decoder's
+whole record at decoder setup (`decoders`, `add_measurement`, `put_decoder`, #1476,
 rails49/.github#116).
 The stop test reads a drawing (`drawing`, rails49/.github#90).
 """
@@ -157,6 +158,12 @@ class Documents:
             ("decoders", addr, "measurements"), "POST", one.document()
         )
         return kept_decoder(written, addr)
+
+    def add_train(self, railroad: str, name: str) -> None:
+        """Add a train called `name` with no cars to `railroad`'s roster,
+        where it has none of that name (#2124). Waited for until the store
+        answers, as `add_measurement` is."""
+        self._asked(("rosters", railroad, "trains"), "POST", {"name": name})
 
     def put_decoder(self, decoder: Decoder) -> Decoder:
         """Keep `decoder` as the whole record of its address, and the
