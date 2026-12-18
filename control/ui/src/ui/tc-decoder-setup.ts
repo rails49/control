@@ -25,7 +25,6 @@ import {
   isSetUp,
   MAKE_HINT,
   MAKES_UNSAID,
-  notRunning,
   numbersLine,
   outcome,
   passesSince,
@@ -79,11 +78,6 @@ export class TcDecoderSetup extends LitElement {
 
   @property({ attribute: false }) scale: Scale | null = null;
 
-  /** Whether `curves` publishes a curve row for the address. It publishes
-   *  one for every addressed locomotive car of the railroad it runs, and
-   *  drops a `decoder_wanted` for any other address. */
-  @property({ attribute: false }) hasCurve = false;
-
   /** The setup row of the address. */
   @property({ attribute: false }) setup: SetupRow | null = null;
 
@@ -103,7 +97,7 @@ export class TcDecoderSetup extends LitElement {
 
   override render() {
     const set = isSetUp(this.record);
-    const why = !this.hasCurve ? notRunning(this.addr) : this.busy ? BUSY : null;
+    const why = this.busy ? BUSY : null;
     return html`
       <div class="part setup">
         <h4>Setup</h4>

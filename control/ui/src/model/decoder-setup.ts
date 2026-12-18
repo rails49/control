@@ -275,12 +275,6 @@ export const RUN_FIRST = "Run the locomotive first.";
 /** Why the buttons are disabled while an action runs. */
 export const BUSY = "A decoder action is running.";
 
-/** Why the buttons are disabled where `curves` has no curve row for the
- *  address. */
-export function notRunning(addr: string): string {
-  return `The running railroad has no locomotive at address ${addr}.`;
-}
-
 /** The refusal of a CV write `make` lists under `never`, `null` where
  *  `make` is `null` or lists no entry for it. An entry lists the write where
  *  its `cv` is `cv` and its `value` is `null` or `value`. */

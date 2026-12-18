@@ -433,14 +433,13 @@ describe("the presses", () => {
 });
 
 describe("the buttons disabled", () => {
-  const NOT_RUNNING = "The running railroad has no locomotive at address 460.";
-
-  it("where curves has no curve row for the address, beside each button", async () => {
+  it("not for Set up decoder where curves has no curve row for the address", async () => {
     store.decoders = { "460": SET };
     const decoder = await opened();
-    expect(buttons(decoder)).toHaveLength(2);
-    expect(buttons(decoder).every((one) => one.disabled)).toBe(true);
-    expect(texts(decoder, ".why")).toEqual([NOT_RUNNING, NOT_RUNNING]);
+    const [setUp, adjust] = buttons(decoder);
+    expect(setUp!.disabled).toBe(false);
+    expect(adjust!.disabled).toBe(true);
+    expect(texts(decoder, ".why")).toEqual(["Run the locomotive first."]);
   });
 
   it("Adjust top speed alone where the curve row gives no estimate", async () => {
@@ -456,9 +455,10 @@ describe("the buttons disabled", () => {
     expect(found(decoder, ".why")).toBeNull();
   });
 
-  it("beside Set up decoder alone before setup", async () => {
+  it("not before setup with no curve row", async () => {
     const decoder = await opened();
-    expect(texts(decoder, ".why")).toEqual([NOT_RUNNING]);
+    expect(buttons(decoder).map((one) => one.disabled)).toEqual([false]);
+    expect(found(decoder, ".why")).toBeNull();
   });
 
   it("while any decoder's action runs", async () => {

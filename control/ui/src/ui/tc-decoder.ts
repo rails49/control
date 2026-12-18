@@ -86,7 +86,6 @@ export class TcDecoder extends LitElement {
             .estimated=${status.estimated}
             .maxSpeed=${this.maxSpeed}
             .scale=${this.scale}
-            .hasCurve=${status.top !== null}
             .setup=${status.setup}
             .makes=${status.makes}
             .busy=${status.busy}

@@ -11,7 +11,6 @@ import {
   listed,
   listedMakes,
   neverRefusal,
-  notRunning,
   outcome,
   setupCleared,
   setupRow,
@@ -171,10 +170,6 @@ describe("the words", () => {
     expect(outcome({ ...row, action: "adjust", state: "done" })).toBe(
       "Adjustment on the main: done",
     );
-  });
-
-  it("says the running railroad has no such locomotive", () => {
-    expect(notRunning("460")).toBe("The running railroad has no locomotive at address 460.");
   });
 });
 
