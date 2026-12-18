@@ -16,7 +16,7 @@ import yaml
 
 from tc49.bench.cli import GENERATORS
 from tc49.lib.roster import COLOUR_PATH, Colour, Function, Model, render_colours
-from tc49.lib.stock import validate_model, validate_roster
+from tc49.lib.stock import joined_cars, validate_model, validate_roster
 from tc49.store import AssetStore
 from tests.harness import ASSETS, ROOT
 
@@ -1052,6 +1052,59 @@ def test_a_train_may_list_no_cars() -> None:
     assert train.camera is None
     assert train.photo is None
     assert not train.locomotive
+
+
+A1 = {"car": "a1"}
+A2 = {"car": "a2", "orientation": "reverse"}
+B1 = {"car": "b1", "orientation": "forward"}
+B2 = {"model": "b2", "orientation": "reverse"}
+
+
+@pytest.mark.parametrize(
+    ("end", "joined_end", "cars"),
+    [
+        ("rear", "head", [A1, A2, B1, B2]),
+        (
+            "rear",
+            "rear",
+            [
+                A1,
+                A2,
+                {"model": "b2", "orientation": "forward"},
+                {"car": "b1", "orientation": "reverse"},
+            ],
+        ),
+        ("head", "rear", [B1, B2, A1, A2]),
+        (
+            "head",
+            "head",
+            [
+                {"model": "b2", "orientation": "forward"},
+                {"car": "b1", "orientation": "reverse"},
+                A1,
+                A2,
+            ],
+        ),
+    ],
+)
+def test_a_joined_train_takes_the_other_trains_cars_at_the_end_that_met_it(
+    end: str, joined_end: str, cars: list[dict[str, str]]
+) -> None:
+    """The joined cars go at the end that met, in reverse and each turned
+    where the joined train met it with its head (#2125)."""
+    assert joined_cars([A1, A2], [B1, B2], end, joined_end) == cars
+
+
+def test_a_joined_train_with_no_cars_leaves_the_list_as_it_was() -> None:
+    assert joined_cars([A1, A2], [], "rear", "rear") == [A1, A2]
+
+
+@pytest.mark.parametrize(("end", "joined_end"), [("nose", "head"), ("rear", "")])
+def test_an_end_that_is_neither_head_nor_rear_is_refused(
+    end: str, joined_end: str
+) -> None:
+    with pytest.raises(ValueError, match="head or rear"):
+        joined_cars([A1], [B1], end, joined_end)
 
 
 def test_a_train_with_no_cars_key_is_refused(tmp_path: Path) -> None:

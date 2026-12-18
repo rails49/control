@@ -20,6 +20,9 @@ rather than to an app of its own — a `ui` package could not import
                                 colour
     POST /rosters/<name>/trains add a train with no cars under the name the
                                 body gives, where the roster has none
+    POST /rosters/<name>/join   join one train into another: its cars go on
+                                the list of the train that stays, and it is
+                                deleted
     GET  /catalogue             every model the installation knows, by key
     GET  /catalogue/<name>      one model, as the document it is
     PUT  /catalogue/<name>      save it, keeping what the file says
@@ -269,6 +272,7 @@ from yaml import YAMLError
 
 from tc49.lib.origin import is_own_page
 from tc49.lib.roster import Roster
+from tc49.lib.stock import joined_cars
 from tc49.store.backup import Backup, Said
 from tc49.store.drawing import Drawing
 from tc49.store.store import AssetStore
@@ -518,6 +522,8 @@ def _route(
             return 200, _trains(store.roster(railroad))
         if method == "POST" and derived == "trains":
             return _post_train(store, backup, railroad, body)
+        if method == "POST" and derived == "join":
+            return _join(store, backup, railroad, body)
         if not derived:
             if method == "GET":
                 return 200, store.roster_document(railroad)
@@ -755,6 +761,43 @@ def _put_roster(store: AssetStore, backup: Backup, name: str, body: Any) -> Resp
     # document of the store that has moved (#388).
     backup.saved()
     return 200, {"saved": name}
+
+
+def _join(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
+    """One train joined into another, carried out on the store's own copy
+    (#2125). The dispatcher calls it at "joined".
+
+    The joined train's cars go on the list of the train that stays, at the
+    ends the body names (`joined_cars`), and the joined train is deleted. The
+    train that stays keeps every other field. The answer is the roster
+    document. Where the joined train is not on the roster, nothing is written,
+    so the same request sent again changes nothing. A train that stays that is
+    not on the roster, one train named twice, or an end that is neither `head`
+    nor `rear` is a 400.
+    """
+    if not isinstance(body, dict):
+        return 400, {"error": "a join names train, joined, end and joined_end"}
+    asked = cast(dict[str, Any], body)
+    train, joined = asked.get("train", ""), asked.get("joined", "")
+    doc = store.roster_document(name)
+    trains = cast(dict[str, Any], doc["trains"])
+    if train not in trains:
+        return 400, {"error": f"roster '{name}' has no train {train!r}"}
+    if joined == train:
+        return 400, {"error": f"train {train!r} cannot be joined into itself"}
+    cars = joined_cars(
+        trains[train]["cars"],
+        trains.get(joined, {}).get("cars", []),
+        asked.get("end", ""),
+        asked.get("joined_end", ""),
+    )
+    if joined not in trains:
+        return 200, doc
+    trains[train]["cars"] = cars
+    del trains[joined]
+    store.put_roster(doc, name)
+    backup.saved()
+    return 200, store.roster_document(name)
 
 
 def _put_script(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:

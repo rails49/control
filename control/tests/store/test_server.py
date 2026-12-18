@@ -361,6 +361,108 @@ def test_a_train_posted_with_no_readable_name_is_refused_and_not_written(
     assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
 
 
+def _two_trains(tmp_path: Path, backup: Backup) -> AssetStore:
+    """A roster of a train `ore` that stays and a train `pilot` to join into
+    it, written over HTTP."""
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    doc: dict[str, Any] = {
+        "roster": "oval",
+        "cars": {"krokodil_a": {"model": "arnold-ce68", "addr": "3"}},
+        "trains": {
+            "ore": {
+                "cars": [{"model": "bench-600"}],
+                "colour": "orange",
+                "priority": 2,
+            },
+            "pilot": {
+                "cars": [{"car": "krokodil_a", "orientation": "reverse"}],
+                "colour": "teal",
+            },
+            "empty": {"cars": [], "colour": "navy"},
+        },
+    }
+    assert handle(store, backup, "PUT", "/rosters/oval", doc)[0] == 200
+    return store
+
+
+def test_a_join_puts_the_joined_cars_on_the_train_that_stays(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """The train that stays keeps its own fields, and the train joined is
+    gone (#2125)."""
+    store = _two_trains(tmp_path, backup)
+    body = {"train": "ore", "joined": "pilot", "end": "rear", "joined_end": "rear"}
+
+    status, answer = handle(store, backup, "POST", "/rosters/oval/join", body)
+
+    assert (status, answer) == handle(store, backup, "GET", "/rosters/oval", None)
+    assert status == 200
+    assert answer["trains"] == {
+        "ore": {
+            "cars": [
+                {"model": "bench-600"},
+                {"car": "krokodil_a", "orientation": "forward"},
+            ],
+            "colour": "orange",
+            "priority": 2,
+        },
+        "empty": {"cars": [], "colour": "navy"},
+    }
+
+
+def test_a_joined_train_with_no_cars_is_deleted_and_adds_none(
+    tmp_path: Path, backup: Backup
+) -> None:
+    store = _two_trains(tmp_path, backup)
+    body = {"train": "ore", "joined": "empty", "end": "head", "joined_end": "rear"}
+
+    status, answer = handle(store, backup, "POST", "/rosters/oval/join", body)
+
+    assert status == 200
+    assert answer["trains"]["ore"]["cars"] == [{"model": "bench-600"}]
+    assert "empty" not in answer["trains"]
+
+
+def test_a_join_sent_again_answers_the_roster_and_writes_nothing(
+    tmp_path: Path, backup: Backup
+) -> None:
+    store = _two_trains(tmp_path, backup)
+    body = {"train": "ore", "joined": "pilot", "end": "head", "joined_end": "head"}
+    first = handle(store, backup, "POST", "/rosters/oval/join", body)
+    path = tmp_path / "layouts" / "oval.roster.yaml"
+    on_disk = path.read_text()
+    written = path.stat().st_mtime_ns
+
+    assert handle(store, backup, "POST", "/rosters/oval/join", body) == first
+    assert path.read_text() == on_disk
+    assert path.stat().st_mtime_ns == written
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"train": "atlantis", "joined": "pilot", "end": "rear", "joined_end": "head"},
+        {"train": "ore", "joined": "ore", "end": "rear", "joined_end": "head"},
+        {"train": "ore", "joined": "pilot", "end": "nose", "joined_end": "head"},
+        {"train": "ore", "joined": "pilot", "end": "rear", "joined_end": "tail"},
+        {"train": "ore", "joined": "pilot", "end": "rear"},
+        ["ore", "pilot"],
+    ],
+)
+def test_a_join_that_cannot_be_made_is_refused_and_writes_nothing(
+    tmp_path: Path, backup: Backup, body: Any
+) -> None:
+    store = _two_trains(tmp_path, backup)
+    path = tmp_path / "layouts" / "oval.roster.yaml"
+    on_disk = path.read_text()
+
+    status, _ = handle(store, backup, "POST", "/rosters/oval/join", body)
+
+    assert status == 400
+    assert path.read_text() == on_disk
+
+
 def test_two_cars_sharing_a_decoder_address_are_refused(
     tmp_path: Path, backup: Backup
 ) -> None:
