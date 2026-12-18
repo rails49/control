@@ -969,7 +969,9 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     lock (ADR-0069), and a transit kept for that block alone opens after the
     placement, having nothing left to wait for. Another train's residue
     becomes its standing lock too: that train gives up the block and any
-    transit kept for it alone, in one `Opened` last (#2153). Whatever it was
+    transit kept for it alone, in one `Opened` last (#2153). The block of a
+    train joined, which `removing` left locked to that train and not as
+    residue, passes with no release. Whatever it was
     crossing, it
     is not crossing it now. Placed in the block it stands in, it keeps that
     block's lock (#1440).
@@ -985,9 +987,9 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     new = _copied(released)
     new.residue.discard(block)
     given_up = (
-        []
-        if holder is None or holder == train
-        else _open(new, holder, [block, *_spent(new, holder)])
+        _open(new, holder, [block, *_spent(new, holder)])
+        if holder is not None and holder != train and block in table.residue
+        else []
     )
     if standing is not None and new.locks.get(standing) == train:
         del new.locks[standing]
