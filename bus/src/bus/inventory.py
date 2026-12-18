@@ -127,7 +127,7 @@ TOPICS: dict[str, Topic] = {
         )
     ),
     "tc49/dispatch/request_submitted": Topic(
-        ("id", "train", "depart", "dest", "via", "after")
+        ("id", "train", "depart", "dest", "via", "after", "join")
     ),
     "tc49/dispatch/placement_wanted": Topic(("train", "block"), browser=True),
     "tc49/dispatch/cancel_wanted": Topic(("id",), browser=True),

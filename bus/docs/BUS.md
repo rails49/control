@@ -1732,7 +1732,27 @@ payload is read defensively, and one that fails the read is dropped.
   `malformed`; one naming a request that has already ended is settled at
   admission as above. The scheduler composes a drag with `after` wherever
   the train has a request in flight, naming the latest of them
-  ([#827](https://github.com/rails49/control/issues/827)).
+  ([#827](https://github.com/rails49/control/issues/827)); `join`
+  *optional*: the name of the train to join. `dest` is then the ends of the
+  one block that train stands in. A `join` that is not a non-empty string is
+  rejected `malformed`. The request is admitted where the train named stands
+  in the block of every end of `dest`, has no move outstanding and is not
+  listed in `crossing`; otherwise, and where `join` names the request's own
+  train or a train the dispatcher does not know, it is rejected `no_join`.
+  The block is not checked for the train's fit or for being free, and its
+  ends are checked for entry as any request's. The route ends in that block,
+  which stays locked to the train named, and `route_chosen` carries it
+  whole. The train is routed, locked and granted its moves as far as the
+  block before, and stands there with that block's far signal at `stop`: the
+  last transit is not locked and no move is granted into the held block.
+  While the railroad runs without sensors the launch locks the whole route
+  but the held block, the last transit included, and `arrival_wanted` for a
+  join is dropped. From the join's admission to its end the train named is
+  granted no move, and its own requests wait with nothing published for
+  them. A placement of that train in another block, or its removal, cancels
+  the join `no_join` as `cancel_wanted` cancels a request; a placement in its
+  own block leaves it
+  ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - `tc49/dispatch/placement_wanted` — browser-writable — `train`; `block`:
   block name, or `null` for off the layout. The key's presence is
   load-bearing: a payload without `block` fails the read, while an explicit
@@ -1829,9 +1849,11 @@ payload is read defensively, and one that fails the read is dropped.
   `tc49.lib.rejection`. An entry that came from a via also carries `via`: the
   via's index in the request's `via`, from 0.
 - `tc49/dispatch/request_rejected` — `id`; `reason`: enum `malformed`,
-  `unknown_train`, `no_cars`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
+  `unknown_train`, `no_cars`, `no_join`, `unknown_block`, `via_without_sensors`, `no_origin`, `crossing`, `wrong_origin`,
   `no_fit`, `no_entry`, `unreachable` — the set is `tc49.lib.rejection`, and
-  the UI's copy of it is generated. `crossing` names a train listed in
+  the UI's copy of it is generated. `no_join` names a request whose `join`
+  names no other train standing in its destination block with no move
+  outstanding and not crossing. `crossing` names a train listed in
   `crossing` on `state/allocation` with no request of its own, as a restart or
   a change of `without_sensors` leaves it. It is sent only while the railroad
   runs by its sensors, until a placement or a removal ends the entry
@@ -1841,7 +1863,7 @@ payload is read defensively, and one that fails the read is dropped.
 - `tc49/dispatch/request_completed` — `id`. Published when the train
   arrives, and also after an `arrival_wanted` the dispatcher accepts.
 - `tc49/dispatch/request_cancelled` — `id`; `reason`: enum `revoked`,
-  `removed`, `displaced` — the set is `tc49.lib.cancellation`. `revoked` is
+  `removed`, `displaced`, `no_join` — the set is `tc49.lib.cancellation`. `revoked` is
   the gesture that names the request's own end, or the end of the request
   it follows, or a change of `without_sensors` on `tc49/layout/state/settings`,
   which ends every request
@@ -1849,8 +1871,10 @@ payload is read defensively, and one that fails the read is dropped.
   the dispatcher, which ends each request its kept `state/allocation` row
   lists, in the row's order, after the standing locks and before the first
   `state/allocation` row it publishes
-  ([#1528](https://github.com/rails49/control/issues/1528)); the other two
-  are the two directions of a placement that retired it.
+  ([#1528](https://github.com/rails49/control/issues/1528)); `removed` and
+  `displaced` are the two directions of a placement that retired it;
+  `no_join` ends a join whose train named was placed in another block or
+  removed ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - `tc49/dispatch/route_chosen` — `id`; `route`: list alternating block and
   transit names, starting and ending on a block, a single block for the
   degenerate already-there case. Through a via it may hold a block or a
@@ -1970,13 +1994,14 @@ payload is read defensively, and one that fails the read is dropped.
   running a route occupies all of it, origin first, after what it held before
   off the route, and is recorded in its origin and not crossing
   ([#1319](https://github.com/rails49/control/issues/1319)); `requests`: list of
-  `{id, train, depart, dest, via, after, route, standing, refused, cancelling}` in **list order**, the order the
+  `{id, train, depart, dest, via, after, join, route, standing, refused, cancelling}` in **list order**, the order the
   dispatcher serves them
   ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   `via` as `request_admitted` carries it;
   `after` *optional* — present where the request follows an earlier one,
-  as on `request_submitted`; `route` *optional* — present once the route is
-  committed, which is when the request has started; `standing` *optional* —
+  as on `request_submitted`; `join` *optional* — present on a join, the
+  train it names, as on `request_submitted`; `route` *optional* — present
+  once the route is committed, a join's whole as `route_chosen` carries it, which is when the request has started; `standing` *optional* —
   present where `route` is and absent where it is not: the index in `route`
   of the block the request's train is recorded in, the block `trains` names
   for it. `route` alternates block and transit from index 0, so `standing` is
