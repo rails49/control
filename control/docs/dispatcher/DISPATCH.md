@@ -537,6 +537,22 @@ sensors that end that move — nothing on the bus retracts a `move` already
 sent — and nothing further is granted in the meantime. It contributes no
 latency: there is no arrival to measure to.
 
+### The split mark
+
+A person marks a train "Split" where it stands, or takes the mark off, with
+`tc49/dispatch/split_wanted`
+([#2127](https://github.com/rails49/rails49/issues/2127)). The mark is taken for
+a placed train with no move granted out of its block: no move outstanding and
+not in `crossing`. A train with a waiting request, or with a started request
+and no move granted yet, can be marked. Anything else is dropped. The mark
+belongs to the train in the block it stands in. Wherever the train gives up
+that block, by a release behind it on a move, a placement elsewhere or a
+removal, the mark is cleared and the block is released as for any train. A
+placement in the block the train stands in, a reversal and a change of leading
+end leave it. `state/allocation` lists the marked trains in `split`, and a
+restart keeps a mark for a train that comes up in the block the kept row stood
+it in.
+
 ## Time model
 
 The dispatcher grants on **the events that arrive**
