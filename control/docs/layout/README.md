@@ -744,6 +744,9 @@ first of:
 | The far sensor goes `unknown` with `tail_in` already true | the arrival |
 | The entry sensor settles clear with `head_in`, in a move with `last` true into a `centered` block by a train shorter than it | the arrival; the train's length is measured, no stop is written, and the crossing stays |
 
+On the last move of a join no arrival stops the train, and the move never ends
+in a centered stop (*The last move of a join*, below).
+
 **A move that ends its train's request, into a `centered` block by a shorter
 train, arrives with the whole train in**
 ([#1663](https://github.com/rails49/control/issues/1663), [#1681](https://github.com/rails49/control/issues/1681)). A `move`
@@ -968,7 +971,8 @@ whose train no throttle holds, and that has been timed for the allowance is
 **overdue**. The train is listed on `tc49/layout/state/overdue` as
 `{train, into, reason: "no arrival for <n> s"}` and the row published, then each
 addressed car is told `0.0`, and the move gives no speed any more, as a wrong
-point report leaves it. The row goes out first so a reader sees why the train
+point report leaves it. The last move of a join is never timed (*The last move
+of a join*, above). The row goes out first so a reader sees why the train
 stopped. Its route and locks stay held, its arrival still ends the move, and a
 move held for it to reverse still waits for that arrival. Nothing retries.
 
@@ -1002,6 +1006,32 @@ in flight and any waiting on an `align`, a facing or the power
 holds that is running is written `0.0`, since a decoder lifted running keeps
 its last speed. A train a throttle holds keeps the person's speed. The train
 leaves `state/overdue`.
+
+### The last move of a join
+
+A `move` with `join: true` is the last move of a join (GLOSSARY.md, **Join**,
+[#2130](https://github.com/rails49/rails49/issues/2130)). A person drives the
+train with a throttle up to the standing cars, and this app drives nothing
+itself. The move waits for its points and is recorded like any other. Then:
+
+- No speed is written for it, in `automatic` or in `manual`. A switch to
+  `automatic` takes it up no more than a move a throttle holds.
+- The arrival allowance does not run on it, so the train is never listed on
+  `state/overdue` for it.
+- The sensors of the block it enters stop nothing: no far-sensor stop, no
+  centered stop, no stop at the far sensor's first `occupied`, no stop for a
+  head that comes in on an `occupied` far sensor, and no stop at an arrival
+  read from an `unknown` sensor.
+- A throttle that holds the train, or takes it during the move, holds it in
+  shunting: each lever is taken as if it said `shunting: true`, whatever it
+  says, and `state/speeds` says `shunting: true` for the train.
+- A throttle that lets go leaves the train standing: `0.0` is written, in
+  either mode.
+
+This lasts until `train_placed` or `train_removed` names the train, which is
+how every end of a join reaches this app. A throttle's `shunting` then works as
+it does for any train. A move with no `join`, or `join: false`, is handled as
+the rest of this page says.
 
 ## Who drives, and a person's throttle
 
@@ -1173,8 +1203,9 @@ braking for its target or waiting for a `0` is handled, as without `braking`.
 **`shunting` asks for shunting** (GLOSSARY.md, **Shunting**,
 [#1914](https://github.com/rails49/rails49/issues/1914)). This app holds, for
 each train a throttle holds, whether it is shunting. A take starts with it off,
-and a release ends it, whoever or whatever releases the train. Each frame
-states it, one whose lever is refused included:
+and a release ends it, whoever or whatever releases the train. On the last
+move of a join the train shunts whatever a frame says (*The last move of a
+join*, above). Each frame states it, one whose lever is refused included:
 
 - `true` puts the train in shunting where the magnitude of the speed last
   written is at or below the **shunting speed**, 30 scale km/h. A train already
