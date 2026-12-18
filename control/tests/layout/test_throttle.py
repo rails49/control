@@ -485,11 +485,13 @@ def test_a_placement_after_the_far_sensor_stop_drives_at_once() -> None:
 
 
 def test_a_removal_after_the_far_sensor_stop_drives_at_once() -> None:
-    """`train_removed` puts the page's slider at 0 with no `0` sent. The train
-    is driven again once it is placed (#1421)."""
+    """`train_removed` lets go of the train, and the page's slider is at 0
+    with no `0` sent. The train is driven again once it is placed and taken
+    (#1421, #2136)."""
     bus, app, clock, written = arrived()
     removed(bus, "single")
     stand(bus, "single", "dn_e")
+    takes(bus, "single")
     turns(bus, "single", 100)
 
     assert speeds(written) == [("3", 0.0), ("3", 0.0), ("3", FIRST_STEP)]
@@ -1021,8 +1023,10 @@ def placement(bus: InProcessBus) -> None:
 
 
 def removal(bus: InProcessBus) -> None:
+    """A removal lets go of the train, so the throttle takes it again (#2136)."""
     removed(bus, "single")
     stand(bus, "single", "up_w")
+    takes(bus, "single")
 
 
 def power_off(bus: InProcessBus) -> None:
