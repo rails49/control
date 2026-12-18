@@ -165,7 +165,15 @@ def _frozen_lists[T](
 
 # The fields of a table that are maps, and those that are maps of lists. A
 # `Table` holds them frozen, and a `_Draft` holds its own copy of each.
-_MAPS = ("locks", "block_of", "active", "departure", "crossing", "readings")
+_MAPS = (
+    "locks",
+    "block_of",
+    "active",
+    "departure",
+    "crossing",
+    "readings",
+    "joining",
+)
 _LISTS = ("occupied", "following", "by_move")
 
 
@@ -240,6 +248,11 @@ class Table:
     by_move: Mapping[str, Sequence[ByMove]] = field(
         default_factory=dict[str, Sequence[ByMove]]
     )
+    # train -> the held block its join's last move enters, from the grant of
+    # that move (`joining`) until the train's request ends (#2134). The train
+    # stays recorded in the block before and crossing the last transit, and
+    # nothing it holds is released.
+    joining: Mapping[str, str] = field(default_factory=dict[str, str])
 
     def __post_init__(self) -> None:
         freeze = object.__setattr__
@@ -433,7 +446,8 @@ class Table:
         removed (#1191, GLOSSARY.md, **Moving**).
 
         Nothing is moving while the railroad runs without sensors: no move is
-        followed, so a drain ends at once (#1314).
+        followed, so a drain ends at once (#1314). Nor is a train on a join's
+        last move (`joining`): a person drives it (#2134).
         """
         if self.without_sensors:
             return False
@@ -447,7 +461,7 @@ class Table:
         ) or any(
             not self.following.get(train)
             for train in self.crossing
-            if train not in overdue
+            if train not in overdue and train not in self.joining
         )
 
     def kept(self, train: str) -> set[str]:
@@ -534,7 +548,8 @@ def broken(state: Table) -> list[str]:
     holds its block, its residue and its `occupied` list and nothing more;
     residue is locked, and a block in it has a sensor reading occupied or
     listed, with nobody standing there; an active train is placed, and holds
-    and is crossing what its outstanding move took; a crossing train is placed;
+    and is crossing what its outstanding move took, or is crossing only on a
+    join's last move; a crossing train is placed;
     and no two trains' locked transits conflict (ADR-0006).
 
     The dispatcher drains the railroad on a rule newly broken (ADR-0076,
@@ -589,7 +604,7 @@ def broken(state: Table) -> list[str]:
             lines.append(f"{train} is active and not placed")
         move = active.outstanding
         if move is None:
-            if train in state.crossing:
+            if train in state.crossing and train not in state.joining:
                 lines.append(f"{train} has no move and is crossing")
             continue
         for resource in (move.transit, move.into):
@@ -804,8 +819,10 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
     5. a train occupies B and no move brought it in (`Table.by_move`): it was
        placed there and has not left since. Nothing is known about where in
        the block it stands, so it explains both sensors;
-    6. B is residue of a removal (ADR-0069), or is at either end of the
-       transit a restored crossing names (`crossing` with no move behind it).
+    6. B is residue of a removal (ADR-0069), or is at either end of a
+       transit `crossing` names with no move behind it: a restored crossing,
+       or a join's last move (`Table.joining`), which so explains both
+       sensors of the held block.
 
     A lock held ahead explains nothing.
 
@@ -850,7 +867,7 @@ def _explained(table: Table, sensor: str, held: frozenset[str]) -> bool:
 
 def _held_for_a_reading(table: Table, block: str) -> bool:
     """Line 6 of `_explained`: `block` is residue of a removal, or is at
-    either end of the transit a restored crossing names."""
+    either end of a transit a train crosses with no move outstanding."""
     if block in table.residue:
         return True
     return any(
@@ -918,8 +935,8 @@ def retiring(
     given up but `keep` (`releasing`), and the train no longer active,
     crossing or departing. `keep` is by default what the train is on, its
     `occupied` list and the block it stands in: releasing that would leave a
-    locomotive in a block the dispatcher believes free (ADR-0049). The table
-    given is left unchanged."""
+    locomotive in a block the dispatcher believes free (ADR-0049). A join's
+    last move ends with it. The table given is left unchanged."""
     if keep is None:
         keep = _on(table, train)
     released, effects = releasing(table, train, keep)
@@ -927,6 +944,7 @@ def retiring(
     del new.active[train]
     new.crossing.pop(train, None)
     new.departure.pop(train, None)
+    new.joining.pop(train, None)
     return new.table(), effects
 
 
@@ -979,6 +997,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     new.following.pop(train, None)
     new.crossing.pop(train, None)
     new.by_move.pop(train, None)
+    new.joining.pop(train, None)
     new.unexplained = frozenset(
         sensor for sensor in new.unexplained if block_of(sensor) != block
     )
@@ -1012,6 +1031,7 @@ def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
     new.following.pop(train, None)
     new.crossing.pop(train, None)
     new.by_move.pop(train, None)
+    new.joining.pop(train, None)
     return new.table(), [*effects, Removed(train)]
 
 
@@ -1089,14 +1109,17 @@ def committing(
     route is fixed once chosen (ADR-0002), so the end the train leaves by
     once it is done is settled here rather than on arrival (`departure`): the
     end of the arrival block opposite the one the route comes in through, or
-    a terminal block's one connected end. The table given is left
-    unchanged."""
+    a terminal block's one connected end. A route of one block, a join's
+    from the block before the held one, settles no end and locks nothing,
+    and there is no `Granted` where nothing is locked. The table given is
+    left unchanged."""
     new = _copied(table)
     for resource in locked:
         new.locks[resource] = train
     new.active[train] = Active(request_id, route, 0, None)
-    new.departure[train] = departure_end(table.layout, entered(table.layout, route))
-    return new.table(), [Granted(train, tuple(locked))]
+    if route.transits:
+        new.departure[train] = departure_end(table.layout, entered(table.layout, route))
+    return new.table(), [Granted(train, tuple(locked))] if locked else []
 
 
 def committing_whole(
@@ -1170,6 +1193,29 @@ def granting(table: Table, train: str, move: Move) -> tuple[Table, list[Effect]]
             exit_read=not reverses and new.readings.get(leaving) is True,
         )
     ]
+    return new.table(), effects
+
+
+def granting_last(
+    table: Table, train: str, transit: str, held: str
+) -> tuple[Table, list[Effect]]:
+    """A join's last move granted (#2134): the train, standing in the block
+    before with no move outstanding, crosses `transit` into `held`, whose lock
+    stays with the train it holds. `transit` is locked to the train, in one
+    `Granted` where it was not already, and goes to the head of what the
+    train occupies. The train stays recorded in the block before and active
+    with no move outstanding, and no move of it is followed any more, so no
+    reading releases anything it holds (`Table.joining`). The table given is
+    left unchanged."""
+    new = _copied(table)
+    effects: list[Effect] = []
+    if new.locks.get(transit) != train:
+        new.locks[transit] = train
+        effects.append(Granted(train, (transit,)))
+    new.crossing[train] = transit
+    _to_head(new.occupied[train], transit)
+    new.following.pop(train, None)
+    new.joining[train] = held
     return new.table(), effects
 
 
@@ -1290,7 +1336,7 @@ def setting_without_sensors(
     for train in sorted(new.active):
         new, released = releasing(new, train, _on(new, train))
         effects += released
-    new = replace(new, active={}, following={}, departure={}, by_move={})
+    new = replace(new, active={}, following={}, departure={}, by_move={}, joining={})
     effects.append(RunsEnded())
     if not without_sensors or not new.residue:
         return new, effects
@@ -1324,6 +1370,7 @@ class _Draft:
     without_sensors: bool
     unexplained: frozenset[str]
     by_move: dict[str, list[ByMove]]
+    joining: dict[str, str]
 
     def table(self) -> Table:
         return Table(**vars(self))
