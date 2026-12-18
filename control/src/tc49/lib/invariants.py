@@ -1348,6 +1348,9 @@ class Record:
         self.crossing: dict[str, str] = {}
         self.locks: dict[str, str] = {}
         self.residue: set[str] = set()  # what a removal left held, until released
+        # train -> the block it stood in when an allocation first listed its
+        # split mark, while the allocations list it
+        self.split: dict[str, str] = {}
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
@@ -1802,6 +1805,11 @@ class Record:
         if kept is not None:
             self.trains, self.crossing = dict(kept.trains), dict(kept.crossing)
             self.occupied = dict(kept.occupied)
+            self.split = {
+                train: self.split.get(train) or self.trains[train]
+                for train in kept.split
+                if train in self.trains
+            }
         self.locks = _locks_in(payload)
         listed = _requests_in(payload)
         self.requests = {request.id: request.train for request in listed}
@@ -2179,6 +2187,11 @@ class Record:
         self.started.pop(placed.train, None)
         self.going.pop(placed.train, None)
         train, block = placed.train, placed.block
+        marked = self.locks.get(block)
+        if marked is not None and marked != train and self.split.get(marked) == block:
+            # A split: the marked train gave the block up with no release.
+            del self.split[marked]
+            self._released({"train": marked, "resources": [block]})
         before = self.trains.get(train)
         if before is not None:
             holder = self.locks.get(before)
@@ -3297,18 +3310,24 @@ def adr_0080_placed_into_a_free_block(
     ([ADR-0080](../../../docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
     Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
     and the block it stands in (#1440). Nor is another train's residue
-    (#2153)."""
+    (#2153), nor the lock or the route of a train marked split in that
+    block: the block passes to the new train (#2128)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
     train, block = placed.train, placed.block
     lines: list[str] = []
     holder = record.locks.get(block)
-    if holder is not None and holder != train and block not in record.residue:
+    if (
+        holder is not None
+        and holder != train
+        and block not in record.residue
+        and record.split.get(holder) != block
+    ):
         lines.append(f"{train} placed into {block}, which {holder} holds")
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
-        if mover is None or mover == train:
+        if mover is None or mover == train or record.split.get(mover) == block:
             continue
         if block in route[record.standing.get(rid, 0) :: 2]:
             lines.append(f"{train} placed into {block}, on the route of {rid}")
