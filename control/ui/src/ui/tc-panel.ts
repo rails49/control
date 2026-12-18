@@ -270,8 +270,8 @@ export class TcPanel extends LitElement {
   /**
    * A row let go somewhere: one `placement_wanted` naming the block under the
    * pointer, or nothing where there is no block there or the block is not
-   * free — a train stands in it, another holds its lock, or it is on another
-   * train's remaining route (`Panel.free`). The dispatcher would drop that
+   * free — a train stands in it, another placed train holds its lock, or it
+   * is on another train's remaining route (`Panel.free`). The dispatcher would drop that
    * placement, so it is not sent.
    *
    * The pane says a row was dragged and where the pointer let go; what is

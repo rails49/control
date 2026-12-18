@@ -1752,16 +1752,17 @@ export class Panel {
    * Whether `train` may be put in `block` by hand: no other train stands
    * there (the block `train` stands in is free to it, #1440), it is on no
    * train's `occupied` list, a train's tail not being a place to drop
-   * another, no other train holds its lock, and it is on no other train's
-   * remaining route — the dispatcher's `DispatchState.free()`, read off
+   * another, no other placed train holds its lock, and it is on no other
+   * train's remaining route — the dispatcher's `DispatchState.free()`, read off
    * `state/allocation` (BUS.md, `placement_wanted`). Power is not asked: a
    * placement is accepted at any power (ADR-0080).
    *
    * The train's own claims are left out, because the dispatcher cancels its
    * request before it asks, and a lock it holds where it does not stand is
    * either that request's or residue of its own removal, free to it
-   * (ADR-0069). The dispatcher stays the authority: this only keeps a drop
-   * it would drop from being sent.
+   * (ADR-0069). A lock whose holder is not placed is residue of another
+   * train's removal, which the placement takes (#2153). The dispatcher stays
+   * the authority: this only keeps a drop it would drop from being sent.
    */
   free(block: string, train: string): boolean {
     const own = this.standing.get(block) === train;
@@ -1770,7 +1771,7 @@ export class Panel {
       if (listed.includes(block) && !(own && owner === train)) return false;
     }
     const holder = this.locks.get(block);
-    if (holder !== undefined && holder !== train) return false;
+    if (holder !== undefined && holder !== train && this.stood.has(holder)) return false;
     return ![...this.requests.values()].some((request) => {
       if (request.phase !== "committed" || request.train === train) return false;
       return (request.route ?? []).slice(request.standing ?? 0).includes(block);
