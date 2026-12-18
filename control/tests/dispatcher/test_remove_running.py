@@ -216,14 +216,35 @@ def test_a_removed_train_may_be_put_back_into_a_block_it_still_holds() -> None:
     assert locks(assembly)["yard_w"] == "freight_1"
 
 
-def test_another_train_is_refused_a_block_a_removed_train_still_holds() -> None:
+def test_another_train_takes_a_block_a_removed_train_still_holds() -> None:
+    """The person is saying what stands in the block (#2153): the placed
+    train takes its lock, and the removed train gives it up after."""
     assembly = standing()
     press(assembly, *power(OFF))
     remove(assembly, "freight_1")
 
     place(assembly, "express_2", "yard_w")
 
+    lines = [
+        (line["event"], line["train"], line.get("block") or line.get("resources"))
+        for line in events(assembly.trace)
+        if line["event"] in ("train_placed", "lock_released")
+    ]
+    assert lines[-2:] == [
+        ("train_placed", "express_2", "yard_w"),
+        ("lock_released", "freight_1", ["yard_w"]),
+    ]
+    assert locks(assembly)["yard_w"] == "express_2"
+    assert "yard_w" not in assembly.dispatcher.state.residue
+
+
+def test_another_train_is_refused_a_block_a_placed_train_holds() -> None:
+    assembly = standing()
+
+    place(assembly, "express_2", "yard_w")
+
     assert events(assembly.trace, "train_placed") == []
+    assert last(assembly, "placement_refused")["reason"] == "not_free"
     assert locks(assembly)["yard_w"] == "freight_1"
 
 

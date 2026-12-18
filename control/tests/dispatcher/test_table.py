@@ -1124,6 +1124,25 @@ def test_placing_a_train_back_on_its_own_residue() -> None:
     assert broken(new) == []
 
 
+def test_placing_another_train_on_residue_takes_its_lock() -> None:
+    """The residue is no claim (#2153): the placed train takes the block as
+    its standing lock, and the removed train gives up the block and T1, kept
+    for that block alone, after the placement."""
+    table, _ = opening(reading(residue(), "dn_w.A", False)[0])
+    assert table.free("yard_w", "u")
+
+    new, effects = placing(table, "u", "yard_w")
+
+    assert effects == [Placed("u", "yard_w"), Opened("t", (T1, "yard_w"))]
+    assert new.locks == {"yard_w": "u"}
+    assert new.residue == set()
+    assert broken(new) == []
+
+
+def test_a_block_another_placed_train_holds_is_not_free() -> None:
+    assert not standing(True).free("yard_w", "u")
+
+
 def test_placing_a_train_moves_its_standing_lock_without_a_release() -> None:
     """`train_placed` is the ledger line for a placement."""
     new, effects = placing(standing(True), "t", "up_e")
