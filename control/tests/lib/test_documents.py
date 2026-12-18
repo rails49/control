@@ -283,6 +283,35 @@ def test_a_roster_read_once_is_the_roster(url: str, root: Path) -> None:
     assert client(url).roster(RAILROAD, once=True) == AssetStore(root).roster(RAILROAD)
 
 
+def test_a_join_is_the_roster_the_store_wrote(url: str, root: Path) -> None:
+    joined = client(url).join(RAILROAD, "arriver", "freight", "rear", "head")
+
+    assert joined == AssetStore(root).roster_document(RAILROAD)
+    assert "freight" not in joined["trains"]
+    assert joined["trains"]["arriver"]["cars"] == [
+        {"car": "arriver_car"},
+        {"car": "freight_car"},
+    ]
+
+
+def test_a_join_made_once_raises_where_no_store_answers() -> None:
+    """As `roster(name, once=True)` does: the dispatcher asks it on its bus
+    loop (#2125)."""
+    said: list[str] = []
+
+    with pytest.raises(ConnectionError):
+        client(f"http://127.0.0.1:{free_port()}", said).join(
+            RAILROAD, "arriver", "freight", "rear", "head", once=True
+        )
+
+    assert said == []
+
+
+def test_a_join_the_store_refuses_is_raised(url: str) -> None:
+    with pytest.raises(ValueError, match="no train"):
+        client(url).join(RAILROAD, "atlantis", "freight", "rear", "head")
+
+
 def test_the_roster_read_again_is_the_stores(url: str, root: Path) -> None:
     said: list[str] = []
 

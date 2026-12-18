@@ -140,6 +140,10 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
     POST /rosters/<name>/trains add a train with no cars under the name
                                 the body gives, where the roster has
                                 none; the dispatcher's, at a split
+    POST /rosters/<name>/join   join one train into another: its cars go
+                                on the list of the train that stays, at
+                                the ends that met, and it is deleted;
+                                the dispatcher's, at "joined"
     GET  /catalogue             the models the installation knows, by key
     GET  /catalogue/<name>      one model, whole
     PUT  /catalogue/<name>      create or replace it

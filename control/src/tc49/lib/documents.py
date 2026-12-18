@@ -129,6 +129,26 @@ class Documents:
             self._get("rosters", name, once=once), self.catalogue(once=once)
         )
 
+    def join(
+        self,
+        name: str,
+        train: str,
+        joined: str,
+        end: str,
+        joined_end: str,
+        *,
+        once: bool = False,
+    ) -> dict[str, Any]:
+        """Join train `joined` into `train` on railroad `name`'s roster, and
+        the roster document the store answers (#2125). `end` and `joined_end`
+        are the ends of each that met the other, `head` or `rear`.
+
+        `once` makes one attempt, as `roster` does: a store that does not
+        answer is a `ConnectionError`. A refusal is a `ValueError`.
+        """
+        body = {"train": train, "joined": joined, "end": end, "joined_end": joined_end}
+        return self._asked(("rosters", name, "join"), "POST", body, once=once)
+
     def catalogue(self, *, once: bool = False) -> dict[str, Model]:
         """The models the installation knows, by name."""
         models = self._get("catalogue", once=once).get("models")
