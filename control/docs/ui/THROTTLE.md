@@ -454,6 +454,8 @@ own shunting key is `off` and on no throttle.
 - It is disabled where the row says the train is not shunting and the
   magnitude of its `speed` is above `shunting_speed`. It can be switched off
   at any speed.
+- It is disabled on a join's last move (below). `layout` holds the train in
+  shunting there and says so on its row; the view does not ask for it.
 - While the row says `shunting`, the slider's top is the lower of
   `shunting_speed` and the top it has otherwise, and the brake is disabled.
   Under the slider of a shunting train that runs there is then a dimmed
@@ -461,6 +463,16 @@ own shunting key is `off` and on no throttle.
 
 The shunting speed is the row's `shunting_speed`, and this view holds no copy
 of it.
+
+**Joined** ends a join from the throttle that drives its last move
+(GLOSSARY.md, **Join**). A panel holds a train on a join's last move where
+`state/taken` names its throttle for the train and the train's request on
+`tc49/dispatch/state/allocation` carries `join_granted: true`. There a
+*Joined* button follows the shunting switch, and the switch is disabled. A
+press publishes one `tc49/dispatch/arrival_wanted` with that request's `id`.
+Over dead rails it is disabled. Once the allocation lists no such request
+for the train, the button goes and the switch works as above. A panel that
+holds any other train shows neither.
 
 **The speed is one signed number for the train.** Each slider input publishes
 one `tc49/layout/throttle_wanted` `{train, speed}`, with `shunting: true`
@@ -659,10 +671,12 @@ once `state/taken` names its throttle for that train. The selector sends
 `release-wanted`, the train its detail, carried to `pressRelease`; the slider, the stop, the brake and the shunting switch send `throttle-wanted` `{train,
 speed, throttle}`, the stop with `atOnce`, the brake with `braking` and the switch with `shunting`, carried to `pressThrottle`, and a function button
 `function-wanted` `{train, throttle, function, on}`, carried to
-`pressFunction`. Neither works anything out: every train offered, the id of the
+`pressFunction`, and *Joined* `joined-wanted`, the request's id its detail,
+which the app sends as `arrival_wanted`. Neither works anything out: every train offered, the id of the
 throttle holding each (`Cab.holder`), whether it has a move outstanding, the
 end each points at, the aspects at both ends of its block, the road ahead, the
-functions, whether it shunts and the shunting speed, its forced stop, its
+functions, whether it shunts and the shunting speed, its forced stop, the id
+of its request whose join's last move is granted (`Cab.joined`), its
 photo's model, whether it has a locomotive, and the slider's top and whether its
 speed curve is assumed arrive as `Cab`s from
 `ui/src/model/throttle.ts`, which is a pure function over the apps' answers,
@@ -860,7 +874,11 @@ sends one `throttle_wanted` asking for the opposite, at the row's
 slider's, the brake's and the stop's frames carry `shunting: true` while the
 row says it; above the shunting speed it is disabled and publishes nothing
 unless the train shunts; and in shunting the slider's top is the lower of the
-two and the brake is disabled. A forced stop covers the panel whose train
+two and the brake is disabled. On a join's last move the panel shows
+*Joined*, whose press publishes `arrival_wanted` with the request's id, and
+the shunting switch is pressed and disabled and a click publishes nothing;
+before the grant, after the request is gone and on a panel holding the other
+train it shows no *Joined* and the switch works. A forced stop covers the panel whose train
 `state/forced_stops` lists, on a page that joins late too, and a row that
 cannot be read changes nothing; the driving controls and an open selector are
 inert, and pressing one publishes nothing; a brake held as it comes and let go
