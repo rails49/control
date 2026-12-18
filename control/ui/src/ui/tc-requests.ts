@@ -43,11 +43,10 @@
  * are look's editable cell (`look-edit-cell`,
  * [#2148](https://github.com/rails49/rails49/issues/2148)); To and Via are
  * disabled on a turn-round. A click on one opens it as an input with the
- * focus. The cell's words are checked here against the timetable and the
- * railroad's block names, which the view hands in (`edit`). Words that are no
- * time, or that `outside`, `misnamed` or `misrouted` refuses, are refused and
- * the cell stays open with them and the reason. Words that change nothing
- * ask nothing, and others raise `entry-changed`. The trash icon of an
+ * focus. `entryTyped` checks the cell's words against the timetable and the
+ * railroad's block names, which the view hands in. Refused words keep the
+ * cell open with them and the reason. Words that change nothing ask nothing,
+ * and others raise `entry-changed`. The trash icon of an
  * entry's row raises it with no entry to read. The list is scrolled to a row
  * whose cell opens, and to one whose cell is an input that moves.
  *
@@ -76,19 +75,15 @@ import { ifDefined } from "lit/directives/if-defined.js";
 import { keyed } from "lit/directives/keyed.js";
 
 import type { TrainColour } from "../colour.generated.js";
-import { timeOf } from "../model/clock.js";
 import type { RequestRow } from "../model/requests.js";
 import {
   asking,
   done,
-  edited,
+  entryTyped,
   followed,
   listRows,
-  misnamed,
-  misrouted,
   moving,
   newest,
-  outside,
   placeOf,
   rowOf,
   type Entry,
@@ -362,31 +357,16 @@ export class TcRequests extends LitElement {
     this.raised = false;
   }
 
-  /**
-   * Words typed in the cell of `field` of `was`'s row, checked: a time that
-   * is no time, or words `outside`, `misnamed` or `misrouted` refuses, are
-   * refused and the cell stays open, with the check's reason. Words that
-   * change nothing (`edited`) ask nothing, and any others raise
-   * `entry-changed`.
-   */
+  /** Words typed in the cell of `field` of `was`'s row (`entryTyped`):
+   *  refused words keep the cell open with the reason, and an entry as it
+   *  should read raises `entry-changed`. */
   private edit(event: CustomEvent<LookEditDetail>, was: Entry, field: CellField): void {
-    const { words } = event.detail;
-    const now = edited(was, field, words);
-    const why =
-      now === null
-        ? field === "at" && timeOf(words) === null
-          ? ""
-          : null
-        : field === "at"
-          ? this.timetable && outside(this.timetable, words)
-          : field === "to"
-            ? misnamed(this.blocks, words)
-            : misrouted(this.blocks, words);
+    const now = entryTyped(was, field, event.detail.words, this.timetable!, this.blocks);
     this.raised = true;
-    this.refused = why === null ? null : (event.target as LookEditCell);
-    if (why !== null) {
+    this.refused = typeof now === "string" ? (event.target as LookEditCell) : null;
+    if (typeof now === "string") {
       event.preventDefault();
-      event.detail.reason = why;
+      event.detail.reason = now;
     } else if (now !== null) {
       this.ask(was, now);
     }

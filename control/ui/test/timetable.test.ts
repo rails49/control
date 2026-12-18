@@ -26,6 +26,7 @@ import {
   asking,
   done,
   edited,
+  entryTyped,
   followed,
   listRows,
   misnamed,
@@ -1379,6 +1380,51 @@ describe("an entry typed in", () => {
       ["up_e.A, up_e.B", "up_e"],
     ])("are refused for a block named twice within one via in %j, named", (words, block) => {
       expect(misrouted(BLOCKS, words)).toBe(`${block} is named twice`);
+    });
+  });
+
+  describe("a cell's words", () => {
+    const BLOCKS = ["a", "b"];
+    /** From 06:00 for one day. */
+    const DAY = { start: 6 * 3600, repeat: 86400 };
+    const typed = (entry: Entry, field: "at" | "to" | "via", words: string) =>
+      entryTyped(entry, field, words, DAY, BLOCKS);
+
+    it.each([
+      ["at", "06:10", { ...GOODS, at: "06:10" }],
+      ["to", "a, b.B", { ...GOODS, to: ["a", "b.B"] }],
+      ["via", "a > b.B", { ...GOODS, via: [["a"], ["b.B"]] }],
+    ] as const)("make the entry as it should read for %s typed as %j", (field, words, now) => {
+      expect(typed(GOODS, field, words)).toEqual(now);
+    });
+
+    it.each([
+      ["at", "05:00", "before the start 06:00"],
+      ["to", "a, z", "the railroad has no block z"],
+      ["via", "a >", "a via names no end"],
+    ] as const)("are refused for %s typed as %j, with the check's reason", (field, words, why) => {
+      expect(typed(GOODS, field, words)).toBe(why);
+    });
+
+    it("are refused with no reason as a time that is no time", () => {
+      expect(typed(GOODS, "at", "soon")).toBe("");
+    });
+
+    it.each([
+      ["at", " 06:02 "],
+      ["to", "b.A"],
+      ["via", ""],
+    ] as const)("make nothing for %s typed as %j, which changes nothing", (field, words) => {
+      expect(typed(GOODS, field, words)).toBeNull();
+    });
+
+    it("make nothing for ends that name a block the railroad no longer has, as the entry does", () => {
+      expect(typed({ ...BARE, to: ["z"] }, "to", "z")).toBeNull();
+    });
+
+    it("make nothing for a turn-round's To or Via", () => {
+      expect(typed(TURN, "to", "a")).toBeNull();
+      expect(typed(TURN, "via", "a")).toBeNull();
     });
   });
 

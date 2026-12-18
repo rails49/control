@@ -32,10 +32,12 @@
  *
  * An entry's time, arrival ends and vias are cells of its row that a person
  * types in ([#2148](https://github.com/rails49/rails49/issues/2148)).
- * `edited` is the entry with what a person typed in one of them, `outside`
- * why a typed time is not within the timetable's repeat, `misnamed` why
- * typed arrival ends are refused, `misrouted` why typed vias are, and `same`
- * is whether two entries are equal as the scheduler compares them. The row
+ * `entryTyped` is what typed words make of an entry: the entry as it should
+ * read, nothing, or why they are refused. Under it, `edited` is the entry
+ * with what a person typed in one of them, `outside` why a typed time is not
+ * within the timetable's repeat, `misnamed` why typed arrival ends are
+ * refused, `misrouted` why typed vias are, and `same` is whether two entries
+ * are equal as the scheduler compares them. The row
  * of the cell last clicked open is `Opened`: `asking` is what a change a row
  * asked for makes of it, and `followed` where it is when the scheduler says
  * new rows. Entries carry no id, so the open row is the first in the
@@ -357,6 +359,30 @@ export function edited(entry: Entry, field: Field, words: string): Entry | null 
     };
   }
   return same(entry, now) ? null : now;
+}
+
+/** What `words` typed in the cell of `field` make of `entry`: the entry as it
+ *  should read (`edited`); `null` where they change nothing; or why they are
+ *  refused, from `outside`, `misnamed` or `misrouted` against `timetable` and
+ *  `blocks`, the railroad's block names, and `""` for a time that is no time. */
+export function entryTyped(
+  entry: Entry,
+  field: Field,
+  words: string,
+  timetable: Pick<Timetable, "start" | "repeat">,
+  blocks: readonly string[],
+): Entry | string | null {
+  const now = edited(entry, field, words);
+  if (now === null) return field === "at" && timeOf(words) === null ? "" : null;
+  const why =
+    field === "at"
+      ? outside(timetable, words)
+      : field === "to"
+        ? misnamed(blocks, words)
+        : field === "via"
+          ? misrouted(blocks, words)
+          : null;
+  return why ?? now;
 }
 
 /** Why `words` typed as an entry's time are refused, `null` where they are
