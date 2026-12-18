@@ -588,21 +588,23 @@ def move(
     into: str,
     *,
     last: bool,
+    join: bool | None = None,
 ) -> None:
     """The command the dispatcher sends: a train across a transit into a block.
     How fast is the interface's to work out, from the block the train's
     front is in and its far signal (#1659). `last` is whether the train's
-    request ends in that block (#1681)."""
-    bus.publish(
-        MOVE,
-        {
-            "train": train,
-            "connection": connection,
-            "transit": transit,
-            "into": into,
-            "last": last,
-        },
-    )
+    request ends in that block (#1681). `join` goes in the frame where given
+    (#2130)."""
+    payload: Payload = {
+        "train": train,
+        "connection": connection,
+        "transit": transit,
+        "into": into,
+        "last": last,
+    }
+    if join is not None:
+        payload["join"] = join
+    bus.publish(MOVE, payload)
     bus.drain()
 
 
