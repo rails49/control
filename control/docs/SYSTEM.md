@@ -1114,7 +1114,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   waits while its train has a request in flight. An entry for a train off
   the layout is `skipped` in that round only, and runs in the next round
   once the train is placed. A train removed for good, as a join removes the
-  train it picks up, is off the layout, so its entries are skipped each
+  train joined, is off the layout, so its entries are skipped each
   round. An entry is not checked against the roster. A rejected or cancelled entry is not released
   again in its round.
 - A person's own drag during a run is composed at once, whatever dwell an
@@ -1300,7 +1300,9 @@ its throttle, and the drain waits until the person lets it go or presses the
 stop sign ([#1187](https://github.com/rails49/control/issues/1187)). Nor does a train on
 `state/overdue`: `layout` has stopped it for not arriving within its allowance,
 and it stands until it arrives, a throttle takes it, or it is placed or removed
-([#1191](https://github.com/rails49/control/issues/1191)).
+([#1191](https://github.com/rails49/control/issues/1191)). Nor does a train on
+a join's last move, which a person drives
+([DISPATCH.md](dispatcher/DISPATCH.md#requests)).
 `layout` reads it to end a drain by switching the supply off
 ([ADR-0062](adr/0062-track-power-is-cut-only-when-nothing-is-moving-and-the-layout-checks.md)).
 The dispatcher publishes it from its constructor, so a client that joins is

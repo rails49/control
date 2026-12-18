@@ -527,11 +527,9 @@ class App {
   /* --- the bar: one Save for the catalogue and the roster --- */
   renderBar() {
     this.$pw.classList.toggle("on", S.power);
-    const empty = Object.values(S.trains).find((t) => !t.entries.length);
     let msg, cls = "", dis = false;
     if (!S.edits) { msg = Date.now() - S.saved < 2500 ? "Saved" : "Everything is saved"; cls = msg === "Saved" ? "ok" : ""; dis = true; }
     else if (S.power && S.lengthEdited) { msg = "A length has changed. Turn track power off to save."; cls = "warn"; dis = true; }
-    else if (empty) { msg = `Train ${empty.name} has nothing in it. Add a car, or unmake it.`; cls = "bad"; dis = true; }
     else msg = `${S.edits} unsaved ${S.edits === 1 ? "change" : "changes"}`;
     this.$bar.innerHTML = `<h1>Stock</h1><span class="rr">demo</span><span class="spacer"></span><span class="bs ${cls}">${esc(msg)}</span>` +
       `<button class="save" type="button" data-act="save"${dis ? " disabled" : ""}>Save</button>`;
