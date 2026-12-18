@@ -253,6 +253,114 @@ def test_a_roster_with_a_train_that_lists_no_cars_is_written_and_read_back(
     }
 
 
+def _trains_wearing(*colours: str) -> dict[str, Any]:
+    """A roster on `oval` whose trains, one per colour, list no cars."""
+    return {
+        "roster": "oval",
+        "cars": {},
+        "trains": {colour: {"cars": [], "colour": colour} for colour in colours},
+    }
+
+
+def test_a_train_posted_to_a_roster_is_added_with_no_cars_and_a_colour(
+    tmp_path: Path, backup: Backup
+) -> None:
+    """What the dispatcher asks at a split (#2124): one train, no cars, and
+    the roster written answered."""
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    handle(store, backup, "PUT", "/rosters/oval", _trains_wearing("orange", "purple"))
+
+    status, body = handle(
+        store, backup, "POST", "/rosters/oval/trains", {"name": "ore cars"}
+    )
+
+    assert status == 200
+    assert body["trains"]["ore cars"] == {"cars": [], "colour": "brown"}
+    assert handle(store, backup, "GET", "/rosters/oval", None) == (200, body)
+
+
+def test_a_train_added_where_every_colour_is_worn_once_is_orange(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    every = [
+        "orange", "purple", "brown", "pink", "olive",
+        "teal", "navy", "magenta", "gold", "maroon",
+    ]  # fmt: skip
+    handle(store, backup, "PUT", "/rosters/oval", _trains_wearing(*reversed(every)))
+
+    _, body = handle(store, backup, "POST", "/rosters/oval/trains", {"name": "new"})
+
+    assert body["trains"]["new"]["colour"] == "orange"
+
+
+def test_a_train_added_again_leaves_the_roster_file_as_it_was(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    handle(store, backup, "PUT", "/rosters/oval", _trains_wearing("orange"))
+    first = handle(store, backup, "POST", "/rosters/oval/trains", {"name": "ore cars"})
+    path = tmp_path / "layouts" / "oval.roster.yaml"
+    before = path.read_text()
+
+    again = handle(store, backup, "POST", "/rosters/oval/trains", {"name": "ore cars"})
+
+    assert again == first
+    assert path.read_text() == before
+
+
+def test_a_train_added_under_a_name_that_has_cars_changes_nothing(
+    tmp_path: Path, backup: Backup
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    doc = {
+        "roster": "oval",
+        "cars": {},
+        "trains": {"ore": {"cars": [{"model": "bench-600"}], "colour": "teal"}},
+    }
+    handle(store, backup, "PUT", "/rosters/oval", doc)
+    path = tmp_path / "layouts" / "oval.roster.yaml"
+    before = path.read_text()
+
+    assert handle(store, backup, "POST", "/rosters/oval/trains", {"name": "ore"}) == (
+        200,
+        doc,
+    )
+    assert path.read_text() == before
+
+
+def test_a_train_added_to_a_railroad_with_no_roster_makes_one(
+    store: AssetStore, backup: Backup
+) -> None:
+    """Added to the empty roster `GET /rosters/<name>` answers for it."""
+    status, body = handle(
+        store, backup, "POST", "/rosters/facing-pair-2/trains", {"name": "ore cars"}
+    )
+    assert status == 200
+    assert body == {
+        "roster": "facing-pair-2",
+        "cars": {},
+        "trains": {"ore cars": {"cars": [], "colour": "orange"}},
+    }
+    assert handle(store, backup, "GET", "/rosters/facing-pair-2", None) == (200, body)
+
+
+@pytest.mark.parametrize("body", [{}, {"name": ""}, {"name": 3}, None])
+def test_a_train_posted_with_no_readable_name_is_refused_and_not_written(
+    tmp_path: Path, backup: Backup, body: Any
+) -> None:
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    status, answer = handle(store, backup, "POST", "/rosters/oval/trains", body)
+    assert status == 400
+    assert "name" in answer["error"]
+    assert not (tmp_path / "layouts" / "oval.roster.yaml").exists()
+
+
 def test_two_cars_sharing_a_decoder_address_are_refused(
     tmp_path: Path, backup: Backup
 ) -> None:

@@ -137,6 +137,9 @@ Authoring tools and the panel reach the same store over HTTP — `tc49 serve`,
                                 locomotive's, or its first car's where it
                                 has none), whether it has a locomotive,
                                 its cars' addresses and its colour
+    POST /rosters/<name>/trains add a train with no cars under the name
+                                the body gives, where the roster has
+                                none; the dispatcher's, at a split
     GET  /catalogue             the models the installation knows, by key
     GET  /catalogue/<name>      one model, whole
     PUT  /catalogue/<name>      create or replace it

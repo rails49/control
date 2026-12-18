@@ -804,3 +804,24 @@ def test_a_write_that_fails_leaves_what_was_there_and_nothing_else(
         store.put_installation({"throttle_silence": 20.0})
     assert sorted(p.name for p in tmp_path.iterdir()) == ["installation.yaml"]
     assert (tmp_path / "installation.yaml").read_text() == before
+
+
+def test_a_train_added_by_a_write_that_fails_leaves_the_roster_that_was_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As for any write (#1223): the roster is as it was and nothing else is
+    left beside it (#2124)."""
+    catalogued(tmp_path)
+    store = AssetStore(tmp_path)
+    store.put_roster({"roster": "oval", "cars": {}, "trains": {}}, "oval")
+    layouts = tmp_path / "layouts"
+    before = (layouts / "oval.roster.yaml").read_text()
+
+    def refuse(*_: object) -> None:
+        raise PermissionError("refused")
+
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(PermissionError):
+        store.add_train("oval", "ore cars")
+    assert sorted(p.name for p in layouts.iterdir()) == ["oval.roster.yaml"]
+    assert (layouts / "oval.roster.yaml").read_text() == before

@@ -18,6 +18,8 @@ rather than to an app of its own — a `ui` package could not import
                                 photo it shows, whether it has a
                                 locomotive, its cars' addresses and its
                                 colour
+    POST /rosters/<name>/trains add a train with no cars under the name the
+                                body gives, where the roster has none
     GET  /catalogue             every model the installation knows, by key
     GET  /catalogue/<name>      one model, as the document it is
     PUT  /catalogue/<name>      save it, keeping what the file says
@@ -83,7 +85,11 @@ person could draw a railroad and save it and then not put a train on it — the
 flow the app exists for stopped one step short (#388). Strict, unlike a
 drawing: a drawing is readable half-made because there is a picture to look at,
 and a roster is not. A roster arriving without a car is that car removed, so
-removing one needs no verb.
+removing one needs no verb. The one verb is the dispatcher's: at a split it
+posts a name to `/rosters/<name>/trains`, and the store adds a train of that
+name with no cars, wearing the colour the fewest of the roster's trains wear,
+the first in `Colour`'s order of those (#2124). A name the roster has already
+is no change. The answer is the roster document.
 
 `/rosters/<name>/trains` is the run views': a run is built from a railroad, and
 its stock is the railroad's roster (ui/PANEL.md, ADR-0039); what the run is
@@ -510,6 +516,8 @@ def _route(
         railroad, _, derived = rest.partition("/")
         if method == "GET" and derived == "trains":
             return 200, _trains(store.roster(railroad))
+        if method == "POST" and derived == "trains":
+            return _post_train(store, backup, railroad, body)
         if not derived:
             if method == "GET":
                 return 200, store.roster_document(railroad)
@@ -718,6 +726,17 @@ def _trains(roster: Roster) -> dict[str, Any]:
             for name, train in sorted(roster.trains.items())
         },
     }
+
+
+def _post_train(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
+    """A train with no cars added to railroad `name`'s roster, answered with
+    the roster document (#2124). The dispatcher's, at a split."""
+    train = cast(dict[str, Any], body).get("name") if isinstance(body, dict) else None
+    if not isinstance(train, str) or not train:
+        return 400, {"error": "a train needs a name"}
+    roster = store.add_train(name, train)
+    backup.saved()
+    return 200, roster
 
 
 def _put_roster(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
