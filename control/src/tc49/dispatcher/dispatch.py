@@ -59,6 +59,14 @@ strategy, sends one `align` per transit of it in route order, but none for a
 transit that conflicts with an earlier one of the route, and grants no
 move. A person drives the train, and the run ends by "arrived"
 (`arrival_wanted`), a cancel, a placement or a removal.
+
+A request with `join` names a train standing in its destination block, the
+held block (#2132, DISPATCH.md, *Requests*). Its train is routed, locked and
+granted as far as the block before, and stands there: the strategy launches
+it to the ends of that block that lead into the held block (`_driven`), and
+`route_chosen` and `state/allocation` carry the route whole (`whole`). The
+train it names is granted no move while it is listed, and a person moving
+that train to another block or off the layout cancels it `no_join`.
 """
 
 import sys
@@ -218,6 +226,14 @@ class Request:
     # The transit of a move `layout` took back for such a reading, until the
     # move is granted again, which sends the transit's `align` again (#1499).
     taken_back: str | None = None
+    # The train a join names, which stands in the block of every arrival end
+    # (#2132). The train's route runs to the block before.
+    join: str | None = None
+    # A join's last transit and the held block, from its launch: what its
+    # route lacks of the route `route_chosen` carries.
+    last: tuple[str, str] | None = None
+    # Why a cancel held for an outstanding move ends the request.
+    cancel_reason: Cancellation = Cancellation.REVOKED
 
     @property
     def cancelled(self) -> bool:
@@ -304,6 +320,10 @@ class State:
     # pass before it offers the first. Route selection steers around a train
     # with none, which moves only when a person gives it one (#1684).
     requested: frozenset[str] = frozenset()
+    # The trains a listed join names: written by the grant pass before it
+    # offers the first move. None of them is granted a move, and the safety
+    # check freezes one that is active where it stands (#2132).
+    joined: frozenset[str] = frozenset()
 
     @property
     def locks(self) -> Mapping[str, str]:
@@ -482,6 +502,14 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
     return shown
 
 
+def whole(route: Route, last: tuple[str, str] | None) -> Route:
+    """The route `route_chosen` carries: a join's route with its `last`
+    transit and the held block, and any other route as it is (#2132)."""
+    if last is None:
+        return route
+    return Route((*route.blocks, last[1]), (*route.transits, last[0]))
+
+
 def allocation(
     state: State, requests: Sequence[Request], split: AbstractSet[str] = frozenset()
 ) -> Payload:
@@ -507,7 +535,11 @@ def allocation(
     sorted, so the picture is a function of the state and not of a dict's
     insertion history.
     """
-    routes = {active.request_id: active.route for active in state.active.values()}
+    last = {request.id: request.last for request in requests}
+    routes = {
+        active.request_id: whole(active.route, last.get(active.request_id))
+        for active in state.active.values()
+    }
     # The index in the interleaved route of the block `trains` names.
     standing = {
         active.request_id: 2 * standing_index(active)
@@ -528,6 +560,7 @@ def allocation(
                 "dest": list(request.arrivals),
                 "via": [list(via) for via in request.vias],
                 **({} if request.after is None else {"after": request.after}),
+                **({} if request.join is None else {"join": request.join}),
                 **(
                     {
                         "route": routes[request.id].interleaved(),
@@ -785,6 +818,7 @@ class Submission:
     dest: tuple[str, ...]
     after: str | None = None
     vias: tuple[tuple[str, ...], ...] = ()
+    join: str | None = None
 
 
 def submission(payload: Payload, rid: str) -> Submission | None:
@@ -797,20 +831,24 @@ def submission(payload: Payload, rid: str) -> Submission | None:
     no end: its `depart` is `null`, the end being the dispatcher's once the
     request it follows has arrived (ADR-0080). An `after` that is not a
     non-empty id, or that comes with a stated end, states no request, and so
-    does a `via` that `requested_vias` cannot read."""
+    does a `via` that `requested_vias` cannot read, and a `join` that is not
+    a non-empty train name (#2132)."""
     wanted = gesture(payload)
     vias = requested_vias(payload)
     if wanted is None or vias is None:
         return None
     depart = payload.get("depart")
     after = payload.get("after")
+    join = payload.get("join")
+    if join is not None and (not isinstance(join, str) or not join):
+        return None
     if after is not None:
         if not isinstance(after, str) or not after or depart is not None:
             return None
-        return Submission(rid, wanted.train, None, wanted.arrivals, after, vias)
+        return Submission(rid, wanted.train, None, wanted.arrivals, after, vias, join)
     if not isinstance(depart, str):
         return None
-    return Submission(rid, wanted.train, depart, wanted.arrivals, vias=vias)
+    return Submission(rid, wanted.train, depart, wanted.arrivals, vias=vias, join=join)
 
 
 class Dispatcher:
@@ -1066,6 +1104,9 @@ class Dispatcher:
         if self._names_no_such_block(request):
             self._reject(rid, Reason.UNKNOWN_BLOCK, request.train)
             return
+        if request.join is not None and not self._joinable(request):
+            self._reject(rid, Reason.NO_JOIN, request.train)
+            return
         if request.vias and self._state.without_sensors:
             self._reject(rid, Reason.VIA_WITHOUT_SENSORS, request.train)
             return
@@ -1106,7 +1147,7 @@ class Dispatcher:
                 # the first launch attempt decides.
                 surviving.append(end)
                 continue
-            cause = self._unenterable(end, request.train)
+            cause = self._unenterable(end, request.train, request.join is None)
             if cause is None:
                 surviving.append(end)
             else:
@@ -1130,6 +1171,10 @@ class Dispatcher:
                 return
             vias.append(tuple(kept))
 
+        # A join's route is looked for to the block before the held one.
+        def arrivals(ends: Sequence[str]) -> tuple[str, ...]:
+            return tuple(ends) if request.join is None else self._approach(ends)
+
         launch = self._launch_to_come(request)
         if launch is not None:
             origin, depart = launch
@@ -1138,7 +1183,7 @@ class Dispatcher:
                 for end in via:
                     through = (*vias[:index], (end,), *vias[index + 1 :])
                     if self._reaches(
-                        origin, depart, tuple(surviving), request.train, through
+                        origin, depart, arrivals(surviving), request.train, through
                     ):
                         kept.append(end)
                     else:
@@ -1155,7 +1200,7 @@ class Dispatcher:
                 # case: it has no route to look for, and the launch stage
                 # decides it.
                 if (block_of(end) == origin and not vias) or self._reaches(
-                    origin, depart, (end,), request.train, tuple(vias)
+                    origin, depart, arrivals((end,)), request.train, tuple(vias)
                 ):
                     reachable.append(end)
                 else:
@@ -1174,6 +1219,7 @@ class Dispatcher:
             priority=self._priority[request.train],
             after=request.after,
             vias=tuple(vias),
+            join=request.join,
         )
         self._list(admitted)
         self._bus.publish(
@@ -1277,18 +1323,62 @@ class Dispatcher:
             blocks.append(block_of(request.depart))
         return any(block not in self._state.layout.blocks for block in blocks)
 
-    def _unenterable(self, end: str, train: str) -> Reason | None:
+    def _unenterable(self, end: str, train: str, fit: bool = True) -> Reason | None:
         """Why the train can never enter a block by `end`: `no_fit` where it
-        does not fit and the settings do not say `short_blocks`, `no_entry`
-        where nothing connects at that end; None where it can."""
+        does not fit, the settings do not say `short_blocks` and `fit` asks,
+        `no_entry` where nothing connects at that end; None where it can."""
         if (
-            not self._state.short_blocks
+            fit
+            and not self._state.short_blocks
             and self._state.roster[train] > self._state.layout.blocks[block_of(end)]
         ):
             return Reason.NO_FIT
         if end not in self._state.layout.end_connection:
             return Reason.NO_ENTRY
         return None
+
+    def _joinable(self, request: Submission) -> bool:
+        """Whether the train a join names is another known train, placed in
+        the block of every end of `dest`, not crossing and with no move
+        outstanding (#2132)."""
+        state = self._state
+        joined = request.join
+        if joined is None or joined == request.train or joined not in state.roster:
+            return False
+        standing = state.block_of.get(joined)
+        active = state.active.get(joined)
+        return (
+            standing is not None
+            and all(block_of(end) == standing for end in request.dest)
+            and joined not in state.crossing
+            and (active is None or active.outstanding is None)
+        )
+
+    def _approach(self, ends: Sequence[str]) -> tuple[str, ...]:
+        """The ends a route enters a block by to leave it over a transit into
+        one of `ends`, those of a held block: where a join's route ends
+        (#2132)."""
+        layout = self._state.layout
+        held = {block_of(end) for end in ends}
+        return tuple(
+            dict.fromkeys(
+                opposite_end(across)
+                for end in ends
+                for _, across in layout.transits_at(end)
+                if block_of(across) not in held
+            )
+        )
+
+    def _held_step(self, route: Route, ends: Sequence[str]) -> tuple[str, str]:
+        """The transit out of the last block of a join's `route` into one of
+        `ends`, and the held block it enters."""
+        leave = opposite_end(self._entered(route))
+        transit, across = next(
+            (transit, across)
+            for transit, across in self._state.layout.transits_at(leave)
+            if across in ends
+        )
+        return transit, block_of(across)
 
     def _has_pending(self, train: str) -> bool:
         """Whether a request of the train's own is still waiting, which is
@@ -1471,8 +1561,11 @@ class Dispatcher:
             if refused is not None:
                 self._refuse(wanted.train, wanted.block, refused)
                 return
+            moved = state.block_of.get(wanted.train) != wanted.block
             self._cancel(wanted.train, Cancellation.DISPLACED)
             self._stand(wanted.train, wanted.block)
+            if moved:
+                self._unjoin(wanted.train)
             # What the cancellation gave up, or the block the train left, is
             # track somebody else may have been refused for (ADR-0047). The
             # sweep also publishes what a placement moves besides the lock
@@ -1576,6 +1669,7 @@ class Dispatcher:
             keep.add(self._split[train])
         self._cancel(train, Cancellation.REMOVED, keep=keep)
         self._take(removing(self._state.table, train))
+        self._unjoin(train)
         self._sweep()
 
     def _take(self, result: tuple[Table, list[Effect]]) -> None:
@@ -1649,12 +1743,21 @@ class Dispatcher:
         """
         rid = readable_id(payload)
         req = None if rid is None else self._listed(rid)
-        if req is None:
-            return
+        if req is not None and self._revoked(req, Cancellation.REVOKED):
+            # What a cancelled route was holding is exactly what somebody
+            # else has been refused for, and a request that waited can have
+            # been what kept its train's next one from starting (ADR-0047).
+            self._sweep()
+
+    def _revoked(self, req: Request, reason: Cancellation) -> bool:
+        """One request ended without arriving, as `_revoke` ends it, with
+        `reason`. Answers whether it ended now and what it gave up wants a
+        sweep; a cancel held for a move, or already held, wants none."""
         active = self._state.active.get(req.train)
         if active is not None and active.request_id == req.id:
             if req.cancelled:
-                return
+                return False
+            req.cancel_reason = reason
             req.revoking = frozenset(each.id for each in self._followers(req))
             # While the railroad runs without sensors there is no move, and
             # the cancel takes effect at once (`table.cancelling`, #1314).
@@ -1675,27 +1778,25 @@ class Dispatcher:
                     },
                 )
                 self._publish_allocation()
-                return
+                return False
             newest = self._state.table.newest(req.train)
             if newest is not None and newest.head_in and not newest.at_far:
                 req.cancelling = newest.move.into
                 self._publish_allocation()
-                return
-            self._retire(
-                active,
-                Cancellation.REVOKED,
-                cancelling(self._state.table, req.train),
-            )
+                return False
+            self._retire(active, reason, cancelling(self._state.table, req.train))
         else:
             self._requests.remove(req)
-            self._publish(
-                "request_cancelled", {"id": req.id, "reason": Cancellation.REVOKED}
-            )
+            self._publish("request_cancelled", {"id": req.id, "reason": reason})
             self._ending(req, None)
-        # What a cancelled route was holding is exactly what somebody else
-        # has been refused for, and a request that waited can have been
-        # what kept its train's next one from starting (ADR-0047).
-        self._sweep()
+        return True
+
+    def _unjoin(self, train: str) -> None:
+        """Each listed join naming `train`, which a person has just placed in
+        another block or removed, cancelled `no_join` as `cancel_wanted`
+        cancels a request (#2132). The caller sweeps."""
+        for req in [each for each in self._requests if each.join == train]:
+            self._revoked(req, Cancellation.NO_JOIN)
 
     def _arrive(self, payload: Payload) -> None:
         """A person saying the train of an underway request is in its
@@ -1707,14 +1808,15 @@ class Dispatcher:
         the train stands in that block. The requests chained after it depart
         as after an arrival followed by sensors (`_follow`), and a sweep hands
         the released track on. A payload with no readable id, an id the
-        dispatcher does not hold, a request still waiting, and any request
-        while the railroad runs by its sensors are dropped in silence and to
-        the trace (ADR-0034).
+        dispatcher does not hold, a request still waiting, a join, whose
+        train is not let into the held block (#2132), and any request while
+        the railroad runs by its sensors are dropped in silence and to the
+        trace (ADR-0034).
         """
         state = self._state
         rid = readable_id(payload)
         req = None if rid is None else self._listed(rid)
-        if not state.without_sensors or req is None:
+        if not state.without_sensors or req is None or req.join is not None:
             return
         active = state.active.get(req.train)
         if active is None or active.request_id != req.id:
@@ -1771,7 +1873,7 @@ class Dispatcher:
         if req.cancelled:
             self._retire(
                 self._state.active[withdrawn.train],
-                Cancellation.REVOKED,
+                req.cancel_reason,
                 retiring(self._state.table, withdrawn.train),
             )
         else:
@@ -1865,9 +1967,10 @@ class Dispatcher:
     ) -> None:
         """The active request ended: the table takes `retired`, what
         `table.retiring` or `table.cancelling` returned for it, and the one
-        event that says so follows. A person's cancel leaves the requests
-        chained after it once it was asked departing from where the train
-        stopped (#836); a placement or a removal leaves none.
+        event that says so follows. A person's cancel, and the cancel of a
+        join whose train a person moved, leaves the requests chained after it
+        once it was asked departing from where the train stopped (#836); a
+        placement or a removal leaves none.
 
         `_seen_ids` is not pruned. A cancelled id stays used for the session,
         because an id is unique and not meaningful (ADR-0033) and a resubmit
@@ -1877,7 +1980,7 @@ class Dispatcher:
         self._take(retired)
         self._requests.remove(req)
         self._publish("request_cancelled", {"id": req.id, "reason": reason})
-        if reason is Cancellation.REVOKED:
+        if reason in (Cancellation.REVOKED, Cancellation.NO_JOIN):
             self._ending(req, self._stopped(active), req.revoking)
         else:
             self._ending(req, None)
@@ -2027,8 +2130,8 @@ class Dispatcher:
             return
         req = self._request(active)
         if req.cancelled:
-            self._retire(active, Cancellation.REVOKED, retiring(state.table, train))
-        elif active.cur_index == len(active.route.blocks) - 1:
+            self._retire(active, req.cancel_reason, retiring(state.table, train))
+        elif active.cur_index == len(active.route.blocks) - 1 and req.join is None:
             self._take(completing(state.table, train))
             self._requests.remove(req)
             self._publish("request_completed", {"id": req.id})
@@ -2267,6 +2370,9 @@ class Dispatcher:
         (`_second_blocks`); announce the moves granted after the last pass."""
         state = self._state
         granted: list[tuple[Active, Move]] = []
+        state.joined = frozenset(
+            req.join for req in self._requests if req.join is not None
+        )
         # None is offered a move while the railroad runs without sensors: a
         # person drives it (#1314).
         if not state.without_sensors:
@@ -2276,11 +2382,13 @@ class Dispatcher:
                     active.outstanding is not None
                     or self._request(active).cancelled
                     or active.cur_index == len(active.route.blocks) - 1
+                    or train in state.joined
                 ):
                     # A cancelled request is waiting for the move it was
                     # already making to end, and takes no other (ADR-0049). A
                     # train at its route's last block has no next move: its
-                    # tail is what it waits for (#1171).
+                    # tail is what it waits for (#1171). A train a join names
+                    # stays where it is (#2132).
                     continue
                 taken = self._apply_move(active, self._strategy.grant(train, state))
                 if taken is not None:
@@ -2298,6 +2406,10 @@ class Dispatcher:
             if req.train in waiting or req not in self._requests:
                 # The second: a request chained after one this sweep has just
                 # rejected, and cancelled with it.
+                continue
+            if req.train in state.joined:
+                # A train a join names waits, and nothing says so (#2132).
+                waiting.add(req.train)
                 continue
             if req.depart is None:
                 # Chained, and the request it follows has not arrived.
@@ -2334,7 +2446,7 @@ class Dispatcher:
                 self._ending(req, depart)
                 continue
             strategy = self._whole if state.without_sensors else self._strategy
-            result = strategy.launch(req, origin, depart, state)
+            result = strategy.launch(self._driven(req), origin, depart, state)
             if result is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2360,6 +2472,13 @@ class Dispatcher:
         for active, move in granted:
             self._announce(active, move)
 
+    def _driven(self, req: Request) -> Request:
+        """The request a strategy launches: a join's ends in the block before
+        the held one (`_approach`), any other request as it is."""
+        if req.join is None:
+            return req
+        return replace(req, arrivals=self._approach(req.arrivals))
+
     def _by_priority(self) -> list[str]:
         """The active trains, the highest priority first, then by the order
         their requests were admitted, then by train id. The priority is the
@@ -2374,9 +2493,9 @@ class Dispatcher:
     def _second_blocks(self) -> None:
         """Each active train with a move outstanding asks for its second
         block, by priority (`_by_priority`). A train whose request is
-        cancelled, one on `state/overdue`, and one whose move enters a block
-        disputed or out of use do not ask. A second block not obtained
-        publishes nothing."""
+        cancelled, one on `state/overdue`, one a join names, and one whose
+        move enters a block disputed or out of use do not ask. A second block
+        not obtained publishes nothing."""
         state = self._state
         for train in self._by_priority():
             active = state.active[train]
@@ -2384,6 +2503,7 @@ class Dispatcher:
                 active.outstanding is None
                 or self._request(active).cancelled
                 or train in state.overdue
+                or train in state.joined
                 or active.outstanding.into in state.out_of_use
                 or active.outstanding.into in state.disputed_blocks
             ):
@@ -2403,12 +2523,19 @@ class Dispatcher:
         for one held back by a transit of the route it conflicts with
         (#1314)."""
         req.refused = None
+        locked = launched.locked
+        if req.join is not None:
+            req.last = self._held_step(launched.route, req.arrivals)
+            if self._state.without_sensors:
+                # The last transit is locked, and so aligned; the held block
+                # stays with the train it holds.
+                locked = [*locked, req.last[0]]
         # The request stays where it is in the list, started (ADR-0080).
         self._publish(
             "route_chosen",
             {
                 "id": req.id,
-                "route": launched.route.interleaved(),
+                "route": whole(launched.route, req.last).interleaved(),
                 "k_tried": launched.k_tried,
             },
         )
@@ -2422,18 +2549,12 @@ class Dispatcher:
             # aligned as it is locked (`table.committing_whole`).
             self._take(
                 committing_whole(
-                    self._state.table,
-                    req.train,
-                    req.id,
-                    launched.route,
-                    launched.locked,
+                    self._state.table, req.train, req.id, launched.route, locked
                 )
             )
             return None
         self._take(
-            committing(
-                self._state.table, req.train, req.id, launched.route, launched.locked
-            )
+            committing(self._state.table, req.train, req.id, launched.route, locked)
         )
         move = self._strategy.grant(req.train, self._state)
         assert isinstance(move, Move)  # the launch just granted the first increment
@@ -2521,8 +2642,12 @@ class Dispatcher:
             },
         )
         if aspect != Aspect.STOP:
-            # The move enters the block after the one the train stood in.
-            last = active.cur_index + 1 == len(active.route.blocks) - 1
+            # The move enters the block after the one the train stood in. A
+            # join's route goes on into the held block.
+            last = (
+                active.cur_index + 1 == len(active.route.blocks) - 1
+                and req.join is None
+            )
             self._move(req.train, result.transit, result.into, last)
 
     def _move(self, train: str, transit_id: str, into: str, last: bool) -> None:
@@ -2560,7 +2685,7 @@ class Dispatcher:
         active = self._state.active.get(train)
         if active is None:
             return
-        transits = active.route.transits
+        transits = whole(active.route, self._request(active).last).transits
         layout = self._state.layout
         place = standing_index(active)
         for transit in resources:

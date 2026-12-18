@@ -160,3 +160,21 @@ def test_nobody_can_finish() -> None:
 
 def test_no_active_trains() -> None:
     assert finishable(cur={}, rem={}, idle=[], held={}) == frozenset()
+
+
+def test_a_join_is_checked_as_a_request_that_ends_in_the_block_before() -> None:
+    # goods joins ore, which stands idle in S, and is checked to B, the block
+    # before S. It parks there, and t then runs through A. Checked into S, the
+    # idle train's block, no ordering would finish (SAFETY.md).
+    assert safe(
+        cur={"goods": "A", "t": "C"},
+        rem={"goods": ["B"], "t": ["A", "D"]},
+        idle=["S"],
+        held={"goods": [], "t": []},
+    )
+    assert not safe(
+        cur={"goods": "A", "t": "C"},
+        rem={"goods": ["B", "S"], "t": ["A", "D"]},
+        idle=["S"],
+        held={"goods": [], "t": []},
+    )

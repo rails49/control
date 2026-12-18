@@ -88,6 +88,9 @@ class ReadOnlyState(Protocol):
     @property
     def without_sensors(self) -> bool: ...
 
+    @property
+    def joined(self) -> AbstractSet[str]: ...
+
     def reads_occupied(self, block: str) -> bool: ...
 
     def obstacle(self, resource: str, train: str) -> tuple[str, str, str] | None: ...
@@ -427,7 +430,9 @@ def state_view(
     a block out of use. An active train standing in one, or in a disputed block,
     is frozen where it stands, with what it holds: its route ahead may be free,
     and it goes nowhere until its sensor returns or reads clear (#1152, #1496),
-    so it is no train a finishing order can count on."""
+    so it is no train a finishing order can count on. So is an active train a
+    listed join names, which is granted no move until the join ends
+    (#2132)."""
     cur: dict[str, str] = {}
     rem: dict[str, list[str]] = {}
     held: dict[str, list[str]] = {}
@@ -437,7 +442,11 @@ def state_view(
             at = active.route.blocks[active.cur_index]
             ahead = list(active.route.blocks[active.cur_index + 1 :])
             holding = [b for b in ahead if state.locks.get(b) == train]
-            if at in state.out_of_use or at in state.disputed_blocks:
+            if (
+                at in state.out_of_use
+                or at in state.disputed_blocks
+                or train in state.joined
+            ):
                 frozen += [at, *holding]
             else:
                 cur[train], rem[train], held[train] = at, ahead, holding

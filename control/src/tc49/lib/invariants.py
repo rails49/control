@@ -262,6 +262,7 @@ class _Request:
     route: tuple[str, ...] | None  # interleaved block, transit, block, ...
     standing: int | None  # index in `route` of the block its train is in
     refused: bool  # carries a `refused`, so it was refused since its last grant
+    join: str | None = None  # the train a join names (#2132)
 
 
 def _fields(payload: object) -> dict[str, object]:
@@ -323,6 +324,7 @@ def _requests_in(allocation: object) -> list[_Request]:
     for entry in cast(list[object], listed):
         fields = _fields(entry)
         rid, train, after = fields.get("id"), fields.get("train"), fields.get("after")
+        join = fields.get("join")
         dest = _strings(fields.get("dest"))
         if not isinstance(rid, str) or not isinstance(train, str) or dest is None:
             continue
@@ -339,6 +341,7 @@ def _requests_in(allocation: object) -> list[_Request]:
                 route,
                 cast(int, standing) if route is not None else None,
                 fields.get("refused") is not None,
+                join if isinstance(join, str) else None,
             )
         )
     return read
@@ -1354,6 +1357,7 @@ class Record:
         self.requests: dict[str, str] = {}  # id -> train, until it ends
         self.submitted: dict[str, str] = {}  # id -> train, as submitted, until it ends
         self.listed: tuple[str, ...] = ()  # the last allocation's ids, in order
+        self.joins: dict[str, str] = {}  # id -> the train a join names (#2132)
         self.routes: dict[str, tuple[str, ...]] = {}  # id -> route, once chosen
         # id -> the index in its route of the block its train is recorded in,
         # as the last allocation gave it
@@ -1814,6 +1818,9 @@ class Record:
         listed = _requests_in(payload)
         self.requests = {request.id: request.train for request in listed}
         self.listed = tuple(request.id for request in listed)
+        self.joins = {
+            request.id: request.join for request in listed if request.join is not None
+        }
         self.routes = {
             request.id: request.route or self.routes[request.id]
             for request in listed
@@ -3311,7 +3318,9 @@ def adr_0080_placed_into_a_free_block(
     Its own locks are no claim: its route (ADR-0049), its residue (ADR-0069)
     and the block it stands in (#1440). Nor is another train's residue
     (#2153), nor the lock or the route of a train marked split in that
-    block: the block passes to the new train (#2128)."""
+    block: the block passes to the new train (#2128). Nor is the block a
+    join's route ends in a claim on the train the join names, which holds
+    it (#2132)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
@@ -3328,6 +3337,8 @@ def adr_0080_placed_into_a_free_block(
     for rid, route in sorted(record.routes.items()):
         mover = record.requests.get(rid)
         if mover is None or mover == train or record.split.get(mover) == block:
+            continue
+        if block == route[-1] and record.joins.get(rid) == train:
             continue
         if block in route[record.standing.get(rid, 0) :: 2]:
             lines.append(f"{train} placed into {block}, on the route of {rid}")

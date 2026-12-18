@@ -167,6 +167,9 @@ that changes it sweeps.
   came in by, or a terminal block's connected end, as after any arrival. An
   id the dispatcher does not hold, a request still waiting, and any request
   while the setting is off are dropped.
+- **A join** locks its whole route but the held block, the last transit
+  included, and aligns that transit too. "Arrived" for it is dropped
+  (*Requests*).
 - **A cancel** ends the run at once: the train occupies its origin alone, the
   rest is released in one `lock_released`, and the request is cancelled
   `revoked`. Nothing is asked of `layout`. A request chained after it ends or
@@ -375,6 +378,37 @@ chained, or ended by a placement or a removal), the request is cancelled
 `revoked`, and so is whatever follows it in turn. A request with vias chains
 the same way on either side of `after`: its route departs by the end a
 chained request would.
+
+**A request with `join` takes its train up to another train**
+([#2132](https://github.com/rails49/rails49/issues/2132)). It names the train
+to join, and its arrival ends are the ends of the one block that train stands
+in, the held block.
+
+- After `unknown_block`, admission checks that the train named is another
+  known train, placed in the block of every arrival end, with no move
+  outstanding and not in `crossing`. Otherwise the request is rejected
+  `no_join`. The held block's ends are pruned for entry as any arrival end
+  and not for fit, and the held block is not asked to be free. `via` and
+  `after` work as on any request. A request with no `join` that ends in a
+  held block is treated as any other.
+- The route ends in the held block, entering it by an arrival end, and
+  `route_chosen` and the request's `route` on `state/allocation` carry it
+  whole. Route choice, the locks, the safety check and the moves run on the
+  route up to the block before, as for a request that arrives there by the
+  end that leads to the held block. The last transit is not locked, the held
+  block stays locked to the train named, and no route passes through it.
+- In the block before the train stands, with the request under way. The
+  move into it is no last move (`last: false`), so the train takes the far
+  stop. Its far signal shows `stop` and no move is granted into the held
+  block.
+- From the join's admission to its end the train named is granted no move,
+  none of its requests is launched, and nothing is published for them. The
+  safety check holds it where it stands, with what it holds.
+- A placement of the train named in another block, or its removal, cancels
+  the join `no_join` after `train_placed` or `train_removed`, as
+  `cancel_wanted` cancels it. A placement in its own block leaves it.
+  `cancel_wanted`, a placement and a removal of the joining train end the
+  join as they end any request.
 
 ### Route selection
 
