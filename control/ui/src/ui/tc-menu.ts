@@ -32,6 +32,9 @@ export interface MenuItem {
   /** Why a disabled row cannot be chosen. It is the row's tooltip and its
    *  description, as the rail's is for a view that does not open. */
   reason?: string;
+  /** Whether a checkable row is checked. Absent for a row that is not
+   *  checkable. */
+  checked?: boolean;
 }
 
 @customElement("tc-menu")
@@ -69,8 +72,12 @@ export class TcMenu extends LitElement {
     }
     return html`
       <sl-menu-item
+        type=${item.checked === undefined ? "normal" : "checkbox"}
+        ?checked=${item.checked ?? false}
         ?disabled=${item.disabled ?? false}
-        @click=${() => this.choose(item.action)}
+        @click=${() => {
+          if (item.disabled !== true) this.choose(item.action);
+        }}
       >
         <span>${item.label}</span>
         ${item.key === undefined ? nothing : html`<kbd slot="suffix">${item.key}</kbd>`}
