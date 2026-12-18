@@ -238,6 +238,11 @@ waiting trains at every grant phase, so the grant is eventually issued. Each adv
 strictly decreases total remaining route length, a natural number, so every
 active train reaches its destination.
 
+**A join** is in this argument a request that ends in the block before the
+one the train it names stands in (*Boundary conditions*). The one move that
+follows needs only the last transit and ends with one train fewer, so it
+takes no block from another train and adds no wait.
+
 **Liveness is conditional.** The above covers trains that are *active*. A
 pending request whose every candidate route crosses an idle train's block will
 never launch, because that block is permanently unavailable. So the guarantee
@@ -284,6 +289,14 @@ and each is worth a test.
   ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)),
   which is orthogonal to safety: the order only chooses which *safe* grant is
   tried first and can never make an unsafe grant reachable.
+- **A join is a request that ends in the block before.** A join's train is
+  checked, locked and granted as far as the block before the one the train
+  it names stands in, and that train's block is an idle obstacle as any.
+  The one move that follows needs only the last transit, and it ends with one
+  train fewer: the two trains become one in the held block. While a join is
+  listed the train it names is granted no move, so an active one is frozen
+  where it stands with what it holds
+  ([#2132](https://github.com/rails49/rails49/issues/2132)).
 - **A train that cannot finish stops only itself.** Where a train's route
   crosses a permanent obstacle or another stuck train's block, `safe()` over
   all active trains is false for every grant to every train. So the trains
