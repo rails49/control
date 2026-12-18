@@ -1059,7 +1059,9 @@ It **loads** a timetable and **releases** its entries on the fast clock
   timetable is loaded and not `running`, once an allocation row was read.
   For each train on the layout that has a start block, is not in place and
   has no request in flight, the scheduler submits one request, composed as
-  a drag is. Its `dest` is one end of the start block: where the end the
+  a drag is. It reads the roster once for the gesture and leaves out a
+  train the roster does not list or lists with no cars; a roster it cannot
+  read leaves no train out. Its `dest` is one end of the start block: where the end the
   train leads with as it leaves is the recorded one, `<block>.A` for
   `A-to-B` and `<block>.B` for `B-to-A`; otherwise the other end. A train
   whose nose is at the buffer of a terminal block is turned when its move
@@ -1113,7 +1115,7 @@ It **loads** a timetable and **releases** its entries on the fast clock
   the layout is `skipped` in that round only, and runs in the next round
   once the train is placed. A train removed for good, as a join removes the
   train it picks up, is off the layout, so its entries are skipped each
-  round. The scheduler reads no roster. A rejected or cancelled entry is not released
+  round. An entry is not checked against the roster. A rejected or cancelled entry is not released
   again in its round.
 - A person's own drag during a run is composed at once, whatever dwell an
   entry stated. With Record off, as a load leaves it, it adds no entry.
@@ -1444,7 +1446,7 @@ train joined has its requests cancelled `removed` and goes by
 block, and `train_placed` stands the joining train in that block. On
 `train_joined` the dispatcher reads the roster again with `reread` and
 replaces its copy of the joining train, and forgets the train joined. The
-scheduler reads no roster and does nothing on it; the facing it gives the
+scheduler does nothing on it; the facing it gives the
 joining train is carried from the block before over the last transit.
 
 **It alone reads `tc49/dispatch/split_wanted`**, a person setting or clearing a
