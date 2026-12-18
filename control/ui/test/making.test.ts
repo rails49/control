@@ -1962,29 +1962,40 @@ describe("making up a train", () => {
     expect(Object.keys(written()!.cars!)).toEqual(["arnold-ce68"]);
   });
 
-  /** The screen invites this order of work — make a train up, then fill it —
-   *  so an empty train is easy to save. The store refuses one, and the
-   *  refusal it answers is about a document; this one is about the row
-   *  (#412). */
-  it("refuses the save while a train has nothing in it, and sends no PUT", async () => {
+  /** A split makes a train with no cars, so the screen saves one like any
+   *  other (#2123). */
+  it("saves a train with nothing in it, its cars an empty list", async () => {
     const shell = await opened();
-    await product(shell, "hopper", "freight", "100");
     await train(shell, "ore");
     await saved(shell);
 
-    expect(store.saved).toEqual([]);
-    expect(trouble(shell)).toBe(
-      "train 'ore' has nothing in it — press Add to put a car or a model in it, or unmake it",
-    );
-    // Still there to be filled, and the next leave tries again.
-    expect(cards(shell)).toEqual(["ore"]);
-    expect(marked(shell)).toBe("unsaved");
-
-    await add(shell, "models", "hopper");
-    await saved(shell);
-    expect(written()!.trains.ore!.cars).toEqual([{ model: "hopper" }]);
+    expect(written()!.trains.ore!.cars).toEqual([]);
     expect(trouble(shell)).toBeNull();
     expect(marked(shell)).toBe("");
+  });
+
+  it("draws a train with no cars with no length and no kind, and edits it", async () => {
+    store.catalogue = { hopper: { model: "hopper", kind: "freight", length: 100 } };
+    store.documentOf = (railroad) => ({
+      roster: railroad,
+      trains: { "ore cars": { colour: "orange", cars: [] } },
+    });
+    const shell = await opened();
+    await tab(shell, "trains");
+    expect(
+      parts(shell, "button.card.train .facts span").map((one) => one.textContent),
+    ).toEqual(["0 cars", "—", "—"]);
+    await pressed(shell, "button.card.train");
+    expect(part(shell, ".train-editor dd.length").textContent!.trim()).toBe("—");
+    expect(part(shell, ".train-editor dd.kind").textContent!.trim()).toBe("—");
+
+    await typed(shell, part(shell, ".train-editor sl-input.name"), "ore");
+    await add(shell, "models", "hopper");
+    await saved(shell);
+
+    expect(written()!.trains).toEqual({
+      ore: { colour: "orange", cars: [{ model: "hopper" }] },
+    });
   });
 });
 
@@ -2829,13 +2840,15 @@ describe("when the roster is saved", () => {
     const shell = await opened();
     await placed(shell, "off");
     store.saved.length = 0;
-    await train(shell, "empty");
+    await tab(shell, "cars");
+    await pressed(shell, ".car-editor sl-button.own-functions");
+    await pressed(shell, ".car-editor sl-button.add-function");
 
     await on(shell);
 
     expect(store.saved).toEqual([]);
     expect(powers()).toEqual([]);
-    expect(trouble(shell)).toContain("train 'empty' has nothing in it");
+    expect(trouble(shell)).toContain("needs a name");
   });
 });
 

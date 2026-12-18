@@ -325,8 +325,7 @@ export class Railroad {
     if (stock === null || !stock.edits) return Promise.resolve("landed");
     if (this.writing?.stock === stock) return this.writing.landing;
     // Asked before the `PUT` so the words are this screen's own and the saved
-    // roster is untouched: a train with nothing in it is one the store
-    // refuses whole, and the refusal names the row to go and fill (#412).
+    // roster is untouched.
     const stopped = stock.stopsSaving();
     if (stopped !== null) {
       this.stockWrong = stopped;

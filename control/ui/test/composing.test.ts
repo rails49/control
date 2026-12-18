@@ -293,34 +293,22 @@ describe("making up a train", () => {
     expect(screen.roster.trains.ore!.cars![0]).toEqual({ car: "krokodil-a" });
   });
 
-  /** The store refuses an empty `cars` list, so the screen refuses the save
-   *  first and the words name the row to go and fill (#412). */
-  it("stops the save while a train has nothing in it, and names the train", () => {
+  /** A split makes a train with no cars, so the store takes one and the
+   *  screen saves it like any other (#2123). */
+  it("stops nothing for a train with nothing in it", () => {
     const screen = stock(EMPTY);
     screen.addTrain("ore");
-    expect(screen.stopsSaving()).toBe(
-      "train 'ore' has nothing in it — press Add to put a car or a model in it, or unmake it",
-    );
-    expect(screen.edits).toBe(true);
-    screen.append("ore", { model: "hopper" });
     expect(screen.stopsSaving()).toBeNull();
+    expect(screen.roster.trains.ore!.cars).toEqual([]);
   });
 
-  /** The same rule from a **hand-edited file**, which is a supported way to
-   *  work: a train naming no `cars` at all is the same train with
-   *  nothing in it, and the store refuses it in the same words as an empty
-   *  `cars` list (`lib/stock.py`, *names no cars*). Composing cannot make it
-   *  — `addTrain` writes an empty list — so the guard reads the shape rather
-   *  than the key, and the words stay the screen's about the row (#447). */
-  it("stops the save for a train naming no cars", () => {
-    const words =
-      "train 'goods' has nothing in it — press Add to put a car or a model in it, or unmake it";
-    expect(stock({ roster: "oval", trains: { goods: { colour: "orange" } } }).stopsSaving()).toBe(
-      words,
-    );
+  /** A hand-edited file may leave `cars` out: the same train said another
+   *  way (#447). */
+  it("stops nothing for a train naming no cars", () => {
+    expect(stock({ roster: "oval", trains: { goods: { colour: "orange" } } }).stopsSaving()).toBeNull();
     expect(
       stock({ roster: "oval", trains: { goods: { colour: "orange", cars: [] } } }).stopsSaving(),
-    ).toBe(words);
+    ).toBeNull();
   });
 
   it("stops nothing where every train has something in it", () => {

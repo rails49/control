@@ -737,31 +737,11 @@ export class Stock {
   }
 
   /**
-   * What stops the roster being saved, or `null` where nothing does.
-   *
-   * A train with nothing in it is the one thing: the store refuses an empty
-   * `cars` list (`store/stock.py`), and a train that reached it would come
-   * back a refusal about a document rather than about the row on the screen.
-   * Refused here, the words are this screen's own and the saved roster is
-   * unchanged. `edits` stays true: there is still something to give the
-   * store once the train is filled (#412).
-   *
-   * A train naming no `cars` at all is that train again, said another way: the
-   * store refuses it in the same words as the empty list (`lib/stock.py`,
-   * *names no cars*). Composing cannot write it — `addTrain` makes an empty
-   * list — but a hand-edited roster file can, and is answered as written, so
-   * the guard reads the shape rather than the key (#447).
+   * What stops the roster being saved, or `null` where nothing does: a
+   * function listed twice or with no name. A train with nothing in it is
+   * saved like any other (#2123).
    */
   stopsSaving(): string | null {
-    const empty = Object.entries(this.doc.trains)
-      .sort(([one], [other]) => (one < other ? -1 : 1))
-      .find(([, train]) => (train.cars ?? []).length === 0);
-    if (empty !== undefined) {
-      return (
-        `train '${empty[0]}' has nothing in it — press Add to put a car or a` +
-        ` model in it, or unmake it`
-      );
-    }
     for (const key of this.rows.keys()) {
       const trouble = this.functionTrouble(key);
       if (trouble !== null) return trouble;

@@ -507,7 +507,8 @@ describe("the dialog against unsaved edits", () => {
 
   it("asks for nothing where the roster save is refused, and says so", async () => {
     const shell = await dark();
-    held(shell).addTrain("empty");
+    const stock = held(shell);
+    stock.addFunction(stock.newModel());
 
     const dialog = await pick(shell, "otira");
 
