@@ -73,7 +73,18 @@ import {
   type Lighting,
 } from "../render/artwork.js";
 import { wiring, type Stroke, type Wiring } from "../render/wires.js";
-import { BLOCK, FACE, PIN, PORTAL, RING, fitted, trainStyle } from "../render/units.js";
+import {
+  BLOCK,
+  FACE,
+  LABEL,
+  PIN,
+  PORTAL,
+  RING,
+  SPLIT,
+  TYPE,
+  fitted,
+  trainStyle,
+} from "../render/units.js";
 import type { Position } from "../symbols.generated.js";
 import { canvasStyles, exportStyles } from "./tc-canvas.styles.js";
 import { diamond } from "./via-diamond.js";
@@ -603,7 +614,8 @@ export class TcCanvas extends LitElement {
    * longer of the two, so this is where the fit usually does work. Where the
    * train has a photo the block shows that instead, and the name again for a
    * while after a tap (#1018). The photo or the train's name is faded where a
-   * throttle holds the train (#1442).
+   * throttle holds the train (#1442). A train marked split has the word
+   * "split" beside its name or under its photo.
    */
   private label(
     name: string,
@@ -616,9 +628,11 @@ export class TcCanvas extends LitElement {
     const view = live?.blocks.get(name);
     const train = view?.named;
     const taken = view?.taken === true;
+    const split =
+      train !== undefined && view?.split === true ? this.splitColour(train) : undefined;
     const model = train === undefined ? undefined : live?.photos.get(train);
     if (model !== undefined && !this.unseen.has(model) && !this.naming.has(name)) {
-      return this.blockPhoto(model, spec, taken);
+      return this.blockPhoto(model, spec, taken, split);
     }
     const worn =
       train === undefined
@@ -628,7 +642,31 @@ export class TcCanvas extends LitElement {
         : taken
           ? "name train taken"
           : "name train";
-    return this.blockName(train ?? name, worn, spec);
+    return this.blockName(train ?? name, worn, spec, split);
+  }
+
+  /** The style the split mark of `train` wears: the train's colour, or
+   *  `--hint` for one the roster lacks. */
+  private splitColour(train: string): string {
+    return trainStyle(this.running!.colours.get(train));
+  }
+
+  /**
+   * The word "split" centred on `at` in the block's own turned frame, set in
+   * the theme's type scale (`TYPE`). `anchor` is where the word starts or its
+   * middle.
+   */
+  private splitMark(
+    spec: SymbolSpec,
+    at: { x: number; y: number },
+    anchor: "start" | "middle",
+    style: string,
+  ): unknown {
+    const { x, y } = centreOf(spec);
+    return svg`<g style=${style}
+      transform=${`rotate(${labelTurn(spec)} ${x} ${y}) translate(${at.x} ${at.y}) scale(${TYPE})`}>
+      <text class="split" text-anchor=${anchor}>split</text>
+    </g>`;
   }
 
   /**
@@ -637,16 +675,26 @@ export class TcCanvas extends LitElement {
    * as the name is, outside the artwork's own group, so it is never mirrored.
    * A photo that does not load is drawn as the name from then on.
    */
-  private blockPhoto(model: string, spec: SymbolSpec, taken: boolean): unknown {
+  private blockPhoto(
+    model: string,
+    spec: SymbolSpec,
+    taken: boolean,
+    split: string | undefined,
+  ): unknown {
     const { x, y } = centreOf(spec);
     const { w, h, border } = BLOCK.body;
+    const line = split === undefined ? 0 : SPLIT.line;
+    const bottom = y + h / 2 - border;
     return svg`<image class=${taken ? "photo taken" : "photo"}
       href=${photoUrl(model)}
       x=${x - w / 2 + border} y=${y - h / 2 + border}
-      width=${w - 2 * border} height=${h - 2 * border}
+      width=${w - 2 * border} height=${h - 2 * border - line}
       preserveAspectRatio="xMidYMid meet"
       transform=${`rotate(${labelTurn(spec)} ${x} ${y})`}
-      @error=${() => (this.unseen = new Set([...this.unseen, model]))} />`;
+      @error=${() => (this.unseen = new Set([...this.unseen, model]))} />
+      ${split === undefined
+        ? nothing
+        : this.splitMark(spec, { x, y: bottom - line / 2 }, "middle", split)}`;
   }
 
   /**
@@ -674,11 +722,25 @@ export class TcCanvas extends LitElement {
    * The label turns with the block, so the rectangle's long side is the width
    * it has to fit whichever way the block stands.
    */
-  private blockName(text: string, worn: string, spec: SymbolSpec): unknown {
+  private blockName(
+    text: string,
+    worn: string,
+    spec: SymbolSpec,
+    split: string | undefined,
+  ): unknown {
     const { x, y } = centreOf(spec);
-    return svg`<text class=${worn} x=${x} y=${y}
-      font-size=${fitted(text, BLOCK.body.w)}
-      transform=${`rotate(${labelTurn(spec)} ${x} ${y})`}>${text}</text>`;
+    const turn = `rotate(${labelTurn(spec)} ${x} ${y})`;
+    if (split === undefined) {
+      return svg`<text class=${worn} x=${x} y=${y}
+        font-size=${fitted(text, BLOCK.body.w)} transform=${turn}>${text}</text>`;
+    }
+    // The name and the word are centred as one line.
+    const size = fitted(text, BLOCK.body.w - SPLIT.gap - SPLIT.word);
+    const width = text.length * size * LABEL.advance;
+    const left = x - (width + SPLIT.gap + SPLIT.word) / 2;
+    return svg`<text class=${worn} x=${left + width / 2} y=${y}
+        font-size=${size} transform=${turn}>${text}</text>
+      ${this.splitMark(spec, { x: left + width + SPLIT.gap, y }, "start", split)}`;
   }
 
   /**

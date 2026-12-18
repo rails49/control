@@ -393,6 +393,16 @@ const running = css`
     font-weight: 600;
   }
 
+  /* The word on the block of a train marked split, in the train's colour.
+     Its group scales the theme's type to the drawing (render/units.ts). */
+  .split {
+    font-family: var(--sl-font-sans);
+    font-size: var(--sl-font-size-x-small);
+    fill: var(--train);
+    dominant-baseline: middle;
+    pointer-events: none;
+  }
+
   /* The photo a block shows in place of its train's name (#1018). A press
      goes through it to the block, as it goes through the name. */
   .photo {
