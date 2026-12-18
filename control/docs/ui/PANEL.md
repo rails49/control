@@ -385,7 +385,8 @@ entry with the one field changed, its dwell and description kept.
 
 **Refused words send nothing**, and the cell stays an input with them. A time
 that is no time is refused with no reason. Any other refusal says why under
-the words, until the next words sent are not refused, or Escape. For Time:
+the words, until the next words sent are not refused, or Escape. Until then
+no other cell opens. For Time:
 
 - before the timetable's start: "before the start 06:00";
 - at or after its start plus its repeat: "after the last minute, 1d05:59".
