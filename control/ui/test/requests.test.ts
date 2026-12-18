@@ -982,6 +982,15 @@ describe("the run view's timetable cells", () => {
     expect(rows(element)[at]!.classList.contains("editing")).toBe(true);
   });
 
+  it.each([
+    ["time", "Time"],
+    ["way", "To"],
+    ["via", "Via"],
+  ] as const)("names the input of an open %s cell %s for a screen reader", async (column, name) => {
+    const { element } = await serving();
+    expect(nameOf(input(await open(element, 4, column))!)).toBe(name);
+  });
+
   it("opens no turn-round's To or Via at a click", async () => {
     const { element } = await serving();
     for (const column of ["way", "via"] as const) {
