@@ -524,6 +524,8 @@ reading on a sensor of block B is explained when one of these holds:
 6. B is residue of a removal, or is at either end of a transit a train is
    recorded on with no move behind it, as a restart or a change of
    `without_sensors` leaves it.
+7. B is the block a join's last move enters, from the move's grant until the
+   join ends.
 
 A lock held ahead explains nothing. A reading that is already `occupied` when
 the dispatcher starts, or when a sensor returns from `unknown`, is explained by
@@ -635,8 +637,9 @@ The deviation is moving a train the app believes is somewhere else, or driving
 one it does not know is moving.
 
 A person couples and uncouples at the track and tells the app. The app does
-neither. A split and a join keep no car lists or lengths right: a person edits
-them in the stock view.
+neither. A join adds the joined train's cars to the list of the train that
+came in, and a split changes no list. Neither checks that a list matches the
+cars on the track: a person corrects it in the stock view.
 
 ### What the system does not do
 

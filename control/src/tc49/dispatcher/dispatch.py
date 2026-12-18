@@ -60,29 +60,8 @@ transit that conflicts with an earlier one of the route, and grants no
 move. A person drives the train, and the run ends by "arrived"
 (`arrival_wanted`), a cancel, a placement or a removal.
 
-A request with `join` names a train standing in its destination block, the
-held block (DISPATCH.md, *Requests*). Its train is routed, locked and
-granted as far as the block before, and stands there: the strategy launches
-it to the ends of that block that lead into the held block (`_driven`), and
-`route_chosen` and `state/allocation` carry the route whole (`whole`). The
-train it names is granted no move while it is listed, and a person moving
-that train to another block or off the layout cancels it `no_join`.
-
-Once the joining train stands in the block before, the move that brought it
-there ended, the move into the held block is granted at `caution`
-(`_last_moves`): the one move granted into a block another train
-holds. A person drives it. From then on its train does not count as moving,
-nothing it holds is released (`table.granting_last`) and `cancel_wanted` for
-the request is dropped, until "joined", a placement or a removal ends the
-request.
-
-"Joined" is `arrival_wanted` for a join whose last move is granted, or for
-one under way while the railroad runs without sensors (`_joined`).
-The store is asked first to join the two trains, the ends that met read off
-`tc49/schedule/state/facing`, the one topic of another app's this app reads
-for nothing else. On its answer the joining train takes the held block, the
-train it joined goes as at a removal, and `train_joined` comes between the
-two.
+A request with `join` is a join (DISPATCH.md, *Requests*): `_driven` launches
+it, `_last_moves` grants its last move and `_joined` ends it.
 """
 
 import sys

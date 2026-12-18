@@ -529,8 +529,8 @@ def test_an_entry_for_a_train_off_the_layout_is_skipped() -> None:
 
 
 def test_an_entry_for_a_train_since_removed_is_skipped() -> None:
-    """`express_2` was removed after the load, as a join removes the train it
-    picks up. An entry is not checked against the roster (#2133)."""
+    """`express_2` was removed after the load, as a join removes the train
+    joined. An entry is not checked against the roster (#2133)."""
     first = Entry(at("06:02"), "express_2", ("dn_w",))
     second = Entry(at("06:02"), "freight_1", ("dn_e",))
     bus = running(Store(evening(first, second, trains=IN_PLACE)))
