@@ -1219,6 +1219,7 @@ export class Session {
       ahead: model.ahead(),
       speeds: model.speeds(),
       stops: model.forcedStops(),
+      joins: model.joinsGranted(),
       stock: this.owned,
       tops: this.decoders.tops(),
       measured: this.decoders.measured(),

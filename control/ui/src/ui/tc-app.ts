@@ -77,7 +77,7 @@ import { brokerAt, connecting, QUIET, Session, type RunStatus } from "../model/s
 import type { SettingsChange } from "../model/settings.js";
 import { Wake } from "./wake.js";
 import type { Cab } from "../model/throttle.js";
-import type { DrivingMode, Power } from "../model/trace.js";
+import { arrival, type DrivingMode, type Power } from "../model/trace.js";
 import { hashOf, shut, unzoomed, viewOf, VIEWS, type ViewId } from "../model/views.js";
 import { widgetOf } from "../model/widgets.js";
 import { appStyles } from "./tc-app.styles.js";
@@ -407,6 +407,8 @@ export class TcApp extends LitElement {
             event.detail.function,
             event.detail.on,
           )}
+        @joined-wanted=${(event: CustomEvent<string>) =>
+          this.session?.send(arrival(event.detail))}
       ></tc-throttle>
 
       <tc-stock

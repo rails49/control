@@ -1575,6 +1575,7 @@ describe("the blocks", () => {
       limit: null,
       shunting: false,
       shuntingSpeed: null,
+      joined: null,
       stopped: null,
       ...cab,
     };
@@ -3030,6 +3031,88 @@ describe("the shunting switch", () => {
     shunting(shell).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settled(shell);
     expect(written().length).toBe(before);
+  });
+});
+
+describe("a join's last move", () => {
+  /** `goods` in `a`, its join of `shunter` in `b` under way, with `rest` on
+   *  the request: the last move granted where `rest` has `join_granted`. */
+  function joining(rest: object): Record<string, unknown> {
+    return {
+      trains: { goods: "a", shunter: "b" },
+      crossing: { goods: "j.over" },
+      occupied: { goods: ["a", "j.over"], shunter: ["b"] },
+      locks: { a: "goods", "j.over": "goods", b: "shunter" },
+      requests: [
+        {
+          id: "goods-7",
+          train: "goods",
+          depart: "a.B",
+          dest: ["b.A", "b.B"],
+          route: ["a", "j.over", "b"],
+          join: "shunter",
+          ...rest,
+        },
+      ],
+    };
+  }
+
+  /** `goods` held, and its row on `state/speeds` saying it shunts. */
+  async function ready(rest: object): Promise<{ shell: TcApp; before: number }> {
+    const shell = await driving();
+    await held(shell);
+    await said(shell, ALLOCATION, joining(rest));
+    await said(shell, SPEEDS, {
+      speeds: { goods: { ...RUNNING.speeds.goods, speed: 0, shunting: true } },
+    });
+    return { shell, before: written().length };
+  }
+
+  function joinedButton(shell: TcApp): HTMLButtonElement | null {
+    return part<HTMLButtonElement>(shell, "button.joined");
+  }
+
+  function shunting(shell: TcApp): HTMLButtonElement {
+    return part<HTMLButtonElement>(shell, "button.shunting")!;
+  }
+
+  it("shows Joined, and a press says arrival_wanted with the request's id", async () => {
+    const { shell, before } = await ready({ join_granted: true });
+    expect(joinedButton(shell)!.textContent!.trim()).toBe("Joined");
+    await pressed(shell, "button.joined");
+    expect(written().slice(before)).toEqual([
+      { topic: "tc49/dispatch/arrival_wanted", payload: { id: "goods-7" } },
+    ]);
+  });
+
+  it("has the shunting switch pressed and disabled, and a click sends nothing", async () => {
+    const { shell, before } = await ready({ join_granted: true });
+    expect(shunting(shell).getAttribute("aria-pressed")).toBe("true");
+    expect(shunting(shell).disabled).toBe(true);
+    shunting(shell).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settled(shell);
+    expect(written().length).toBe(before);
+  });
+
+  it("shows no Joined and leaves the switch working before the last move is granted", async () => {
+    const { shell } = await ready({});
+    expect(joinedButton(shell)).toBeNull();
+    expect(shunting(shell).disabled).toBe(false);
+  });
+
+  it("drops Joined and frees the switch once the request is gone", async () => {
+    const { shell } = await ready({ join_granted: true });
+    await said(shell, ALLOCATION, { ...joining({}), requests: [] });
+    expect(joinedButton(shell)).toBeNull();
+    expect(shunting(shell).disabled).toBe(false);
+  });
+
+  it("shows neither change on a throttle that holds the other train", async () => {
+    const shell = await driving();
+    await said(shell, ALLOCATION, joining({ join_granted: true }));
+    await held(shell, "shunter");
+    expect(joinedButton(shell)).toBeNull();
+    expect(shunting(shell).disabled).toBe(false);
   });
 });
 

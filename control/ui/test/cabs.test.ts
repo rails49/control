@@ -86,6 +86,7 @@ function drive(
     ahead: model.ahead(),
     speeds: model.speeds(),
     stops: model.forcedStops(),
+    joins: model.joinsGranted(),
     stock,
     tops: decoders.tops(),
     measured: decoders.measured(),

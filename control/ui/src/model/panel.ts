@@ -456,6 +456,9 @@ interface Request {
   /** The train standing in the block it ends in, on a request that joins
    *  one. */
   join?: string;
+  /** `true` on a join whose last move, into that train's block, is
+   *  granted. */
+  join_granted?: boolean;
 }
 
 /** A rejection reason spelled out, as the spec words them (#67). The last
@@ -889,6 +892,7 @@ export class Panel {
             refused?: unknown;
             cancelling?: unknown;
             join?: string;
+            join_granted?: boolean;
           }[];
         };
         this.locks = new Map(Object.entries(locks));
@@ -1848,6 +1852,16 @@ export class Panel {
    *  its block is granted. */
   crosses(train: string): boolean {
     return this.crossing.has(train);
+  }
+
+  /** train → the id of its request whose join's last move is granted, as
+   *  `join_granted` on `state/allocation` says. */
+  joinsGranted(): Map<string, string> {
+    const granted = new Map<string, string>();
+    for (const { id, train, join_granted } of this.requests.values()) {
+      if (join_granted === true) granted.set(train, id);
+    }
+    return granted;
   }
 
   /** The id a Cancel request on this train names: its first request in
