@@ -73,7 +73,16 @@ there ended, the move into the held block is granted at `caution`
 (`_last_moves`, #2134): the one move granted into a block another train
 holds. A person drives it. From then on its train does not count as moving,
 nothing it holds is released (`table.granting_last`) and `cancel_wanted` for
-the request is dropped, until a placement or a removal ends the request.
+the request is dropped, until "joined", a placement or a removal ends the
+request.
+
+"Joined" is `arrival_wanted` for a join whose last move is granted, or for
+one under way while the railroad runs without sensors (`_joined`, #2135).
+The store is asked first to join the two trains, the ends that met read off
+`tc49/schedule/state/facing`, the one topic of another app's this app reads
+for nothing else. On its answer the joining train takes the held block, the
+train it joined goes as at a removal, and `train_joined` comes between the
+two.
 """
 
 import sys
@@ -134,10 +143,15 @@ from tc49.dispatcher.table import (
 )
 from tc49.lib.cancellation import Reason as Cancellation
 from tc49.lib.layout import (
+    FACINGS,
+    HEAD,
+    REAR,
     Layout,
     Point,
     block_of,
     connected_end,
+    end_letter,
+    facing_ends,
     opposite_end,
     transit_ends,
 )
@@ -145,6 +159,8 @@ from tc49.lib.payload import (
     Ordering,
     gesture,
     kept_allocation,
+    kept_facing,
+    kept_leading,
     listed_requests,
     overdue,
     placement,
@@ -178,6 +194,8 @@ SET = "tc49/layout/state/set"
 TAKEN = "tc49/layout/state/taken"
 SETTINGS = "tc49/layout/state/settings"
 SETTLED_SENSOR = "tc49/layout/state/settled/sensor"
+FACING = "tc49/schedule/state/facing"
+"""Read at "joined" alone, for the ends of the two trains that met (#2135)."""
 WITHDRAW_WANTED = "tc49/layout/withdraw_wanted"
 """Where the dispatcher asks `layout` to take a move back: for a deferred
 cancel (#1068), and for an unexplained reading ahead of a train whose head is
@@ -878,6 +896,7 @@ class Dispatcher:
         strategy: LockingStrategy,
         reread: Callable[[], Roster | None] | None = None,
         add_train: Callable[[str, Callable[[], bool]], None] | None = None,
+        join: Callable[[str, str, str, str], bool] | None = None,
     ) -> None:
         """The railroad's `roster` is the stock: every train it owns, whether
         anything places it or not. `placement` is train to block, and it is
@@ -900,6 +919,12 @@ class Dispatcher:
         handed holds. It may wait on a store that does not answer, so it runs
         on a thread of its own. None asks nothing, which is the bench's.
 
+        `join` asks the store to join a train into another at "joined", once
+        and without waiting on a store that does not answer, and answers
+        whether it did (`_joined`). It is handed the joining train, the
+        train joined, and the end of each that met the other. None joins
+        nothing, which is the bench's: "joined" then changes nothing.
+
         Where the bus holds a kept `state/allocation` row, each request it
         lists is cancelled `revoked`, in the row's order, after the standing
         locks and before the opening rows: a restart adopts no request, and
@@ -914,6 +939,9 @@ class Dispatcher:
         self._add_train = add_train
         # The trains a split made whose store add is still wanted.
         self._adds: set[str] = set()
+        self._join = join
+        # The last `state/facing` row, read at "joined" alone (`_met`).
+        self._facing: Payload = {}
         # train -> each transit locked to it whose `align` waits (`_locked`).
         self._waiting: dict[str, list[Waiting]] = {}
         # The last picture, where the bus binding held one across a restart:
@@ -954,6 +982,7 @@ class Dispatcher:
         # `tc49/layout/#` is published from this constructor at all.
         bus.subscribe("tc49/layout/#", self._on_layout)
         bus.subscribe("tc49/dispatch/#", self._on_dispatch)
+        bus.subscribe(FACING, self._on_facing)
         # train -> the block it was marked split in (`_mark`).
         self._split = {train: adopted.standing[train] for train in adopted.split}
         self._take(
@@ -1848,19 +1877,30 @@ class Dispatcher:
         one `lock_released`, the request completes, and `train_placed` says
         the train stands in that block. The requests chained after it depart
         as after an arrival followed by sensors (`_follow`), and a sweep hands
-        the released track on. A payload with no readable id, an id the
-        dispatcher does not hold, a request still waiting, a join, whose
-        train is not let into the held block (#2132), and any request while
-        the railroad runs by its sensors are dropped in silence and to the
-        trace (ADR-0034).
+        the released track on.
+
+        For a join it is "joined" (`_joined`, #2135), accepted once the
+        join's last move is granted, and under way while the railroad runs
+        without sensors.
+
+        A payload with no readable id, an id the dispatcher does not hold, a
+        request still waiting, a join whose last move is not granted while
+        the railroad runs by its sensors, and any other request then are
+        dropped in silence and to the trace (ADR-0034).
         """
         state = self._state
         rid = readable_id(payload)
         req = None if rid is None else self._listed(rid)
-        if not state.without_sensors or req is None or req.join is not None:
+        if req is None:
             return
         active = state.active.get(req.train)
         if active is None or active.request_id != req.id:
+            return
+        if req.join is not None:
+            if state.without_sensors or req.train in state.table.joining:
+                self._joined(req, active)
+            return
+        if not state.without_sensors:
             return
         train = req.train
         block = active.route.arrival_block
@@ -1870,6 +1910,109 @@ class Dispatcher:
         self._publish("train_placed", {"train": train, "block": block})
         self._ending(req, opposite_end(self._entered(active.route)))
         self._sweep()
+
+    def _joined(self, req: Request, active: Active) -> None:
+        """ "Joined": a person saying the train of a join has met the train
+        it joins in the held block, and the two are one (#2135).
+
+        The store is asked first to join the train named into the joining
+        train, with the end of each that met the other (`_met`). Where either
+        train has no facing, or the store does not answer or refuses (`join`
+        answers false, or there is none), nothing changes and nothing is
+        published: the request stays under way and the person says it again.
+
+        On the store's answer, in one step: everything the joining train
+        holds is released in one `lock_released`, a block it is marked split
+        in passing to a new train (`_take`), and the request completes. The
+        train joined loses its split mark and any store add for it not yet
+        sent; its requests are cancelled `removed` and it is off the layout
+        as at a removal (`_cancel`, `table.removing`), its block passing on
+        and no residue. `train_joined` follows, and then `train_placed` for
+        the joining train in the held block, which it holds and stands in as
+        placed (`table.placing`). The roster's copy of the joining train is
+        replaced and the train joined forgotten (`_rejoined`). A request
+        chained after the join departs from the held block (`_follow`), and
+        a sweep hands the released track on."""
+        state = self._state
+        train, joined = req.train, req.join
+        assert joined is not None and req.last is not None
+        held = req.last[1]
+        route = whole(active.route, req.last)
+        at = standing_index(active)
+        leave = transit_ends(state.layout, route.blocks[at], route.transits[at])
+        assert leave is not None  # a route's transits reach its blocks
+        entered = self._entered(route)
+        ends = self._met(train, joined, leave[0], entered)
+        if ends is None or self._join is None or not self._join(train, joined, *ends):
+            return
+        self._split.pop(joined, None)
+        self._adds.discard(joined)
+        self._take(retiring(state.table, train, ()))
+        self._requests.remove(req)
+        self._publish("request_completed", {"id": req.id})
+        self._cancel(
+            joined, Cancellation.REMOVED, keep=state.table.kept(joined) | {held}
+        )
+        self._take(removing(state.table, joined, held))
+        self._publish("train_joined", {"train": train, "joined": joined, "block": held})
+        self._rejoined(train, joined)
+        self._take(placing(state.table, train, held))
+        self._unjoin(joined)
+        self._ending(req, opposite_end(entered))
+        self._sweep()
+
+    def _met(
+        self, train: str, joined: str, leave: str, entered: str
+    ) -> tuple[str, str] | None:
+        """The end of the joining train and the end of the train joined that
+        met, each `head` or `rear`, off both trains' rows on `state/facing`;
+        None where either has none (#2135). The joining train left its block
+        by `leave`, and met the other with its nose, or with its tail where
+        `leave` is the end its facing points away from: it was propelled.
+        The train joined was met at its end nearer `entered`, the end of the
+        held block the joining train came in through. Each train's leading
+        end turns nose and tail into `head` and `rear`."""
+        facing = kept_facing(self._facing) or {}
+        leading = kept_leading(self._facing) or {}
+
+        def end(name: str, towards: str) -> str | None:
+            lie = facing.get(name)
+            if lie is None or end_letter(lie) not in FACINGS:
+                return None
+            nose = end_letter(facing_ends(lie)[1]) == end_letter(towards)
+            led = leading[name]
+            return led if nose else (REAR if led == HEAD else HEAD)
+
+        ends = (end(train, leave), end(joined, entered))
+        if ends[0] is None or ends[1] is None:
+            return None
+        return ends[0], ends[1]
+
+    def _rejoined(self, train: str, joined: str) -> None:
+        """The roster read again at `train_joined` (#2135): the dispatcher's
+        copy of `train` replaced, the one case where it replaces a train it
+        already has, and `joined` forgotten. A store that does not answer,
+        or a roster that lacks `train`, leaves the copy it had."""
+        state = self._state
+        state.roster.pop(joined, None)
+        self._priority.pop(joined, None)
+        self._carless.discard(joined)
+        roster = None if self._reread is None else self._reread()
+        stock = None if roster is None else roster.trains.get(train)
+        if stock is None:
+            return
+        state.roster[train] = stock.length
+        self._priority[train] = stock.priority_key
+        if stock.cars:
+            self._carless.discard(train)
+        else:
+            self._carless.add(train)
+
+    def _on_facing(self, topic: str, payload: Payload) -> None:
+        """The scheduler's facing row, kept for `_met`. An older row than
+        the one held is ignored."""
+        if self._ordering.accepts(topic, payload):
+            self._facing = payload
 
     def _withdrawn(self, payload: Payload) -> None:
         """`layout` took back the move a train had outstanding, so the train

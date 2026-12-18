@@ -48,7 +48,12 @@ from bus.mqtt import MqttBus, address
 
 from tc49.dispatcher.dispatch import ALLOCATION, Dispatcher
 from tc49.dispatcher.locking import Incremental
-from tc49.lib.documents import Documents, adding_train, reread_roster
+from tc49.lib.documents import (
+    Documents,
+    adding_train,
+    joining_trains,
+    reread_roster,
+)
 from tc49.lib.layout import Layout
 from tc49.lib.loading import NO_RAILROAD, Loaded, dropped, named, standing, taken
 from tc49.lib.roster import Roster
@@ -159,6 +164,7 @@ def serve(
             Incremental(layout, ROUTES),
             reread=reread_roster(documents, loaded.name, log),
             add_train=adding_train(documents, loaded.name, log),
+            join=joining_trains(documents, loaded.name, log),
         )
         # After the app is built and not before: the row is retained, so
         # subscribing here is handed whatever it holds, and nothing this app
