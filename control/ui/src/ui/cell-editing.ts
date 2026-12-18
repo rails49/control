@@ -34,8 +34,9 @@ export class CellEditing {
   /** The open row's place in the rows, -1 for none. */
   at = -1;
 
-  /** How many times another row has been opened. */
-  opens = 0;
+  /** How many times another row has been opened: the key that makes the
+   *  list draw the open row's elements anew. */
+  rowsOpened = 0;
 
   /** The opening and the place of the open row last scrolled to while a
    *  cell is an input, `null` for none. */
@@ -68,7 +69,7 @@ export class CellEditing {
   /** After each draw: a row whose cell opens, and a row whose cell is an
    *  input that moves, is scrolled into the list. */
   scroll(): void {
-    const shown = this.editing && this.at !== -1 ? `${this.opens}/${this.at}` : null;
+    const shown = this.editing && this.at !== -1 ? `${this.rowsOpened}/${this.at}` : null;
     if (shown === this.shown) return;
     this.shown = shown;
     if (shown !== null) {
@@ -113,7 +114,7 @@ export class CellEditing {
     const column = cell.parentElement!.className;
     if (!open) {
       this.open = { entry, sent: null };
-      this.opens += 1;
+      this.rowsOpened += 1;
     }
     this.editing = true;
     this.host.requestUpdate();

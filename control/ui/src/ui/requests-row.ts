@@ -11,8 +11,8 @@
  * Where a press means anything, Time, To and Via of a row with an entry are
  * look's editable cell (`look-edit-cell`, #2148) holding the entry's words,
  * its input named for a screen reader by the column's heading, and To and
- * Via are disabled on a turn-round. Words raised in one go to the
- * list's `edit` with the entry and the field. Every other cell is plain.
+ * Via are disabled on a turn-round. A cell's `look-edit` goes to
+ * the list's `edit` with the entry and the field. Every other cell is plain.
  *
  * - **Time**: the entry's, on an entry's row and on a request an entry went
  *   out as. A request no entry went out as has none.
@@ -49,11 +49,11 @@ import "@shoelace-style/shoelace/dist/components/visually-hidden/visually-hidden
 import { html, nothing, type TemplateResult } from "lit";
 
 import type { TrainColour } from "../colour.generated.js";
-import { viaWords, type Entry, type ListRow } from "../model/timetable.js";
+import { viaWords, type Entry, type Field, type ListRow } from "../model/timetable.js";
 import { dot } from "./train-dot.js";
 
 /** The fields of an entry its row's cells edit. */
-export type CellField = "at" | "to" | "via";
+export type CellField = Extract<Field, "at" | "to" | "via">;
 
 /** Each cell's column heading, which names its input for a screen reader. */
 const HEADINGS: Record<CellField, string> = { at: "Time", to: "To", via: "Via" };
