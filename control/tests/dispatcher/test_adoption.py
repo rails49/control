@@ -611,3 +611,34 @@ def test_a_train_its_cold_placement_stands_elsewhere_is_not_left_off() -> None:
 
     assert "freight_1" in adopted.standing
     assert adopted.unfit == {}
+
+
+def test_a_split_mark_comes_back_with_a_train_in_its_pictured_block(
+    tmp_path: Path,
+) -> None:
+    _, _, said = restarted(tmp_path, {**MOVED, "split": ["freight_1"]})
+
+    picture = [line for line in said if line["event"] == ALLOCATION][-1]
+    assert picture["split"] == ["freight_1"]
+
+
+def test_a_split_mark_is_dropped_for_a_train_that_comes_up_elsewhere(
+    tmp_path: Path,
+) -> None:
+    """`local_3` takes `dn_e`, so `freight_1` comes up in its starting block."""
+    _, dispatcher, said = restarted(
+        tmp_path, {**MOVED, "split": ["freight_1"]}, added={"local_3": "dn_e"}
+    )
+
+    assert dispatcher.state.block_of["freight_1"] == "yard_w"
+    picture = [line for line in said if line["event"] == ALLOCATION][-1]
+    assert picture["split"] == []
+
+
+def test_a_split_mark_is_dropped_for_a_train_that_comes_up_off_the_layout() -> None:
+    layout, roster, _ = load("crossover-yard/meet")
+    picture = {**MOVED, "split": ["express_2", "freight_1"]}
+
+    adopted = restored(picture, replace(layout, blocks={"up_w": 3200}), roster, {})
+
+    assert adopted.split == {"express_2"}

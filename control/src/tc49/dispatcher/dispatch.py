@@ -137,6 +137,7 @@ from tc49.lib.payload import (
     said_without_sensors,
     set_transits,
     settled_reading,
+    split_wanted,
     taken,
     unknown_sensors,
     wanted_point,
@@ -479,14 +480,16 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
     return shown
 
 
-def allocation(state: State, requests: Sequence[Request]) -> Payload:
+def allocation(
+    state: State, requests: Sequence[Request], split: AbstractSet[str] = frozenset()
+) -> Payload:
     """The run's picture: where every train stands and which of them are
     crossing a transit, the lock table with its holders, what each train
     occupies tail to head (a lock on no list being held ahead), and every request
     still alive — carrying the route a committed one is running and the
     index in it of the block its train is recorded in (`standing`), why one
     waits where it was last refused, and the block a held cancel waits for
-    its move to enter (#1117).
+    its move to enter (#1117), and the trains marked split.
 
     A crossing train appears in both maps: `trains` names the block it is
     recorded in, and `crossing` names the transit it has not yet got its head
@@ -549,6 +552,7 @@ def allocation(state: State, requests: Sequence[Request]) -> Payload:
             }
             for request in requests
         ],
+        "split": sorted(split),
     }
 
 
@@ -601,6 +605,9 @@ class Adopted:
     unfit: dict[str, tuple[str, str]] = field(
         default_factory=dict[str, tuple[str, str]]
     )
+    # the trains marked split that come up in the block the picture stood
+    # them in
+    split: frozenset[str] = frozenset()
 
 
 def restored(
@@ -648,9 +655,10 @@ def restored(
     block. A train both of whose answers are taken is placed by neither and
     comes up off the layout (ADR-0039); nothing is resolved automatically, and
     #153 points a person at what is left. A train that did not keep its
-    restored position loses its crossing hint with it: the hint names a
-    transit its own placement was consistent with, and says nothing about the
-    block the document put the train in.
+    restored position loses its crossing hint and its split mark with it: the
+    hint names a transit its own placement was consistent with, the mark
+    belongs to the block the picture stood it in, and neither says anything
+    about the block the document put the train in.
     """
     stated = kept_allocation(picture)
     named = stated.trains if stated is not None else {}
@@ -696,6 +704,7 @@ def restored(
             {train: listed[train] for train in listed if train in kept},
         ),
         {train: misfit[train] for train in sorted(misfit) if train not in standing},
+        frozenset(stated.split & kept) if stated is not None else frozenset(),
     )
 
 
@@ -851,6 +860,8 @@ class Dispatcher:
         # `tc49/layout/#` is published from this constructor at all.
         bus.subscribe("tc49/layout/#", self._on_layout)
         bus.subscribe("tc49/dispatch/#", self._on_dispatch)
+        # train -> the block it was marked split in (`_mark`).
+        self._split = {train: adopted.standing[train] for train in adopted.split}
         self._take(
             adopting(
                 self._state.table, adopted.standing, adopted.occupied, adopted.crossing
@@ -1321,9 +1332,9 @@ class Dispatcher:
     # -- what is addressed to the dispatcher --------------------------------
 
     def _on_dispatch(self, topic: str, payload: Payload) -> None:
-        """The six topics the dispatcher responds to, on one filter.
+        """The seven topics the dispatcher responds to, on one filter.
 
-        A request, and the five gestures a person makes on a page: all six
+        A request, and the six gestures a person makes on a page: all six
         name the dispatcher because the dispatcher is what answers them, and
         none of them says who sent it. The scheduler submits requests today
         and a second one could submit them tomorrow with nothing here to
@@ -1346,6 +1357,8 @@ class Dispatcher:
             self._revoke(payload)
         elif leaf == "arrival_wanted":
             self._arrive(payload)
+        elif leaf == "split_wanted":
+            self._mark(payload)
         elif leaf == "reorder_wanted":
             self._reorder(payload)
         elif leaf == "point_wanted":
@@ -1432,6 +1445,31 @@ class Dispatcher:
             # (ADR-0062), so the row has to follow it or `layout` waits
             # forever to switch the supply off.
             self._sweep()
+
+    def _mark(self, payload: Payload) -> None:
+        """A person setting or clearing a train's split mark. It is taken for
+        a placed train with no move granted out of its block, and anything
+        else is dropped with no answer. The mark holds the block the train
+        stands in, and `_publish_allocation` drops it once the train no
+        longer holds that block."""
+        wanted = split_wanted(payload)
+        if wanted is None:
+            return
+        state = self._state
+        train = wanted.train
+        block = state.block_of.get(train)
+        active = state.active.get(train)
+        if (
+            block is None
+            or train in state.crossing
+            or (active is not None and active.outstanding is not None)
+        ):
+            return
+        if wanted.split:
+            self._split[train] = block
+        else:
+            self._split.pop(train, None)
+        self._publish_allocation()
 
     def _learn(self) -> None:
         """The trains the store's roster has and this dispatcher lacks, added
@@ -2603,8 +2641,16 @@ class Dispatcher:
         """The run's picture, on a last-value topic, when any of what it
         carries has moved. Published from the places that move it: a
         request joining the queue, the grant phase that runs it, and a
-        cancel held for an outstanding move, which sweeps nothing (#1117)."""
-        picture = allocation(self._state, self._requests)
+        cancel held for an outstanding move, which sweeps nothing (#1117).
+        A split mark whose train no longer holds the block it was marked in
+        is dropped here, so every row lists only marks that hold."""
+        locks = self._state.locks
+        self._split = {
+            train: block
+            for train, block in self._split.items()
+            if locks.get(block) == train
+        }
+        picture = allocation(self._state, self._requests, self._split.keys())
         if picture != self._allocation:
             self._allocation = picture
             self._bus.publish(ALLOCATION, picture)
