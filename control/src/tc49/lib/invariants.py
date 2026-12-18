@@ -1404,6 +1404,8 @@ class Record:
         self.arrived: dict[str, str] = {}  # addr -> train at its sensor, owed a 0
         self.released: dict[str, str] = {}  # addr -> train let go of, owed a 0
         self.keeps: set[str] = set()  # trains let go of mid-move in automatic
+        # trains a throttle held at their `train_removed`, until `state/taken`
+        self.unreleased: set[str] = set()
         # trains whose last `move` was a join's, until placed or removed
         self.joining: set[str] = set()
         # train let go of mid-move in automatic while it ran the other way from
@@ -1623,6 +1625,8 @@ class Record:
         elif topic == TRAIN_REMOVED:
             train = named_train(payload)
             if train is not None:
+                if train in taken(self.rows.get(TAKEN)):
+                    self.unreleased.add(train)
                 # What it gave up went in `lock_released` ahead of this.
                 self.residue.update(
                     resource
@@ -1797,6 +1801,7 @@ class Record:
             self.starting.discard(WANTED_TRACK)
         elif topic == TAKEN:
             self._let_go(payload)
+            self.unreleased.clear()
         elif topic == THROTTLE_WANTED:
             turned = wanted_throttle(payload)
             holders = taken(self.rows.get(TAKEN))
@@ -3316,6 +3321,25 @@ def adr_0079_holder_changes_by_release(
     ]
 
 
+def adr_0079_removal_releases(
+    record: Record, view: View, topic: str, payload: Payload
+) -> list[str]:
+    """A throttle holding a train at its `train_removed` lets go of it: the
+    next `state/taken` leaves the train out, and the bus does not go quiet
+    before it
+    ([ADR-0079](../../../docs/adr/0079-the-railroad-has-one-driving-mode-and-a-train-one-throttle.md),
+    #2136)."""
+    if topic == TAKEN:
+        still = record.unreleased & taken(payload).keys()
+        return [f"{train} is still held after its removal" for train in sorted(still)]
+    if topic == QUIET:
+        return [
+            f"{train} was removed and never let go of"
+            for train in sorted(record.unreleased)
+        ]
+    return []
+
+
 def adr_0080_listed_by_priority(
     record: Record, view: View, topic: str, payload: Payload
 ) -> list[str]:
@@ -3845,6 +3869,12 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "The throttle holding a train never changes to another without a release.",
         (TAKEN,),
         adr_0079_holder_changes_by_release,
+    ),
+    HistoryInvariant(
+        "0079",
+        "A throttle holding a train at its `train_removed` lets go of it.",
+        (TRAIN_REMOVED, TAKEN),
+        adr_0079_removal_releases,
     ),
     HistoryInvariant(
         "0080",
