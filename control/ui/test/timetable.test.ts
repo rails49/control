@@ -668,8 +668,6 @@ describe("tc-requests with a timetable", () => {
       "Time",
       "Train",
       "To",
-      "Dwell",
-      "Description",
       "State",
       "",
     ]);
@@ -699,7 +697,7 @@ describe("tc-requests with a timetable", () => {
     expect(element.renderRoot.querySelector(".table > .hint")!.textContent!.trim()).toBe(
       "no entries",
     );
-    expect(element.renderRoot.querySelectorAll(".columns > *")).toHaveLength(7);
+    expect(element.renderRoot.querySelectorAll(".columns > *")).toHaveLength(5);
   });
 
   it.each(["ended", "rejected", "cancelled", "skipped"] as const)(
@@ -971,47 +969,25 @@ describe("tc-requests with a timetable", () => {
     });
   });
 
+  /** The document keeps both, and the list does not show them (#2147). */
   describe("an entry's dwell and description", () => {
     const meets: Entry = { ...to("06:05", "goods", "b.A"), dwell: 2, description: "meets the express" };
 
-    /** Each row's dwell and description as its markup has them. */
-    function more(element: TcRequests): (string | null)[][] {
-      return [...element.renderRoot.querySelectorAll("li")].map((row) =>
-        [".dwell", ".description"].map(
-          (part) => row.querySelector(part)?.textContent!.trim() ?? null,
-        ),
-      );
-    }
-
-    it("are in the row's markup, out as a request or not", async () => {
+    it("are not drawn, out as a request or not", async () => {
       const element = await list(
         loaded(
           { entry: { ...meets, at: "06:01" }, state: "ended", round: 0 },
           { entry: meets, state: "out", round: 0, request: "g1" },
-          { entry: to("06:30", "local", "c.B"), state: "later", round: 0 },
         ),
         SERVED,
       );
-      // `g1` with its entry, `local` later, and the ended entry last.
-      const rows = more(element);
-      expect([rows[1], rows[4], rows[5]]).toEqual([
-        ["2 min", "meets the express"],
-        ["", ""],
-        ["2 min", "meets the express"],
-      ]);
+      expect(element.renderRoot.querySelectorAll(".dwell, .description")).toHaveLength(0);
+      expect(element.renderRoot.textContent).not.toContain("meets the express");
     });
 
-    /** Their headings with them, and the table has their columns only
-     *  there (#1393). */
-    it("are shown where the list is 34rem wide or more, and not below that", () => {
+    it("have no rule or column in the stylesheet", () => {
       const sheet = requestsStyles.cssText;
-      expect(rule(sheet, ":host")).toMatch(/container-type:\s*inline-size/);
-      expect(sheet).not.toContain("24rem");
-      const [narrow, wide] = sheet.split("@container (min-width: 34rem)");
-      expect(narrow).toMatch(/\.dwell,\s*\.description \{[^}]*display:\s*none/);
-      expect(rule(narrow!, ".table")).not.toMatch(/\[dwell\]|\[description\]/);
-      expect(wide).toMatch(/\.dwell,\s*\.description \{[^}]*display:\s*block/);
-      expect(rule(wide!, ".table")).toMatch(/\[dwell\][^;]*\[description\]/);
+      expect(sheet).not.toMatch(/dwell|description/);
     });
   });
 });
