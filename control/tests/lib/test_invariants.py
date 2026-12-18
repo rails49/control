@@ -48,6 +48,7 @@ from tc49.lib.invariants import (
     SETTINGS,
     TAKEN,
     TIMETABLE,
+    TRAIN_JOINED,
     TRAIN_PLACED,
     TRAIN_REMOVED,
     UNFIT,
@@ -901,6 +902,25 @@ def test_a_placement_onto_another_train_s_residue_is_into_a_free_block() -> None
 
     assert breaches_over(free, LOOPS, rows, [placed("t2", "C1")]) == []
     assert breaches_over(free, LOOPS, rows, [placed("t2", "A1")])
+
+
+def test_a_placement_into_the_block_of_a_train_joined_is_into_a_free_block() -> None:
+    """t1 joins t2 in east_1: `train_removed` keeps east_1 locked to t2 until
+    `train_joined` passes it to t1 (#2135). Before t2's removal its lock
+    refuses t1."""
+    rows = {
+        ALLOCATION: allocation(
+            {"t1": "west_1", "t2": "east_1"}, locks={"west_1": "t1", "east_1": "t2"}
+        )
+    }
+    removed = (TRAIN_REMOVED, {"train": "t2"})
+    joined = (TRAIN_JOINED, {"train": "t1", "joined": "t2", "block": "east_1"})
+    free = adr_0080_placed_into_a_free_block
+
+    assert (
+        breaches_over(free, MEET, rows, [removed, joined, placed("t1", "east_1")]) == []
+    )
+    assert breaches_over(free, MEET, rows, [placed("t1", "east_1")])
 
 
 def test_a_crossing_is_into_the_block_its_position_on_the_route_names() -> None:

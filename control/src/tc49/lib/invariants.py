@@ -146,6 +146,7 @@ from tc49.lib.payload import (
     stamp,
     supply,
     taken,
+    train_joined,
     unknown_sensors,
     wanted_power,
     wanted_throttle,
@@ -171,6 +172,7 @@ LOCK_GRANTED = "tc49/dispatch/lock_granted"
 LOCK_RELEASED = "tc49/dispatch/lock_released"
 TRAIN_PLACED = "tc49/dispatch/train_placed"
 TRAIN_REMOVED = "tc49/dispatch/train_removed"
+TRAIN_JOINED = "tc49/dispatch/train_joined"
 REQUEST_COMPLETED = "tc49/dispatch/request_completed"
 REQUEST_CANCELLED = "tc49/dispatch/request_cancelled"
 REQUEST_REJECTED = "tc49/dispatch/request_rejected"
@@ -1642,6 +1644,12 @@ class Record:
                 self.arrivals.pop(train, None)
                 for addr, _orientation in _addresses(self.roster, train):
                     self.removed[addr] = train
+        elif topic == TRAIN_JOINED:
+            # "Joined": the block of the train joined, gone with no release,
+            # passes to the joining train, whose `train_placed` follows.
+            joined = train_joined(payload)
+            if joined is not None:
+                self._released({"train": joined.joined, "resources": [joined.block]})
         elif topic == PLACEMENT_WANTED:
             # A placement ends the train's moves by hand, not on their readings,
             # and one the dispatcher refuses leaves them running (#1062).
@@ -3342,7 +3350,8 @@ def adr_0080_placed_into_a_free_block(
     (#2153), nor the lock or the route of a train marked split in that
     block: the block passes to the new train (#2128). Nor is the block a
     join's route ends in a claim on the train the join names, which holds
-    it (#2132)."""
+    it (#2132). Nor is the block of a train joined: `train_joined` passes
+    it to the joining train (#2135)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
@@ -3843,7 +3852,15 @@ HISTORY_INVARIANTS: tuple[HistoryInvariant, ...] = (
         "0080",
         "A train is placed only into a free block: no other train's lock on"
         " it, on no other active train's remaining route.",
-        (TRAIN_PLACED, ALLOCATION, ROUTE_CHOSEN, LOCK_GRANTED, LOCK_RELEASED) + ENDED,
+        (
+            TRAIN_PLACED,
+            TRAIN_JOINED,
+            ALLOCATION,
+            ROUTE_CHOSEN,
+            LOCK_GRANTED,
+            LOCK_RELEASED,
+        )
+        + ENDED,
         adr_0080_placed_into_a_free_block,
     ),
     HistoryInvariant(
