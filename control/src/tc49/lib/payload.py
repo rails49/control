@@ -1208,6 +1208,26 @@ def placement(payload: object) -> Placement | None:
 
 
 @dataclass(frozen=True)
+class SplitWanted:
+    """The train a `split_wanted` gesture names, and whether it sets the
+    train's split mark or clears it."""
+
+    train: str
+    split: bool
+
+
+def split_wanted(payload: object) -> SplitWanted | None:
+    """The split mark the gesture names, or None where it names none."""
+    if not isinstance(payload, dict):
+        return None
+    fields = cast(dict[str, object], payload)
+    train, split = fields.get("train"), fields.get("split")
+    if not isinstance(train, str) or not isinstance(split, bool):
+        return None
+    return SplitWanted(train, split)
+
+
+@dataclass(frozen=True)
 class Command:
     """What a `move` command states: which train, over which connection's
     which transit, into which block, and `last`, whether that block is the
@@ -1772,6 +1792,8 @@ class KeptAllocation:
     occupied: dict[str, tuple[str, ...]] = field(
         default_factory=dict[str, tuple[str, ...]]
     )
+    # the trains marked split, none where the value has no `split` list
+    split: frozenset[str] = frozenset()
 
 
 def kept_allocation(payload: object) -> KeptAllocation | None:
@@ -1806,6 +1828,16 @@ def kept_allocation(payload: object) -> KeptAllocation | None:
         _named(cast(dict[object, object], trains)),
         _named(cast(dict[object, object], crossing)),
         _occupying(cast(dict[object, object], occupied)),
+        _marked(fields.get("split")),
+    )
+
+
+def _marked(stated: object) -> frozenset[str]:
+    """The strings of a list, none where `stated` is no list."""
+    if not isinstance(stated, list):
+        return frozenset()
+    return frozenset(
+        each for each in cast(list[object], stated) if isinstance(each, str)
     )
 
 
