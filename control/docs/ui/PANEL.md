@@ -204,30 +204,31 @@ above the drawing the two lists are side by side, each as tall as the pane.
 **The list is a table**
 ([#1393](https://github.com/rails49/control/issues/1393)), with or without a
 timetable: one row per entry or request, under the column headings Time,
-Train, To, Dwell, Description and State, and an unlabelled action column at
-the right. The headings stay at the top of the list while the rows scroll
-under them. With no rows the headings are drawn all the same, with *no
-requests*, or *no entries* with a timetable loaded, under them. Every other row is shaded with the stripe colour, and no line
-divides two rows. A row's "waits for" line and its open row are shaded with
-it.
+Train, To, Via and State, and an unlabelled action column at the right, all
+shown at every width. An entry's dwell and description are not shown. The
+headings stay at the top of the list while the rows scroll under them. With
+no rows the headings are drawn all the same, with *no requests*, or *no
+entries* with a timetable loaded, under them. Every other row is shaded with
+the stripe colour, and no line divides two rows. A row's "waits for" line is
+shaded with it.
 
 - **To** is `→ A1.A, A1.B` for an entry, its arrival ends, *turn* for a
   turn-round, and `from → to` for a request. A request chained `after` an
-  earlier one whose earlier one is no longer listed reads `→ to`. A request
-  with vias adds them after `via`, in route order, in the entry editor's
-  words: the ends of one via separated by commas and vias by `>`, as in
-  `A1.B → C1.A via B1.A, B2.A > D1.A`
-  ([#2108](https://github.com/rails49/rails49/issues/2108)).
+  earlier one whose earlier one is no longer listed reads `→ to`.
+- **Via** is the entry's or the request's vias, in route order, in the entry
+  editor's words: the ends of one via separated by commas and vias by `>`,
+  as in `B1.A, B2.A > D1.A`
+  ([#2108](https://github.com/rails49/rails49/issues/2108)). It is empty
+  where there are none.
 - **State** is the row's word, or "cancelling — stops in B7, or place the
   train" while a cancel is held (below).
 - **The action** column has *arrived*, where the row has one, then the
-  cancel.
+  cancel, then an entry's trash icon (below).
 
 One row per request, in list order — the order the dispatcher serves them, so
 what the list shows is what the dispatcher does next. A row is the train,
 where the request starts and where it ends in To, and *waiting* or
-*underway*, a request with a `route` being underway. Time, Dwell and
-Description are empty. A request chained `after` an earlier one has no
+*underway*, a request with a `route` being underway. Time is empty. A request chained `after` an earlier one has no
 departure end of its own: its start is the earlier request's arrival ends,
 which is where that one leaves the train. A request only submitted is not
 listed until the dispatcher's picture has it, and a rejected one never is;
@@ -303,13 +304,13 @@ top to bottom ([#1669](https://github.com/rails49/control/issues/1669)):
 - **Each request the dispatcher lists**, in the order it serves them. A
   request an entry names as its `request` is that request's row as above:
   *waiting* or *underway*, its cancel, its "waits for" line, and *arrived*
-  without sensors, with the entry's time, dwell and description. A request
+  without sensors, with the entry's time, arrival ends and vias. A request
   no entry names has no time: a drag made with Record off is one.
 - **Then each entry still to come** that has no row above: `held`, `later`,
   and `out` while the dispatcher's picture does not list its request. They
   are in order of round, then of their place in the timetable, which is time
-  order. Such a row is its time, its train, where it goes, its dwell and
-  description, and its state, the row's word.
+  order. Such a row is its time, its train, where it goes, its vias and its
+  state, the row's word.
 - **Then each entry that is done** and has no row above: `ended`,
   `rejected`, `cancelled` or `skipped`, in the timetable's order. A done row
   is dimmed, its stripe with it.
@@ -340,58 +341,56 @@ are newest, the list scrolls to the later of them in the timetable.
 - An entry that ends, is rejected or is cancelled does not scroll it, nor
   does a request no entry went out as, nor an entry that is changed or
   deleted.
-- While a row is open the list does not scroll to the newest entry.
+- While a cell is an input (below) the list does not scroll to the newest
+  entry.
 
 The rows scroll under the heading, which stays in view with its controls.
 
-**The Dwell and Description columns are drawn only where the list is 34rem
-wide or more**, their headings with them. Both are in the row's markup at any
-width. The width read is the list's own and not the page's, since a person
-sets the pane's width.
+**An entry's Time, To and Via are edited where the list shows them**
+([#2148](https://github.com/rails49/rails49/issues/2148)). A click on one
+turns it into an input holding its words, with the focus: look's editable
+cell, `look-edit-cell`. Enter, Tab or a click elsewhere sends the change, and
+Escape puts the cell back and sends nothing.
 
-**A tap on an entry's row opens it**
-([#1358](https://github.com/rails49/control/issues/1358),
-[#1386](https://github.com/rails49/control/issues/1386)). Under the row,
-across the full width of the list, are its time, its arrival ends (To), its
-vias (Via), its dwell and its description, each a field, and a Delete:
-`tc-entry`, a component of its own.
+- Every entry's row has them, whatever its state, so an entry that already
+  ran can be changed for the next run, and whether the row is the entry's or
+  its request's. On a request's row they hold the entry's time, arrival ends
+  and vias, To's after the request's start and the arrow.
+- A turn-round's To and Via do not open.
+- A request no entry went out as has plain cells. Train, State and the
+  action column never open. With no session joined every cell is plain.
+- A done row is not dimmed while its cell is an input.
+- A waiting row is still dragged to reorder it, and a drag opens no cell. A
+  click without a drag on a cell opens it.
 
-- Every entry's row opens, whatever its state, so an entry that already ran
-  can be changed for the next run. A row that is done is not dimmed while it
-  is open.
-- A turn-round has no To field, no Via field and no dwell field.
-- A request no entry went out as does not open.
-- One row is open at a time. A tap on another row moves the opening, and a
-  tap on the open row closes it.
-- A waiting row is still dragged to reorder it. A press in the open part
-  does not pick the row up.
+**A change publishes `tc49/schedule/entry_wanted`** (`{was, now}`,
+[BUS.md](../../../bus/docs/BUS.md)), and the cell closes. `was` is the entry
+as the state row lists it, with the document's fields only. `now` is the same
+entry with the one field changed, its dwell and description kept.
 
-**A changed field publishes `tc49/schedule/entry_wanted`** (`{was, now}`,
-[BUS.md](../../../bus/docs/BUS.md)) when the field is left or Enter is pressed. `was` is the entry as the
-state row lists it, with the document's fields only. `now` is the same entry
-with the one field changed.
-
-- **Time**: `H:MM` or `HH:MM`, sent as `HH:MM`. Text that is no time is not
-  sent.
+- **Time**: `HH:MM` or `<day>dHH:MM`, sent as written by `model/clock.ts`:
+  `0d06:10` as `06:10`.
 - **To**: the arrival ends as the document writes them, separated by commas:
   `dn_e, up_e.B`. Each is a block, meaning either end, or `<block>.A` or
   `<block>.B`. They are sent in the order typed, without the space round
   each. A comma with nothing after it adds no end. A change to an entry that
   is out leaves its request as it is, and runs from the next round.
-- **Via**, beside To: the entry's vias in route order
+- **Via**: the entry's vias in route order
   ([#2110](https://github.com/rails49/rails49/issues/2110)). Ends within one
   via are written as in To and separated by commas, and vias by `>`:
   `station_b_1, station_b_2 > station_c_1`. They are sent as the entry's
   `via`, a list of vias each a list of ends, without the space round each.
   Emptied, the entry has no `via`. The same block may be named in two vias.
-- **Dwell**: whole fast-clock minutes in digits, 0 or more. Emptied it is 0,
-  and 0 is sent as no `dwell`. Anything else is not sent.
-- **Description**: text, sent without the space round it. Emptied, the entry
-  has none.
-- A field left reading what the entry has sends nothing.
+- Words that change nothing send nothing, and the cell closes.
 
-**To and Via words that are refused send nothing**, and the row says why in
-a line under the field until the next field is changed. For To:
+**Refused words send nothing**, and the cell stays an input with them. A time
+that is no time is refused with no reason. Any other refusal says why under
+the words, until the next words sent are not refused, or Escape. For Time:
+
+- before the timetable's start: "before the start 06:00";
+- at or after its start plus its repeat: "after the last minute, 1d05:59".
+
+For To:
 
 - no end: "no arrival end";
 - an end other than A or B: "b.C: the end is A or B";
@@ -408,37 +407,36 @@ For Via, where the first via that is refused is the one named:
 - a block the railroad does not have: "the railroad has no block z";
 - a block named twice within one via, in any form: "dn_e is named twice".
 
-**Delete** publishes `entry_wanted` with that `was` and `now: null`. It does
-not ask first, and the row closes. The row's cancel still publishes
-`cancel_wanted` for the request of this run and leaves the entry.
+**The trash icon** in the action column of an entry's row, "Delete entry"
+as its tooltip and for a screen reader, publishes `entry_wanted` with that
+`was` and `now: null`. It does not ask first. On a request's row it follows
+the request's *arrived* and cancel. The cancel still publishes
+`cancel_wanted` for the request of this run and leaves the entry. A press on
+the trash icon does not pick the row up.
 
-**The page changes nothing by itself.** A field shows what the state row
-says: it goes back to the entry's value when it is left, and shows the change
-when the scheduler's row has it. A field a person has typed in keeps their
-words until it is left or Enter is pressed, whatever the state row says
-meanwhile. The scheduler answers nothing where it drops a change, and the
-field then stays as it was.
+**The page changes nothing by itself.** A closed cell shows what the state
+row says, and shows a change when the scheduler's row has it. A cell a person
+has typed in keeps their words while it is an input, whatever the state row
+says meanwhile. The scheduler answers nothing where it drops a change, and
+the cell then reads as it did.
 
-**The open row stays open when its entry moves.** A changed time moves the
-row when the scheduler's row arrives, and an entry that goes out or ends
-moves between the requests, the entries to come and the done entries.
-Entries carry no id, so the open row is the first one that reads as the
-change asked, and the list is scrolled to it. Where two entries read the
-same in every field the first in the timetable is the open one, which is the
-one the scheduler changes, wherever the list puts its row. A row whose entry
-the state row no longer lists is closed. While a row is open its fields are
-the same elements, wherever the list puts its entry, so a field keeps the
-focus.
+**A cell stays an input when its entry moves.** An entry that goes out or
+ends moves between the requests, the entries to come and the done entries,
+and another entry added or changed moves the rows round it. The row of the
+cell last clicked open keeps its elements wherever the list puts its entry,
+so the cell keeps its words and the focus, and its change goes to that
+entry. Entries carry no id, so that row is the first one that reads as the
+entry, or as the change last asked of it. Where two entries read the same in
+every field the first in the timetable is the one, which is the one the
+scheduler changes, wherever the list puts its row. The list is scrolled to a
+row whose cell opens, and to one whose cell is an input when it moves.
 
-**The fields are in the pane, which is above the drawing on an upright
+**The cells are in the pane, which is above the drawing on an upright
 page.** The page does nothing of its own about the on-screen keyboard: the
-browser moves a field that takes the focus above it. Under a finger a
-field's text is 16px, the size below which Safari zooms the page into a
-focused field.
+browser moves an input that takes the focus above it.
 
-The rows, what a drag asks, where the list opens, which row is open and what
-a typed field makes of an entry are worked out in
-`ui/src/model/timetable.ts`.
+The rows, what a drag asks, which row is open and what words typed in a cell
+make of an entry are worked out in `ui/src/model/timetable.ts`.
 
 **The heading has a menu, the Record switch and play or pause**
 ([#1357](https://github.com/rails49/control/issues/1357),

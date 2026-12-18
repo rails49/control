@@ -142,8 +142,9 @@ src/
     requests.ts  the request list: the requests the dispatcher holds, in
                  serving order, and what a drag of one asks
     timetable.ts the loaded timetable as the scheduler says it, the rows the
-                 run view lists it in with the requests, which row is open,
-                 and the roster's note about where it starts
+                 run view lists it in with the requests, what words typed in
+                 an entry's cell make of it, which row is open, and the
+                 roster's note about where it starts
   render/
     artwork.ts   what each symbol looks like, hand-written against the
                  generated pin names
@@ -175,16 +176,18 @@ src/
     tc-roster.ts   the roster pane: every train the railroad owns, on the
                    layout or off it, a row to drag out of and back to
     tc-requests.ts the list in the run view's pane: the loaded timetable's
-                   entries and the requests as a table, a cancel on each
-                   request, a drag to reorder the waiting ones
-    requests-row.ts  a row of that list: its cells and its "waits for" line
+                   entries and the requests as a table, an entry's Time, To
+                   and Via edited in place, a cancel on each request, a
+                   trash icon on each entry, a drag to reorder the waiting
+                   ones
+    requests-row.ts  a row of that list: its cells, look's editable cell
+                   where an entry's are edited, its buttons and its "waits
+                   for" line
     train-dot.ts   the dot in a train's colour before its name in the roster
                    pane and that list
     via-diamond.ts  the open diamond in a train's colour on a via end
     speed-profiles.ts  the link to the figure of the speed profiles, in the
                    stock view and a block's properties
-    tc-entry.ts    an entry's open row in that list: its time, arrival
-                   ends, vias, dwell and description, and Delete
     tc-timetable-controls.ts  the controls in that list's heading: the menu,
                    the Record switch and play or pause
     tc-timetable-dialog.ts  the dialog a row of that menu opens: View, New,
