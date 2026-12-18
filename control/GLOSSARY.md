@@ -387,13 +387,13 @@ _Avoid_: library (the symbol library), roster (which holds cars), inventory
 
 **Kind**:
 What a model is, `locomotive`, `passenger`, `freight` or `special`, and what a
-train is, derived from the cars it hauls. A train's kinds are a different list,
+train is, derived from the cars it hauls. A train with no cars has none. A train's kinds are a different list,
 with `mixed` and `light engine` and without `locomotive`
 ([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
 _Avoid_: type, class, category
 
 **Train**:
-An ordered list of cars, moving or parked as a unit, with a priority. Its
+An ordered list of cars, which may be empty, moving or parked as a unit, with a priority. Its
 length and kind derive from its cars, and a railroad keeps it between sessions
 ([LAYOUT.md](docs/store/LAYOUT.md#roster-schema)).
 _Avoid_: consist
@@ -426,8 +426,9 @@ _Avoid_: closet, fleet, inventory
 Of a train: present in the dispatcher's `block_of`, standing in that block and
 holding its standing lock. A person drags the train from the roster into a
 free block, then puts its cars there. A train that is not placed is off the
-layout, an ordinary state rather than a fault. Only a placement puts a train
-on the layout and only a removal takes it off: no sensor reading does either
+layout, an ordinary state rather than a fault. A placement puts a train
+on the layout, and a split places the new train. A removal takes a train off
+it, and a join takes the train joined off. No sensor reading does either
 ([SYSTEM.md](docs/SYSTEM.md#dispatcher)).
 _Avoid_: closet, positioned, not on the layout (say off the layout)
 
@@ -565,11 +566,28 @@ block or transit comes twice between two consecutive points of its request
 ([DISPATCH.md](docs/dispatcher/DISPATCH.md#semantics)).
 _Avoid_: itinerary, journey, plan
 
+**Split**:
+A person marks a standing train "Split". When the train gives up that block,
+the block passes to a new train with no cars instead of being released
+([GOALS.md](docs/GOALS.md#dispatching)).
+_Avoid_: uncouple, drop, cut
+
+**Join**:
+A person drops a train's marker on a block where another train stands. The
+dispatcher routes the train as far as the block before, a person drives the
+last move with a throttle at the shunting speed and says "joined", and the
+train that came in takes the block and the other train's cars
+([GOALS.md](docs/GOALS.md#dispatching)).
+_Avoid_: merge, couple, pick up
+
 **Lock**:
 An exclusive claim on a block or transit by one train. Every train always holds
 the lock on the block it stands in, its standing lock. A lock is on a block or
 transit its train occupies, or on one it holds ahead
-([DISPATCH.md](docs/dispatcher/DISPATCH.md#locking)).
+([DISPATCH.md](docs/dispatcher/DISPATCH.md#locking)). A split passes the
+block's lock to the new train instead of releasing it. A join's last move is
+granted into a block another train holds, and that train keeps the lock until
+"joined".
 _Avoid_: reservation, allocation
 
 **Occupied**:
@@ -611,7 +629,7 @@ Some train has a move between its grant and its entry sensor clearing or its far
 sensor reading occupied, or a restored crossing, so cutting the track supply now
 would strand it. A train standing in a block, at a signal partway along its route
 or anywhere else, is not moving, nor is one no throttle holds that `layout` has
-stopped with both its sensors `unknown`. Nor is one `layout` has stopped for not arriving within its
+stopped with both its sensors `unknown`. Nor is a train on a join's last move. Nor is one `layout` has stopped for not arriving within its
 allowance and lists on `state/overdue`: it stands until it arrives, a throttle
 takes it, or it is placed or removed. While the railroad runs **without
 sensors** nothing is moving. It is a
@@ -660,7 +678,8 @@ _Avoid_: invalid, orphaned, disputed (a placement against the detectors)
 A sensor reading `occupied` that no train explained when the reading came. It
 stays unexplained until the sensor reads `clear`, or until a train is placed in
 its block. It puts the block on **Disputed** for a person, and the rest keeps
-running. A `clear` reading is never one. What explains a reading is in
+running. A `clear` reading is never one. A join's last move explains readings
+on both sensors of the block it enters. What explains a reading is in
 [GOALS.md](docs/GOALS.md#what-the-app-is-assumed-to-be-told).
 _Avoid_: unexpected sensor, stray reading, phantom occupancy, false positive
 (one cause of such a reading)

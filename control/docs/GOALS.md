@@ -104,7 +104,11 @@ way an evening starts rather than a failure.
 
 A train comes onto the layout and leaves it only when a person places or
 removes it and says so in the UI. No sensor reading puts a train on the layout
-or takes one off, and cars a train leaves behind are not a train.
+or takes one off.
+
+A train may list no cars. Such a train holds a block, gets no request, and the
+generator leaves it out. Cars a train leaves behind at a split are a train with
+no cars, which holds their block.
 
 ## Operations
 
@@ -314,6 +318,17 @@ one switch a person sets, `on`, `draining` or `off`, and the railroad comes up
 and then cuts the supply; an emergency stop cuts it at once. Turning power on
 again resumes what was granted
 ([ADR-0078](adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
+
+A person can **split** a train and **join** two. A person marks a standing
+train "Split", and when the train gives up that block, the block passes to a
+new train with no cars instead of being released. A person drops a train's
+marker on a block where another train stands. The dispatcher routes the train
+as far as the block before, a person drives the last move with a throttle at
+the shunting speed and says "joined", and the train that came in takes the
+block and the other train's cars. The block keeps one train at all times. The
+last move does not count as moving, the other train keeps its lock on the
+block until "joined", and the move explains a reading on either sensor of the
+block it enters.
 
 ### Driving
 
@@ -618,6 +633,10 @@ still reads `occupied` until that sensor reads `clear`
 ([ADR-0069](adr/0069-a-train-comes-off-while-running-and-its-track-opens-when-it-reads-clear.md)).
 The deviation is moving a train the app believes is somewhere else, or driving
 one it does not know is moving.
+
+A person couples and uncouples at the track and tells the app. The app does
+neither. A split and a join keep no car lists or lengths right: a person edits
+them in the stock view.
 
 ### What the system does not do
 
