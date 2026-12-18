@@ -559,7 +559,12 @@ class Simulator:
 
         The train leaves the move before it behind: it will not reach that
         move's far sensor, and it does not clear the sensor it is now going out
-        by until its own tail is past."""
+        by until its own tail is past.
+
+        A join's last move starts nothing: a person drives it with a throttle,
+        so no sensor reads for it and the train stays where it stands."""
+        if commanded.join:
+            return
         ends = self._ends(commanded)
         if ends is None:
             return

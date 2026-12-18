@@ -51,18 +51,20 @@ def tick(sim: Simulator) -> None:
     sim.run_live(0.0, sleep=lambda _: None, stop=stop)
 
 
-def move(bus: InProcessBus, train: str, transit: str, into: str) -> None:
+def move(
+    bus: InProcessBus, train: str, transit: str, into: str, *, join: bool = False
+) -> None:
     connection, _, name = transit.partition(".")
-    bus.publish(
-        MOVE,
-        {
-            "train": train,
-            "connection": connection,
-            "transit": name,
-            "into": into,
-            "last": True,
-        },
-    )
+    payload = {
+        "train": train,
+        "connection": connection,
+        "transit": name,
+        "into": into,
+        "last": True,
+    }
+    if join:
+        payload["join"] = True
+    bus.publish(MOVE, payload)
     bus.drain()
 
 

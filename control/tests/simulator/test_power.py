@@ -89,18 +89,18 @@ def readings(bus: InProcessBus, clock: Clock) -> list[tuple[float, str, str]]:
     return seen
 
 
-def move(bus: InProcessBus) -> None:
+def move(bus: InProcessBus, *, join: bool = False) -> None:
     """freight_1 out of the west yard onto the down line."""
-    bus.publish(
-        "tc49/layout/move",
-        {
-            "train": "freight_1",
-            "connection": "west_ladder",
-            "transit": "to_dn",
-            "into": "dn_w",
-            "last": True,
-        },
-    )
+    payload: Payload = {
+        "train": "freight_1",
+        "connection": "west_ladder",
+        "transit": "to_dn",
+        "into": "dn_w",
+        "last": True,
+    }
+    if join:
+        payload["join"] = True
+    bus.publish("tc49/layout/move", payload)
     bus.drain()
 
 
@@ -286,6 +286,21 @@ def test_a_move_granted_while_off_is_kept_and_runs_at_on() -> None:
         (20.0 + TRANSIT_S, "dn_w.A", "occupied"),
         (20.0 + TRANSIT_S + CLEAR_S, "yard_w.B", "clear"),
     ]
+
+
+def test_a_kept_join_move_reads_no_sensor_at_on() -> None:
+    """A join's last move kept while the supply was off is still a person's
+    to drive: at ON the simulator reads no sensor for it."""
+    bus, clock, sim = simulator()
+    drained_off(bus)
+    seen = readings(bus, clock)
+    bus.drain()
+    seen.clear()
+    move(bus, join=True)
+
+    press(bus, {"power": "on"})
+    sim.run()
+    assert seen == []
 
 
 def test_a_kept_move_whose_train_was_taken_off_is_dropped_at_on() -> None:

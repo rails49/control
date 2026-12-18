@@ -17,7 +17,7 @@ from bus.clock import Clock
 from tc49.bench.runner import placement
 from tc49.simulator import Simulator
 from tests.harness import load
-from tests.simulator.test_placement import move, settled, simulator, tick
+from tests.simulator.test_placement import from_here, move, settled, simulator, tick
 
 
 def build() -> tuple[InProcessBus, Simulator]:
@@ -53,3 +53,19 @@ def test_a_stale_move_reads_no_sensor() -> None:
     move(bus, "freight_1", "west_ladder.to_dn", "dn_w")
     tick(sim)
     assert read == ["occupied", "clear"]
+
+
+def test_a_join_move_reads_no_sensor_and_leaves_the_train_standing() -> None:
+    """A person drives a join's last move with a throttle, so the simulator
+    moves nothing for it and reads no sensor, however far the clock runs. The
+    train still stands in its block: a later move out of it crosses."""
+    bus, sim = build()
+    seen = from_here(bus)
+    move(bus, "freight_1", "west_ladder.to_dn", "dn_w", join=True)
+    sim.run()
+    assert seen == []
+
+    move(bus, "freight_1", "west_ladder.to_dn", "dn_w")
+    tick(sim)
+    assert ("yard_w.B", "clear") in seen
+    assert ("dn_w.A", "occupied") in seen
