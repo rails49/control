@@ -110,6 +110,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/schedule/entry_wanted": Topic(("was", "now"), browser=True),
     "tc49/schedule/timetable_start_wanted": Topic((), browser=True),
     "tc49/schedule/timetable_stop_wanted": Topic((), browser=True),
+    "tc49/schedule/timetable_to_start_wanted": Topic((), browser=True),
     "tc49/schedule/state/timetable": Topic(
         (
             AT,
@@ -119,7 +120,6 @@ TOPICS: dict[str, Topic] = {
             "start",
             "repeat",
             "trains",
-            "positioning",
             "entries",
             "stop",
         )
