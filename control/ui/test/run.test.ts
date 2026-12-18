@@ -394,7 +394,7 @@ describe("the picture on the shared canvas", () => {
     expect(written()).toEqual([
       {
         topic: "tc49/schedule/request_wanted",
-        payload: { train: "goods", dest: ["b.A", "b.B"] },
+        payload: { train: "goods", dest: ["b"] },
       },
     ]);
   });
