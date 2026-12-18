@@ -500,7 +500,7 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
 
     **A join's last move shows `caution`** at the exit of the block before
     while it is granted (`Table.joining`, #2134), whatever holds the block
-    it enters.
+    it enters, and while `state/set` lists its transit (#2140).
 
     **Nor is a train sent over points that are not set**, so depth counts
     only through the transits `tc49/layout/state/set` lists (`State.set`),
@@ -530,6 +530,8 @@ def aspects(state: State, refused: AbstractSet[str]) -> dict[str, str]:
             depth = locked_ahead(state.table, train, route, i, state.set)
             shown[ends[0]] = aspect_of(depth)
     for train in state.table.joining:
+        if state.crossing[train] not in state.set:
+            continue
         ends = transit_ends(state.layout, state.block_of[train], state.crossing[train])
         assert ends is not None  # the last transit leaves the block before
         shown[ends[0]] = Aspect.CAUTION
@@ -1864,9 +1866,12 @@ class Dispatcher:
     def _unjoin(self, train: str) -> None:
         """Each listed join naming `train`, which a person has just placed in
         another block or removed, cancelled `no_join` as `cancel_wanted`
-        cancels a request (#2132). The caller sweeps."""
+        cancels a request (#2132). One chained after another such join is
+        cancelled with it and is not cancelled again (#2140). The caller
+        sweeps."""
         for req in [each for each in self._requests if each.join == train]:
-            self._revoked(req, Cancellation.NO_JOIN)
+            if req in self._requests:
+                self._revoked(req, Cancellation.NO_JOIN)
 
     def _arrive(self, payload: Payload) -> None:
         """A person saying the train of an underway request is in its
@@ -2641,6 +2646,8 @@ class Dispatcher:
                 result = Launched(Route((origin,), ()), 0, [])
             else:
                 result = strategy.launch(self._driven(req), origin, depart, state)
+            if isinstance(result, Launched) and state.without_sensors:
+                result = self._last_free(req, result, depart)
             if result is None:
                 self._requests.remove(req)
                 self._reject(req.id, Reason.UNREACHABLE)
@@ -2784,9 +2791,7 @@ class Dispatcher:
         locked = launched.locked
         route = launched.route
         if req.join is not None:
-            leave = opposite_end(self._entered(route)) if route.transits else depart
-            req.last = self._held_step(leave, req.arrivals)
-            assert req.last is not None  # admission found a transit into it
+            req.last = self._last_step(req, route, depart)
             if self._state.without_sensors:
                 # The last transit is locked, and so aligned; the held block
                 # stays with the train it holds.
@@ -2822,6 +2827,30 @@ class Dispatcher:
         move = self._strategy.grant(req.train, self._state)
         assert isinstance(move, Move)  # the launch just granted the first increment
         return self._apply_move(self._state.active[req.train], move)
+
+    def _last_step(self, req: Request, route: Route, depart: str) -> tuple[str, str]:
+        """A join's last transit and the held block, past the end of `route`,
+        which leaves its first block by `depart`."""
+        leave = opposite_end(self._entered(route)) if route.transits else depart
+        last = self._held_step(leave, req.arrivals)
+        assert last is not None  # admission found a transit into it
+        return last
+
+    def _last_free(
+        self, req: Request, launched: Launched, depart: str
+    ) -> Launched | Refused:
+        """A launch while the railroad runs without sensors, refused where it
+        is a join's and its last transit, which the launch locks, is one
+        another train holds or that conflicts with one another train holds
+        (#2140)."""
+        if req.join is None:
+            return launched
+        transit, _held = self._last_step(req, launched.route, depart)
+        found = self._state.obstacle(transit, req.train)
+        if found is None:
+            return launched
+        reason, resource, holder = found
+        return Refused(reason, [{"resource": resource, "holder": holder}])
 
     def _stopped(self, route: Route, at: int) -> str:
         """The end a train whose request is cancelled underway at block `at`
