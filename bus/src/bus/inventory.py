@@ -130,6 +130,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/placement_wanted": Topic(("train", "block"), browser=True),
     "tc49/dispatch/cancel_wanted": Topic(("id",), browser=True),
     "tc49/dispatch/arrival_wanted": Topic(("id",), browser=True),
+    "tc49/dispatch/split_wanted": Topic(("train", "split"), browser=True),
     "tc49/dispatch/reorder_wanted": Topic(("id", "before"), browser=True),
     "tc49/dispatch/point_wanted": Topic(("addr", "position"), browser=True),
     "tc49/dispatch/request_admitted": Topic(("id", "dest", "via", "pruned")),
@@ -150,7 +151,7 @@ TOPICS: dict[str, Topic] = {
     "tc49/dispatch/state/unfit": Topic((AT, "trains")),
     "tc49/dispatch/state/broken": Topic((AT, "rules")),
     "tc49/dispatch/state/allocation": Topic(
-        (AT, "trains", "crossing", "locks", "occupied", "requests")
+        (AT, "trains", "crossing", "locks", "occupied", "requests", "split")
     ),
     "tc49/curves/decoder_wanted": Topic(("addr", "action", "make"), browser=True),
     "tc49/curves/state/makes": Topic((AT, "makes")),

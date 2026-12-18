@@ -38,6 +38,7 @@ ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 POINT_WANTED = "tc49/dispatch/point_wanted"
 REORDER_WANTED = "tc49/dispatch/reorder_wanted"
 ALLOCATION = "tc49/dispatch/state/allocation"
+SPLIT_WANTED = "tc49/dispatch/split_wanted"
 REQUEST_SUBMITTED = "tc49/dispatch/request_submitted"
 POINT = "tc49/layout/state/wanted/point"
 TRACK = "tc49/layout/state/wanted/track"
@@ -266,6 +267,20 @@ def test_a_person_cancels_and_reorders_one_request_by_id() -> None:
     assert ALLOCATION not in INBOUND
 
 
+def test_a_person_marks_a_train_split_and_the_allocation_lists_the_marks() -> None:
+    assert SPLIT_WANTED in INBOUND
+    assert TOPICS[SPLIT_WANTED].fields == ("train", "split")
+    assert TOPICS[ALLOCATION].fields == (
+        AT,
+        "trains",
+        "crossing",
+        "locks",
+        "occupied",
+        "requests",
+        "split",
+    )
+
+
 def test_a_person_says_a_request_has_arrived_by_its_id() -> None:
     assert ARRIVAL_WANTED in INBOUND
     assert TOPICS[ARRIVAL_WANTED].fields == ("id",)
@@ -315,6 +330,7 @@ def test_the_inbound_topics_are_the_inventorys_marked_rows() -> None:
         PLACEMENT_WANTED,
         CANCEL_WANTED,
         ARRIVAL_WANTED,
+        SPLIT_WANTED,
         REORDER_WANTED,
         POINT_WANTED,
         THROTTLE_WANTED,
