@@ -432,9 +432,11 @@ on the layout and only a removal takes it off: no sensor reading does either
 _Avoid_: closet, positioned, not on the layout (say off the layout)
 
 **Free block**:
-A block no train is placed in, with no lock on it, and on no active train's
-remaining route. Only a free block takes a placement
-([ADR-0080](docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)).
+A block no train is placed in, with no placed train's lock on it, and on no
+active train's remaining route. A lock held as residue of a removal leaves the
+block free: a placement there takes it. Only a free block takes a placement
+([ADR-0080](docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
+[#2153](https://github.com/rails49/rails49/issues/2153)).
 _Avoid_: empty, clear (a sensor reading), vacant, unlocked
 
 **Facing**:

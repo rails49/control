@@ -1727,8 +1727,13 @@ payload is read defensively, and one that fails the read is dropped.
   load-bearing: a payload without `block` fails the read, while an explicit
   `null` is a positive statement
   ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)). A block is
-  accepted at any power where it is **free**: no other train's lock on it,
-  and on no other active train's remaining route (`DispatchState.free()`).
+  accepted at any power where it is **free** to the train: no other placed
+  train's lock on it, and on no other active train's remaining route
+  (`DispatchState.free()`). A block another train holds only as residue of
+  its removal is free: the placed train takes its lock, and `lock_released`
+  names the old holder and that block after `train_placed`, with any transit
+  kept for that block alone
+  ([#2153](https://github.com/rails49/rails49/issues/2153)).
   The placed train's own route is no claim, since an accepted placement
   cancels it first. Nor is the block it stands in: placed there, the train's
   requests are cancelled `displaced`, the active one releasing everything

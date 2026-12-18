@@ -1325,10 +1325,14 @@ afterwards explains nothing and is named on `state/disputed`
 hand should do.
 
 Naming a **block** puts the train there. The block has to exist, fit the
-train, and be free of every claim: no lock on it, and not on a committed
-route, which under `Incremental` are not the same set. That is what makes a
-placement safe while the dispatcher routes: no grant is about to send a train
-into a free block. Where the train stands
+train, and be free of every claim: no placed train's lock on it, and not on
+a committed route, which under `Incremental` are not the same set. That is
+what makes a placement safe while the dispatcher routes: no grant is about to
+send a train into a free block. A block held only as residue of another
+train's removal is free too: it reads occupied, so no grant goes into it, and
+the person placing a train there is saying what stands in it. The placed
+train takes its lock, and the old holder gives it up
+([#2153](https://github.com/rails49/rails49/issues/2153)). Where the train stands
 now is not a precondition at all. A train adopted with no placement is exactly
 the one a person has to say something about, and it has no standing lock to
 move, only one to take. Having accepted, the dispatcher moves the train's
@@ -1344,8 +1348,9 @@ lifting it off are the same act with a different destination. The train leaves
 `lock_released`, except each block a detector last read occupied: that stays
 held by the train until it reads clear, and the transit it was crossing stays
 until both its blocks have opened. That clear reading is explained and releases
-the block. The removed train may be put back into a
-block it still holds; any other train is refused there. The scheduler drops its facing on it and the layout
+the block. The removed train, or any other, may be put into a block it
+still holds, and takes its lock
+([#2153](https://github.com/rails49/rails49/issues/2153)). The scheduler drops its facing on it and the layout
 interface forgets it.
 
 This is not deletion: the train stays on the roster and can be placed again. A

@@ -978,8 +978,10 @@ Placing is **live at any power**, and **only onto a free block**: no other
 train standing there (the block the train stands in is free to it, and a row
 dropped there ends its requests and leaves it standing, #1440), on no
 train's `occupied` list, since a train's tail is not a place to drop
-another, no other train's lock on it, and on no other train's
-remaining route, read from `tc49/dispatch/state/allocation` — the
+another, no other placed train's lock on it (a lock whose holder is not
+placed is residue of a removal, which the placement takes,
+[#2153](https://github.com/rails49/rails49/issues/2153)), and on no other
+train's remaining route, read from `tc49/dispatch/state/allocation` — the
 dispatcher's own rule, `DispatchState.free()`
 ([ADR-0080](../adr/0080-the-waiting-requests-are-a-list-a-person-orders.md),
 [BUS.md](../../../bus/docs/BUS.md) `placement_wanted`). The dragged train's own request and locks do not
