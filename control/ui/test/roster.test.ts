@@ -13,7 +13,7 @@
  * whole point of listing trains that are not on the rails.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../src/ui/tc-roster.js";
 import "../src/ui/tc-app.js";
@@ -727,5 +727,124 @@ describe("its drags", () => {
         payload: { train: "goods", block: null },
       },
     ]);
+  });
+});
+
+/**
+ * A train the run places that the page's copy of the roster lacks, as a split
+ * makes one (#2129). The app reads the trains again at the allocation row
+ * that names it, and four more times, 1 s, 2 s, 4 s and 8 s after the read
+ * before, while the train is still missing.
+ */
+describe("a placed train it has not got", () => {
+  /** What the store answers for the trains, which a test changes as it goes,
+   *  and how many times it was asked. */
+  let owns: Record<string, ReturnType<typeof trainDoc>>;
+  let reads: number;
+
+  beforeEach(() => {
+    brokering();
+    owns = { goods: trainDoc(400) };
+    reads = 0;
+    serving({
+      drawings: ["toy"],
+      rosterOf: () => {
+        reads += 1;
+        return owns;
+      },
+      read: stored,
+      review: () => Promise.resolve(DERIVES),
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    unbrokered();
+  });
+
+  /** The train the split leaves in `a`. */
+  const CARS = trainDoc(0, { colour: "teal" });
+
+  /** `goods` standing in `a`. */
+  const GOODS_IN_A = {
+    trains: { goods: "a" },
+    occupied: { goods: ["a"] },
+    locks: { a: "goods" },
+    requests: [],
+  };
+
+  /** `goods cars` standing in `a`. */
+  const CARS_IN_A = {
+    trains: { "goods cars": "a" },
+    occupied: { "goods cars": ["a"] },
+    locks: { a: "goods cars" },
+    requests: [],
+  };
+
+  /** The style the run view sets on block `a`. */
+  function blockA(shell: TcApp): string | null {
+    return surface(shell).querySelector(`g[data-symbol="a"]`)!.getAttribute("style");
+  }
+
+  /** The app joined, its first read of the trains done, and the clock faked. */
+  async function opened(): Promise<TcApp> {
+    const shell = await joined();
+    vi.useFakeTimers();
+    reads = 0;
+    return shell;
+  }
+
+  /** The clock moved on by `ms`, and what that set off settled. */
+  async function after(shell: TcApp, ms: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+    await settled(shell);
+  }
+
+  it("reads the trains once and draws the train in its colour", async () => {
+    const shell = await opened();
+    owns = { ...owns, "goods cars": CARS };
+
+    await said(shell, "tc49/dispatch/state/allocation", CARS_IN_A);
+
+    expect(reads).toBe(1);
+    expect(blockA(shell)).toBe("--train: var(--train-teal)");
+    expect(rows(paneOf(shell))).toContainEqual(["goods cars", "0", "a"]);
+  });
+
+  it("reads again 1 s after a read that lacked the train", async () => {
+    const shell = await opened();
+
+    await said(shell, "tc49/dispatch/state/allocation", CARS_IN_A);
+    expect(reads).toBe(1);
+    expect(blockA(shell)).toBe("--train: var(--hint)");
+
+    owns = { ...owns, "goods cars": CARS };
+    await after(shell, 999);
+    expect(reads).toBe(1);
+    await after(shell, 1);
+
+    expect(reads).toBe(2);
+    expect(blockA(shell)).toBe("--train: var(--train-teal)");
+  });
+
+  it("reads five times in all where no answer has the train", async () => {
+    const shell = await opened();
+
+    await said(shell, "tc49/dispatch/state/allocation", CARS_IN_A);
+    for (const ms of [1000, 2000, 4000, 8000]) await after(shell, ms);
+    expect(reads).toBe(5);
+
+    await after(shell, 60_000);
+    expect(reads).toBe(5);
+    expect(blockA(shell)).toBe("--train: var(--hint)");
+  });
+
+  it("reads nothing for a row naming only trains it has", async () => {
+    const shell = await opened();
+
+    await said(shell, "tc49/dispatch/state/allocation", GOODS_IN_A);
+    await after(shell, 60_000);
+
+    expect(reads).toBe(0);
   });
 });

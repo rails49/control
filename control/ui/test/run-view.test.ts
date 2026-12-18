@@ -63,6 +63,7 @@ function standing(
       else session.documents(drawing(railroad), review, STOCK);
     },
     rebuilt: () => {},
+    allocated: () => {},
   });
   return { session, broker: Broker.last! };
 }
