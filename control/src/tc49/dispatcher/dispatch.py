@@ -1380,18 +1380,31 @@ class Dispatcher:
         """Whether the train a join names is another known train, placed in
         the block of every end of `dest`, not crossing and with no move
         outstanding."""
-        state = self._state
         joined = request.join
-        if joined is None or joined == request.train or joined not in state.roster:
+        if (
+            joined is None
+            or joined == request.train
+            or joined not in self._state.roster
+        ):
             return False
-        standing = state.block_of.get(joined)
-        active = state.active.get(joined)
-        return (
-            standing is not None
-            and all(block_of(end) == standing for end in request.dest)
-            and joined not in state.crossing
-            and (active is None or active.outstanding is None)
+        standing = self._block_at_rest(joined)
+        return standing is not None and all(
+            block_of(end) == standing for end in request.dest
         )
+
+    def _block_at_rest(self, train: str) -> str | None:
+        """The block `train` is placed in, where it is not crossing and has
+        no move outstanding; None otherwise."""
+        state = self._state
+        block = state.block_of.get(train)
+        active = state.active.get(train)
+        if (
+            block is None
+            or train in state.crossing
+            or (active is not None and active.outstanding is not None)
+        ):
+            return None
+        return block
 
     def _approach(self, ends: Sequence[str]) -> tuple[str, ...]:
         """The ends a route enters a block by to leave it over a transit into
@@ -1624,15 +1637,9 @@ class Dispatcher:
         wanted = split_wanted(payload)
         if wanted is None:
             return
-        state = self._state
         train = wanted.train
-        block = state.block_of.get(train)
-        active = state.active.get(train)
-        if (
-            block is None
-            or train in state.crossing
-            or (active is not None and active.outstanding is not None)
-        ):
+        block = self._block_at_rest(train)
+        if block is None:
             return
         if wanted.split:
             self._split[train] = block
