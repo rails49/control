@@ -378,11 +378,13 @@ class Table:
         claim: not its route, and not the block it stands in, where placing
         it ends its requests and leaves it standing (#1440). A block it still
         holds as residue of its own removal is free to it too (ADR-0069):
-        putting it back there is the person saying the loco never left. What
-        is left is another train's claim, which a placement may not walk into.
+        putting it back there is the person saying the loco never left, and so
+        is another train's residue: the person is saying what stands there
+        (#2153). What is left is another train's claim, which a placement may
+        not walk into.
         """
         holder = self.locks.get(block)
-        if holder is not None and holder != train:
+        if holder is not None and holder != train and block not in self.residue:
             return False
         return not any(
             block in active.route.blocks[active.cur_index :]
@@ -947,7 +949,10 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     holds it, since another train's lock is not this train's to give up. A
     block it still holds as residue of its own removal becomes its standing
     lock (ADR-0069), and a transit kept for that block alone opens after the
-    placement, having nothing left to wait for. Whatever it was crossing, it
+    placement, having nothing left to wait for. Another train's residue
+    becomes its standing lock as well, and that train gives up the block, and
+    a transit it kept for that block alone, in one `Opened` after the
+    placement (#2153). Whatever it was crossing, it
     is not crossing it now. Placed in the block it stands in, it keeps that
     block's lock (#1440).
 
@@ -955,11 +960,17 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     sensors read is explained: they leave `unexplained` (#1492). The table
     given is left unchanged."""
     standing = table.block_of.get(train)
+    holder = table.locks.get(block)
     released, effects = releasing(
         table, train, (block,) if standing is None else (standing, block)
     )
     new = _copied(released)
     new.residue.discard(block)
+    taken = (
+        []
+        if holder is None or holder == train
+        else _open(new, holder, [block, *_spent(new, holder)])
+    )
     if standing is not None and new.locks.get(standing) == train:
         del new.locks[standing]
     new.locks[block] = train
@@ -973,7 +984,7 @@ def placing(table: Table, train: str, block: str) -> tuple[Table, list[Effect]]:
     )
     effects.append(Placed(train, block))
     effects += _open(new, train, _spent(new, train))
-    return new.table(), effects
+    return new.table(), effects + taken
 
 
 def removing(table: Table, train: str) -> tuple[Table, list[Effect]]:
