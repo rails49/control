@@ -239,7 +239,8 @@ def test_two_makes_that_match_fail_and_write_nothing() -> None:
     setting.wants("setup")
 
     assert setting.rows[-1].detail == (
-        "more than one make matches CV 8 = 99, CV 7 = 96: lenz-silver-plus-mini, other"
+        "more than one make matches CV 8 = 99, CV 7 = 96:"
+        " lenz-silver-plus-mini, other"
     )
     assert all(value is None for _cv, value in setting.asks())
     assert setting.decoder.cvs == LENZ
