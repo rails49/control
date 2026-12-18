@@ -168,8 +168,8 @@ that changes it sweeps.
   id the dispatcher does not hold, a request still waiting, and any request
   while the setting is off are dropped.
 - **A join** locks its whole route but the held block, the last transit
-  included, and aligns that transit too. "Arrived" for it is dropped
-  (*Requests*).
+  included, and aligns that transit too. "Arrived" for it is "joined", and
+  ends it as "joined" ends a join whose last move is granted (*Requests*).
 - **A cancel** ends the run at once: the train occupies its origin alone, the
   rest is released in one `lock_released`, and the request is cancelled
   `revoked`. Nothing is asked of `layout`. A request chained after it ends or
@@ -418,10 +418,11 @@ in, the held block.
   grant. It does not count as moving, so a drain does not wait for it, and
   it asks for no second block. `cancel_wanted` for the request is dropped,
   and the request's row on `state/allocation` carries `join_granted: true`.
-  A placement of the joining train, its own block included, or its removal
-  ends the request as it ends any request and releases the last transit. A
-  restart cancels it `revoked`, and the train comes up in the block before,
-  crossing the last transit, for a person to place.
+  "Joined" ends it (below). A placement of the joining train, its own block
+  included, or its removal ends the request as it ends any request and
+  releases the last transit. A restart cancels it `revoked`, and the train
+  comes up in the block before, crossing the last transit, for a person to
+  place.
 - From the join's admission to its end the train named is granted no move,
   none of its requests is launched, and nothing is published for them. The
   safety check holds it where it stands, with what it holds.
@@ -430,6 +431,38 @@ in, the held block.
   `cancel_wanted` cancels it. A placement in its own block leaves it.
   Before the last move is granted, `cancel_wanted`, a placement and a
   removal of the joining train end the join as they end any request.
+- **"Joined"** ([#2135](https://github.com/rails49/rails49/issues/2135)) is
+  `tc49/dispatch/arrival_wanted` naming the join, accepted at any power once
+  its last move is granted, and for a join under way on a railroad without
+  sensors. Anything else for a join is dropped. The dispatcher first asks
+  the store to join the train named into the joining train, once, with
+  `POST /rosters/<name>/join`, naming the end of each that met the other.
+  The joining train met it with its nose, or with its tail where it left
+  its block through the end its facing points away from: the move was
+  propelled. The train named was met at its end nearer the end of the held
+  block the joining train came in through. Each train's leading end turns
+  nose and tail into `head` and `rear`. Both trains' rows on
+  `tc49/schedule/state/facing` say this; the dispatcher reads that topic
+  for nothing else. Where either train has no row there, or the store does
+  not answer or refuses, nothing changes and nothing is published: the
+  request stays under way, and the person says it again.
+- On the store's answer, in one step: everything the joining train holds
+  is released in one `lock_released`, a block it is marked split in passing
+  to a new train as at any split, and the request completes. The train
+  named loses its split mark and a store add for it not yet sent. Its
+  requests are cancelled `removed` and it is taken off the layout as at any
+  removal, but its block is no residue: the joining train holds the held
+  block, stands there and counts as placed. Published in this order:
+  `lock_released`, `request_completed`, the `request_cancelled` of the train
+  named, `train_removed` for it, `train_joined` with `train`, `joined` and
+  `block`, and `train_placed` for the joining train and the held block.
+  Another join naming the train named is cancelled `no_join` after that.
+- On `train_joined` the dispatcher reads the roster again, once, and
+  replaces its copy of the joining train: a request for it is admitted and
+  routed with the joined length. It forgets the train named. A store that
+  does not answer leaves the copy it had. The joined train keeps its name,
+  colour, priority and leading end, and a request chained after the join
+  departs from the held block, as after any arrival.
 
 ### Route selection
 

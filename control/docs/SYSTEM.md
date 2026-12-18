@@ -1220,7 +1220,8 @@ else to stand. The other falls back to its own starting block. Where that is
 taken too, it comes up placed nowhere at all and is shown as a train with no
 block ([ADR-0039](adr/0039-a-train-may-be-off-the-layout.md)).
 
-*Subscribes* `tc49/layout/#` and `tc49/dispatch/#` — the request and the six
+*Subscribes* `tc49/layout/#`, `tc49/dispatch/#` and
+`tc49/schedule/state/facing`, the last for "joined" alone — the request and the six
 gestures it responds to (`placement_wanted`, `cancel_wanted`,
 `arrival_wanted`, `split_wanted`, `reorder_wanted` and `point_wanted`) sit under its own name, its own announcements come
 back past it ignored, and the two commands on the layout filter pass by
@@ -1428,6 +1429,24 @@ follows, then `train_placed` naming the train and that block, which the
 scheduler and the layout interface read as for a placement. A request chained
 after it departs from there at the sweep that follows.
 
+For a join, `arrival_wanted` is **"joined"**
+([#2135](https://github.com/rails49/rails49/issues/2135),
+[DISPATCH.md](dispatcher/DISPATCH.md#requests)), accepted once the join's last
+move is granted, and for a join under way without sensors. The dispatcher asks
+the store to join the two trains with the call `python -m tc49.dispatcher`
+hands it, once, on the bus loop's thread, and the bench hands it none. It names the
+end of each train that met the other, read off both trains' rows on
+`tc49/schedule/state/facing`, which it reads for nothing else. Where the store
+does not answer or refuses, nothing changes. On its answer the joining train
+releases what it holds in one `lock_released`, the request completes, the
+train joined has its requests cancelled `removed` and goes by
+`train_removed`, `tc49/dispatch/train_joined` names the two trains and the
+block, and `train_placed` stands the joining train in that block. On
+`train_joined` the dispatcher reads the roster again with `reread` and
+replaces its copy of the joining train, and forgets the train joined. The
+scheduler reads no roster and does nothing on it; the facing it gives the
+joining train is carried from the block before over the last transit.
+
 **It alone reads `tc49/dispatch/split_wanted`**, a person setting or clearing a
 train's split mark
 ([#2127](https://github.com/rails49/rails49/issues/2127),
@@ -1442,7 +1461,7 @@ the block. `train_placed` names the new train and the block, and the
 scheduler and the layout interface read it as for a placement. The
 dispatcher asks the store to add the train with the call `python -m
 tc49.dispatcher` hands it, on a thread of its own, and the bench hands it
-none.
+none. It is not sent again once the train it adds is joined.
 
 **At every power value it publishes what the detectors dispute**
 ([#1154](https://github.com/rails49/control/issues/1154)), on `state/disputed`:
