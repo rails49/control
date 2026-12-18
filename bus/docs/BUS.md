@@ -389,6 +389,7 @@ last level and repeated in the payload as `addr`, as on the device rows below.
 | `tc49/dispatch/placement_wanted` | event | any (browser) | where a train actually is ([control's control's ADR-0039](../../control/docs/adr/0039-a-train-may-be-off-the-layout.md)) |
 | `tc49/dispatch/cancel_wanted` | event | any (browser) | end one request without arriving ([control's control's ADR-0049](../../control/docs/adr/0049-a-request-ends-by-cancellation-as-well-as-by-arrival.md), [control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
 | `tc49/dispatch/arrival_wanted` | event | any (browser) | the train of an underway request is in its destination block, on a railroad run without sensors ([#1320](https://github.com/rails49/control/issues/1320)) |
+| `tc49/dispatch/split_wanted` | event | any (browser) | set or clear a standing train's split mark ([#2127](https://github.com/rails49/rails49/issues/2127)) |
 | `tc49/dispatch/reorder_wanted` | event | any (browser) | move one request in the list the dispatcher serves ([control's control's ADR-0080](../../control/docs/adr/0080-the-waiting-requests-are-a-list-a-person-orders.md)) |
 | `tc49/dispatch/point_wanted` | event | any (browser) | a person asks for a point's position ([control's control's ADR-0068](../../control/docs/adr/0068-a-person-throws-a-point-and-the-dispatcher-drops-it-on-a-lit-road.md)) |
 | `tc49/dispatch/request_admitted` | event | dispatcher | admission accepted it, with what survived pruning |
@@ -1780,6 +1781,16 @@ payload is read defensively, and one that fails the read is dropped.
   naming the train and that block, and a request chained after it starts
   from there
   ([#1320](https://github.com/rails49/control/issues/1320)).
+- `tc49/dispatch/split_wanted` — browser-writable — `train`: the train;
+  `split`: a boolean, `true` to set the train's split mark and `false` to
+  clear it. The dispatcher accepts it for a placed train with no move granted
+  out of its block: no move outstanding and not listed in `crossing`. A
+  train with a waiting request, or with a started request and no move granted
+  yet, can be marked. It drops anything else with no reply. Setting a set
+  mark or clearing a clear one changes nothing. The mark belongs to the train
+  in the block it stands in, and is cleared wherever the train gives up that
+  block. `state/allocation` lists the marked trains in `split`
+  ([#2127](https://github.com/rails49/rails49/issues/2127)).
 - `tc49/dispatch/reorder_wanted` — browser-writable — `id`: the request to
   move; `before`: the id of the request it is to go in front of, or `null`
   for the end of the list. The key's presence is load-bearing: a payload
@@ -1965,7 +1976,11 @@ payload is read defensively, and one that fails the read is dropped.
   request leaves the list. Both are here so a page that connects after the
   event shows what one open at the time did
   ([#1117](https://github.com/rails49/control/issues/1117)); the restart
-  reader ignores them and `standing`. Kept through a rebuild under the
+  reader ignores them and `standing`; `split`: the trains marked split
+  (`split_wanted`), a sorted list of names, `[]` where none is marked. A
+  restart keeps a mark for a train that comes up in the block the row stood it
+  in, and drops it for any other
+  ([#2127](https://github.com/rails49/rails49/issues/2127)). Kept through a rebuild under the
   same railroad name, then republished by the new build: each train is placed
   again where its block still exists, whatever its length, and the run comes up
   held. Cleared when another railroad is loaded
