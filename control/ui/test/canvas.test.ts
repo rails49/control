@@ -1169,6 +1169,7 @@ describe("a train's photo in its block", () => {
         drawing: canvas.drawing,
         review: canvas.review!,
         blocks: live.blocks,
+        stood: new Map(),
         offered: new Map(),
       }),
       submit: (drop) => {
@@ -1487,6 +1488,7 @@ describe("a long press", () => {
         drawing: canvas.drawing,
         review: canvas.review!,
         blocks: LIVE.blocks,
+        stood: new Map(),
         offered: OFFERED,
       }),
       submit: (drop) =>
@@ -2007,6 +2009,7 @@ describe("a widget on a half square", () => {
         drawing: canvas.drawing,
         review: canvas.review!,
         blocks: QUIET.blocks,
+        stood: new Map(),
         offered: new Map(),
       }),
       submit: () => undefined,
