@@ -302,8 +302,8 @@ def test_a_request_may_name_vias_follow_an_earlier_one_and_name_a_train_to_join(
     assert REQUEST_SUBMITTED not in INBOUND
 
 
-def test_a_wanted_request_may_name_vias() -> None:
-    assert TOPICS[REQUEST_WANTED].fields == ("train", "dest", "via")
+def test_a_wanted_request_may_name_vias_and_a_train_to_join() -> None:
+    assert TOPICS[REQUEST_WANTED].fields == ("train", "dest", "via", "join")
     assert REQUEST_WANTED in INBOUND
 
 
