@@ -2654,6 +2654,21 @@ describe("which blocks are free to place in", () => {
     expect(model.free("b", "t2")).toBe(false);
   });
 
+  /** A lock whose holder is not placed is residue of its removal (#2153):
+   *  the placement takes it. */
+  it("calls a block a removed train still holds free to another train", () => {
+    const model = panel();
+    feed(model, {
+      event: "allocation",
+      trains: { t1: "a" },
+      occupied: { t1: ["a"] },
+      locks: { a: "t1", b: "t3" },
+      requests: [],
+    });
+    expect(model.free("b", "t2")).toBe(true);
+    expect(model.free("a", "t2")).toBe(false);
+  });
+
   /** Under `Incremental` a committed route runs on ahead of its locks, and a
    *  block on it is claimed all the same. */
   it("calls a block on another train's remaining route not free", () => {
