@@ -32,7 +32,10 @@
  *   dispatcher holds its cancel (#1115, #1596).
  * - **Action**, where a press means anything: on a request, "arrived" on an
  *   underway row where the list is arrivable (#1323), then the cancel, off
- *   while a cancel is held; then on a row with an entry the trash icon,
+ *   while a cancel is held. A join's row says "joined" in place of
+ *   "arrived", and from its last move's grant shows "joined" alone, arrivable
+ *   or not (#2138). Both say `arrived` with the request's id. Then on a row
+ *   with an entry the trash icon,
  *   "Delete entry" as its tooltip and its accessible name. A press on any of
  *   them does not reach the row, so it picks nothing up.
  *
@@ -133,8 +136,8 @@ function ends(at: readonly string[]): string {
   return at.join(", ");
 }
 
-/** A request's "arrived" and cancel, then an entry's trash icon, where a
- *  press means anything. */
+/** A request's "arrived" or "joined" and its cancel, then an entry's trash
+ *  icon, where a press means anything. */
 function buttons(
   entry: Entry | undefined,
   request: ListRow["request"],
@@ -142,20 +145,22 @@ function buttons(
 ) {
   if (!live) return nothing;
   const stop = (event: PointerEvent) => event.stopPropagation();
+  const granted = request?.joinGranted === true;
+  const word = request?.join === undefined ? "arrived" : "joined";
   return html`
-    ${request !== undefined && arrivable && request.state === "underway"
+    ${request !== undefined && (granted || (arrivable && request.state === "underway"))
       ? html`<sl-button
-          class="arrived"
+          class=${word}
           variant="text"
           size="small"
           @pointerdown=${stop}
           @click=${() => arrived(request.id)}
         >
-          <span aria-hidden="true">arrived</span>
-          <sl-visually-hidden>Train has arrived</sl-visually-hidden>
+          <span aria-hidden="true">${word}</span>
+          <sl-visually-hidden>Train has ${word}</sl-visually-hidden>
         </sl-button>`
       : nothing}
-    ${request === undefined
+    ${request === undefined || granted
       ? nothing
       : html`<sl-icon-button
           class="cancel"

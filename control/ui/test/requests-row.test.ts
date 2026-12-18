@@ -186,6 +186,20 @@ describe("a row's action", () => {
     expect(buttons(drawn({ request: GOODS }, arrivable))).toEqual([["cancel", "Cancel request"]]);
   });
 
+  /** A join says "joined" where another row says "arrived", and from its
+   *  last move's grant offers no cancel (#2138). */
+  it("is joined in place of arrived on a join's row, and joined alone once its last move is granted", () => {
+    const join = { ...EXPRESS, join: "ore" };
+    expect(buttons(drawn({ request: join }, { ...LIVE, arrivable: true }))).toEqual([
+      ["joined", "Train has joined"],
+      ["cancel", "Cancel request"],
+    ]);
+    expect(buttons(drawn({ request: join }))).toEqual([["cancel", "Cancel request"]]);
+    expect(buttons(drawn({ request: { ...join, joinGranted: true } }))).toEqual([
+      ["joined", "Train has joined"],
+    ]);
+  });
+
   it("has its cancel disabled while a cancel is held", () => {
     const element = drawn({ request: { ...EXPRESS, cancelling: "B7" } });
     const button = element.querySelector<HTMLButtonElement>(".cancel")!;

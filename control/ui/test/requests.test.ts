@@ -71,6 +71,15 @@ describe("the rows", () => {
     expect(joining!.join).toBe("ore");
   });
 
+  it("mark a join whose last move is granted, and no other", () => {
+    const [waiting, granted] = requestRows([
+      { id: "g1", train: "goods", depart: "a.B", dest: ["b.A", "b.B"], join: "ore" },
+      { id: "g2", train: "local", depart: "c.A", dest: ["d.A", "d.B"], join: "ore", join_granted: true },
+    ]);
+    expect(waiting).not.toHaveProperty("joinGranted");
+    expect(granted!.joinGranted).toBe(true);
+  });
+
   /** A chained request starts where the one it follows ends, and that one
    *  is in the list for as long as it has not. */
   it("gives a chained request whose earlier one is gone no start", () => {
@@ -542,6 +551,63 @@ describe("the run view's request list", () => {
     await settings(shell, true);
     await settings(shell, false);
     expect(element.renderRoot.querySelector(".arrived")).toBeNull();
+  });
+
+  /** `goods` underway from `a` to join `ore` in `b`, with
+   *  `join_granted` where `granted`. */
+  async function joining(shell: TcApp, granted: boolean): Promise<void> {
+    await said(shell, ALLOCATION, {
+      trains: { goods: "a", ore: "b" },
+      occupied: { goods: ["a"], ore: ["b"] },
+      locks: { a: "goods", b: "ore" },
+      requests: [
+        {
+          id: "g1",
+          train: "goods",
+          depart: "a.B",
+          dest: ["b.A", "b.B"],
+          route: ["a", "sw.side", "b"],
+          join: "ore",
+          ...(granted ? { join_granted: true } : {}),
+        },
+      ],
+    });
+    await settled(shell);
+  }
+
+  /** The buttons of the list's rows by class. */
+  function classes(element: TcRequests): string[] {
+    return [...element.renderRoot.querySelectorAll(".action sl-button, .action sl-icon-button")].map(
+      (button) => button.className,
+    );
+  }
+
+  describe("a join's row", () => {
+    it("shows joined and no cancel once its last move is granted, and a press writes arrival_wanted", async () => {
+      const { shell, element } = await serving();
+      await joining(shell, true);
+      expect(classes(element)).toEqual(["joined"]);
+      const button = element.renderRoot.querySelector<HTMLElement>(".joined")!;
+      expect(button.querySelector('[aria-hidden="true"]')!.textContent).toBe("joined");
+      expect(nameOf(button)).toBe("Train has joined");
+      button.click();
+      expect(written()).toEqual([
+        { topic: "tc49/dispatch/arrival_wanted", payload: { id: "g1" } },
+      ]);
+    });
+
+    it("shows cancel and no joined before its last move is granted, run by its sensors", async () => {
+      const { shell, element } = await serving();
+      await joining(shell, false);
+      expect(classes(element)).toEqual(["cancel"]);
+    });
+
+    it("shows joined in place of arrived when underway without sensors", async () => {
+      const { shell, element } = await serving();
+      await settings(shell, true);
+      await joining(shell, false);
+      expect(classes(element)).toEqual(["joined", "cancel"]);
+    });
   });
 
   it("writes one reorder_wanted for a move, and nothing for a refused one", async () => {

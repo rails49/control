@@ -45,6 +45,9 @@ export interface Listed {
   /** The train standing in the block it ends in, on a request that joins
    *  one. */
   join?: string;
+  /** `true` on a join whose last move, into that train's block, is
+   *  granted. */
+  join_granted?: boolean;
 }
 
 /** Why a request waits, as `grant_refused` said it (BUS.md): the reason, and
@@ -78,6 +81,8 @@ export interface RequestRow {
   taken?: true;
   /** The train the request joins, on a request that joins one. */
   join?: string;
+  /** Set on a join whose last move is granted. */
+  joinGranted?: true;
 }
 
 /** The rows, one per request in list order. `standsIn` is the block a train
@@ -91,7 +96,7 @@ export function requestRows(
 ): RequestRow[] {
   const byId = new Map(requests.map((request) => [request.id, request]));
   const listed = new Set(requests.map((request) => request.train));
-  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling, join }) => ({
+  return requests.map(({ id, train, depart, dest, via, after, route, refused, cancelling, join, join_granted }) => ({
     id,
     train,
     from:
@@ -109,6 +114,7 @@ export function requestRows(
       : { note: waitsFor(refused, listed, standsIn, outOfUse) }),
     ...(cancelling === undefined ? {} : { cancelling }),
     ...(join === undefined ? {} : { join }),
+    ...(join_granted === true ? { joinGranted: true as const } : {}),
   }));
 }
 
