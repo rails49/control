@@ -172,14 +172,19 @@ export class TcRequests extends LitElement {
   /** The editable cell the last press on a row was on, `null` for none. */
   private pressed: LookEditCell | null = null;
 
-  /** Whether the last words a cell raised were refused. */
-  private refused = false;
+  /** The cell whose words were refused, `null` for none. It stays open, and
+   *  no other cell opens, until it takes words or is Escaped. */
+  private refused: LookEditCell | null = null;
+
+  /** Whether a cell raised words since the last key or blur. */
+  private raised = false;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("requests") || changed.has("timetable")) {
       this.rows = listRows(this.timetable, this.requests);
       this.open = followed(this.open, this.rows);
       this.editing &&= this.open !== null;
+      if (this.open === null) this.refused = null;
     }
     this.at = this.open === null ? -1 : placeOf(this.rows, this.timetable, this.open.entry);
   }
@@ -315,6 +320,10 @@ export class TcRequests extends LitElement {
     const hit = target.closest("look-edit-cell");
     const cell = hit ?? (target === row && this.pressed !== null && over(this.pressed, event) ? this.pressed : null);
     this.pressed = null;
+    if (this.refused !== null && cell !== null && cell !== this.refused) {
+      event.stopPropagation();
+      return;
+    }
     if (entry === undefined || cell === null || cell.disabled) return;
     if (open && hit !== null) {
       this.editing = true;
@@ -338,15 +347,19 @@ export class TcRequests extends LitElement {
   /** A key in the open row's cell: Escape closes it, and so do Enter and Tab
    *  unless its words were refused. */
   private key(event: KeyboardEvent): void {
-    if (event.key === "Escape") this.editing = false;
+    if (event.key === "Escape") {
+      this.editing = false;
+      this.refused = null;
+    }
     if (event.key === "Enter" || event.key === "Tab") this.left();
   }
 
   /** The open row's cell raised its words or was left: it is closed unless
    *  they were refused. */
   private left(): void {
-    if (!this.refused) this.editing = false;
-    this.refused = false;
+    if (!this.raised) this.refused = null;
+    if (this.refused === null) this.editing = false;
+    this.raised = false;
   }
 
   /**
@@ -369,7 +382,8 @@ export class TcRequests extends LitElement {
           : field === "to"
             ? misnamed(this.blocks, words)
             : misrouted(this.blocks, words);
-    this.refused = why !== null;
+    this.raised = true;
+    this.refused = why === null ? null : (event.target as LookEditCell);
     if (why !== null) {
       event.preventDefault();
       event.detail.reason = why;
