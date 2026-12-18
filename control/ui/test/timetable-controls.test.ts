@@ -7,13 +7,14 @@
  * Rename, Delete, Repeat
  * ([#1368](https://github.com/rails49/control/issues/1368)) and Send to start
  * blocks ([#2118](https://github.com/rails49/rails49/issues/2118)), the
- * Record switch, and Stop or Start.
+ * Record switch, and the play or pause button.
  *
  * `tc-timetable-controls` draws them in the run view, in the heading of
  * `tc-requests`. Each test stands up a joined session, presses a control as a
  * person does and reads what the page published and what it asked the store.
  */
 
+import type SlIconButton from "@shoelace-style/shoelace/dist/components/icon-button/icon-button.js";
 import type SlSwitch from "@shoelace-style/shoelace/dist/components/switch/switch.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LookTextDialog } from "@rails49/look";
@@ -715,21 +716,26 @@ describe("Send to start blocks", () => {
   });
 });
 
-/** The heading's one button: Stop while the timetable runs, Start in
- *  `starting` and `stopped` (#1676). */
+/** The heading's one button: a pause icon labelled Stop while the timetable
+ *  runs, a play icon labelled Start in `starting` and `stopped` (#1676,
+ *  #2146). */
 describe("Stop and Start", () => {
   const STOPPED = { phase: "stopped", stop: { at: "07:30", trains: {} } };
 
-  /** The labels of the controls' buttons that read Stop or Start. */
-  function labels(controls: TcTimetableControls): string[] {
-    return [...controls.renderRoot.querySelectorAll("sl-button")]
-      .map((button) => button.textContent!.trim())
-      .filter((label) => label === "Stop" || label === "Start");
+  /** The button's icon, label and tooltip, or `null` where none is drawn. */
+  function shown(controls: TcTimetableControls) {
+    const button = part<SlIconButton>(controls, "sl-icon-button.stop-start");
+    if (button === null) return null;
+    const tooltip = button.closest("sl-tooltip")!;
+    return { icon: button.name, label: button.label, tooltip: tooltip.content };
   }
 
-  it("reads Stop while running and publishes timetable_stop_wanted with no fields", async () => {
+  const PAUSE = { icon: "pause-fill", label: "Stop", tooltip: "Stop" };
+  const PLAY = { icon: "play-fill", label: "Start", tooltip: "Start" };
+
+  it("shows pause labelled Stop while running and publishes timetable_stop_wanted with no fields", async () => {
     const { controls } = await standing(row({ phase: "running" }));
-    expect(labels(controls)).toEqual(["Stop"]);
+    expect(shown(controls)).toEqual(PAUSE);
     part(controls, ".stop-start")!.click();
     expect(written()).toEqual([{ topic: "tc49/schedule/timetable_stop_wanted", payload: {} }]);
   });
@@ -738,9 +744,9 @@ describe("Stop and Start", () => {
     ["starting", { phase: "starting" }],
     ["stopped", STOPPED],
   ] as const) {
-    it(`reads Start while ${phase} and publishes timetable_start_wanted with no fields`, async () => {
+    it(`shows play labelled Start while ${phase} and publishes timetable_start_wanted with no fields`, async () => {
       const { controls } = await standing(row(over));
-      expect(labels(controls)).toEqual(["Start"]);
+      expect(shown(controls)).toEqual(PLAY);
       part(controls, ".stop-start")!.click();
       expect(written()).toEqual([
         { topic: "tc49/schedule/timetable_start_wanted", payload: {} },
@@ -750,28 +756,27 @@ describe("Stop and Start", () => {
 
   it("is not drawn with no timetable loaded", async () => {
     const { controls } = await standing(null);
-    expect(labels(controls)).toEqual([]);
-    expect(part(controls, ".stop-start")).toBeNull();
+    expect(shown(controls)).toBeNull();
   });
 
-  it("keeps Stop after a press until the row changes", async () => {
+  it("keeps pause after a press until the row changes", async () => {
     const { shell, controls } = await standing(row({ phase: "running" }));
     part(controls, ".stop-start")!.click();
     await settled(shell);
-    expect(labels(controls)).toEqual(["Stop"]);
+    expect(shown(controls)).toEqual(PAUSE);
 
     await said(shell, TIMETABLE, row(STOPPED));
-    expect(labels(controls)).toEqual(["Start"]);
+    expect(shown(controls)).toEqual(PLAY);
   });
 
-  it("keeps Start after a press until the row changes", async () => {
+  it("keeps play after a press until the row changes", async () => {
     const { shell, controls } = await standing(row(STOPPED));
     part(controls, ".stop-start")!.click();
     await settled(shell);
-    expect(labels(controls)).toEqual(["Start"]);
+    expect(shown(controls)).toEqual(PLAY);
 
     await said(shell, TIMETABLE, row({ phase: "running" }));
-    expect(labels(controls)).toEqual(["Stop"]);
+    expect(shown(controls)).toEqual(PAUSE);
   });
 });
 
