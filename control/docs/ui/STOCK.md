@@ -509,11 +509,12 @@ leaves the record as it was. Nothing stands there for a decoder with no
 action since `curves` last built the railroad.
 
 The buttons are disabled while any decoder's action is running, *A decoder
-action is running.*, since `curves` runs one at a time. They are disabled
-too where `curves` has no curve row for the address, *The running railroad
-has no locomotive at address 460.*: a car added or given its address here is
-not in the running railroad until the roster is saved and the railroad
-built. The reason stands beside each button shown. A row left `running` by
+action is running.*, since `curves` runs one at a time. The reason stands
+beside each button shown. A car added or given its address here needs no
+build: a press at an address `curves` has not got reads the roster again. A
+press for a car whose address is not saved yet ends *Setup on the
+programming track: failed*, with *no locomotive at address 460 in the
+roster* under it. A row left `running` by
 an app that stopped goes when the railroad is next built.
 The order of a whole setup is in the [owner's guide](../OWNER.md#decoder-setup).
 
@@ -1092,8 +1093,8 @@ band's edges and by a car's own maximum speed, *Set up the decoder first.* in
 place of Adjust top speed, the make by name and the choice of makes before
 and after the makes row, the press each button sends up with and without a
 make chosen, the two buttons and no other, the buttons disabled with the
-reason beside each with no curve row and while a decoder action runs, Adjust
-top speed alone disabled with no estimate, the setup row's state and detail
+reason beside each while a decoder action runs, Set up decoder enabled with
+no curve row, Adjust top speed alone disabled with no estimate, the setup row's state and detail
 under the button of its action, the record read again when a row turns
 `done`, and a make that stays chosen after a failed setup.
 `ui/test/decoder-setup.test.ts` reads the two rows with no DOM.
