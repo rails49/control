@@ -204,9 +204,8 @@ def _train(
     authored: a train stating `length` would be two ways to know one length,
     which is the field that rots, so it is refused.
 
-    **An empty `cars` list names no cars** and is refused in the same words as
-    a train with no `cars` key: a train is the cars it is made up of, and one
-    of none would be a train of no length on every run view (#412).
+    `cars` is required and may be an empty list: a train with no cars holds a
+    block and is never driven (#2122).
 
     `colour` is required and is one of `Colour`.
 
@@ -227,8 +226,6 @@ def _train(
 
     if not isinstance(spec["cars"], list):
         raise TypeError(f"{where}: cars must be a list, head first")
-    if not spec["cars"]:
-        raise ValueError(f"{where}: names no cars")
     ordered = [
         _coupled(entry, cars, catalogue, where)
         for entry in cast(list[Any], spec["cars"])
