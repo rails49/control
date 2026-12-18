@@ -123,6 +123,7 @@ from tc49.lib.payload import (
     desired_speed,
     detected,
     driving,
+    gesture,
     grant,
     granted_aspect,
     kept_allocation,
@@ -1671,6 +1672,11 @@ class Record:
             rid, train = readable_id(payload), named_train(payload)
             if rid is not None and train is not None:
                 self.submitted[rid] = train
+            # A join's last move can be granted before an allocation lists
+            # the join: its train already stands in the block before.
+            wanted = gesture(payload)
+            if rid is not None and wanted is not None and wanted.join is not None:
+                self.joins[rid] = wanted.join
         elif topic in ENDED:
             rid = readable_id(payload)
             if topic == REQUEST_COMPLETED and (
@@ -3378,9 +3384,10 @@ def adr_0080_placed_into_a_free_block(
     and the block it stands in (#1440). Nor is another train's residue
     (#2153), nor the lock or the route of a train marked split in that
     block: the block passes to the new train (#2128). Nor is the block a
-    join's route ends in a claim on the train the join names, which holds
-    it (#2132). Nor is the block of a train joined: `train_joined` passes
-    it to the joining train (#2135)."""
+    join's route ends in a claim: the train the join names holds it (#2132),
+    and another train is placed there only as that train leaves it, which
+    ends the join (#2140). Nor is the block of a train joined:
+    `train_joined` passes it to the joining train (#2135)."""
     placed = placement(payload) if topic == TRAIN_PLACED else None
     if placed is None or placed.block is None:
         return []
@@ -3398,7 +3405,7 @@ def adr_0080_placed_into_a_free_block(
         mover = record.requests.get(rid)
         if mover is None or mover == train or record.split.get(mover) == block:
             continue
-        if block == route[-1] and record.joins.get(rid) == train:
+        if block == route[-1] and rid in record.joins:
             continue
         if block in route[record.standing.get(rid, 0) :: 2]:
             lines.append(f"{train} placed into {block}, on the route of {rid}")
@@ -3562,7 +3569,8 @@ def adr_0093_aspects_along_the_locks(
     transits `state/set` lists (#1425), and none out of a block out of use or
     disputed (#1496); a train refused its next move lights nothing (#1160);
     the exit of the block before shows `caution` while a join's last move is
-    granted, and nothing else of that train's route is lit (#2134);
+    granted and `state/set` lists its transit, and nothing else of that
+    train's route is lit (#2134, #2140);
     every other end shows `stop`
     ([ADR-0093](../../../docs/adr/0093-every-signal-along-a-trains-locked-blocks-shows-its-aspect-and-a-passed-signal-shows-stop.md)).
     A history invariant because the record says which blocks are disputed, and
@@ -3589,12 +3597,9 @@ def adr_0093_aspects_along_the_locks(
         if journey.refused:
             continue
         if journey.join_granted:
-            ends = transit_ends(
-                view.layout,
-                journey.blocks[journey.standing],
-                journey.transits[journey.standing],
-            )
-            if ends is not None:
+            transit = journey.transits[journey.standing]
+            ends = transit_ends(view.layout, journey.blocks[journey.standing], transit)
+            if ends is not None and transit in listed:
                 expected[ends[0]] = str(Aspect.CAUTION)
             continue
         held = frozenset(journey.transits)

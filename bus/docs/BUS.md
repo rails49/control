@@ -1774,7 +1774,8 @@ payload is read defensively, and one that fails the read is dropped.
   crossing the last transit
   ([#2134](https://github.com/rails49/rails49/issues/2134)).
   While the railroad runs without sensors the launch locks the whole route
-  but the held block, the last transit included, and `arrival_wanted` for
+  but the held block, the last transit included, once no other train holds
+  that transit or one that conflicts with it, and `arrival_wanted` for
   the join ends it as "joined". From the join's admission to its end the train named is
   granted no move, and its own requests wait with nothing published for
   them. A placement of that train in another block, or its removal, cancels
@@ -2017,8 +2018,10 @@ payload is read defensively, and one that fails the read is dropped.
   ([control's control's ADR-0078](../../control/docs/adr/0078-power-is-on-draining-or-off-and-replaces-go-and-hold.md)).
 - `tc49/dispatch/state/aspects` — `aspects`: map of signalled block end to
   aspect. An end nothing ever leaves does not appear. The exit of the block
-  before shows `caution` while a join's last move is granted
-  ([#2134](https://github.com/rails49/rails49/issues/2134)).
+  before shows `caution` while a join's last move is granted and
+  `tc49/layout/state/set` lists its transit
+  ([#2134](https://github.com/rails49/rails49/issues/2134),
+  [#2140](https://github.com/rails49/rails49/issues/2140)).
 - `tc49/dispatch/state/disputed` — `blocks`: sorted list of blocks with a
   sensor whose `occupied` reading no train explained when it came, computed at
   every power value

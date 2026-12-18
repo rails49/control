@@ -65,6 +65,7 @@ from tests.layout.railroad import (
 DEVICE_POINT = "tc49/layout/state/device/point"
 ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 MOVE_GRANTED = "tc49/dispatch/move_granted"
+REQUEST_WANTED = "tc49/schedule/request_wanted"
 
 NEVER_SILENT_S = 1e9
 """Longer than any run here: nothing repeats a report, so a shorter silence would
@@ -685,6 +686,33 @@ def test_on_pressing_off_while_a_far_report_has_not_stood() -> None:
     bus, _app, _clock = assembled()
     far_report_before_the_request(bus)
     press(bus, POWER_WANTED, {"power": "off"})
+
+
+def test_on_a_point_reporting_wrong_under_a_joins_last_move() -> None:
+    """`single` in up_w is dropped on up_e to join `freight_1`, with point
+    12 reporting `closed`, and is granted its last move at once. 12 then
+    reports `thrown`. up_w.B kept `caution` over points that no longer lie
+    for the move (#2140). Found by the state machine below. It shows `stop`
+    until 12 reports `closed` again."""
+    bus, _app, _clock = assembled()
+    press(bus, DRIVING_WANTED, {"driving": AUTOMATIC})
+    press(
+        bus, "tc49/dispatch/placement_wanted", {"train": "freight_1", "block": "up_e"}
+    )
+    press(bus, "tc49/dispatch/placement_wanted", {"train": "single", "block": "up_w"})
+    press(bus, POWER_WANTED, {"power": "on"})
+    press(bus, DEVICE_TRACK, {"power": "on"})
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    press(
+        bus, REQUEST_WANTED, {"train": "single", "dest": ["up_e"], "join": "freight_1"}
+    )
+    assert aspect(bus, "up_w.B") == "caution"
+
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "thrown"})
+    assert aspect(bus, "up_w.B") == "stop"
+
+    press(bus, f"{DEVICE_POINT}/12", {"addr": "12", "position": "closed"})
+    assert aspect(bus, "up_w.B") == "caution"
 
 
 @settings(deadline=None, stateful_step_count=40)

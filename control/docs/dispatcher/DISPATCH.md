@@ -168,7 +168,9 @@ that changes it sweeps.
   id the dispatcher does not hold, a request still waiting, and any request
   while the setting is off are dropped.
 - **A join** locks its whole route but the held block, the last transit
-  included, and aligns that transit too. "Arrived" for it is "joined", and
+  included, and aligns that transit too. It waits while another train holds
+  that transit or one that conflicts with it
+  ([#2140](https://github.com/rails49/rails49/issues/2140)). "Arrived" for it is "joined", and
   ends it as "joined" ends a join whose last move is granted (*Requests*).
 - **A cancel** ends the run at once: the train occupies its origin alone, the
   rest is released in one `lock_released`, and the request is cancelled
@@ -405,7 +407,8 @@ in, the held block.
 - **The last move** ([#2134](https://github.com/rails49/rails49/issues/2134)).
   Then the last transit is locked to the train and aligned, and once it is
   on `state/set` the move into the held block is granted at `caution`, and
-  `state/aspects` shows `caution` at that signal. It is the one move granted
+  `state/aspects` shows `caution` at that signal while `state/set` lists the
+  transit ([#2140](https://github.com/rails49/rails49/issues/2140)). It is the one move granted
   into a block another train holds or that reads occupied; the held block's
   lock stays with the train named. A held block or block before disputed or
   out of use, a last transit another train holds or that conflicts with one

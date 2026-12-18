@@ -51,6 +51,7 @@ from tests.harness import (
 from tests.invariants import check as check_invariants
 
 ALLOCATION = "tc49/dispatch/state/allocation"
+ARRIVAL_WANTED = "tc49/dispatch/arrival_wanted"
 
 UNMINTED = "nobody-minted-this"
 """A request id no scheduler minted: a stale or forged gesture's."""
@@ -167,6 +168,131 @@ def test_on_a_drag_by_sensors_for_a_train_left_crossing() -> None:
     [rejected] = events(assembly.trace, "request_rejected")
     assert (rejected["id"], rejected["reason"]) == (minted[-1], "crossing")
     assert events(assembly.trace, "move_granted", rid=minted[-1]) == []
+
+
+def facing_pair() -> tuple[Assembly, list[str]]:
+    """`t1` in east and `t2` in west on `facing-pair`, with a store."""
+    layout_id = "facing-pair"
+    return assembled(
+        LAYOUTS[layout_id],
+        ROSTERS[layout_id],
+        {"t1": TrainSpec("east", "B-to-A"), "t2": TrainSpec("west", "B-to-A")},
+    )
+
+
+JOIN_T1: Payload = {"train": "t2", "dest": ["east"], "join": "t1"}
+
+
+def test_on_joined_with_two_joins_chained_after_it() -> None:
+    """`t2` is dropped on east to join `t1` three times: the first join is
+    granted its last move at once, and the other two are chained after it.
+    "Joined" cancelled the first chained join `no_join` with the one chained
+    after it, and then cancelled that one again, which was no longer listed
+    (#2140). Found by the state machine below."""
+    assembly, minted = facing_pair()
+    for _ in range(3):
+        press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
+
+    press(assembly, ARRIVAL_WANTED, {"id": minted[0]})
+
+    assert assembly.bus.last_values[ALLOCATION]["requests"] == []
+    assert assembly.bus.last_values[ALLOCATION]["trains"] == {"t2": "east"}
+
+
+def test_on_a_join_granted_its_last_move_before_it_was_listed() -> None:
+    """`t1` is dropped on west to join `t2` and placed back in east, which
+    ends that join. `t2` is then dropped on east to join `t1`: it stands in
+    the block before, so its last move is granted before any allocation
+    lists the join. The invariants knew a join only from the allocation, took
+    the move for one the readings end, and read `moving: false` as a breach
+    (#2140). Found by the state machine below."""
+    assembly, minted = facing_pair()
+    press(
+        assembly,
+        "tc49/schedule/request_wanted",
+        {"train": "t1", "dest": ["west"], "join": "t2"},
+    )
+    press(assembly, "tc49/dispatch/placement_wanted", {"train": "t1", "block": "east"})
+
+    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
+
+    [row] = assembly.bus.last_values[ALLOCATION]["requests"]
+    assert (row["id"], row["join_granted"]) == (minted[-1], True)
+
+
+def test_on_a_join_launched_without_sensors_onto_another_trains_transit() -> None:
+    """`t2` is dropped on east to join `t1` and granted its last move. The
+    setting goes on, which ends that join and leaves `t2` on the transit, and
+    `t2` is dropped on east again, which the setting going off and on again
+    ends. `t1` is then dropped on west to join `t2`. The launch locked the
+    last transit without asking whether it was free, and took it from `t2`,
+    which is on it (#2140). Found by the state machine below. The join now
+    waits."""
+    assembly, minted = facing_pair()
+    setting = "tc49/layout/settings_wanted"
+    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
+    press(assembly, setting, {"without_sensors": True})
+    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
+    press(assembly, setting, {"without_sensors": False})
+    press(assembly, setting, {"without_sensors": True})
+
+    press(
+        assembly,
+        "tc49/schedule/request_wanted",
+        {"train": "t1", "dest": ["west"], "join": "t2"},
+    )
+
+    [refused] = events(assembly.trace, "grant_refused", rid=minted[-1])
+    assert refused["obstacles"] == [{"resource": "gap.east_A__west_B", "holder": "t2"}]
+    assert assembly.bus.last_values[ALLOCATION]["locks"]["gap.east_A__west_B"] == "t2"
+
+
+def test_on_removing_a_marked_train_a_join_names() -> None:
+    """`t2` is dropped on east to join `t1` and granted its last move, and
+    `t1` is marked split and removed. The block passes to `t1 cars` while it
+    is still the end of `t2`'s join, which is cancelled `no_join` after. The
+    invariants took the end of a join for a claim of its train (#2140).
+    Found by the state machine below."""
+    assembly, minted = facing_pair()
+    press(assembly, "tc49/schedule/request_wanted", JOIN_T1)
+    press(assembly, "tc49/dispatch/split_wanted", {"train": "t1", "split": True})
+
+    press(assembly, "tc49/dispatch/placement_wanted", {"train": "t1", "block": None})
+
+    [cancelled] = events(assembly.trace, "request_cancelled", rid=minted[0])
+    assert cancelled["reason"] == "no_join"
+    assert assembly.bus.last_values[ALLOCATION]["trains"]["t1 cars"] == "east"
+
+
+def test_on_joined_with_another_join_naming_the_same_train() -> None:
+    """On `single-track-meet`, `t1` in east_1 and `t2` in east_2 are both
+    dropped on e_main to join `t3`. `t1` is granted its last move and said
+    to have joined. `t1` is placed in e_main while it is still the end of
+    `t2`'s join, which is cancelled `no_join` after. The invariants took the
+    end of a join for a claim of its train (#2140). Found by the state
+    machine below."""
+    layout_id = "single-track-meet"
+    assembly, minted = assembled(
+        LAYOUTS[layout_id],
+        ROSTERS[layout_id],
+        {
+            "t1": TrainSpec("east_1", "B-to-A"),
+            "t2": TrainSpec("east_2", "B-to-A"),
+            "t3": TrainSpec("e_main", "B-to-A"),
+        },
+    )
+    for train in ("t1", "t2"):
+        press(
+            assembly,
+            "tc49/schedule/request_wanted",
+            {"train": train, "dest": ["e_main"], "join": "t3"},
+        )
+
+    press(assembly, ARRIVAL_WANTED, {"id": minted[0]})
+
+    [cancelled] = events(assembly.trace, "request_cancelled", rid=minted[1])
+    assert cancelled["reason"] == "no_join"
+    assert assembly.bus.last_values[ALLOCATION]["trains"]["t1"] == "e_main"
 
 
 @settings(deadline=None, stateful_step_count=40)
