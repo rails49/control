@@ -877,7 +877,7 @@ class Dispatcher:
         placement: dict[str, str],
         strategy: LockingStrategy,
         reread: Callable[[], Roster | None] | None = None,
-        add_train: Callable[[str], None] | None = None,
+        add_train: Callable[[str, Callable[[], bool]], None] | None = None,
     ) -> None:
         """The railroad's `roster` is the stock: every train it owns, whether
         anything places it or not. `placement` is train to block, and it is
@@ -896,9 +896,9 @@ class Dispatcher:
         passes none: its stock is the scenario's and nothing changes it.
 
         `add_train` asks the store to add a train with no cars to the
-        railroad's roster, for a split (`_take`). It may wait on a store that
-        does not answer, so it runs on a thread of its own. None asks
-        nothing, which is the bench's.
+        railroad's roster, for a split (`_take`), while the predicate it is
+        handed holds. It may wait on a store that does not answer, so it runs
+        on a thread of its own. None asks nothing, which is the bench's.
 
         Where the bus holds a kept `state/allocation` row, each request it
         lists is cancelled `revoked`, in the row's order, after the standing
@@ -912,6 +912,8 @@ class Dispatcher:
         self._whole = FullRoute(layout, strategy.k)
         self._reread = reread
         self._add_train = add_train
+        # The trains a split made whose store add is still wanted.
+        self._adds: set[str] = set()
         # train -> each transit locked to it whose `align` waits (`_locked`).
         self._waiting: dict[str, list[Waiting]] = {}
         # The last picture, where the bus binding held one across a restart:
@@ -1725,7 +1727,8 @@ class Dispatcher:
         """The name of a new train with no cars, for the cars `train` leaves:
         `<train> cars`, then `<train> cars (2)` and on, the first that no
         train the dispatcher knows has. It joins the dispatcher's roster
-        with length 0, and the store is asked to add it (`add_train`)."""
+        with length 0, and the store is asked to add it (`add_train`) for as
+        long as it is in `_adds`."""
         roster = self._state.roster
         name, n = f"{train} cars", 1
         while name in roster:
@@ -1735,8 +1738,12 @@ class Dispatcher:
         self._priority[name] = (1, 0)
         self._carless.add(name)
         if self._add_train is not None:
+            self._adds.add(name)
             threading.Thread(
-                target=self._add_train, args=(name,), name="add-train", daemon=True
+                target=self._add_train,
+                args=(name, lambda: name in self._adds),
+                name="add-train",
+                daemon=True,
             ).start()
         return name
 
