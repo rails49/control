@@ -91,7 +91,7 @@ and a roster is not. A roster arriving without a car is that car removed, so
 removing one needs no verb. The one verb is the dispatcher's: at a split it
 posts a name to `/rosters/<name>/trains`, and the store adds a train of that
 name with no cars, wearing the colour the fewest of the roster's trains wear,
-the first in `Colour`'s order of those (#2124). A name the roster has already
+the first in `Colour`'s order of those. A name the roster has already
 is no change. The answer is the roster document.
 
 `/rosters/<name>/trains` is the run views': a run is built from a railroad, and
@@ -736,7 +736,7 @@ def _trains(roster: Roster) -> dict[str, Any]:
 
 def _post_train(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
     """A train with no cars added to railroad `name`'s roster, answered with
-    the roster document (#2124). The dispatcher's, at a split."""
+    the roster document. The dispatcher's, at a split."""
     train = cast(dict[str, Any], body).get("name") if isinstance(body, dict) else None
     if not isinstance(train, str) or not train:
         return 400, {"error": "a train needs a name"}
@@ -764,8 +764,8 @@ def _put_roster(store: AssetStore, backup: Backup, name: str, body: Any) -> Resp
 
 
 def _join(store: AssetStore, backup: Backup, name: str, body: Any) -> Response:
-    """One train joined into another, carried out on the store's own copy
-    (#2125). The dispatcher calls it at "joined".
+    """One train joined into another, carried out on the store's own copy.
+    The dispatcher calls it at "joined".
 
     The joined train's cars go on the list of the train that stays, at the
     ends the body names (`joined_cars`), and the joined train is deleted. The

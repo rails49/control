@@ -739,7 +739,7 @@ export class Stock {
   /**
    * What stops the roster being saved, or `null` where nothing does: a
    * function listed twice or with no name. A train with nothing in it is
-   * saved like any other (#2123).
+   * saved like any other.
    */
   stopsSaving(): string | null {
     for (const key of this.rows.keys()) {

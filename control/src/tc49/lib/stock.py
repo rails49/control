@@ -171,7 +171,7 @@ def joined_cars(
     joined_end: str,
 ) -> list[dict[str, Any]]:
     """The car entries of a train after another is joined into it, as a
-    roster document writes them (#2125).
+    roster document writes them.
 
     `end` is the end of the train that stays that met the other train, and
     `joined_end` the end of the train joined that met it, each `head` or
@@ -245,7 +245,7 @@ def _train(
     which is the field that rots, so it is refused.
 
     `cars` is required and may be an empty list: a train with no cars holds a
-    block and is never driven (#2122).
+    block and is never driven.
 
     `colour` is required and is one of `Colour`.
 

@@ -27,9 +27,9 @@ class Reason(StrEnum):
     """Why the dispatcher rejected a request outright rather than queuing it,
     in the order admission reaches them: the payload could not be read as a
     request at all, it names a train the railroad does not have, it names a
-    train that lists no cars, which holds a block and cannot move (#2126), it
+    train that lists no cars, which holds a block and cannot move, it
     names a train to join that does not stand in its destination block with
-    no move outstanding (#2132), it names track the railroad does not have,
+    no move outstanding, it names track the railroad does not have,
     it names a via while the railroad runs without sensors, it names a train
     that is known but off the layout, it names a train listed crossing with
     no request of its own while the railroad runs by its sensors (#1326), it

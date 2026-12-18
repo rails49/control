@@ -34,7 +34,7 @@
  *   underway row where the list is arrivable (#1323), then the cancel, off
  *   while a cancel is held. A join's row says "joined" in place of
  *   "arrived", and from its last move's grant shows "joined" alone, arrivable
- *   or not (#2138). Both say `arrived` with the request's id. Then on a row
+ *   or not. Both say `arrived` with the request's id. Then on a row
  *   with an entry the trash icon,
  *   "Delete entry" as its tooltip and its accessible name. A press on any of
  *   them does not reach the row, so it picks nothing up.

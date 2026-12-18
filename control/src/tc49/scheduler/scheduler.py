@@ -422,7 +422,7 @@ class Scheduler:
         submitted (`_drag`), and told to the release rule, which adds it to
         the loaded timetable as an entry where that records (#1352). A
         gesture that names a train to join is not told: a timetable records
-        no join (#2133)."""
+        no join."""
         wanted = gesture(payload)
         if wanted is None:
             return
@@ -778,8 +778,7 @@ class Scheduler:
         `_across` applied to each transit of the route in turn, from the
         facing held (#1317), and from the block of the route it names. A
         join's moves are granted and taken up as far as the block before, so
-        its facing names that block, and only its last transit is carried
-        (#2135).
+        its facing names that block, and only its last transit is carried.
 
         Only where that facing does not already name the route's last block.
         Where it does, the moves were granted and taken up one by one, and

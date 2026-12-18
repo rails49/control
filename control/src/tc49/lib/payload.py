@@ -194,7 +194,7 @@ class Gesture:
 def gesture(payload: object) -> Gesture | None:
     """The gesture the payload names, or None where it names none. A via item
     is one block or end, or a non-empty list of them. A `join` that is not a
-    non-empty train name names none (#2133)."""
+    non-empty train name names none."""
     if not isinstance(payload, dict):
         return None
     stated = cast(dict[str, object], payload)
@@ -1236,7 +1236,7 @@ def split_wanted(payload: object) -> SplitWanted | None:
 
 @dataclass(frozen=True)
 class TrainJoined:
-    """What a `train_joined` event states (#2135): `train`, the joining
+    """What a `train_joined` event states: `train`, the joining
     train, took `block`, and `joined`, the train it joined, is gone."""
 
     train: str
@@ -1262,7 +1262,7 @@ class Command:
     last of the route of the train's request, so that the request ends with
     this move (#1681). It states no speed: `layout` works out every speed
     itself (#1659, #1664). `join`: the move is the last of a join, which a
-    person drives (#2130)."""
+    person drives."""
 
     train: str
     connection: str

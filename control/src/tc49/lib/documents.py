@@ -33,8 +33,8 @@ a person sets them (`put_settings`, #1126), and the installation's when a
 person sets those (`put_installation`, #1132). The scheduler reads, writes
 and deletes a railroad's timetables (`timetable`, `put_timetable`,
 `delete_timetable`, #1345). The dispatcher adds a train with no cars to a
-railroad's roster at a split (`add_train`, #2124), and joins one train into
-another at "joined" (`join`, #2135). The `curves` app reads
+railroad's roster at a split (`add_train`), and joins one train into
+another at "joined" (`join`). The `curves` app reads
 every decoder, adds a measurement at each timed pass and puts a decoder's
 whole record at decoder setup (`decoders`, `add_measurement`, `put_decoder`, #1476,
 rails49/.github#116).
@@ -141,7 +141,7 @@ class Documents:
         once: bool = False,
     ) -> dict[str, Any]:
         """Join train `joined` into `train` on railroad `name`'s roster, and
-        the roster document the store answers (#2125). `end` and `joined_end`
+        the roster document the store answers. `end` and `joined_end`
         are the ends of each that met the other, `head` or `rear`.
 
         `once` makes one attempt, as `roster` does: a store that does not
@@ -184,10 +184,9 @@ class Documents:
         self, railroad: str, name: str, wanted: Callable[[], bool] = lambda: True
     ) -> None:
         """Add a train called `name` with no cars to `railroad`'s roster,
-        where it has none of that name (#2124). Waited for until the store
+        where it has none of that name. Waited for until the store
         answers, as `add_measurement` is, while `wanted()` holds: an add
-        no longer wanted when it would be sent again is a `ConnectionError`
-        (#2135)."""
+        no longer wanted when it would be sent again is a `ConnectionError`."""
         self._asked(
             ("rosters", railroad, "trains"), "POST", {"name": name}, wanted=wanted
         )
@@ -381,7 +380,7 @@ def adding_train(
     documents: Documents, railroad: str, log: Callable[[str], None]
 ) -> Callable[[str, Callable[[], bool]], None]:
     """How the dispatcher asks the store to add a train with no cars to
-    `railroad`'s roster, for a split (#2128). It waits for a store that does
+    `railroad`'s roster, for a split. It waits for a store that does
     not answer while the add is `wanted`, so the dispatcher calls it on a
     thread of its own. A request the store refuses, and one no longer
     wanted, is said on `log`."""
@@ -400,7 +399,7 @@ def joining_trains(
 ) -> Callable[[str, str, str, str], bool]:
     """How the dispatcher asks the store to join train `joined` into `train`
     on `railroad`'s roster at "joined", naming the end of each that met the
-    other (#2135). One attempt, on the bus loop's own thread. Whether the
+    other. One attempt, on the bus loop's own thread. Whether the
     store joined them: a store that does not answer, or a join it refuses, is
     False and said on `log`."""
 
