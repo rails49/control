@@ -304,7 +304,8 @@ class Drawing:
 
     def explain(self) -> dict[str, Any]:
         """Why the layout is what it is: the way each transit takes, and for
-        each pair that cannot run together, the symbols they share.
+        each pair a shared symbol stops running together, those symbols. A
+        pair that only a shared address stops is not listed.
 
         Derivation computes both and keeps neither, the layout having nowhere
         to put them. A list of exclusive pairs states the outcome; naming the
@@ -410,12 +411,12 @@ class Drawing:
                 "addr": addr,
                 "transits": [name],
                 "positions": {
-                    position: sorted(at[position]) for position in sorted(at)
+                    position: sorted(points) for position, points in sorted(at.items())
                 },
             }
             for connection, named in sorted(grouped.items())
             for name in sorted(named)
-            for addr, at in sorted(self._wanted(named[name][1]).items())
+            for addr, at in sorted(self._points_wanted(named[name][1]).items())
             if len(at) > 1
         ]
 
@@ -801,11 +802,11 @@ class Drawing:
         """Whether two trains may hold the two ways at once: they share no
         blocking symbol and together want no address in two positions."""
         return not self._blocking(one, two) and all(
-            len(at) == 1 for at in self._wanted(one + two).values()
+            len(at) == 1 for at in self._points_wanted(one + two).values()
         )
 
-    def _wanted(self, used: tuple[Use, ...]) -> dict[str, dict[str, set[str]]]:
-        """For each address `used` passes, the points wanted in each position."""
+    def _points_wanted(self, used: tuple[Use, ...]) -> dict[str, dict[str, set[str]]]:
+        """For each address `used` passes, the points wanted at each position."""
         wanted: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
         for symbol, local in used:
             points = self.symbols[symbol]
@@ -842,18 +843,14 @@ class Drawing:
         noise. Where they want opposite positions both survive, and
         `motor_faults` is what reports it.
         """
-        wanted: set[tuple[str, str]] = set()
-        for symbol, local in used:
-            points = self.symbols[symbol]
-            if points.addr and points.kind in POSITIONS:
-                wanted.add((points.addr, POSITIONS[points.kind][local]))
         return [
             {
                 "addr": addr,
                 "position": position,
                 **({"reported": True} if addr in self.reported else {}),
             }
-            for addr, position in sorted(wanted)
+            for addr, at in sorted(self._points_wanted(used).items())
+            for position in sorted(at)
         ]
 
     def _transit_name(
