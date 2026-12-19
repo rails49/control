@@ -28,6 +28,12 @@ Camera-based track occupancy detection for model railroads: photographs of a lay
 A clone of the corpus repository that a box's occupancy service keeps for review and serves beside the box's own archive. See [docs/UI.md § Review lists the box's copy of the corpus](docs/UI.md#review-lists-the-boxs-copy-of-the-corpus-463).
 _Avoid_: local corpus, corpus clone
 
+**Review fix**:
+A change in the box's copy of the corpus that the corpus does not hold yet: a file added, changed or deleted. See [service/LIVE.md § The changes in the copy](service/LIVE.md#the-changes-in-the-copy).
+
+**Submission**:
+`r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
+
 **Corpus rule**:
 `r49`'s word, owned by its [GLOSSARY.md](https://github.com/rails49/r49/blob/main/GLOSSARY.md).
 
