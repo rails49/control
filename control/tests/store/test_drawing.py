@@ -933,9 +933,9 @@ def ganged_in_series() -> dict[str, Any]:
     return doc
 
 
-def ganged_across_concurrent() -> dict[str, Any]:
-    """Two ways that may run at once, each crossing a point on address
-    `1`, one straight and one diverging."""
+def ganged_across_two_ways() -> dict[str, Any]:
+    """Two ways that share no symbol, each crossing a point on address `1`,
+    one straight and one diverging."""
     doc = crossover()
     for name, leg, spare in (
         ("up", "straight", "diverging"),
@@ -965,13 +965,26 @@ def test_points_on_one_address_at_odds_in_one_way_are_a_fault() -> None:
     assert len(faults[0]["transits"]) == 1
 
 
-def test_points_on_one_address_at_odds_across_concurrent_ways_are_a_fault() -> None:
-    """Each way is throwable alone; the pair is not, and only the pair is the
-    fault. Declared concurrent is a promise two trains may hold it at once."""
-    faults = Drawing.from_document(ganged_across_concurrent()).review()["motor_faults"]
-    assert [(f["addr"], f["transits"]) for f in faults] == [
-        ("1", ["dn_straight", "up_straight"])
+def test_two_ways_wanting_one_address_in_opposite_positions_conflict() -> None:
+    """The second train's `align` would move the shared point under the first."""
+    derived = derive(ganged_across_two_ways())
+    assert "concurrent" not in derived["connections"]["crossover"]
+    layout = Layout.from_document(derived)
+    assert layout.conflicts("crossover.up_straight", "crossover.dn_straight")
+
+
+def test_two_ways_over_points_on_different_addresses_run_together() -> None:
+    doc = ganged_across_two_ways()
+    doc["symbols"]["swdn"]["addr"] = "2"
+    assert derive(doc)["connections"]["crossover"]["concurrent"] == [
+        ["dn_straight", "up_straight"]
     ]
+
+
+def test_two_ways_at_odds_on_one_address_are_no_fault() -> None:
+    """Each way can be thrown alone, and the layout holds the pair apart."""
+    review = Drawing.from_document(ganged_across_two_ways()).review()
+    assert review["motor_faults"] == []
 
 
 def test_points_on_one_address_agreeing_are_no_fault() -> None:
