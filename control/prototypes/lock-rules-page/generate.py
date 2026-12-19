@@ -1,10 +1,11 @@
-"""PROTOTYPE, throwaway (#2165). Never merged.
+"""PROTOTYPE, throwaway (#2165, extended for #2172). Never merged.
 
 Drives the real lock table (`tc49.dispatcher.table`) and the real
-`Incremental` strategy through six scenarios and records the table after
-each event. The page draws what is recorded here and holds no rule of its
-own. The one rule written here is `Option8`, the release rule of option 8 of
-#2157, fed the same events.
+`Incremental` strategy through seven scenarios and records the table after
+each event. The rule list of #2170 (`rules.Listed`) is fed the same events:
+what today's code locks it keeps, what today's code grants it tells, and
+each reading it judges by its own rules. The page draws what is recorded
+here and holds no rule of its own.
 
 Run in `control/`:
 
@@ -15,9 +16,12 @@ It writes `index.html` beside `page.html`.
 
 import json
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import sweep
+from rules import Listed
 
 import tc49.dispatcher.table as T
 from tc49.dispatcher import locking
@@ -83,43 +87,6 @@ class Stock:
 
     def covers(self, pos: float) -> bool:
         return min(self.head, self.tail) <= pos <= max(self.head, self.tail)
-
-
-# -- option 8 of #2157 ---------------------------------------------------------
-
-
-@dataclass
-class Option8:
-    """The release rule of option 8: the train's list, tail to head, and the
-    sensor at each boundary of it. When the sensor at the rearmost boundary
-    reads clear, after this train made it read occupied, everything behind
-    that boundary is released."""
-
-    pieces: list[str] = field(default_factory=list[str])
-    # One per adjacent pair of `pieces`: [sensor, made occupied, passed].
-    boundaries: list[list[Any]] = field(default_factory=list[list[Any]])
-
-    def placed(self, block: str) -> None:
-        self.pieces, self.boundaries = [block], []
-
-    def extended(self, piece: str, sensor: str, occupied: bool) -> None:
-        """`piece` joins the head of the list; `sensor` is the boundary
-        between it and the piece before."""
-        self.pieces.append(piece)
-        self.boundaries.append([sensor, occupied, False])
-
-    def reading(self, sensor: str, occupied: bool) -> list[str]:
-        for boundary in self.boundaries:
-            if boundary[0] == sensor:
-                if occupied:
-                    boundary[1] = True
-                elif boundary[1]:
-                    boundary[2] = True
-        released: list[str] = []
-        while self.boundaries and self.boundaries[0][2]:
-            released.append(self.pieces.pop(0))
-            self.boundaries.pop(0)
-        return released
 
 
 # -- safe(), with its working written down ------------------------------------
@@ -219,7 +186,6 @@ class Sim:
         strip: Strip,
         lengths: dict[str, int],
         labels: dict[str, str],
-        option8: bool = False,
     ) -> None:
         self.layout = layout
         self.strip = strip
@@ -232,8 +198,9 @@ class Sim:
         self.stock: dict[str, Stock] = {}
         self.levels: dict[str, bool] = {}
         self.frames: list[dict[str, Any]] = []
-        self.o8: dict[str, Option8] | None = {} if option8 else None
-        self.o8_released: list[str] = []
+        self.listed = Listed()
+        self.said: list[str] = []  # what the rule list did at this event
+        self.sensor_at = {pos: name for name, pos in strip.sensors.items()}
         self.checks: list[dict[str, Any]] = []
         self.taken: list[tuple[str, T.Following, Any]] = []
         self.count = 0
@@ -245,6 +212,63 @@ class Sim:
 
     def names(self, resources: Any) -> str:
         return ", ".join(self.name(r) for r in resources)
+
+    # the rule list, fed the same events --------------------------------------
+
+    def edges(self, piece: str, d: int) -> tuple[str, str]:
+        """The sensor behind `piece` and the one ahead of it, the way d."""
+        at = next(p for p in self.strip.pieces if p.id == piece)
+        lo, hi = self.sensor_at[at.start], self.sensor_at[at.end]
+        return (lo, hi) if d > 0 else (hi, lo)
+
+    def list_keep(self, train: str, effects: list[Any]) -> None:
+        """What today's code locked for `train` is kept for it."""
+        order = {p.id: i for i, p in enumerate(self.strip.pieces)}
+        new = [
+            resource
+            for effect in effects
+            if isinstance(effect, T.Granted) and effect.train == train
+            for resource in effect.resources
+            if resource not in self.listed.chains[train].pieces
+        ]
+        if new:
+            self.said.append(f"Kept for {train}: {self.names(new)} (rule 1).")
+        if train not in self.stock:  # a train the strip does not draw
+            chain = self.listed.chains[train]
+            chain.pieces += new
+            chain.sensors += [f"{piece}?" for piece in new]
+        else:
+            d = self.stock[train].direction
+            for piece in sorted(new, key=lambda r: d * order[r]):
+                behind, ahead = self.edges(piece, d)
+                self.listed.keep(train, piece, ahead, behind)
+
+    def list_shown(self, train: str) -> str:
+        chain = self.listed.chains[train]
+        if chain.void:
+            return ""
+        return chain.sensors[chain.reached]
+
+    def turn(self, train: str) -> None:
+        """The train is told to reverse: its old tail is its nose."""
+        stock = self.stock[train]
+        stock.head, stock.direction = stock.tail, -stock.direction
+        self.listed.turn(train, self.levels)
+        self.said.append(
+            f"{train} is told to reverse. Rule 15: nothing shown of its nose "
+            "counts, and the sensor behind its new tail counts as passed."
+        )
+        self.say_under(train)
+
+    def say_under(self, train: str) -> None:
+        chain = self.listed.chains[train]
+        if chain.under:
+            due = chain.sensors[len(chain.under) + 1 :][:1]
+            self.said.append(
+                f"Rule 16: taken as under the train, reading occupied in a run "
+                f"from the tail: {', '.join(sorted(chain.under))}."
+                + (f" The nose is due next at {due[0]}." if due else "")
+            )
 
     # the rails ---------------------------------------------------------------
 
@@ -265,10 +289,13 @@ class Sim:
 
     def place(self, train: str, block: str, note: str = "") -> None:
         before = self.table
+        assert self.table.free(block, train), (block, train)
         self.table, effects = T.placing(self.table, train, block)
-        if self.o8 is not None:
-            self.o8[train] = Option8()
-            self.o8[train].placed(block)
+        opened = self.listed.rule_8_placed(train, block, (f"{block}.A", f"{block}.B"))
+        self.said.append(
+            f"Rule 8: {block} is kept for {train}."
+            + (f" {self.names(opened)} opens." if opened else "")
+        )
         self.frame("person", f"{train} is placed in {block}", before, effects, note)
 
     def request(
@@ -287,6 +314,7 @@ class Sim:
             )
             self.requests[train] = req
             title = f"{wanted}: route committed"
+            self.list_keep(train, effects)
         else:
             assert result is not None
             effects = []
@@ -298,6 +326,17 @@ class Sim:
                 + (f" held by {obstacle['holder']}. " if obstacle["holder"] else ". ")
                 + note
             )
+            into = block_of(arrival)
+            reads = [
+                sensor
+                for sensor in (f"{into}.A", f"{into}.B")
+                if self.levels.get(sensor, False)
+            ]
+            if reads:
+                self.said.append(
+                    f"Rule 4: no train is told into {into} while "
+                    f"{' or '.join(reads)} reads occupied."
+                )
         if show:
             self.frame("dispatcher", title, before, effects, note)
         return isinstance(result, Launched)
@@ -308,11 +347,17 @@ class Sim:
         move = self.strategy.grant(train, self.view)
         assert isinstance(move, Move), move
         self.table, effects = T.granting(self.table, train, move)
-        if self.o8 is not None:
-            exit_sensor = self.table.following[train][-1].exit
-            self.o8[train].extended(
-                move.transit, exit_sensor, self.levels.get(exit_sensor, False)
+        self.list_keep(train, effects)
+        fresh = self.listed.chains[train].placed
+        self.listed.tell(train, move.into, self.levels)
+        self.said.append(f"{train} is told it may run into {move.into} (rule 2).")
+        if fresh:
+            self.said.append(
+                "Rule 15: the first telling after a placement. Nothing is shown "
+                "of the nose, and the block's sensor behind the train counts as "
+                "passed."
             )
+            self.say_under(train)
         if show:
             self.frame(
                 "dispatcher",
@@ -329,6 +374,7 @@ class Sim:
         if not ahead:
             return
         self.table, effects = T.locking(self.table, train, ahead)
+        self.list_keep(train, effects)
         if show:
             self.frame(
                 "dispatcher",
@@ -348,18 +394,17 @@ class Sim:
         self.table, effects = T.reading(self.table, sensor, occupied)
         self.table, opened = T.opening(self.table)
         effects = [*effects, *opened]
-        o8_released: list[str] = []
-        if self.o8 is not None:
-            for each in self.o8.values():
-                o8_released += each.reading(sensor, occupied)
-            for effect in effects:
-                if isinstance(effect, T.HeadIn):
-                    entry = next(
-                        b.entry
-                        for b in self.table.by_move[effect.train]
-                        if block_of(b.entry) == effect.block
-                    )
-                    self.o8[effect.train].extended(effect.block, entry, True)
+        shown = {train: self.list_shown(train) for train in self.listed.chains}
+        opened = self.listed.reading(sensor, occupied, self.levels)
+        for train in self.listed.chains:
+            if self.list_shown(train) != shown[train]:
+                self.said.append(f"Rule 9: the nose of {train} is shown at {sensor}.")
+        for each in opened:
+            if each.pieces:
+                self.said.append(
+                    f"The whole of {each.train} is shown beyond a sensor: "
+                    f"{self.names(each.pieces)} opens, by {each.rules}."
+                )
         completed: list[str] = []
         for effect in effects:
             if isinstance(effect, T.MoveEnded):
@@ -383,7 +428,6 @@ class Sim:
             note,
             facts=self.facts(before, sensor, occupied, explained),
             completed=completed,
-            o8_released=o8_released,
         )
 
     def advance(
@@ -430,6 +474,10 @@ class Sim:
             self.table, effects = T.retiring(self.table, train, keep)
             self.requests.pop(train, None)
         self.table, more = T.removing(self.table, train)
+        gone = self.listed.rule_8_removed(train)
+        self.said.append(
+            f"Rule 8: everything kept for {train} opens: {self.names(gone)}."
+        )
         self.frame(
             "person",
             f"{train} is dragged to the roster: taken off the layout",
@@ -669,7 +717,6 @@ class Sim:
         note: str,
         facts: list[str] | None = None,
         completed: list[str] | None = None,
-        o8_released: list[str] | None = None,
     ) -> None:
         table = self.table
         assert not T.broken(table), T.broken(table)
@@ -737,20 +784,35 @@ class Sim:
         if not self.frames:
             frame["effects"] = [l for l in lines if not l.startswith("Dispute")]
         self.checks = []
-        if self.o8 is not None:
-            listed = {
-                piece: train for train, each in self.o8.items() for piece in each.pieces
-            }
-            today = {r for l in table.occupied.values() for r in l}
-            ahead = {r: h for r, h in table.locks.items() if r not in today}
-            frame["o8"] = {
-                "list": {
-                    train: [self.name(p) for p in each.pieces]
-                    for train, each in self.o8.items()
-                },
-                "kept": {**ahead, **listed},
-                "released": [self.name(p) for p in o8_released or []],
-            }
+        before_disputed = self.frames[-1]["list"]["disputed"] if self.frames else []
+        disputed = self.listed.disputed(self.levels)
+        for block in disputed:
+            if block not in before_disputed:
+                self.said.append(
+                    f"Rule 20: a reading in {block} is unexplained. {block} is disputed."
+                )
+        for block in before_disputed:
+            if block not in disputed:
+                self.said.append(f"Rule 20: the dispute of {block} ends.")
+        frame["list"] = {
+            "kept": self.listed.kept(),
+            "ahead": [
+                piece
+                for chain in self.listed.chains.values()
+                for piece in chain.pieces[chain.told :]
+            ],
+            "chains": {
+                train: {
+                    "pieces": [self.name(p) for p in chain.pieces],
+                    "shown": "" if chain.void else chain.sensors[chain.reached],
+                    "under": sorted(chain.under),
+                }
+                for train, chain in self.listed.chains.items()
+            },
+            "disputed": disputed,
+            "said": self.said,
+        }
+        self.said = []
         self.frames.append(frame)
         self.taken = []
 
@@ -775,6 +837,19 @@ def safe_spy(cur: Any, rem: Any, idle: Any, held: Any) -> bool:
         list(idle),
         {t: list(b) for t, b in held.items()},
     )
+    # Rule 6 (#2174): `held` is every block kept for the train besides the one
+    # it is in. Transits are left out here: `rem` does not carry them yet.
+    chains = SIM[-1].listed.chains
+    also = {
+        t: [
+            piece
+            for piece in (chains[t].pieces if t in chains else [])
+            if is_block(piece) and piece != cur[t] and piece not in held[t]
+        ]
+        for t in cur
+    }
+    trace["list_also"] = {t: blocks for t, blocks in also.items() if blocks}
+    trace["list_safe"] = _safe(cur, rem, idle, {t: [*held[t], *also[t]] for t in cur})
     SIM[-1].checks.append(trace)
     return trace["safe"]
 
@@ -943,7 +1018,7 @@ def long_train() -> dict[str, Any]:
             ("A1", "block", 2000, "A1", "A"),
         ]
     )
-    s = sim(station_c(), strip, {"Zug": 1741}, STATION_C, option8=True)
+    s = sim(station_c(), strip, {"Zug": 1741}, STATION_C)
     s.put("Zug", 1830, 1741)
     s.start()
     s.place(
@@ -996,13 +1071,12 @@ def long_train() -> dict[str, Any]:
         5220,
         {
             "C3b.B clear": "16:45:46.8. The tail has left C3b. No record "
-            "expects C3b.B, so today nothing is released. Under option 8 "
-            "C3b.B is the rearmost boundary of the train's list, and C3b is "
-            "released.",
+            "expects C3b.B, so today nothing is released. Under the rule "
+            "list the nose was shown further on, at C3a.B, so C3b opens.",
             "CW.B occupied": "The head is in CW.",
             "C3a.A clear": "16:45:51.2. The tail has left the transit "
-            "C3b–C3a. Again no record expects the sensor. Option 8 releases "
-            "the transit.",
+            "C3b–C3a. Again no record expects the sensor. The rule list "
+            "opens the transit.",
             "C3a.B clear": "The tail has left C3a. The record C3a → CW takes "
             "this one: its exit read occupied at the grant, reads clear now, "
             "and the head is in CW. C3a is released under both rules. C3b and "
@@ -1024,7 +1098,7 @@ def long_train() -> dict[str, Any]:
         7570,
         {
             "CW.B clear": "16:46:35.9. The tail has left the transit C3a–CW. "
-            "No record expects CW.B. Option 8 releases the transit.",
+            "No record expects CW.B. The rule list opens the transit.",
             "A1.A occupied": "The head is in A1.",
             "CW.A clear": "The tail has left CW. The record CW → A1 takes it: "
             "CW is released under both rules.",
@@ -1039,14 +1113,12 @@ def long_train() -> dict[str, Any]:
         "id": "long-train",
         "tab": "#2155",
         "title": "The #2155 run: a 1741 mm train, C3b → C3a → CW → A1",
-        "about": "The run recorded on 2026-12-18. The lower band shows what "
-        "option 8 of #2157 would keep at the same reading. Piece lengths are "
+        "about": "The run recorded on 2026-12-18. Piece lengths are "
         "chosen so the readings come in the order the issue records. They are "
         "not measured, and A1 is drawn long enough to hold the train.",
         "view": "strip",
         "strip": strip.dump(),
         "frames": s.frames,
-        "compare": True,
     }
 
 
@@ -1080,7 +1152,7 @@ def reversal() -> dict[str, Any]:
             "across Y's entry end.",
         },
     )
-    s.stock["t"].head, s.stock["t"].direction = s.stock["t"].tail, -1
+    s.turn("t")
     s.request(
         "t",
         "Y.A",
@@ -1270,6 +1342,84 @@ def residue() -> dict[str, Any]:
     }
 
 
+def yard() -> Layout:
+    """C5 and C6, joined by one transit."""
+    return Layout.from_document(
+        {
+            "layout": "yard",
+            "blocks": {b: {"length": 1000} for b in ("C5", "C6")},
+            "connections": {"j": {"transits": {"t": ["C5.B", "C6.A"]}}},
+        }
+    )
+
+
+YARD = {"j.t": "C5–C6"}
+
+
+def placement() -> dict[str, Any]:
+    strip = Strip(
+        [
+            ("C5", "block", 1000, "C5", "A"),
+            ("j.t", "transit", 300, "C5–C6", ""),
+            ("C6", "block", 1000, "C6", "A"),
+        ]
+    )
+    s = sim(yard(), strip, {"Zug 2": 400, "Köf": 180, "Lok": 200}, YARD)
+    s.put("Zug 2", 2300, 400)
+    s.put("Lok", 700, 200)
+    s.start()
+    s.place("Lok", "C5", "")
+    s.frames.clear()
+    s.said = []
+    s.place(
+        "Zug 2",
+        "C6",
+        "Zug 2 is cars with no loco. A person dragged it into C6. The cars "
+        "stand over C6.B, which reads occupied. A loco, Lok, stands in C5.",
+    )
+    s.remove(
+        "Zug 2",
+        "The person drags Zug 2 back to the roster. The cars stay on the "
+        "rails. Today C6 stays locked to Zug 2 as residue, because C6.B reads "
+        "occupied. Under the rule list everything kept for Zug 2 opens, and "
+        "the reading on C6.B, which no train explains any more, disputes C6.",
+    )
+    s.request(
+        "Lok",
+        "C5.B",
+        "C6.A",
+        "Lok asks to run into C6. Both rule sets refuse it, for different "
+        "reasons. Today the lock table refuses: C6 is locked to Zug 2. Under "
+        "the rule list C6 is open, and rule 4 refuses: no train is told into "
+        "a block while one of its sensors reads occupied.",
+    )
+    s.put("Köf", 1890, 180, -1)
+    s.place(
+        "Köf",
+        "C6",
+        "The person puts the loco Köf on the track in C6, against the cars, "
+        "and drags Köf onto C6. This is the placement of #2153. Today it is "
+        "accepted because another train's residue is free to a placement "
+        "(Table.free), and the lock passes from Zug 2 to Köf. Under the rule "
+        "list C6 is open, so the placement needs no exception. C6 is kept "
+        "for Köf, and a placed train explains every occupied sensor of its "
+        "block, so the dispute ends.",
+    )
+    return {
+        "id": "placement",
+        "tab": "#2153",
+        "title": "The placement of #2153: a train placed where cars were left",
+        "about": "Cars are taken off the roster while they stand over a "
+        "sensor, and a loco is then placed in their block. Today this is "
+        "residue and one exception to the free-block rule, known at two "
+        "places. Under the rule list it is a removal, a dispute and a "
+        "placement, with no rule of its own.",
+        "view": "strip",
+        "strip": strip.dump(),
+        "frames": s.frames,
+    }
+
+
 def deadlock_check() -> dict[str, Any]:
     strip = Strip(
         [
@@ -1404,8 +1554,11 @@ def main() -> None:
         reversal(),
         between_sensors(),
         residue(),
+        placement(),
         deadlock_check(),
     ]
+    for scenario in scenarios:
+        scenario["compare"] = scenario["view"] == "strip"
     # The commit of the code that ran: where this branch left main.
     commit = subprocess.run(
         ["git", "merge-base", "HEAD", "origin/main"],
@@ -1414,7 +1567,14 @@ def main() -> None:
         check=True,
         cwd=HERE,
     ).stdout.strip()[:9]
-    data = json.dumps({"commit": commit, "scenarios": scenarios}, ensure_ascii=False)
+    found = sweep.summary()
+    for key in ("without_drop", "with_drop"):
+        example = found[key]["example"]
+        if example:
+            del example["left_list"], example["left_per_move"]
+    data = json.dumps(
+        {"commit": commit, "scenarios": scenarios, "sweep": found}, ensure_ascii=False
+    )
     page = (HERE / "page.html").read_text()
     (HERE / "index.html").write_text(
         page.replace("/*DATA*/", data.replace("</", "<\\/"))

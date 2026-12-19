@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dispatcher lock rules, step by step</title>
-<meta name="claude:search" content="An explainer for how a model railroad dispatcher takes and releases track locks. Pick one of six scenarios and press Next to step through sensor readings. Each step shows the track as a strip of blocks and transits, the train, each sensor's level, every lock with its holder and reason, and the records that turn readings into releases. A state machine walkthrough, a lock table visualizer.">
+<title>Dispatch rules: today's code and the rule list, side by side</title>
+<meta name="claude:search" content="A comparison of two sets of rules for how a model railroad dispatcher keeps and opens track. Pick one of seven scenarios and press Next to step through sensor readings. Each step shows the track as a strip of blocks and transits, the train, each sensor's level, what today's code locks and what the rule list keeps, with a table of four measures and the result of a sweep over train lengths. A state machine walkthrough, a lock table visualizer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -224,11 +224,45 @@
 <body>
 <div class="page">
   <header>
-    <p class="eyebrow">Prototype for rails49 #2165. Throwaway.</p>
-    <h1>How the dispatcher takes and releases locks today</h1>
-    <p>The question this page answers: how does the dispatcher take and release locks today, shown one sensor reading at a time? Pick a scenario and press Next. Each press is one event: a sensor reading, or what a person or the dispatcher did between two readings.</p>
-    <p class="source">Every state shown was recorded by running <code>table.py</code> and the <code>Incremental</code> strategy at commit <code id="commit"></code>. The page draws that record and holds no lock rule of its own. The exception is the band marked option 8 in the #2155 scenario, which is a rule written for this page.</p>
+    <p class="eyebrow">Prototype for rails49 #2172. Throwaway.</p>
+    <h1>Today's lock rules and the rule list, side by side</h1>
+    <p>The question this page answers: what does the rule list of #2170 do on the six scenarios and on the placement of #2153, beside today's code, and which of the two is chosen? Pick a scenario and press Next. Each press is one event: a sensor reading, or what a person or the dispatcher did between two readings. The upper band is what today's code locks. The lower band is what the rule list keeps.</p>
+    <p class="source">Today: every state was recorded by running <code>table.py</code> and the <code>Incremental</code> strategy at commit <code id="commit"></code>. The rule list: <code>rules.py</code> on the prototype branch, one function for each rule that reads a sensor, fed the same events. It keeps what today's code locks and is told what today's code grants, so the two bands differ only in what a reading opens and in what a removal leaves. The module has rules 7 to 9, 11 to 16 and 20. It has no <code>unknown</code> sensor (rule 10), join, split or restart (rules 17 to 19). Rules 1 to 6 are today's code. The page holds no rule.</p>
   </header>
+
+  <section class="panel">
+    <h3>What the runs show</h3>
+    <div class="scroll" id="findings"></div>
+  </section>
+
+  <section class="panel">
+    <h3>The four measures of the map</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Measure</th><th>Today</th><th>The rule list</th></tr></thead>
+        <tbody>
+          <tr><td>State fields</td>
+            <td>14 in <code>Table</code>, and 22 in its five record types.</td>
+            <td>11, an estimate. Seven for each train in the prototype's module: the kept chain, how far the train was told, the sensor its nose was last shown at, whether that is void, the sensors under it, and two flags. They replace <code>locks</code>, <code>occupied</code>, <code>block_of</code>, <code>crossing</code>, <code>following</code> and <code>by_move</code>. <code>residue</code>, <code>without_sensors</code>, <code>unexplained</code> and <code>joining</code> go. <code>active</code>, <code>departure</code>, <code>readings</code> and <code>unknown_sensors</code> stay. The record types <code>Following</code> and <code>ByMove</code> go, 12 of the 22 fields. The module has no join and no split, so their state is not counted.</td></tr>
+          <tr><td>Rules that end the keeping of track</td>
+            <td>11. Three on a reading.</td>
+            <td>4. One on a reading (rule 13). A cancel or a move taken back (rule 7), a removal and a placement (rule 8).</td></tr>
+          <tr><td>Exceptions another module must know</td>
+            <td>13, at 18 places.</td>
+            <td>10 for certain: exceptions 1 and 3 go with residue, as the two residue scenarios show, and 12 goes with running without sensors. Exceptions 6, 7 and 8 read as covered by rules 8 and 1. That is not run here and is the split ticket's to judge.</td></tr>
+          <tr><td>A missed case</td>
+            <td>Leaves track kept, until the whole train is in a later block, a placement or a removal. In the #2155 run three pieces stay kept behind track that is open. A train longer than the block it reverses into keeps the block it left until its next move.</td>
+            <td>Leaves track kept, until a sensor further on shows the whole train beyond it. In the sweep below the list never keeps a piece that per-move following has opened, and never opens a piece the train covers. Two readings that are no train, one after the other, can open track under a train: the known hole, not run here.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Per-move following against the list, over many lengths</h3>
+    <p class="empty">One row of the #2170 answer was read and not run: with today's other rules deleted, following each move on its own opens the same pieces at the same readings as the per-sensor rule. <code>sweep.py</code> runs one train on a line of five blocks: seven train lengths from 100 to 3900 mm, three sets of block lengths, two transit lengths, one to three blocks out, none to two back after a reversal, told on at rest or as the nose comes in. Every reading is the train's own.</p>
+    <div class="scroll" id="sweep"></div>
+  </section>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="Scenarios"></nav>
 
@@ -262,32 +296,80 @@
         <div id="check"></div>
       </section>
 
+      <section class="panel" id="list-panel">
+        <h3>Kept under the rule list</h3>
+        <div class="scroll" id="list"></div>
+      </section>
+
       <section class="panel">
-        <h3>Locks</h3>
+        <h3>Locks today</h3>
         <div class="scroll" id="locks"></div>
       </section>
 
       <section class="panel">
-        <h3>Following records</h3>
+        <h3>Following records today</h3>
         <p class="empty">One per granted move. A reading releases a lock only through one of these.</p>
         <div class="scroll" id="records"></div>
       </section>
 
       <section class="panel">
-        <h3>The rest of the table</h3>
+        <h3>The rest of the table today</h3>
         <dl class="state" id="state"></dl>
       </section>
 
       <section class="panel" id="compare-panel">
-        <h3>When each piece is released: today and under option 8</h3>
-        <p class="empty">Option 8 reads the train's occupied list instead of the records: when the sensor at the rearmost boundary of the list reads clear, after this train made it read occupied, everything behind that boundary is released. It is not tested here against short trains, reversals or readings that are not the train.</p>
+        <h3>When each piece opens: today and under the rule list</h3>
         <div class="scroll" id="compare"></div>
       </section>
     </div>
   </div>
 
   <section class="panel">
-    <h3>The rules in brief, as the code has them</h3>
+    <h3>The rule list in brief</h3>
+    <div class="rules">
+      <div class="group">
+        <span class="label">Keeping track, and telling a train</span>
+        <ul>
+          <li>1. A piece is kept only while it is open, a transit only while no conflicting transit is kept.</li>
+          <li>2. A train is told only onto track kept for it.</li>
+          <li>3. A point moves only for a kept transit, before the telling.</li>
+          <li>4. A train is told into a block only while both its sensors read clear.</li>
+          <li>5. A train is told no move that leaves by a sensor that is unknown or has an unexplained reading.</li>
+          <li>6. The deadlock check is told every piece kept for each train.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">Track given back without the train passing</span>
+        <ul>
+          <li>7. On a cancel or a move taken back, a piece not yet told opens at once.</li>
+          <li>8. A placement keeps the named block. A removal, and a placement elsewhere, open everything.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">What the readings show</span>
+        <ul>
+          <li>9. An occupied reading shows the nose at the next sensor ahead of where it was last shown.</li>
+          <li>10. Where the entry sensor was unknown, the far sensor shows the nose.</li>
+          <li>11. The whole train is beyond a sensor that reads clear once the nose was shown further on.</li>
+          <li>12. The whole train is beyond an entry sensor that reads clear after the nose was shown at it. Not so for a far sensor.</li>
+          <li>13. Every piece kept behind such a sensor opens, at that reading.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">A reversal, a placement, and the rest</span>
+        <ul>
+          <li>14. A train is told to reverse only at rest.</li>
+          <li>15. A reversal, and the first telling after a placement, void what was shown of the nose.</li>
+          <li>16. The sensors reading occupied in a run from the new tail are under the train.</li>
+          <li>17 to 19. A join, a split, a restart.</li>
+          <li>20. An occupied reading no train explains disputes its block, for as long as it stands.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Today's rules in brief, as the code has them</h3>
     <div class="rules">
       <div class="group">
         <span class="label">What takes a lock</span>
@@ -412,6 +494,7 @@
     renderLocks(f, prev, colour);
     renderRecords(f);
     renderState(f);
+    renderList(sc, f, colour);
     renderCompare(sc);
   }
 
@@ -436,6 +519,13 @@
     return "";
   }
 
+  function listClass(line) {
+    if (line.includes(" opens")) return "released";
+    if (line.startsWith("Kept for") || line.includes("is kept for")) return "granted";
+    if (line.includes("is disputed")) return "disputed";
+    return "";
+  }
+
   function renderEvent(f) {
     fill("event",
       h("div", { class: "event-head" },
@@ -443,10 +533,13 @@
         h("span", { class: "event-title" }, f.title)),
       f.note ? h("p", {}, f.note) : null,
       f.facts.length ? h("div", { class: "group" },
-        h("span", { class: "label" }, "What the records made of it"),
+        h("span", { class: "label" }, "What today's records made of it"),
         h("ul", { class: "lines" }, f.facts.map((line) => h("li", {}, line)))) : null,
+      f.list.said.length ? h("div", { class: "group" },
+        h("span", { class: "label" }, "Under the rule list"),
+        h("ul", { class: "lines effects" }, f.list.said.map((line) => h("li", { class: listClass(line) }, line)))) : null,
       f.effects.length ? h("div", { class: "group" },
-        h("span", { class: "label" }, "What changed"),
+        h("span", { class: "label" }, "What changed today"),
         h("ul", { class: "lines effects" }, f.effects.map((line) => h("li", { class: effectClass(line) }, line)))) : null,
       !f.facts.length && !f.effects.length && f.kind !== "person"
         ? h("p", { class: "empty" }, "Nothing was taken and nothing was released.") : null);
@@ -465,7 +558,7 @@
     const svg = s("svg", { class: "track", width, height, viewBox: `0 0 ${width} ${height}`, role: "img",
       "aria-label": "The track, the train, each sensor's level and each lock" });
     const rows = [["sensors", 26], ["train", 66], ["track", 94], [compare ? "locked today" : "locked", 138]];
-    if (compare) rows.push(["option 8", 172]);
+    if (compare) rows.push(["rule list", 172]);
     for (const [name, y] of rows) svg.append(s("text", { class: "row", x: 0, y }, name));
 
     const sensors = [...st.sensors].sort((a, b) => a.pos - b.pos);
@@ -514,9 +607,9 @@
       if (piece.kind === "beyond") continue;
       band(svg, from, to, 122, today[piece.id], before[piece.id], colour);
       if (compare) {
-        const holder = f.o8.kept[piece.id];
-        const was = prev ? prev.o8.kept[piece.id] : undefined;
-        const kind = today[piece.id] && today[piece.id].kind === "ahead" ? "ahead" : "occupied";
+        const holder = f.list.kept[piece.id];
+        const was = prev ? prev.list.kept[piece.id] : undefined;
+        const kind = f.list.ahead.includes(piece.id) ? "ahead" : "occupied";
         band(svg, from, to, 156, holder ? { holder, kind, warn: false } : undefined,
           was ? { holder: was } : undefined, colour);
       }
@@ -536,7 +629,7 @@
     }
     const cls = `band ${colour[lock.holder] || "t1"} kind-${lock.kind}` + (lock.warn ? " warn" : "");
     svg.append(s("rect", { class: cls, ...rect }));
-    const words = { occupied: "on list", ahead: "ahead", residue: "residue" };
+    const words = { occupied: y > 140 ? "kept" : "on list", ahead: "ahead", residue: "residue" };
     const word = lock.warn ? (wide > 58 ? "no record" : "!") : (wide > 52 ? words[lock.kind] : "");
     svg.append(s("text", { class: lock.kind === "ahead" ? "small" : "on", x: from + wide / 2, y: y + 16, "text-anchor": "middle" }, word));
   }
@@ -591,8 +684,8 @@
     const item = (cls, text) => h("span", {}, h("i", { class: "sw " + cls }), text);
     const items = sc.view === "strip"
       ? [
-        item("", "locked, on the train's occupied list"),
-        item("ahead", "locked, held ahead"),
+        item("", "today: on the train's occupied list. Rule list: kept, and the train was told onto it"),
+        item("ahead", "held ahead: kept, the train not yet told onto it"),
         item("residue", "locked as residue"),
         item("warn", "no record waits for the reading that shows the tail has left it"),
         item("released", "released at this step"),
@@ -635,7 +728,12 @@
       h("p", { class: "empty" }, "Idle obstacles: " + list(check.idle) + "."),
       h("div", { class: "check-tries" }, tries),
       h("p", { class: "verdict " + (check.safe ? "ok" : "fail") },
-        check.safe ? "An order exists in which every train finishes: safe." : "No order lets every train finish: unsafe. The lock is refused."));
+        check.safe ? "An order exists in which every train finishes: safe." : "No order lets every train finish: unsafe. The lock is refused."),
+      h("p", { class: "empty" }, "Under the rule list (rule 6) the check is also told the blocks kept behind each train: "
+        + (Object.keys(check.list_also).length
+          ? Object.entries(check.list_also).map(([t, blocks]) => `${t} keeps ${blocks.join(", ")}`).join("; ")
+          : "none here") + ". Told so, safe() answers " + (check.list_safe ? "safe" : "unsafe")
+        + (check.list_safe === check.safe ? ", the same." : ", which differs.")));
   }
 
   // -- the tables -------------------------------------------------------------------
@@ -702,9 +800,91 @@
     fill("state", pairs.map(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]));
   }
 
+  function renderList(sc, f, colour) {
+    const chains = Object.entries(f.list.chains);
+    const rows = chains.map(([train, chain]) => h("tr", {},
+      h("td", {}, holderCell(train, colour)),
+      h("td", { class: "id" }, chain.pieces.join(", ")),
+      h("td", { class: "id" }, chain.shown || "nothing shown since the placement or reversal"),
+      h("td", { class: "id" }, chain.under.length ? chain.under.join(", ") : "none")));
+    fill("list",
+      chains.length ? h("table", {},
+        h("thead", {}, h("tr", {}, ["Train", "Kept for it, tail to head", "Nose last shown at", "Taken as under it (rule 16)"].map((t) => h("th", {}, t)))),
+        h("tbody", {}, rows)) : h("p", { class: "empty" }, "Nothing is kept."),
+      h("p", { class: "empty" }, "Disputed under the rule list: " + (f.list.disputed.length ? f.list.disputed.join(", ") : "none")
+        + ". Disputed today: " + (f.state.disputed.length ? f.state.disputed.join(", ") : "none") + "."));
+  }
+
+  // The step at which each piece was last given up, for one way of keeping.
+  function gone(sc, kept) {
+    const out = {};
+    sc.frames.forEach((f, i) => {
+      if (i === 0) return;
+      const before = kept(sc.frames[i - 1]);
+      const now = kept(f);
+      for (const id of before) if (!now.has(id)) out[id] = i;
+    });
+    return out;
+  }
+  const keptToday = (f) => new Set(f.locks.map((lock) => lock.resource));
+  const keptList = (f) => new Set(Object.keys(f.list.kept));
+
+  const NOTES = {
+    "short-train": "The same pieces at the same readings.",
+    "long-train": "Each piece behind the train opens at its own reading. Today the three stay locked until the whole train is in A1.",
+    "reversal": "Y opens when Y.A reads clear with the nose in X. Today Y waits for the transit.",
+    "between-sensors": "The same pieces at the same readings. X opens at Y.A occupied under both.",
+    "residue": "The removal opens everything at once. X and Y are disputed while the cars stand over their sensors, so no train is told into them. The transit between them is open with the cars on it.",
+    "placement": "The removal opens C6, and the reading on C6.B disputes it. The placement needs no exception to the free-block rule.",
+    "deadlock-check": "The same pieces. Told the blocks kept behind each train, safe() gives the same answer at each question here.",
+  };
+
+  function renderFindings() {
+    const rows = DATA.scenarios.map((sc, i) => {
+      const today = gone(sc, keptToday);
+      const list = gone(sc, keptList);
+      const ids = [...new Set([...Object.keys(today), ...Object.keys(list)])];
+      const earlier = ids.filter((id) => id in list && (!(id in today) || list[id] < today[id])).length;
+      const later = ids.filter((id) => id in today && (!(id in list) || list[id] > today[id])).length;
+      const same = ids.length - earlier - later;
+      const last = sc.frames[sc.frames.length - 1];
+      const left = [...keptToday(last)].filter((id) => !keptList(last).has(id)).length;
+      return h("tr", { class: earlier || later ? "differs" : "" },
+        h("td", {}, h("button", { type: "button", class: "linkish", onclick: () => { location.hash = sc.id; select(i, 0); } }, sc.title)),
+        h("td", { class: "flag" }, String(same)),
+        h("td", { class: "flag" }, String(earlier)),
+        h("td", { class: "flag" }, String(later)),
+        h("td", {}, NOTES[sc.id] || ""));
+    });
+    fill("findings", h("table", {},
+      h("thead", {}, h("tr", {}, ["Scenario", "Pieces given up at the same step", "Earlier under the list", "Later under the list", "What differs"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, rows)));
+  }
+
+  function renderSweep() {
+    const sw = DATA.sweep;
+    const row = (name, each) => h("tr", { class: each.differing ? "differs" : "" },
+      h("td", {}, name), h("td", { class: "flag" }, String(each.cases)),
+      h("td", { class: "flag" }, String(each.differing)),
+      h("td", { class: "flag" }, String(each.forward_only_differing)),
+      h("td", { class: "flag" }, String(each.differing - each.forward_only_differing)));
+    const ex = sw.without_drop.example;
+    const first = ex ? ex.differs[0] : null;
+    fill("sweep",
+      h("table", {},
+        h("thead", {}, h("tr", {}, ["Per-move following", "Runs", "Differ from the list", "of them with no reversal", "of them after a reversal"].map((t) => h("th", {}, t)))),
+        h("tbody", {},
+          row("without the at_far drop", sw.without_drop),
+          row("with the at_far drop, the rule of #2155", sw.with_drop))),
+      h("p", {}, "Where the two differ, per-move following keeps a piece the list has opened. The list never keeps a piece per-move following has opened. Neither opens a piece the train covers."),
+      h("p", {}, "So the row holds for a train that runs one way. It does not hold after a reversal: a train that covers more than the block it is told from has track behind its new tail that no record names. Per-move following opens that track only with the transit, when the whole train is in the next block. The list opens each piece when its own sensor reads clear. No rule of the list changes."),
+      ex ? h("p", { class: "empty" }, `The first differing run without the drop: a ${ex.length} mm train, blocks of ${ex.blocks[0]} mm, transits of ${ex.transit} mm, ${ex.out} blocks out and ${ex.back} back. Readings: ${ex.log.join("; ")}. At "${first.reading}" the list has opened ${first.per_move_only.join(", ")} and per-move following keeps it.`) : null);
+  }
+
   function renderCompare(sc) {
     const panel = document.getElementById("compare-panel");
     panel.hidden = !sc.compare;
+    document.getElementById("list-panel").hidden = false;
     if (!sc.compare) return;
     const gone = (kept) => {
       const out = {};
@@ -717,7 +897,7 @@
       return out;
     };
     const today = gone((f) => new Set(f.locks.map((lock) => lock.resource)));
-    const o8 = gone((f) => new Set(Object.keys(f.o8.kept)));
+    const o8 = gone((f) => new Set(Object.keys(f.list.kept)));
     const jump = (i) => h("button", { type: "button", class: "linkish", onclick: () => go(i) },
       `step ${i + 1}: ${sc.frames[i].title}`);
     const rows = sc.strip.pieces.filter((p) => p.id in today || p.id in o8).map((p) => h("tr",
@@ -726,9 +906,9 @@
       h("td", {}, p.id in o8 ? jump(o8[p.id]) : "not released"),
       h("td", {}, p.id in today ? jump(today[p.id]) : "not released"),
       h("td", { class: "flag" }, p.id in today && p.id in o8 && today[p.id] !== o8[p.id]
-        ? `${today[p.id] - o8[p.id]} steps later` : "same step")));
+        ? `${today[p.id] - o8[p.id]} steps later` : (today[p.id] === o8[p.id] ? "same step" : "differs"))));
     fill("compare", h("table", {},
-      h("thead", {}, h("tr", {}, ["Piece", "Option 8 releases it at", "Today releases it at", "Today"].map((t) => h("th", {}, t)))),
+      h("thead", {}, h("tr", {}, ["Piece", "The rule list opens it at", "Today releases it at", "Today"].map((t) => h("th", {}, t)))),
       h("tbody", {}, rows)));
   }
 
@@ -754,6 +934,8 @@
 
   function start(saved) {
     document.getElementById("commit").textContent = DATA.commit;
+    renderFindings();
+    renderSweep();
     const wanted = location.hash.slice(1) || saved.scenario;
     const index = DATA.scenarios.findIndex((sc) => sc.id === wanted);
     select(index >= 0 ? index : 0, saved.scenario === wanted ? saved.step || 0 : 0);
