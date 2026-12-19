@@ -126,7 +126,9 @@ connections:
   conflicts unless listed; see
   [ADR-0006](../adr/0006-conflicts-declared-by-inversion.md) for why it points
   this way. In a drawn railroad nothing declares it: a pair is concurrent only
-  where the two ways share no symbol, which is composition, not authoring.
+  where the two ways share no symbol and want no shared address in opposite
+  positions ([DRAWING.md](DRAWING.md#hardware-ids)), which is composition, not
+  authoring.
 - **Lengths** are load-bearing only for the admission fit check — does the train
   fit the blocks it may arrive in. Transit length is not modelled at all: every
   transit costs the same fixed delays, whatever it is and whatever crosses it
