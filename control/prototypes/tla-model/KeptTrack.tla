@@ -1,5 +1,6 @@
 ----------------------------- MODULE KeptTrack -----------------------------
-(* PROTOTYPE for rails49/rails49#2168. Throwaway, never merged.
+(* PROTOTYPE for rails49/rails49#2168, changed for #2170. Throwaway, never
+   merged.
 
    What track is kept for a train and when it opens, on a straight line of
    blocks and transits. The words are those of #2163: a train COVERS a piece,
@@ -26,6 +27,14 @@ CONSTANTS
   InOrder,          \* list rule 1, FALSE deletes it
   FarShowsNothing,  \* list rule 2, FALSE deletes it
   ReversalVoids,    \* list rule 3, FALSE deletes it
+  ReversalMode,     \* "strict": nothing counts as passed. "run": occupied sensors between two kept pieces, in an unbroken run from the new tail. "all": every kept sensor
+  TailRule,         \* FALSE deletes: a clear sensor with the nose shown further on
+  OwnClear,         \* FALSE deletes: an entry sensor's own clear
+  Opens,            \* FALSE deletes: track opens when the whole train is shown beyond a sensor
+  RestOnly,         \* FALSE deletes: a reversal is told only with the last request ended
+  OnlyOpen,         \* FALSE deletes: a piece is kept only while it is open
+  SinceTurn,        \* TRUE: OpensInTime counts only a sensor the nose reached since its last reversal
+  MaxPuts,          \* how many times a stray is put on in a run
   DropAtFar         \* records: a grant drops an older move that reached its far sensor
 
 VARIABLES
@@ -34,15 +43,19 @@ VARIABLES
   limit,            \* the cell a train may run its nose to
   dim,              \* a far sensor that reads clear under a stopped nose, or 0
   stray,            \* the sensors something that is no train stands on
+  puts,             \* how many times a stray was put on
+  turnedAt,         \* the cell of the nose just after its last reversal, or 0
   \* the dispatcher
   read,             \* each sensor's reading as last received
   kept,             \* the pieces kept for each train
   goal,             \* the last block each train was told it may enter
   reached,          \* the last sensor the readings showed each train's nose at
+  turned,           \* told to reverse and not yet told a move since
+  under,            \* the sensors taken as under the train at its last reversal
   moves             \* records rule only: the moves whose readings are expected
 
-world      == <<len, nose, dir, limit, dim, stray>>
-dispatcher == <<read, kept, goal, reached, moves>>
+world      == <<len, nose, dir, limit, dim, stray, puts, turnedAt>>
+dispatcher == <<read, kept, goal, reached, turned, under, moves>>
 vars       == <<world, dispatcher>>
 
 ----------------------------------------------------------------------------
@@ -93,7 +106,7 @@ Move(t) ==
   /\ dim[t] # nose[t]
   /\ nose' = [nose EXCEPT ![t] = @ + dir[t]]
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, dir, limit, stray, dispatcher>>
+  /\ UNCHANGED <<len, dir, limit, stray, puts, turnedAt, dispatcher>>
 
 \* A train is stopped at a far sensor on purpose, so that sensor can read
 \* clear again with the train still behind it.
@@ -104,14 +117,14 @@ Settle(t) ==
   /\ IsBlock(PieceOf(nose[t]))
   /\ nose[t] = Far(PieceOf(nose[t]), dir[t])
   /\ dim' = [dim EXCEPT ![t] = nose[t]]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dispatcher>>
 
 \* The sensor reads occupied again. A train that goes on passes over it.
 Wake(t) ==
   /\ Synced
   /\ dim[t] # 0
   /\ dim' = [dim EXCEPT ![t] = 0]
-  /\ UNCHANGED <<len, nose, dir, limit, stray, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, stray, puts, turnedAt, dispatcher>>
 
 \* The sensor a nose is due at next. #2163 names the entry sensor as the one
 \* place where property 1 cannot hold.
@@ -127,19 +140,23 @@ PutOn(s) ==
   /\ s \notin stray
   /\ Cardinality(stray) < MaxStray
   /\ Allowed(s)
+  /\ puts < MaxPuts
+  /\ puts' = puts + 1
   /\ stray' = stray \cup {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, turnedAt, dispatcher>>
 
 TakeOff(s) ==
   /\ Synced
   /\ s \in stray
   /\ stray' = stray \ {s}
-  /\ UNCHANGED <<len, nose, dir, limit, dim, dispatcher>>
+  /\ UNCHANGED <<len, nose, dir, limit, dim, puts, turnedAt, dispatcher>>
 
 ----------------------------------------------------------------------------
 (* The dispatcher: what the readings show. *)
 
 ListSensors(t) == {s \in Sensors : PieceOf(s) \in kept[t]}
+\* The piece on the other side of a sensor from its block.
+Adj(s) == IF s = Lo(PieceOf(s)) THEN PieceOf(s) - 1 ELSE PieceOf(s) + 1
 
 \* Rule 1. An occupied reading shows the nose at a sensor only if it is one
 \* the train can make next: the first sensor ahead of where its nose was last
@@ -148,7 +165,7 @@ Due(t, s, rd) ==
   /\ s \in ListSensors(t)
   /\ Before(reached[t], s, dir[t])
   /\ InOrder => \A c \in ListSensors(t) :
-       Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => rd[c] = "occupied"
+       Before(reached[t], c, dir[t]) /\ Before(c, s, dir[t]) => (rd[c] = "occupied" \/ c \in under[t])
 
 \* The whole train is shown beyond a sensor when that sensor reads clear and
 \* the nose was shown at a sensor further on, or at this one where it is an
@@ -158,13 +175,13 @@ Due(t, s, rd) ==
 Shown(t, rd, at, d) ==
   {s \in ListSensors(t) :
      /\ rd[s] = "clear"
-     /\ \/ Before(s, at, d)
-        \/ s = at /\ (IsEntry(s, d) \/ ~FarShowsNothing)}
+     /\ \/ TailRule /\ Before(s, at, d)
+        \/ s = at /\ ((OwnClear /\ IsEntry(s, d)) \/ ~FarShowsNothing)}
 
 \* The pieces kept for a train that lie behind a sensor the whole train is
 \* shown beyond.
 Opened(t, rd, at, d) ==
-  {p \in kept[t] : \E s \in Shown(t, rd, at, d) : Behind(p, s, d)}
+  {p \in kept[t] : Opens /\ \E s \in Shown(t, rd, at, d) : Behind(p, s, d)}
 
 ----------------------------------------------------------------------------
 (* Today's rule, for the run of #2155: one record for each move told, and a
@@ -227,27 +244,29 @@ Deliver(s) ==
                    IF occ /\ Due(t, s, rd) THEN s ELSE reached[t]]
      IN /\ read' = rd
         /\ reached' = at
+        /\ under' = [t \in Trains |-> IF at[t] # reached[t] THEN {} ELSE under[t]]
         /\ IF Rule = "list"
            THEN /\ kept' = [t \in Trains |-> kept[t] \ Opened(t, rd, at[t], dir[t])]
                 /\ moves' = moves
            ELSE /\ kept' = [t \in Trains |-> kept[t] \ RecordsOpened(t, s, occ)]
                 /\ moves' = [t \in Trains |-> RecordsLeft(t, s, occ)]
-  /\ UNCHANGED <<world, goal>>
+  /\ UNCHANGED <<world, goal, turned>>
 
 \* A train is told it may run over the next transit T into the next block Y.
 \* Both are kept for it first, and Y only while both its sensors read clear.
 Grant(t) ==
   LET d == dir[t]  T == goal[t] + dir[t]  Y == goal[t] + 2 * dir[t] IN
   /\ Y \in Pieces
-  /\ \A u \in Trains \ {t} : T \notin kept[u] /\ Y \notin kept[u]
+  /\ OnlyOpen => \A u \in Trains \ {t} : T \notin kept[u] /\ Y \notin kept[u]
   /\ read[Entry(Y, d)] = "clear" /\ read[Far(Y, d)] = "clear"
   /\ kept' = [kept EXCEPT ![t] = @ \cup {T, Y}]
   /\ goal' = [goal EXCEPT ![t] = Y]
+  /\ turned' = [turned EXCEPT ![t] = FALSE]
   /\ limit' = [limit EXCEPT ![t] = Far(Y, d)]
   /\ moves' = IF Rule = "list" THEN moves ELSE
        [moves EXCEPT ![t] =
           Append(SelectSeq(@, LAMBDA m : ~(DropAtFar /\ m.atFar)), NewMove(t))]
-  /\ UNCHANGED <<len, nose, dir, dim, stray, read, reached>>
+  /\ UNCHANGED <<len, nose, dir, dim, stray, puts, turnedAt, read, reached, under>>
 
 \* A train is told to reverse only at rest, with its last request ended: its
 \* nose was shown at the far sensor of its last block, or its tail was shown in.
@@ -260,14 +279,28 @@ Reverse(t) ==
   /\ Synced
   /\ \/ reached[t] = Far(G, d)
      \/ reached[t] = Entry(G, d) /\ read[Entry(G, d)] = "clear"
+     \/ turned[t]
+     \/ ~RestOnly
+  /\ turned' = [turned EXCEPT ![t] = TRUE]
+  \* The train is next told from the first block of its kept track, the new way.
+  /\ goal' = [goal EXCEPT ![t] = CHOOSE p \in kept[t] :
+       IsBlock(p) /\ \A q \in kept[t] : IsBlock(q) => d * p <= d * q]
   /\ dir' = [dir EXCEPT ![t] = -d]
   /\ nose' = [nose EXCEPT ![t] = Rear(t)]
   /\ limit' = [limit EXCEPT ![t] = Rear(t)]
+  /\ turnedAt' = [turnedAt EXCEPT ![t] = Rear(t)]
   /\ LET at == IF ReversalVoids THEN Far(G, d) ELSE reached[t] IN
        /\ reached' = [reached EXCEPT ![t] = at]
+       /\ under' = [under EXCEPT ![t] =
+            CASE ReversalMode = "strict" -> {}
+              [] ReversalMode = "all" -> ListSensors(t)
+              [] OTHER ->
+                {s \in ListSensors(t) : Before(at, s, -d) /\ \A c \in ListSensors(t) :
+                   (Before(at, c, -d) /\ ~Before(s, c, -d)) =>
+                     read[c] = "occupied"}]
        /\ kept' = [kept EXCEPT ![t] =
             IF Rule = "list" THEN @ \ Opened(t, read, at, -d) ELSE @]
-  /\ UNCHANGED <<len, dim, stray, read, goal, moves>>
+  /\ UNCHANGED <<len, dim, stray, puts, read, moves>>
 
 ----------------------------------------------------------------------------
 
@@ -285,6 +318,8 @@ Init ==
   /\ limit = nose
   /\ dim = [t \in Trains |-> 0]
   /\ stray = {}
+  /\ puts = 0
+  /\ turnedAt = [t \in Trains |-> 0]
   /\ read = [s \in Sensors |-> Level(s)]
   /\ kept = [t \in Trains |-> {p \in Pieces : Covers(t, p)}]
   /\ goal = [t \in Trains |-> PieceOf(nose[t])]
@@ -292,6 +327,8 @@ Init ==
        LET on == {s \in ListSensors(t) : read[s] = "occupied"} IN
        IF on = {} THEN Entry(PieceOf(nose[t]), 1)
        ELSE CHOOSE s \in on : \A c \in on : c <= s]
+  /\ under = [t \in Trains |-> {}]
+  /\ turned = [t \in Trains |-> FALSE]
   /\ moves = [t \in Trains |-> <<>>]
 
 Next ==
@@ -320,8 +357,10 @@ Property3 == \A t \in Trains : Opened(t, read, reached[t], dir[t]) = {}
 OpensInTime ==
   (MaxStray = 0 /\ Synced) => \A t \in Trains, s \in Sensors :
     ( /\ Before(s, Rear(t), dir[t])
-      /\ \/ IsEntry(s, dir[t])
-         \/ \E c \in Sensors : Before(s, c, dir[t]) /\ ~Before(nose[t], c, dir[t]) )
+      /\ \E c \in Sensors :
+           /\ ~Before(nose[t], c, dir[t])
+           /\ (c = s /\ IsEntry(s, dir[t])) \/ Before(s, c, dir[t])
+           /\ SinceTurn => (turnedAt[t] = 0 \/ Before(turnedAt[t], c, dir[t])) )
     => \A p \in kept[t] : ~Behind(p, s, dir[t])
 
 \* 7, in part. A train is told it may run only onto track kept for it.

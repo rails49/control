@@ -17,17 +17,30 @@ out=${OUT:-$(mktemp -d)}
 # name | what differs from the base case
 cases=(
   "one-train|"
-  "one-train-stray|MaxStray = 1"
   "two-trains|Trains = {a, b};Lengths = {1, 3, 5};Blocks = 4"
   "long-transit|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4"
-  "stray-on-far|MaxStray = 1;Strays = \"far\""
-  "stray-anywhere|MaxStray = 1;Strays = \"any\""
-  "no-rule-1|MaxStray = 1;InOrder = FALSE"
-  "no-rule-2|FarShowsNothing = FALSE"
-  "no-rule-3|MaxStray = 1;ReversalVoids = FALSE"
+  "block-4|BlockCells = 4;Lengths = {1, 2, 4, 6, 11};Blocks = 4"
+  "block-4-long|BlockCells = 4;TransitCells = 3;Lengths = {1, 2, 4, 5, 8, 12};Blocks = 4"
+  "one-false|MaxStray = 1;MaxPuts = 1"
+  "one-false-long|MaxStray = 1;MaxPuts = 1;TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4"
+  "one-false-block-5|BlockCells = 5;TransitCells = 2;Lengths = {1, 3, 5, 6, 8};Blocks = 4;MaxStray = 1;MaxPuts = 1"
+  "one-false-far|MaxStray = 1;MaxPuts = 1;Strays = \"far\""
+  "two-false|MaxStray = 1;MaxPuts = 2"
+  "two-false-no-reversal|MaxStray = 1;MaxPuts = 2;Strays = \"far\";Reversals = FALSE"
+  "false-on-entry|MaxStray = 1;MaxPuts = 1;Strays = \"any\""
+  "property-3-as-worded|SinceTurn = FALSE"
+  "reversal-unchecked|MaxStray = 1;MaxPuts = 1;ReversalMode = \"all\""
+  "del-1-only-open|OnlyOpen = FALSE;Trains = {a, b};Lengths = {1, 3};Blocks = 4"
+  "del-9-nose|MaxStray = 1;MaxPuts = 1;InOrder = FALSE"
+  "del-11-tail|TailRule = FALSE"
+  "del-12-own-clear|OwnClear = FALSE"
+  "add-far-own-clear|FarShowsNothing = FALSE"
+  "del-13-opens|Opens = FALSE"
+  "del-14-rest|RestOnly = FALSE"
+  "del-15-void|MaxStray = 1;MaxPuts = 1;ReversalVoids = FALSE"
+  "del-16-run|TransitCells = 3;Lengths = {1, 2, 3, 4, 6};Blocks = 4;ReversalMode = \"strict\""
   "today|Rule = \"records\";Lengths = {1, 2, 3};Reversals = FALSE"
   "today-long|Rule = \"records\";Lengths = {3};Reversals = FALSE"
-  "big|Trains = {a, b};MaxStray = 1"
   "today-no-drop|Rule = \"records\";Lengths = {1, 2, 3};Reversals = FALSE;DropAtFar = FALSE"
 )
 
@@ -43,7 +56,15 @@ Rule = \"list\"
 InOrder = TRUE
 FarShowsNothing = TRUE
 ReversalVoids = TRUE
-DropAtFar = TRUE"
+DropAtFar = TRUE
+ReversalMode = \"run\"
+MaxPuts = 9
+SinceTurn = TRUE
+TailRule = TRUE
+OwnClear = TRUE
+Opens = TRUE
+RestOnly = TRUE
+OnlyOpen = TRUE"
 
 for entry in "${cases[@]}"; do
   name=${entry%%|*}
