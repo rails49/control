@@ -393,56 +393,31 @@ class Drawing:
         return found
 
     def motor_faults(self) -> list[dict[str, Any]]:
-        """Where one address is wanted in both positions at once.
+        """The ways that want one address in both positions.
 
         Points sharing an `addr` answer to one accessory output and move
-        together, which is how a crossover is wired and why a throat can have
-        fewer usable ways than its geometry suggests. Two things follow, and
-        neither is visible under the simulator, which has no addresses
-        (ADR-0030): a way needing two of them set differently cannot be thrown
-        at all, and two ways declared `concurrent` cannot be thrown at once.
-
-        Reported rather than raised. The layout derives either way — addresses
-        are dropped from it — so this is a drawing that cannot be driven, not
-        one that cannot be read.
+        together, so such a way cannot be thrown. Reported, not raised: the
+        way is still derived. Not visible under the simulator, which has no
+        addresses (ADR-0030).
         """
         try:
             grouped = self._transits()
         except ValueError:
             return []  # it does not derive; `refused` says why
-        found: list[dict[str, Any]] = []
-        for connection, named in sorted(grouped.items()):
-            names = sorted(named)
-            together = [(one,) for one in names] + [
-                (one, two)
-                for i, one in enumerate(names)
-                for two in names[i + 1 :]
-                if self._concurrent(named[one][1], named[two][1])
-            ]
-            for ways in together:
-                wanted: dict[str, dict[str, set[str]]] = defaultdict(
-                    lambda: defaultdict(set)
-                )
-                for way in ways:
-                    for symbol, local in named[way][1]:
-                        points = self.symbols[symbol]
-                        if points.addr and points.kind in POSITIONS:
-                            position = POSITIONS[points.kind][local]
-                            wanted[points.addr][position].add(symbol)
-                for addr, at in sorted(wanted.items()):
-                    if len(at) > 1:
-                        found.append(
-                            {
-                                "connection": connection,
-                                "addr": addr,
-                                "transits": list(ways),
-                                "positions": {
-                                    position: sorted(at[position])
-                                    for position in sorted(at)
-                                },
-                            }
-                        )
-        return found
+        return [
+            {
+                "connection": connection,
+                "addr": addr,
+                "transits": [name],
+                "positions": {
+                    position: sorted(at[position]) for position in sorted(at)
+                },
+            }
+            for connection, named in sorted(grouped.items())
+            for name in sorted(named)
+            for addr, at in sorted(self._wanted(named[name][1]).items())
+            if len(at) > 1
+        ]
 
     def joints(self) -> list[dict[str, Any]]:
         """The ways from one block end to another that cross no symbol
@@ -823,7 +798,20 @@ class Drawing:
         )
 
     def _concurrent(self, one: tuple[Use, ...], two: tuple[Use, ...]) -> bool:
-        return not self._blocking(one, two)
+        """Whether two trains may hold the two ways at once: they share no
+        blocking symbol and together want no address in two positions."""
+        return not self._blocking(one, two) and all(
+            len(at) == 1 for at in self._wanted(one + two).values()
+        )
+
+    def _wanted(self, used: tuple[Use, ...]) -> dict[str, dict[str, set[str]]]:
+        """For each address `used` passes, the points wanted in each position."""
+        wanted: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+        for symbol, local in used:
+            points = self.symbols[symbol]
+            if points.addr and points.kind in POSITIONS:
+                wanted[points.addr][POSITIONS[points.kind][local]].add(symbol)
+        return wanted
 
     def _connection(self, named: dict[str, Walk]) -> dict[str, Any]:
         concurrent = [
