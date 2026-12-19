@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import tc49.dispatcher.locking as locking
 import tc49.dispatcher.table as T
+from tc49.dispatcher import locking
 from tc49.dispatcher.dispatch import Request
 from tc49.dispatcher.locking import Incremental, Launched
 from tc49.dispatcher.safety import safe
@@ -269,9 +269,7 @@ class Sim:
         if self.o8 is not None:
             self.o8[train] = Option8()
             self.o8[train].placed(block)
-        self.frame(
-            "person", f"{train} is placed in {block}", before, effects, note
-        )
+        self.frame("person", f"{train} is placed in {block}", before, effects, note)
 
     def request(
         self, train: str, depart: str, arrival: str, note: str = "", show: bool = True
@@ -340,7 +338,9 @@ class Sim:
                 note,
             )
 
-    def read(self, sensor: str, occupied: bool, note: str = "", show: bool = True) -> None:
+    def read(
+        self, sensor: str, occupied: bool, note: str = "", show: bool = True
+    ) -> None:
         before = self.table
         self.levels[sensor] = occupied
         self.taken = []
@@ -350,7 +350,7 @@ class Sim:
         effects = [*effects, *opened]
         o8_released: list[str] = []
         if self.o8 is not None:
-            for train, each in self.o8.items():
+            for each in self.o8.values():
                 o8_released += each.reading(sensor, occupied)
             for effect in effects:
                 if isinstance(effect, T.HeadIn):
@@ -696,7 +696,9 @@ class Sim:
             "records": self.record_rows(before, kind),
             "state": {
                 "block_of": dict(table.block_of),
-                "occupied": {t: [self.name(r) for r in l] for t, l in table.occupied.items()},
+                "occupied": {
+                    t: [self.name(r) for r in l] for t, l in table.occupied.items()
+                },
                 "crossing": {t: self.name(r) for t, r in table.crossing.items()},
                 "active": {
                     train: {
@@ -768,7 +770,9 @@ def followed_spy(draft: Any, train: str, each: Any, sensor: str, occupied: bool)
 
 def safe_spy(cur: Any, rem: Any, idle: Any, held: Any) -> bool:
     trace = traced_safe(
-        dict(cur), {t: list(b) for t, b in rem.items()}, list(idle),
+        dict(cur),
+        {t: list(b) for t, b in rem.items()},
+        list(idle),
         {t: list(b) for t, b in held.items()},
     )
     SIM[-1].checks.append(trace)
@@ -1402,13 +1406,14 @@ def main() -> None:
         residue(),
         deadlock_check(),
     ]
+    # The commit of the code that ran: where this branch left main.
     commit = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"],
+        ["git", "merge-base", "HEAD", "origin/main"],
         capture_output=True,
         text=True,
         check=True,
         cwd=HERE,
-    ).stdout.strip()
+    ).stdout.strip()[:9]
     data = json.dumps({"commit": commit, "scenarios": scenarios}, ensure_ascii=False)
     page = (HERE / "page.html").read_text()
     (HERE / "index.html").write_text(
