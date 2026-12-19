@@ -486,9 +486,10 @@ through the existing validator as a safety net against derivation bugs.
 Pass 2 already computes the way each transit takes, as the symbols and local
 transits it crosses, and pass 3 already decides exclusivity by comparing two
 such ways. Both are discarded once the layout is built. `explain()` returns
-them instead: for each transit its way, and for each pair the symbol they
-share. That is what lets the [editor](../ui/EDITOR.md) say not only that two
-transits exclude each other but which frog makes them.
+them instead: for each transit its way, and for each pair a shared symbol
+stops running together, that symbol. That is what lets the
+[editor](../ui/EDITOR.md) say not only that two transits exclude each other but
+which frog makes them. A pair that only a shared address stops is not listed.
 
 ### Names and determinism
 
