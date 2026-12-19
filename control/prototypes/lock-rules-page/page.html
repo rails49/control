@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatcher lock rules, step by step</title>
+<meta name="claude:search" content="An explainer for how a model railroad dispatcher takes and releases track locks. Pick one of six scenarios and press Next to step through sensor readings. Each step shows the track as a strip of blocks and transits, the train, each sensor's level, every lock with its holder and reason, and the records that turn readings into releases. A state machine walkthrough, a lock table visualizer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: a header, six tabs, then two columns: the steps on the left,
+     the event, the track and the tables on the right. */
+  :root {
+    --bg: #f3f5f8;
+    --panel: #ffffff;
+    --ink: #1a1f29;
+    --muted: #5a6474;
+    --line: #d3d8e0;
+    --accent: #1f5fae;
+    --t1: #2f72bd;
+    --t2: #b7602b;
+    --occ: #d48800;
+    --ok: #2c7a4d;
+    --warn: #c2362b;
+    --body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #13161b;
+      --panel: #1b1f26;
+      --ink: #e5e8ed;
+      --muted: #98a2b1;
+      --line: #313743;
+      --accent: #7daefc;
+      --t1: #5c9ce8;
+      --t2: #e08d58;
+      --occ: #f0b03a;
+      --ok: #5fbe89;
+      --warn: #ff7c6c;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #13161b;
+    --panel: #1b1f26;
+    --ink: #e5e8ed;
+    --muted: #98a2b1;
+    --line: #313743;
+    --accent: #7daefc;
+    --t1: #5c9ce8;
+    --t2: #e08d58;
+    --occ: #f0b03a;
+    --ok: #5fbe89;
+    --warn: #ff7c6c;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { font-size: 16px; }
+  body {
+    margin: 0;
+    padding: 24px 20px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.5;
+  }
+  .page { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  h1, h2, h3 { margin: 0; text-wrap: balance; font-weight: 600; }
+  h1 { font-size: 1.7rem; line-height: 1.2; }
+  h2 { font-size: 1.25rem; }
+  h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  p { margin: 0; max-width: 70ch; }
+  code, .id { font-family: var(--mono); font-size: 0.9em; }
+  a { color: var(--accent); }
+  header { display: flex; flex-direction: column; gap: 8px; }
+  .eyebrow { font-size: 0.8rem; color: var(--muted); letter-spacing: 0.04em; }
+  .source { font-size: 0.9rem; color: var(--muted); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .tabs button {
+    font: inherit; font-size: 0.92rem; padding: 6px 12px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .intro { display: flex; flex-direction: column; gap: 6px; }
+  .columns { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
+  .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  @media (max-width: 900px) {
+    .columns { grid-template-columns: minmax(0, 1fr); }
+    .side { position: static; }
+    .steps { max-height: 220px; }
+  }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .controls button {
+    font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  .controls button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 500; }
+  .controls button:disabled { opacity: 0.45; cursor: default; }
+  .count { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  .steps {
+    list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-y: auto; max-height: 70vh;
+  }
+  .steps button {
+    width: 100%; display: grid; grid-template-columns: 22px 1fr; gap: 6px; text-align: left;
+    font: inherit; font-size: 0.82rem; line-height: 1.3; padding: 5px 6px; border: 0; border-radius: 5px;
+    background: none; color: var(--ink); cursor: pointer;
+  }
+  .steps button .n { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .steps button[aria-current="step"] { background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 500; }
+  .steps li.kind-reading button .t { font-family: var(--mono); font-size: 0.8rem; }
+  .steps li.kind-dispatcher button .t, .steps li.kind-person button .t, .steps li.kind-train button .t { color: var(--muted); }
+  .steps button[aria-current="step"] .t { color: var(--ink); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .event-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+  .chip { font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip.kind-reading { border-color: var(--occ); color: var(--occ); }
+  .chip.kind-dispatcher { border-color: var(--accent); color: var(--accent); }
+  .event-title { font-size: 1.15rem; font-weight: 600; }
+  .lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 0.92rem; }
+  .lines li { padding-left: 14px; position: relative; }
+  .lines li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 6px; height: 2px; background: var(--muted); }
+  .lines.effects li.released { color: var(--ok); }
+  .lines.effects li.granted { color: var(--accent); }
+  .lines.effects li.disputed { color: var(--warn); }
+  .label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .group { display: flex; flex-direction: column; gap: 4px; }
+
+  .scroll { overflow-x: auto; }
+  svg.track { display: block; font-family: var(--mono); }
+  svg.schematic { width: 100%; max-width: 940px; min-width: 700px; height: auto; }
+  svg text { fill: var(--ink); font-size: 11px; }
+  svg text.row { fill: var(--muted); font-family: var(--body); font-size: 10px; }
+  svg text.small { fill: var(--muted); font-size: 10px; }
+  svg text.piece { font-size: 12px; font-weight: 500; }
+  svg text.on { fill: var(--panel); font-family: var(--body); font-size: 10px; font-weight: 500; }
+  svg .tick { stroke: var(--line); stroke-width: 1; }
+  svg .dot { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+  svg .dot.occ { fill: var(--occ); stroke: var(--occ); }
+  svg .rail.block { fill: var(--ink); }
+  svg .rail.transit { fill: var(--muted); }
+  svg .rail.beyond { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 5; }
+  svg .stock { stroke-width: 0; }
+  svg .stock.left { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  svg .t1 { fill: var(--t1); stroke: var(--t1); }
+  svg .t2 { fill: var(--t2); stroke: var(--t2); }
+  svg .band { stroke-width: 1.5; }
+  svg .band.kind-ahead { fill-opacity: 0.28; stroke-dasharray: 5 3; }
+  svg .band.kind-occupied { fill-opacity: 0.9; }
+  svg .band.kind-residue { fill-opacity: 0.45; stroke-dasharray: 2 2; }
+  svg .band.warn { stroke: var(--warn); stroke-width: 3; }
+  svg .band.free { fill: none; stroke: var(--line); stroke-width: 1; }
+  svg .band.released { fill: none; stroke: var(--ok); stroke-width: 2; stroke-dasharray: 5 3; }
+  svg text.released { fill: var(--ok); font-family: var(--body); font-size: 10px; }
+  svg text.warn { fill: var(--warn); font-family: var(--body); font-size: 10px; font-weight: 600; }
+  svg .join { stroke: var(--line); stroke-width: 5; fill: none; }
+  svg .join.t1 { stroke: var(--t1); }
+  svg .join.t2 { stroke: var(--t2); }
+  svg .join.kind-ahead { stroke-dasharray: 6 4; }
+  svg .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+  svg .box.t1 { fill: var(--t1); stroke: var(--t1); }
+  svg .box.t2 { fill: var(--t2); stroke: var(--t2); }
+  svg .box.kind-ahead { fill-opacity: 0.25; stroke-dasharray: 6 4; }
+  svg .marker { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
+  svg text.marker-name { font-family: var(--body); font-size: 13px; font-weight: 600; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.8rem; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 22px; height: 12px; border-radius: 2px; border: 1.5px solid var(--t1); background: var(--t1); display: inline-block; }
+  .sw.ahead { background: color-mix(in srgb, var(--t1) 28%, transparent); border-style: dashed; }
+  .sw.residue { background: color-mix(in srgb, var(--t1) 45%, transparent); border-style: dotted; }
+  .sw.released { background: none; border-color: var(--ok); border-style: dashed; }
+  .sw.warn { border-color: var(--warn); border-width: 3px; }
+  .sw.dot { width: 12px; border-radius: 50%; border-color: var(--occ); background: var(--occ); }
+  .sw.dot.clear { border-color: var(--muted); background: var(--panel); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+  th { font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 500; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.id { white-space: nowrap; }
+  td.flag { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .yes { color: var(--ok); font-weight: 500; }
+  .no { color: var(--muted); }
+  .warn-text { color: var(--warn); font-weight: 500; }
+  .muted { color: var(--muted); }
+  tr.dropped td { color: var(--muted); text-decoration: line-through; }
+  tr.dropped td.reason { text-decoration: none; color: var(--warn); }
+  tr.new td:first-child { box-shadow: inset 3px 0 0 var(--accent); padding-left: 8px; }
+  tr.differs td { background: color-mix(in srgb, var(--warn) 9%, transparent); }
+  .holder { display: inline-flex; align-items: center; gap: 6px; }
+  .holder i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; background: var(--t1); }
+  .holder i.t2 { background: var(--t2); }
+  .lvl { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 5px; border: 1.5px solid var(--muted); }
+  .lvl.occ { background: var(--occ); border-color: var(--occ); }
+  .empty { font-size: 0.88rem; color: var(--muted); }
+  .linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-align: left; }
+
+  dl.state { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 0.86rem; }
+  dl.state dt { color: var(--muted); font-family: var(--mono); font-size: 0.82rem; }
+  dl.state dd { margin: 0; }
+
+  .check-tries { display: flex; flex-direction: column; gap: 8px; }
+  .try { border-left: 3px solid var(--line); padding-left: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+  .try.ok { border-color: var(--ok); }
+  .try.fail { border-color: var(--warn); }
+  .verdict { font-weight: 600; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.fail { color: var(--warn); }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .rules ul { margin: 0; padding-left: 18px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="eyebrow">Prototype for rails49 #2165. Throwaway.</p>
+    <h1>How the dispatcher takes and releases locks today</h1>
+    <p>The question this page answers: how does the dispatcher take and release locks today, shown one sensor reading at a time? Pick a scenario and press Next. Each press is one event: a sensor reading, or what a person or the dispatcher did between two readings.</p>
+    <p class="source">Every state shown was recorded by running <code>table.py</code> and the <code>Incremental</code> strategy at commit <code id="commit"></code>. The page draws that record and holds no lock rule of its own. The exception is the band marked option 8 in the #2155 scenario, which is a rule written for this page.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Scenarios"></nav>
+
+  <section class="intro">
+    <h2 id="scenario-title"></h2>
+    <p id="scenario-about"></p>
+  </section>
+
+  <div class="columns">
+    <aside class="side">
+      <div class="controls">
+        <button id="back" type="button">Back</button>
+        <button id="next" type="button" class="primary">Next</button>
+        <button id="reset" type="button">Start over</button>
+      </div>
+      <span class="count" id="count"></span>
+      <ol class="steps" id="steps"></ol>
+    </aside>
+
+    <div class="main">
+      <section class="panel" id="event" aria-live="polite"></section>
+
+      <section class="panel">
+        <h3>The track</h3>
+        <div class="scroll" id="track"></div>
+        <div class="legend" id="legend"></div>
+      </section>
+
+      <section class="panel" id="check-panel">
+        <h3>What safe() was asked</h3>
+        <div id="check"></div>
+      </section>
+
+      <section class="panel">
+        <h3>Locks</h3>
+        <div class="scroll" id="locks"></div>
+      </section>
+
+      <section class="panel">
+        <h3>Following records</h3>
+        <p class="empty">One per granted move. A reading releases a lock only through one of these.</p>
+        <div class="scroll" id="records"></div>
+      </section>
+
+      <section class="panel">
+        <h3>The rest of the table</h3>
+        <dl class="state" id="state"></dl>
+      </section>
+
+      <section class="panel" id="compare-panel">
+        <h3>When each piece is released: today and under option 8</h3>
+        <p class="empty">Option 8 reads the train's occupied list instead of the records: when the sensor at the rearmost boundary of the list reads clear, after this train made it read occupied, everything behind that boundary is released. It is not tested here against short trains, reversals or readings that are not the train.</p>
+        <div class="scroll" id="compare"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h3>The rules in brief, as the code has them</h3>
+    <div class="rules">
+      <div class="group">
+        <span class="label">What takes a lock</span>
+        <ul>
+          <li>A placement takes the block (<code>placing</code>, table.py:958).</li>
+          <li>A launch takes the route's first transit and block (<code>committing</code>, :1121).</li>
+          <li>A grant takes the move's transit and block where not held yet (<code>granting</code>, :1178).</li>
+          <li>While a move runs, the next transit and block are taken ahead (<code>locking</code>, :1165).</li>
+          <li>Each take first passes <code>Table.obstacle</code> (:303) and <code>safe()</code>.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">What a lock records</span>
+        <ul>
+          <li><code>locks</code> names only the holder.</li>
+          <li>On the train's <code>occupied</code> list: the train may be on it.</li>
+          <li>On no list: held ahead.</li>
+          <li>In <code>residue</code>: kept after a removal.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">What a reading releases</span>
+        <ul>
+          <li>Tail out: a record's exit sensor read occupied, then clear, and the head is in. Releases the block left (<code>_tail_out</code>, :1545).</li>
+          <li>Whole train in: a record's entry sensor reads clear after the head came in. Releases the transit and everything on the list behind it (<code>_tail_in</code>, :1565).</li>
+          <li>Residue opens when neither sensor of its block reads occupied (<code>opening</code>, :1078).</li>
+          <li>A reading no record expects releases nothing.</li>
+        </ul>
+      </div>
+      <div class="group">
+        <span class="label">What deletes a record</span>
+        <ul>
+          <li>Whole train in: that record and every older one.</li>
+          <li>A later grant, where the record is marked at_far (<code>granting</code>, :1206). This is the rule of #2155.</li>
+          <li>Tail out of a block deletes an older move into that block.</li>
+          <li>A placement, a removal, a move taken back.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+  const DATA = JSON.parse(document.getElementById("data").textContent);
+  const SVG = "http://www.w3.org/2000/svg";
+  const view = { scenario: 0, step: 0 };
+
+  function h(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (key === "class") node.className = value;
+      else if (key === "onclick") node.addEventListener("click", value);
+      else node.setAttribute(key, value);
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child !== null && child !== undefined && child !== "") node.append(child);
+    }
+    return node;
+  }
+
+  function s(tag, attrs, text) {
+    const node = document.createElementNS(SVG, tag);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function fill(id, ...children) {
+    const node = document.getElementById(id);
+    node.replaceChildren(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== ""));
+    return node;
+  }
+
+  const scenario = () => DATA.scenarios[view.scenario];
+  const frame = () => scenario().frames[view.step];
+
+  // Each train of a scenario gets one of two colours, in the order it first
+  // holds a lock.
+  function colours(sc) {
+    const order = [];
+    for (const f of sc.frames) {
+      for (const lock of f.locks) if (!order.includes(lock.holder)) order.push(lock.holder);
+    }
+    return Object.fromEntries(order.map((train, i) => [train, i === 0 ? "t1" : "t2"]));
+  }
+
+  function renderTabs() {
+    fill("tabs", DATA.scenarios.map((sc, i) => h("button", {
+      type: "button", role: "tab", id: "tab-" + sc.id,
+      "aria-selected": String(i === view.scenario),
+      onclick: () => { location.hash = sc.id; select(i, 0); },
+    }, sc.tab)));
+  }
+
+  function select(index, step) {
+    view.scenario = index;
+    view.step = Math.max(0, Math.min(step, scenario().frames.length - 1));
+    render();
+  }
+
+  function go(step) {
+    select(view.scenario, step);
+  }
+
+  function render() {
+    const sc = scenario();
+    const f = frame();
+    const prev = view.step > 0 ? sc.frames[view.step - 1] : null;
+    const colour = colours(sc);
+    renderTabs();
+    document.getElementById("scenario-title").textContent = sc.title;
+    document.getElementById("scenario-about").textContent = sc.about;
+    document.getElementById("back").disabled = view.step === 0;
+    document.getElementById("next").disabled = view.step === sc.frames.length - 1;
+    document.getElementById("count").textContent = `Step ${view.step + 1} of ${sc.frames.length}`;
+    renderSteps(sc);
+    renderEvent(f);
+    fill("track", sc.view === "strip" ? strip(sc, f, prev, colour) : schematic(sc, f, colour));
+    renderLegend(sc);
+    renderCheck(sc, f);
+    renderLocks(f, prev, colour);
+    renderRecords(f);
+    renderState(f);
+    renderCompare(sc);
+  }
+
+  const KIND = { reading: "Reading", dispatcher: "Dispatcher", person: "Person", train: "Train" };
+
+  function renderSteps(sc) {
+    const list = fill("steps", sc.frames.map((f, i) => h("li", { class: "kind-" + f.kind },
+      h("button", {
+        type: "button", "aria-current": i === view.step ? "step" : "false",
+        onclick: () => go(i),
+      }, h("span", { class: "n" }, String(i + 1)), h("span", { class: "t" }, f.title)))));
+    const current = list.querySelector('[aria-current="step"]');
+    if (current && list.scrollHeight > list.clientHeight) {
+      list.scrollTop = current.offsetTop - list.clientHeight / 2;
+    }
+  }
+
+  function effectClass(line) {
+    if (line.startsWith("lock_released")) return "released";
+    if (line.startsWith("lock_granted")) return "granted";
+    if (line.startsWith("Disputed")) return "disputed";
+    return "";
+  }
+
+  function renderEvent(f) {
+    fill("event",
+      h("div", { class: "event-head" },
+        h("span", { class: "chip kind-" + f.kind }, KIND[f.kind]),
+        h("span", { class: "event-title" }, f.title)),
+      f.note ? h("p", {}, f.note) : null,
+      f.facts.length ? h("div", { class: "group" },
+        h("span", { class: "label" }, "What the records made of it"),
+        h("ul", { class: "lines" }, f.facts.map((line) => h("li", {}, line)))) : null,
+      f.effects.length ? h("div", { class: "group" },
+        h("span", { class: "label" }, "What changed"),
+        h("ul", { class: "lines effects" }, f.effects.map((line) => h("li", { class: effectClass(line) }, line)))) : null,
+      !f.facts.length && !f.effects.length && f.kind !== "person"
+        ? h("p", { class: "empty" }, "Nothing was taken and nothing was released.") : null);
+  }
+
+  // -- the strip ---------------------------------------------------------------
+
+  function strip(sc, f, prev, colour) {
+    const st = sc.strip;
+    const left = 86;
+    const width = Math.max(760, document.getElementById("track").clientWidth);
+    const scale = (width - left - 14) / st.length;
+    const x = (mm) => left + mm * scale;
+    const compare = Boolean(sc.compare);
+    const height = compare ? 196 : 162;
+    const svg = s("svg", { class: "track", width, height, viewBox: `0 0 ${width} ${height}`, role: "img",
+      "aria-label": "The track, the train, each sensor's level and each lock" });
+    const rows = [["sensors", 26], ["train", 66], ["track", 94], [compare ? "locked today" : "locked", 138]];
+    if (compare) rows.push(["option 8", 172]);
+    for (const [name, y] of rows) svg.append(s("text", { class: "row", x: 0, y }, name));
+
+    const sensors = [...st.sensors].sort((a, b) => a.pos - b.pos);
+    sensors.forEach((sensor, i) => {
+      const at = x(sensor.pos);
+      svg.append(s("line", { class: "tick", x1: at, x2: at, y1: 46, y2: height - 6 }));
+      svg.append(s("text", { x: at, y: i % 2 ? 28 : 14, "text-anchor": "middle" }, sensor.name));
+      svg.append(s("circle", { class: "dot" + (f.sensors[sensor.name] ? " occ" : ""), cx: at, cy: 40, r: 5 }));
+    });
+
+    for (const [name, stock] of Object.entries(f.stock)) {
+      const from = x(stock.lo);
+      const to = x(stock.hi);
+      const cls = stock.placed ? "stock " + (colour[name] || "t1") : "stock left";
+      svg.append(s("rect", { class: cls, x: from, y: 56, width: Math.max(to - from, 3), height: 16, rx: 3 }));
+      const tip = stock.dir > 0 ? to : from;
+      const back = stock.dir > 0 ? tip - 9 : tip + 9;
+      if (stock.placed) {
+        svg.append(s("polygon", { class: cls, points: `${tip + stock.dir * 7},64 ${back + stock.dir * 9},54 ${back + stock.dir * 9},74` }));
+      }
+      const label = stock.placed ? name : name + ", off the roster, still on the rails";
+      if (stock.placed && to - from > 46) {
+        svg.append(s("text", { class: "on", x: (from + to) / 2, y: 68, "text-anchor": "middle" }, label));
+      } else {
+        const anchor = to > width - 160 ? "end" : "start";
+        svg.append(s("text", { class: "small", x: anchor === "end" ? from - 6 : to + 12, y: 68, "text-anchor": anchor }, label));
+      }
+    }
+
+    const today = Object.fromEntries(f.locks.map((lock) => [lock.resource, lock]));
+    const before = prev ? Object.fromEntries(prev.locks.map((lock) => [lock.resource, lock])) : {};
+    for (const piece of st.pieces) {
+      const from = x(piece.start);
+      const to = x(piece.end);
+      const mid = (from + to) / 2;
+      if (piece.kind === "block") {
+        svg.append(s("rect", { class: "rail block", x: from, y: 86, width: to - from, height: 10 }));
+        svg.append(s("text", { class: "piece", x: mid, y: 112, "text-anchor": "middle" }, piece.label));
+      } else if (piece.kind === "transit") {
+        svg.append(s("rect", { class: "rail transit", x: from, y: 89, width: to - from, height: 4 }));
+        svg.append(s("text", { class: "small", x: mid, y: 110, "text-anchor": "middle" }, to - from > 44 ? piece.label : ""));
+      } else {
+        svg.append(s("line", { class: "rail beyond", x1: from, x2: to, y1: 91, y2: 91 }));
+        svg.append(s("text", { class: "small", x: mid, y: 110, "text-anchor": "middle" }, piece.label));
+      }
+      if (piece.kind === "beyond") continue;
+      band(svg, from, to, 122, today[piece.id], before[piece.id], colour);
+      if (compare) {
+        const holder = f.o8.kept[piece.id];
+        const was = prev ? prev.o8.kept[piece.id] : undefined;
+        const kind = today[piece.id] && today[piece.id].kind === "ahead" ? "ahead" : "occupied";
+        band(svg, from, to, 156, holder ? { holder, kind, warn: false } : undefined,
+          was ? { holder: was } : undefined, colour);
+      }
+    }
+    return svg;
+  }
+
+  function band(svg, from, to, y, lock, before, colour) {
+    const wide = to - from;
+    const rect = { x: from + 1.5, y, width: Math.max(wide - 3, 2), height: 24, rx: 3 };
+    if (!lock) {
+      svg.append(s("rect", { class: "band " + (before ? "released" : "free"), ...rect }));
+      if (before && wide > 52) {
+        svg.append(s("text", { class: "released", x: from + wide / 2, y: y + 16, "text-anchor": "middle" }, "released"));
+      }
+      return;
+    }
+    const cls = `band ${colour[lock.holder] || "t1"} kind-${lock.kind}` + (lock.warn ? " warn" : "");
+    svg.append(s("rect", { class: cls, ...rect }));
+    const words = { occupied: "on list", ahead: "ahead", residue: "residue" };
+    const word = lock.warn ? (wide > 58 ? "no record" : "!") : (wide > 52 ? words[lock.kind] : "");
+    svg.append(s("text", { class: lock.kind === "ahead" ? "small" : "on", x: from + wide / 2, y: y + 16, "text-anchor": "middle" }, word));
+  }
+
+  // -- the schematic, for the two trains ------------------------------------------
+
+  function schematic(sc, f, colour) {
+    const d = sc.drawing;
+    const bw = 120;
+    const bh = 40;
+    const cx = (col) => 30 + col * 190;
+    const cy = (row) => 24 + row * 76;
+    const svg = s("svg", { class: "track schematic", viewBox: "0 0 940 170", role: "img",
+      "aria-label": "Two stations joined by a single line, with each train and each lock" });
+    const locks = Object.fromEntries(f.locks.map((lock) => [lock.resource, lock]));
+    const mids = {};
+    for (const [id, [a, b]] of Object.entries(d.transits)) {
+      const [ac, ar] = d.blocks[a];
+      const [bc, br] = d.blocks[b];
+      const x1 = cx(ac) + bw;
+      const y1 = cy(ar) + bh / 2;
+      const x2 = cx(bc);
+      const y2 = cy(br) + bh / 2;
+      const lock = locks[id];
+      const cls = "join" + (lock ? ` ${colour[lock.holder]} kind-${lock.kind}` : "");
+      svg.append(s("line", { class: cls, x1, y1, x2, y2 }));
+      mids[id] = [(x1 + x2) / 2, (y1 + y2) / 2];
+    }
+    for (const [name, [col, row]] of Object.entries(d.blocks)) {
+      const lock = locks[name];
+      const cls = "box" + (lock ? ` ${colour[lock.holder]} kind-${lock.kind}` : "");
+      svg.append(s("rect", { class: cls, x: cx(col), y: cy(row), width: bw, height: bh, rx: 5 }));
+      const solid = lock && lock.kind !== "ahead";
+      svg.append(s("text", { class: solid ? "on" : "piece", x: cx(col) + 10, y: cy(row) + 25 }, name));
+      if (lock) {
+        const word = lock.kind === "ahead" ? `ahead, ${lock.holder}` : `${lock.holder}`;
+        svg.append(s("text", { class: solid ? "on" : "small", x: cx(col) + bw - 10, y: cy(row) + 25, "text-anchor": "end" }, word));
+      }
+    }
+    for (const [train, where] of Object.entries(f.trains)) {
+      const [col, row] = d.blocks[where.block];
+      let mx = cx(col) + bw / 2;
+      let my = cy(row) + bh / 2;
+      if (where.crossing && mids[where.crossing]) [mx, my] = mids[where.crossing];
+      svg.append(s("circle", { class: "marker", cx: mx, cy: my, r: 12 }));
+      svg.append(s("text", { class: "marker-name", x: mx, y: my + 4.5, "text-anchor": "middle" }, train));
+    }
+    return svg;
+  }
+
+  function renderLegend(sc) {
+    const item = (cls, text) => h("span", {}, h("i", { class: "sw " + cls }), text);
+    const items = sc.view === "strip"
+      ? [
+        item("", "locked, on the train's occupied list"),
+        item("ahead", "locked, held ahead"),
+        item("residue", "locked as residue"),
+        item("warn", "no record waits for the reading that shows the tail has left it"),
+        item("released", "released at this step"),
+        item("dot", "sensor reads occupied"),
+        item("dot clear", "sensor reads clear"),
+      ]
+      : [
+        item("", "locked, on the train's occupied list"),
+        item("ahead", "locked, held ahead"),
+      ];
+    fill("legend", items);
+  }
+
+  // -- safe() ---------------------------------------------------------------------
+
+  function renderCheck(sc, f) {
+    const panel = document.getElementById("check-panel");
+    const checks = f.checks || [];
+    panel.hidden = !checks.length;
+    if (!checks.length) return;
+    const check = checks[checks.length - 1];
+    const trains = Object.keys(check.cur).sort();
+    const list = (items) => (items.length ? items.join(", ") : "none");
+    const table = h("table", {},
+      h("thead", {}, h("tr", {}, ["Train", "cur: the block it is in or crossing into", "rem: blocks still to run", "held: of those, already locked"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, trains.map((t) => h("tr", {},
+        h("td", { class: "id" }, t), h("td", { class: "id" }, check.cur[t]),
+        h("td", { class: "id" }, list(check.rem[t])), h("td", { class: "id" }, list(check.held[t]))))));
+    const tries = check.tries.map((tr) => {
+      const after = tr.done.length ? `with ${tr.done.join(", ")} finished, ` : "";
+      const walk = tr.walk.map((w) => `${w.block} ${w.ok ? "free" : "blocked: " + w.why}`).join("; ");
+      return h("div", { class: "try " + (tr.feasible ? "ok" : "fail") },
+        h("span", {}, `Can ${tr.train} finish next, ${after}the others frozen where they are?`),
+        h("span", { class: "muted" }, tr.walk.length ? walk + "." : "It has no block left to run."),
+        h("span", { class: "verdict " + (tr.feasible ? "ok" : "fail") }, tr.feasible ? "Yes." : "No."));
+    });
+    fill("check",
+      h("p", { class: "empty" }, "The state asked about is the one the lock would leave, not the one now."),
+      table,
+      h("p", { class: "empty" }, "Idle obstacles: " + list(check.idle) + "."),
+      h("div", { class: "check-tries" }, tries),
+      h("p", { class: "verdict " + (check.safe ? "ok" : "fail") },
+        check.safe ? "An order exists in which every train finishes: safe." : "No order lets every train finish: unsafe. The lock is refused."));
+  }
+
+  // -- the tables -------------------------------------------------------------------
+
+  function holderCell(train, colour) {
+    return h("span", { class: "holder" }, h("i", { class: colour[train] || "" }), train);
+  }
+
+  function renderLocks(f, prev, colour) {
+    if (!f.locks.length) {
+      fill("locks", h("p", { class: "empty" }, "Nothing is locked."));
+      return;
+    }
+    const before = new Set(prev ? prev.locks.map((lock) => lock.resource) : f.locks.map((lock) => lock.resource));
+    const kinds = { occupied: "on the occupied list", ahead: "held ahead", residue: "residue" };
+    const rows = f.locks.map((lock) => h("tr", { class: before.has(lock.resource) ? "" : "new" },
+      h("td", { class: "id" }, lock.name),
+      h("td", {}, holderCell(lock.holder, colour)),
+      h("td", {}, kinds[lock.kind]),
+      h("td", {}, lock.why),
+      h("td", {},
+        lock.warn ? h("div", { class: "warn-text" }, "No record waits for the reading that shows the tail has left it.") : null,
+        lock.ends.map((line) => h("div", {}, line)),
+        lock.later.map((line) => h("div", { class: "muted" }, (lock.warn ? "It goes with what is behind, at: " : "or with what is behind, at: ") + line)))));
+    fill("locks", h("table", {},
+      h("thead", {}, h("tr", {}, ["Block or transit", "Held by", "Kind", "Why it is held", "What releases it"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, rows)));
+  }
+
+  function renderRecords(f) {
+    if (!f.records.length) {
+      fill("records", h("p", { class: "empty" }, "No record. No reading can release anything now, except residue."));
+      return;
+    }
+    const flag = (value) => h("td", { class: "flag" }, h("span", { class: value ? "yes" : "no" }, value ? "yes" : "no"));
+    const sensor = (name) => h("td", { class: "id" }, name, h("i", { class: "lvl" + (f.sensors[name] ? " occ" : "") }));
+    const rows = f.records.map((r) => h("tr", { class: r.dropped ? "dropped" : "" },
+      h("td", { class: "id" }, r.move), sensor(r.exit), sensor(r.entry), sensor(r.far),
+      flag(r.exit_read), flag(r.exit_clear), flag(r.head_in), flag(r.at_far),
+      h("td", { class: "reason" }, r.dropped)));
+    fill("records", h("table", {},
+      h("thead", {}, h("tr", {}, ["Move", "exit", "entry", "far", "exit_read", "exit_clear", "head_in", "at_far", ""].map((t) => h("th", {}, t)))),
+      h("tbody", {}, rows)));
+  }
+
+  function renderState(f) {
+    const st = f.state;
+    const per = (map, show) => {
+      const entries = Object.entries(map);
+      return entries.length ? entries.map(([train, value]) => h("div", {}, `${train}: ${show(value)}`)) : "none";
+    };
+    const route = (a) => a.route.map((block, i) => (i === a.at ? `[${block}]` : block)).join(" → ")
+      + (a.outstanding ? `, move outstanding ${a.outstanding}` : ", no move outstanding");
+    const moved = (blocks) => blocks.map((b) => `${b.block} by ${b.entry}, tail ${b.tail_in ? "seen in" : "not seen in"}, far sensor ${b.far_read ? "has read" : "has not read"}`).join("; ");
+    const pairs = [
+      ["block_of", per(st.block_of, (v) => v)],
+      ["occupied", per(st.occupied, (v) => v.join(", ") + "  (tail to head)")],
+      ["crossing", per(st.crossing, (v) => v)],
+      ["active", per(st.active, route)],
+      ["by_move", per(st.by_move, moved)],
+      ["residue", st.residue.length ? st.residue.join(", ") : "none"],
+      ["disputed", st.disputed.length ? st.disputed.join(", ") : "none"],
+    ];
+    fill("state", pairs.map(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]));
+  }
+
+  function renderCompare(sc) {
+    const panel = document.getElementById("compare-panel");
+    panel.hidden = !sc.compare;
+    if (!sc.compare) return;
+    const gone = (kept) => {
+      const out = {};
+      sc.frames.forEach((f, i) => {
+        if (i === 0) return;
+        const before = kept(sc.frames[i - 1]);
+        const now = kept(f);
+        for (const id of before) if (!now.has(id) && !(id in out)) out[id] = i;
+      });
+      return out;
+    };
+    const today = gone((f) => new Set(f.locks.map((lock) => lock.resource)));
+    const o8 = gone((f) => new Set(Object.keys(f.o8.kept)));
+    const jump = (i) => h("button", { type: "button", class: "linkish", onclick: () => go(i) },
+      `step ${i + 1}: ${sc.frames[i].title}`);
+    const rows = sc.strip.pieces.filter((p) => p.id in today || p.id in o8).map((p) => h("tr",
+      { class: today[p.id] !== o8[p.id] ? "differs" : "" },
+      h("td", { class: "id" }, p.label),
+      h("td", {}, p.id in o8 ? jump(o8[p.id]) : "not released"),
+      h("td", {}, p.id in today ? jump(today[p.id]) : "not released"),
+      h("td", { class: "flag" }, p.id in today && p.id in o8 && today[p.id] !== o8[p.id]
+        ? `${today[p.id] - o8[p.id]} steps later` : "same step")));
+    fill("compare", h("table", {},
+      h("thead", {}, h("tr", {}, ["Piece", "Option 8 releases it at", "Today releases it at", "Today"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, rows)));
+  }
+
+  // -- controls ----------------------------------------------------------------------
+
+  document.getElementById("back").addEventListener("click", () => go(view.step - 1));
+  document.getElementById("next").addEventListener("click", () => go(view.step + 1));
+  document.getElementById("reset").addEventListener("click", () => go(0));
+  addEventListener("keydown", (event) => {
+    if (event.target.closest("input, textarea, select")) return;
+    if (event.key === "ArrowRight") { go(view.step + 1); event.preventDefault(); }
+    if (event.key === "ArrowLeft") { go(view.step - 1); event.preventDefault(); }
+  });
+  let resized = 0;
+  addEventListener("resize", () => {
+    clearTimeout(resized);
+    resized = setTimeout(render, 120);
+  });
+  addEventListener("hashchange", () => {
+    const index = DATA.scenarios.findIndex((sc) => sc.id === location.hash.slice(1));
+    if (index >= 0 && index !== view.scenario) select(index, 0);
+  });
+
+  function start(saved) {
+    document.getElementById("commit").textContent = DATA.commit;
+    const wanted = location.hash.slice(1) || saved.scenario;
+    const index = DATA.scenarios.findIndex((sc) => sc.id === wanted);
+    select(index >= 0 ? index : 0, saved.scenario === wanted ? saved.step || 0 : 0);
+  }
+
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => ({ scenario: scenario().id, step: view.step }));
+  if (hot && hot.ready) hot.ready((saved) => start(saved || {}));
+  else start((hot && hot.data) || {});
+</script>
+</body>
+</html>
